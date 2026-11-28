@@ -2,7 +2,7 @@
 
 Built from the Phase One interview. Updated after every round. Nothing here is guessed: if a field is empty, it hasn't been asked yet.
 
-Last updated: 2026-11-28 (after Round 6)
+Last updated: 2026-11-28 (after Round 7)
 
 ---
 
@@ -72,7 +72,10 @@ Last updated: 2026-11-28 (after Round 6)
 | Who cooks | **Self** — simple meals most nights (willing) |
 | Tracking | **None.** Wants to learn the science behind it eventually |
 | Water | ~20 oz a day |
-| Other drinks | Alani energy drink and Diet Cokes (amounts to confirm) |
+| Other drinks | One Alani in the morning; Diet Cokes as needed |
+| Snacks | Archer beef sticks, Goldfish, similar. Not pastries or sweets |
+| Fast food | McDonald's, Chick-fil-A, Subway, Sonic, Chipotle |
+| Fruit | Apples, grapes, oranges |
 | Alcohol | Rarely (Round 3) |
 | Favorites | Pizza, burgers, fries, cheese |
 | Dislikes | **Vegetables, especially greens.** Most condiments (mayo, mustard) |
@@ -81,6 +84,17 @@ Last updated: 2026-11-28 (after Round 6)
 | Supplements | None |
 
 Nutrition approach (coach's decision): no calorie counting. Protein anchors at every meal, ranked fast-food orders, a small set of default meals, favorites kept (planned, not banned), fruit and "hidden" vegetables instead of salads, one habit change at a time. Short explainers in the app cover the science.
+
+## Motivation and accountability
+
+- **Why:** "After football I haven't really found anything to keep me in shape or keep me motivated and fill that competition side of me I miss." A 30-and-over basketball league doesn't feel serious enough. Getting healthy, ripped, and competing, maybe for prize money, fills that.
+- **Why workouts get skipped:** tired, bored, "I'll do it tomorrow."
+- **#1 excuse, word for word:** "I'll do this tomorrow."
+- **Coaching voice:** blunt criticism, competition, tough love.
+- **Starting accountability level: 4 (Tough Love).**
+- **Reminders:** the night before and at 4:00 am. Up to 10 notifications a day. Uses iPhone Focus modes to silence notifications when needed.
+- **Rewards:** new gear, or self-rewards.
+- **Other 2027 goals (outside the fitness app's scope for now):** start the business that keeps getting put off; Teacher of the Year.
 
 ## Facilities
 
@@ -176,7 +190,6 @@ Standards are from memory of the HYROX rulebook; confirm against the current off
 
 ## Open questions
 
-- Snacks, fast-food spots, fruit preferences, daily caffeine amounts.
 - School weight room access times and shower.
-- Accountability and app/tech preferences.
+- Tech and app preferences (Round 8).
 - Health follow-ups: see the private file.
