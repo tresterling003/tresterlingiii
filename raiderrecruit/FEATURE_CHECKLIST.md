@@ -1,0 +1,109 @@
+# RaiderRecruit feature checklist
+
+Statuses: **Planned** · **In Development** · **Implemented** · **Tested** · **Blocked**
+
+**Tested** means verified by an automated test that passed on 2026-11-28 (Email Center rows: same day, later build) (unit = Vitest, e2e = Playwright browser test, db = PGlite RLS check). Visual review against screenshots is noted separately and doesn't count as Tested by itself. Everything runs in demo mode with fictional data.
+
+## Phase 1 — Application foundation
+
+| Feature | Status | Evidence |
+|---|---|---|
+| Design system (tokens, typography, components) | Implemented | Visual review, light and dark |
+| Temporary RaiderRecruit wordmark + configurable branding | Implemented | `src/config/branding.ts`; visual review |
+| Light / dark / system theme, no flash on load | Tested | e2e: toggle + persistence after reload |
+| Login screen with labeled demonstration access | Tested | e2e |
+| School-account sign-in (shown disabled, "not connected") | Tested | e2e: button disabled |
+| Demo accounts: athlete, new athlete, coordinator | Tested | e2e |
+| Sign-out / switch demo account | Implemented | Used throughout e2e via sign-in screen |
+| Signed-out redirect to sign-in | Tested | e2e |
+| Role-based consoles (athlete ↔ coordinator access screens) | Tested | e2e both directions; unit (`can()`) |
+| Authorization policy mirroring database RLS | Tested | unit (permissions) + db (36 RLS checks) |
+| Athlete console layout (navy) / coordinator console layout (charcoal) | Implemented | Visual review |
+| Collapsible desktop sidebar (persisted) | Implemented | Not covered by automated tests |
+| Mobile bottom navigation + "More" menu | Tested | e2e at 375px |
+| No horizontal overflow on key pages at 375px | Tested | e2e (8 pages) |
+| Navigation for all planned modules | Tested | e2e: all 14 athlete and 13 coordinator destinations load |
+| Module previews with phase + development status | Implemented | Visual review |
+| Student dashboard | Tested | e2e |
+| — What You Need To Do Next (live, prioritized) | Tested | unit (ordering, Hudl action, onboarding first) + e2e (updates after a profile edit) |
+| — Stage, checklist %, profile completion, weekly goals | Implemented | Visual review; completion logic unit-tested |
+| — Recruiting snapshot, deadlines, camps, announcements, notifications, quick tools | Implemented | Visual review |
+| Multi-step onboarding (5 steps) | Tested | e2e |
+| — Validation, skip for now, per-step save, resume, draft recovery after reload | Tested | e2e + unit (validation) |
+| — Coordinator notified when onboarding completes | Tested | e2e |
+| Editable athlete profile (4 sections) | Tested | e2e: validation error, save, reload persistence |
+| — Measurements: self-reported vs verified; edits clear verification | Tested | e2e |
+| — Private academic section | Implemented | Visual review; db RLS tests cover academic privacy |
+| — Public visibility choices (opt-in, nothing published) | Implemented | Not covered by automated tests |
+| Local demo persistence (localStorage) + reset | Tested | e2e (persistence, reset) |
+| Fictional sample athletes and recruiting activity | Tested | unit: `.example` emails only, sample flags, unique ids, no duplicate schools |
+| Notification bell + unread counter | Tested | e2e |
+| Notification center (filters, mark read/unread, mark all read) | Tested | e2e (mark all read + persistence); filters not covered |
+| Recruiting tracker preview: list / table / pipeline | Tested | e2e |
+| — Detail drawer, communication history, `?contact=` deep link | Tested | e2e |
+| — Search, status/division filters, sorting | Implemented | Not covered by automated tests |
+| Coordinator dashboard (KPIs, needs attention, deadlines, charts, assignments, activity) | Tested | e2e (KPIs, charts, chart→table toggle) |
+| Charts with table view and hover/focus tooltips | Implemented | Palette validated with the dataviz validator (light and dark) |
+| Athletes list (filters, search, sort, URL filters, mobile cards) | Tested | e2e (`?filter=inactive`) |
+| Individual athlete record (overview / profile / tracker) | Tested | e2e |
+| Coordinator measurement verification | Tested | e2e + db |
+| Administrative audit log (views, verifications) | Tested | e2e (entry visible in Settings) + db (append-only) |
+| Notification composer preview (recipient count, sending disabled) | Tested | e2e |
+| Proposed database schema with RLS | Tested | db: 36/36 policy checks |
+| Permissions + privacy documentation | Implemented | `docs/DATABASE.md` |
+| Production build | Tested | `npm run build` succeeds (31 routes) |
+| Installable web app build for GitHub Pages (`npm run build:app`, manifest + icons) | Tested | Browser check under the Pages sub-path (manifest, icons, deep links, reload) |
+| Shareable single-file preview (`npm run build:preview`) | Tested | Browser check: direct load, deep links, sandboxed frame with blocked storage |
+
+## Phase 6 (early) — Email Center, sandbox mode
+
+| Feature | Status | Evidence |
+|---|---|---|
+| 12 recruiting email templates (intro, follow-up, film, stats, camp intro, post-camp thanks, visit request, academic, athletic, continued interest, thank-you, commitment) | Tested | unit: all 12 present, only known variables |
+| Dynamic variables from the athlete profile and tracker (name, class, position, height/weight, stats, verified measurements, film, school, coach…) | Tested | unit + e2e |
+| Lines with missing details drop out; required/recommended detail warnings | Tested | unit |
+| Academic details (GPA, tests, major) included only when the athlete opts in per batch | Tested | unit |
+| Only verified measurements included | Tested | unit |
+| Multi-school batch → one individually personalized email per coach (never one group message) | Tested | e2e (two schools, two distinct emails) |
+| Individual previews, inline editing, reset to template | Implemented | e2e covers preview; edit/reset not covered |
+| Athlete review required per email before preparing | Tested | e2e |
+| Duplicate prevention (same template in outbox or sent within 14 days; "no longer pursuing") and fit warnings | Tested | unit + e2e (blocked school) + db (unique in-flight index) |
+| Batch and daily sending limits (configurable) | Tested | unit (count) + db (daily limit trigger) |
+| Optional coordinator approval (none / introductions / all) | Tested | e2e (approve + return with note) + db |
+| Outbox: copy email, open in email app (single recipient), "I sent it" logging | Tested | e2e (logging); copy and mail app not covered |
+| Logging updates the tracker (interaction, status, last contact) and schedules a follow-up reminder | Tested | e2e (overdue action clears; history shows the email) |
+| Overdue follow-ups open a pre-filled follow-up draft from the dashboard | Tested | unit + e2e |
+| Ready and returned emails appear in What You Need To Do Next | Tested | unit |
+| Coordinator Email Management: approval queue, template editor with live preview and variable validation, sending rules, program email log | Tested | e2e (queue, template save, unknown-variable rejection); rules form not covered |
+| Notifications for approvals, returns and submissions | Implemented | Visual review |
+| Email database tables with RLS, workflow trigger and service-role-only sending switch | Tested | db: 24 email checks (60/60 total) |
+
+## Later phases
+
+| Feature | Phase | Status |
+|---|---|---|
+| Real authentication (district accounts) | 2 | Blocked — needs district identity-provider decision |
+| Database connection (Supabase or equivalent) | 2 | Blocked — needs hosting and data-governance approval |
+| Interactive roadmap tasks, submissions, approvals | 2 | Planned |
+| Coordinator assignment management | 2 | Planned |
+| Tracker editing, logging, follow-up scheduling, duplicate prevention UI | 3 | In Development (read-only preview; duplicate rule enforced in schema) |
+| Program pipeline with drill-down and alerts | 3 | In Development (live aggregate preview) |
+| Announcements publishing and scheduling | 4 | Planned |
+| Targeted notifications and automatic reminders (scheduled jobs) | 4 | Planned |
+| Email notifications | 4 | Blocked — needs district-approved provider |
+| Web push notifications + PWA install | 4 / 10 | Planned |
+| Notification preferences and quiet hours | 4 | Planned (shown disabled in Settings) |
+| College database, search, recommendations, coach directory | 5 | Blocked — needs a verified data source |
+| Direct sending from RaiderRecruit (delivery status, response tracking) | 6 | Blocked — needs a district-approved email integration with delegated sign-in |
+| Highlight Lab | 7 | Planned |
+| Social Media Center | 7 | Planned |
+| Shareable athlete recruiting pages | 7 | Blocked — needs district approval and privacy review |
+| Recruiting education / resources / glossary / scam guide | 7 | Planned |
+| Camp Finder (verified listings) | 8 | Planned |
+| Recruiting calendar | 8 | Planned (agenda preview) |
+| Eligibility tracker (sourced, dated guidance) | 9 | Planned |
+| Scholarships, visits, offers, commitments | 9 | Planned |
+| Reports, exports, prospect sheets, recruiting cards | 9 | Planned; exports Blocked pending district approval |
+| Parent / guardian portal | 9 | Planned |
+| Assistant coach access | 9 | Planned (roles and RLS already modeled) |
+| Security, accessibility, performance audits; production deployment | 10 | Planned |

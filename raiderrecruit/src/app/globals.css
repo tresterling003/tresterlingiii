@@ -1,0 +1,270 @@
+@import "tailwindcss";
+
+/* ---------------------------------------------------------------------------
+   RaiderRecruit design system
+   - Brand ramps live in @theme (navy, royal, steel).
+   - Semantic tokens (bg, surface, text, primary, status) are CSS variables that
+     switch with [data-theme]. Components use only semantic tokens, so school
+     branding can be re-pointed in one place (see src/config/branding.ts).
+   - All text tokens were contrast-checked against their surfaces (WCAG AA).
+--------------------------------------------------------------------------- */
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+/* Desktop sidebar collapsed state (set on <html> before paint). */
+@custom-variant collapsed (&:where([data-sidebar="collapsed"] *));
+
+@theme {
+  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", ui-sans-serif, sans-serif;
+
+  --color-navy-950: #050e1f;
+  --color-navy-900: #0a1a33;
+  --color-navy-850: #0e2242;
+  --color-navy-800: #132b52;
+  --color-navy-700: #1b3a6b;
+  --color-navy-600: #244c8a;
+
+  --color-royal-50: #f1f5fe;
+  --color-royal-100: #e3eafd;
+  --color-royal-200: #c7d5fb;
+  --color-royal-300: #8faaf7;
+  --color-royal-400: #5c85f2;
+  --color-royal-500: #3563e9;
+  --color-royal-600: #2149d1;
+  --color-royal-700: #1a3fb0;
+
+  --color-steel-50: #f5f7fa;
+  --color-steel-100: #eceff4;
+  --color-steel-200: #dce1e9;
+  --color-steel-300: #c3cad6;
+  --color-steel-400: #97a1b2;
+  --color-steel-500: #6e7889;
+  --color-steel-600: #535c6b;
+  --color-steel-700: #3b424e;
+  --color-steel-800: #262b33;
+  --color-steel-900: #181b21;
+  --color-steel-950: #0f1115;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+
+  --animate-fade-up: fade-up 260ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-fade-in: fade-in 200ms ease-out both;
+
+  @keyframes fade-up {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+}
+
+/* Semantic tokens — light (default) */
+:root {
+  color-scheme: light;
+  --bg: #f3f5f8;
+  --surface: #ffffff;
+  --surface-2: #f7f8fa;
+  --surface-3: #eef1f5;
+  --border: #e0e4ea;
+  --border-strong: #c9d0da;
+  --text: #0d1626;
+  --text-muted: #556072;
+  --text-subtle: #646e81;
+
+  --primary: #2149d1;
+  --primary-hover: #1a3fb0;
+  --primary-fg: #ffffff;
+  --primary-text: #2149d1;
+  --primary-soft: #e8eefd;
+  --primary-soft-fg: #1a3fb0;
+  --ring: #3563e9;
+
+  --success: #157a3b;
+  --success-soft: #e5f5eb;
+  --warning: #9a5a05;
+  --warning-soft: #fdf3e1;
+  --danger: #b42323;
+  --danger-soft: #fce9e9;
+
+  /* Charts: single-series hue + chrome (validated with the dataviz validator) */
+  --chart-1: #2f5be0;
+  --chart-track: #e3eafd;
+  --chart-grid: #e7eaef;
+
+  --shadow-1: 0 1px 2px rgb(13 22 38 / 0.05);
+  --shadow-2: 0 2px 6px rgb(13 22 38 / 0.06), 0 12px 32px rgb(13 22 38 / 0.10);
+
+  /* Student console chrome */
+  --sb-bg: #0a1a33;
+  --sb-fg: #e7ecf5;
+  --sb-muted: #9aabc7;
+  --sb-hover: rgb(255 255 255 / 0.06);
+  --sb-active-bg: rgb(92 133 242 / 0.18);
+  --sb-active-fg: #ffffff;
+  --sb-accent: #5c85f2;
+  --sb-border: rgb(255 255 255 / 0.08);
+  --console-stripe: linear-gradient(90deg, #2149d1, #5c85f2 60%, #8faaf7);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #070c16;
+  --surface: #0d1422;
+  --surface-2: #111a2b;
+  --surface-3: #172236;
+  --border: #1e2a3f;
+  --border-strong: #2a3852;
+  --text: #e6ebf3;
+  --text-muted: #9aa6ba;
+  --text-subtle: #8692a6;
+
+  --primary: #3460e0;
+  --primary-hover: #3f6cee;
+  --primary-fg: #ffffff;
+  --primary-text: #7da0f7;
+  --primary-soft: rgb(92 133 242 / 0.14);
+  --primary-soft-fg: #a9c0fa;
+  --ring: #5c85f2;
+
+  --success: #4cc783;
+  --success-soft: rgb(76 199 131 / 0.12);
+  --warning: #f0b44c;
+  --warning-soft: rgb(240 180 76 / 0.12);
+  --danger: #f07878;
+  --danger-soft: rgb(240 120 120 / 0.12);
+
+  --chart-1: #5c85f2;
+  --chart-track: #18264a;
+  --chart-grid: #1c2638;
+
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-2: 0 2px 8px rgb(0 0 0 / 0.45), 0 16px 40px rgb(0 0 0 / 0.45);
+
+  --sb-bg: #08132a;
+}
+
+/* Coordinator console: charcoal chrome with a metallic stripe, same brand. */
+[data-console="coordinator"] {
+  --sb-bg: #15181d;
+  --sb-fg: #eceff4;
+  --sb-muted: #9aa3b2;
+  --sb-hover: rgb(255 255 255 / 0.05);
+  --sb-active-bg: rgb(255 255 255 / 0.08);
+  --sb-active-fg: #ffffff;
+  --sb-accent: #c3cad6;
+  --sb-border: rgb(255 255 255 / 0.07);
+  --console-stripe: linear-gradient(90deg, #6e7889, #c3cad6 45%, #eceff4 55%, #97a1b2);
+}
+[data-theme="dark"] [data-console="coordinator"],
+[data-theme="dark"][data-console="coordinator"] {
+  --sb-bg: #0e1013;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-line: var(--border);
+  --color-line-strong: var(--border-strong);
+  --color-ink: var(--text);
+  --color-muted: var(--text-muted);
+  --color-subtle: var(--text-subtle);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-fg: var(--primary-fg);
+  --color-primary-text: var(--primary-text);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-soft-fg: var(--primary-soft-fg);
+  --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-chart-1: var(--chart-1);
+  --color-chart-track: var(--chart-track);
+  --color-chart-grid: var(--chart-grid);
+  --color-sb: var(--sb-bg);
+  --color-sb-fg: var(--sb-fg);
+  --color-sb-muted: var(--sb-muted);
+  --color-sb-hover: var(--sb-hover);
+  --color-sb-active: var(--sb-active-bg);
+  --color-sb-active-fg: var(--sb-active-fg);
+  --color-sb-accent: var(--sb-accent);
+  --color-sb-line: var(--sb-border);
+  --shadow-1: var(--shadow-1);
+  --shadow-2: var(--shadow-2);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 0.9375rem;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  ::selection {
+    background: rgb(53 99 233 / 0.25);
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  button, [role="button"], label[for], select {
+    cursor: pointer;
+  }
+  button:disabled, [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+  input, textarea, select {
+    font: inherit;
+  }
+}
+
+@utility font-display {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.005em;
+  line-height: 1.05;
+}
+
+/* Small uppercase label used for eyebrows and section labels. */
+@utility eyebrow {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 0.8125rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  line-height: 1.2;
+}
+
+@utility console-stripe {
+  background-image: var(--console-stripe);
+}
+
+@utility scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

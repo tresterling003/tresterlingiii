@@ -1,0 +1,79 @@
+# RaiderRecruit development log
+
+## 2026-11-28 — Phase 1: Application foundation
+
+### Setup
+- Created `raiderrecruit/` as a new, self-contained app alongside the existing projects in this repository. No existing project was modified apart from a row in the repository root README.
+- Stack: Next.js 16.4 (App Router, Turbopack), React 19.3, TypeScript 5.9, Tailwind CSS 4.3, Lucide, Zod 4. Fonts are self-hosted with Fontsource.
+- Pinned TypeScript to 5.9 rather than 7.x because Next.js's type checker relies on the classic compiler API.
+- Read Next.js 16's bundled docs before coding. Relevant changes: async `params`, the `proxy.ts` rename, global `LayoutProps`/`PageProps` types, and the pre-paint theme script pattern. `next dev` also writes `AGENTS.md`, which points AI agents to those docs; it is kept.
+
+### Built
+- Design system: semantic color tokens (light and dark), checked for WCAG AA contrast; Barlow Condensed display type with Inter body text; components for buttons, panels, badges, forms, meters, a progress ring, sheets, toasts, a segmented control and stat tiles.
+- Temporary wordmark (chevron mark plus condensed type). It is explicitly not a school logo; branding is configurable in `src/config/branding.ts`.
+- Sign-in screen with a disabled school-account button and three demo accounts.
+- Console gate (role check), app shell, collapsible sidebar, mobile bottom navigation with a "More" sheet, theme toggle, notification bell, user menu, and a persistent demo-mode strip.
+- Student dashboard, multi-step onboarding, editable profile, tracker preview, notification center and settings.
+- Coordinator dashboard, athletes list, individual athlete record (with measurement verification and audit logging), pipeline / assignments / announcements / notification-center previews, and settings (branding, audit log, connected services).
+- Domain logic: grade and stage from graduation year (the school year rolls over Aug 1), season windows, profile completion, the next-actions engine, tracker summaries and duplicate detection, and program statistics.
+- Fictional seed data: 24 athletes, about 70 sample contacts across 16 invented schools, assignments, deadlines, camps, announcements and notifications. All dates are relative to today. Every email address uses the reserved `.example` domain.
+- Database schema: 22 tables, row-level security on every table, security-definer helper functions, column-level grants, a review-guard trigger and an append-only audit log.
+
+### Tested
+- `npm run typecheck`: clean.
+- `npm test`: 23/23 unit tests passed.
+- `npm run db:check`: 36/36 RLS policy checks passed. Covers athlete isolation, academic privacy, no self-verification, the duplicate-school rule, notification dedupe, cross-program isolation, coach and parent scopes, the append-only audit log, and denying signed-out requests.
+- `npm run build`: succeeded, 31 routes.
+- `npm run test:e2e`: 21/21 browser checks passed against the production server, including mobile (375px) overflow checks and no uncaught page errors.
+- Visual review of screenshots: sign-in (desktop and mobile), both dashboards, profile, tracker, roadmap, onboarding, dark mode, and the mobile coordinator view.
+
+### Issues found and fixed during testing
+- Empty link and measurement fields showed blank instead of "Not added".
+- The "Soon" priority badge clashed with the "Soon" (coming soon) navigation tag; it is now labeled "Priority".
+- Usable previews (tracker, pipeline) are now tagged "Preview" in the sidebar instead of "Soon".
+- A brand-new athlete was greeted as "Good morning, New"; the dashboard now shows "Welcome to RaiderRecruit" until a name is entered.
+- The mobile demo strip wrapped, and stat-tile and quick-tool labels truncated.
+- A camp registration deadline appeared twice in the coordinator's upcoming list.
+- Sidebar labels truncated next to their status tags (sidebar widened to 272px).
+- SQL: a column-level `REVOKE` doesn't override a table-level grant, so `athletes` now re-grants UPDATE only on editable columns. Assignment review fields are guarded by a trigger, because column grants apply per role, not per user.
+
+### Known limitations
+- Demo data lives in browser storage. It isn't secure, isn't synced across devices, and anyone using the browser can edit it.
+- Authorization in demo mode runs only in the browser. Server-side enforcement arrives with the database connection.
+- The collapsible sidebar, visibility-choice saving, notification category filters, and tracker search, filters and sorting are implemented but not covered by automated tests.
+- A strict Content-Security-Policy with nonces is deferred to Phase 10. The inline theme script would need a nonce.
+- Charts use a single hue; a texture fallback for forced-colors and print modes is not implemented yet.
+
+### Shareable preview
+- Vercel deployment was blocked because the saved Vercel token is invalid. Added `npm run build:preview`, which builds a single-file version of the demo (Vite with shims for `next/link` and `next/navigation`, and hash routing), and published it as a claude.ai artifact.
+- The demo store now falls back to in-memory storage when `localStorage` is blocked (sandboxed frames, some private-browsing modes).
+- Tested in a browser: direct load, hash deep links surviving a reload, back navigation, the coordinator's athlete record deep link, and onboarding inside a sandboxed frame with storage blocked.
+
+## 2026-11-28 — Email Center (Phase 6, sandbox mode)
+
+### Built
+- **Template engine** (`src/lib/email/templates.ts`): 12 templates written for high school athletes. They fill in `{{variables}}` from the profile and tracker. Lines that reference missing details are removed, missing required details are reported, academic details appear only on explicit opt-in, and only verified measurements are included. No AI service is involved.
+- **Rules** (`src/lib/email/rules.ts`): duplicate prevention (same template in progress, or sent within 14 days), fit warnings (a second introduction, or a follow-up to a school never contacted), "no longer pursuing" blocks, batch and daily limits, approval policy, and single-recipient `mailto:` links.
+- **Athlete Email Center**: three tabs.
+  - Compose: template → schools from the tracker → details → one editable, personalized preview per coach, each requiring "I reviewed this email".
+  - Outbox: changes requested, ready (copy, open in email app, "I sent it"), waiting for approval, and sent history.
+  - Templates: library with a live preview of each.
+- **Logging an email as sent** adds the interaction to the tracker, advances the status, updates the last-contact date, and schedules the follow-up reminder that drives What You Need To Do Next.
+- **Coordinator Email Management**: approval queue (approve, or return with a note), template editor (live preview, variable chips, unknown-variable validation, reset to default), sending rules, and a program email log. Approvals, returns and template edits are written to the audit log.
+- **Dashboard**: overdue follow-ups now open a pre-filled follow-up draft. Ready and returned emails appear as next actions. The coordinator dashboard shows an alert when emails are waiting for approval.
+- **Database**: `db/migrations/0002_email_center.sql` adds `email_messages`, `program_email_settings` and `email_template_overrides`, with RLS. A workflow trigger enforces approval, review rights, transitions and the daily limit. A unique in-flight index prevents duplicates. Only the service role can enable sending.
+- **Demo data** is now version 2, with Marcus's email history matching his tracker and two introductions waiting for approval. Version 1 browser data is migrated in place, not wiped.
+
+### Tested
+- `npm test`: 38/38 (15 new email tests).
+- `npm run db:check`: 60/60 (24 new email checks).
+- `npm run test:e2e`: 26/26 (5 new email workflow checks across both roles).
+- Phone width (375px): all email screens have no horizontal overflow. Fixed segmented tabs wrapping and a cramped action bar.
+
+### Still blocked
+- Sending directly from RaiderRecruit, delivery status and response tracking need a district-approved email integration with delegated sign-in.
+
+## 2026-11-28 — Installable web app on GitHub Pages
+
+- Added `npm run build:app`, which builds the demo as an installable web app into `raiderrecruit/app/`: a single-file app plus `manifest.webmanifest`, home-screen icons and standalone display. The repository publishes GitHub Pages from `main`, so it's served at https://tresterling003.github.io/tresterlingiii/raiderrecruit/app/ once merged, the same way Character Creator and Voice Quest are hosted.
+- Tested under the same sub-path: the manifest and all icons load, sign-in works, hash deep links survive a reload, and there are no page errors at phone width.

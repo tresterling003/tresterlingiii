@@ -1,0 +1,341 @@
+/**
+ * RaiderRecruit domain types.
+ *
+ * These mirror the proposed PostgreSQL schema in db/migrations (camelCase here,
+ * snake_case in SQL). The demo store and the future database-backed
+ * repository both speak these types, so pages do not change when real
+ * infrastructure is connected.
+ */
+
+export type Role = "athlete" | "coordinator" | "assistant_coach" | "parent";
+
+export type GradeLevel = 9 | 10 | 11 | 12;
+
+export type PositionCode =
+  | "QB" | "RB" | "FB" | "WR" | "TE" | "OT" | "OG" | "C"
+  | "DT" | "DE" | "ILB" | "OLB" | "CB" | "S" | "K" | "P" | "LS" | "ATH";
+
+export type PositionGroup =
+  | "QB" | "RB" | "WR" | "TE" | "OL" | "DL" | "LB" | "CB" | "S" | "SPEC" | "ATH";
+
+export type Division = "FBS" | "FCS" | "D2" | "D3" | "NAIA" | "JUCO";
+
+export interface DemoUser {
+  id: string;
+  role: Role;
+  displayName: string;
+  /** Fictional address on a reserved .example domain. Never a real inbox. */
+  email: string;
+  title?: string;
+  athleteId?: string;
+  createdAt: string;
+  lastActiveAt: string;
+}
+
+/**
+ * A performance measurement. Athletes may enter a value, but only a
+ * coordinator can mark it verified. Changing the value clears verification.
+ */
+export interface Measurement {
+  value: number | null;
+  source: "self_reported" | "verified";
+  verifiedBy?: string;
+  verifiedOn?: string;
+}
+
+export type MeasurementKey = "forty" | "shuttle" | "vertical" | "broad";
+
+export interface AthleteBasic {
+  firstName: string;
+  lastName: string;
+  gradYear: number | null;
+  gradeLevel: GradeLevel | null;
+  primaryPosition: PositionCode | "";
+  secondaryPosition: PositionCode | "";
+  jerseyNumber: string;
+}
+
+export interface AthleteAthletic {
+  heightIn: number | null;
+  weightLb: number | null;
+  forty: Measurement;
+  shuttle: Measurement;
+  vertical: Measurement;
+  broad: Measurement;
+  stats: string;
+  awards: string;
+  varsityYears: number | null;
+  otherSports: string;
+}
+
+export type GpaScale = "4.0" | "5.0" | "6.0" | "100";
+export type EligibilityStatus = "" | "not_started" | "learning" | "registered" | "unsure";
+
+/** PRIVATE by default. Visible only to the athlete and authorized staff. */
+export interface AthleteAcademic {
+  gpa: number | null;
+  gpaScale: GpaScale;
+  intendedMajor: string;
+  academicInterests: string;
+  sat: number | null;
+  act: number | null;
+  eligibilityStatus: EligibilityStatus;
+}
+
+export type TravelPreference = "" | "close_to_home" | "in_state" | "regional" | "anywhere" | "unsure";
+export type AidImportance = "" | "essential" | "important" | "somewhat" | "unsure";
+
+export interface AthleteRecruiting {
+  hudlUrl: string;
+  highlightUrl: string;
+  socialX: string;
+  socialInstagram: string;
+  socialOther: string;
+  schoolsContacted: string;
+  existingInterest: string;
+  offers: string;
+  goals: string;
+  preferredLocations: string;
+  travelPreference: TravelPreference;
+  preferredDivisions: Division[];
+  aidImportance: AidImportance;
+  financialNotes: string;
+}
+
+export type ProfileSection = "basic" | "athletic" | "academic" | "recruiting";
+
+export type OnboardingStatus = "not_started" | "in_progress" | "complete";
+
+export interface Athlete {
+  id: string;
+  userId: string;
+  basic: AthleteBasic;
+  athletic: AthleteAthletic;
+  academic: AthleteAcademic;
+  recruiting: AthleteRecruiting;
+  /** Fields the athlete opted to show on a future public page. Default: none. */
+  publicFields: PublicFieldKey[];
+  onboarding: { status: OnboardingStatus; step: number; completedAt?: string };
+  createdAt: string;
+  updatedAt: string;
+  lastActiveAt: string;
+}
+
+export type PublicFieldKey =
+  | "name" | "gradYear" | "positions" | "jerseyNumber" | "heightWeight"
+  | "measurements" | "stats" | "awards" | "hudlUrl" | "highlightUrl"
+  | "socials" | "gpa" | "testScores" | "intendedMajor";
+
+export type RecruitingStatus =
+  | "interested" | "not_contacted" | "contacted" | "awaiting_response"
+  | "follow_up_due" | "coach_responded" | "active_communication"
+  | "recruiting_interest" | "visit_scheduled" | "offer_received"
+  | "committed" | "no_longer_pursuing";
+
+export type Channel =
+  | "email" | "social_dm" | "phone" | "text" | "in_person" | "camp" | "questionnaire" | "other";
+
+export interface Interaction {
+  id: string;
+  on: string; // YYYY-MM-DD
+  channel: Channel;
+  direction: "outbound" | "inbound";
+  summary: string;
+}
+
+export interface ContactRecord {
+  id: string;
+  athleteId: string;
+  schoolName: string;
+  division: Division;
+  city: string;
+  state: string;
+  /** Demo records reference fictional schools and coaches only. */
+  isSample: true;
+  coachName: string;
+  coachPosition: string;
+  coachEmail: string;
+  contactVerified: boolean;
+  status: RecruitingStatus;
+  firstContactedOn: string | null;
+  lastContactedOn: string | null;
+  method: Channel | null;
+  followUpOn: string | null;
+  questionnaire: "not_started" | "submitted" | "not_available";
+  campAttended: boolean;
+  visit: "none" | "requested" | "scheduled" | "completed";
+  interestLevel: "none" | "low" | "medium" | "high";
+  offer: boolean;
+  notes: string;
+  nextAction: string;
+  interactions: Interaction[];
+}
+
+export type NotificationCategory =
+  | "assignment" | "deadline" | "camp" | "follow_up" | "announcement" | "profile" | "system" | "roster";
+
+export interface AppNotification {
+  id: string;
+  recipientUserId: string;
+  title: string;
+  body: string;
+  category: NotificationCategory;
+  priority: "normal" | "high";
+  createdAt: string;
+  readAt: string | null;
+  href?: string;
+  /** Every Phase 1 notification is demonstration content, never delivered. */
+  demo: true;
+}
+
+export interface Announcement {
+  id: string;
+  title: string;
+  body: string;
+  author: string;
+  audienceLabel: string;
+  createdAt: string;
+  priority: "normal" | "high";
+}
+
+export interface Deadline {
+  id: string;
+  /** null = applies to every athlete in the audience */
+  athleteId: string | null;
+  gradeLevels: GradeLevel[] | null;
+  title: string;
+  dueOn: string;
+  category: "assignment" | "camp" | "academic" | "application" | "testing" | "questionnaire";
+  href?: string;
+}
+
+export interface Assignment {
+  id: string;
+  title: string;
+  description: string;
+  dueOn: string;
+  gradeLevels: GradeLevel[] | null;
+  completedBy: string[];
+  createdAt: string;
+}
+
+export interface Camp {
+  id: string;
+  name: string;
+  host: string;
+  division: Division;
+  city: string;
+  state: string;
+  startsOn: string;
+  registrationDeadline: string;
+  /** USD. 0 = free. Costs are external expenses paid to the official provider. */
+  cost: number;
+  positions: string;
+  isSample: true;
+}
+
+export interface WeeklyGoal {
+  id: string;
+  athleteId: string;
+  label: string;
+  target: number;
+  current: number;
+}
+
+export interface ActivityEvent {
+  id: string;
+  athleteId: string;
+  type: "contact_logged" | "coach_response" | "offer" | "commitment" | "profile_updated" | "onboarding_complete" | "assignment_complete" | "measurement_verified";
+  summary: string;
+  at: string;
+}
+
+export interface AuditEntry {
+  id: string;
+  actorUserId: string;
+  action: string;
+  targetAthleteId: string | null;
+  detail: string;
+  at: string;
+}
+
+export interface DemoState {
+  version: number;
+  seededAt: string;
+  users: DemoUser[];
+  athletes: Athlete[];
+  contacts: ContactRecord[];
+  notifications: AppNotification[];
+  announcements: Announcement[];
+  deadlines: Deadline[];
+  assignments: Assignment[];
+  camps: Camp[];
+  weeklyGoals: WeeklyGoal[];
+  /** Roadmap milestone ids each athlete has completed (Phase 2 makes this interactive). */
+  roadmapProgress: Record<string, string[]>;
+  activity: ActivityEvent[];
+  audit: AuditEntry[];
+  /** Email Center (sandbox: RaiderRecruit never transmits these). */
+  emails: EmailMessage[];
+  emailSettings: EmailSettings;
+  /** Coordinator edits to the default template wording, keyed by template id. */
+  templateOverrides: Record<string, TemplateOverride>;
+}
+
+export type EmailTemplateId =
+  | "intro" | "follow_up" | "film_update" | "stats_update" | "camp_intro" | "camp_thanks"
+  | "visit_request" | "academic" | "athletic" | "continued_interest" | "thank_you" | "commitment";
+
+/**
+ * Lifecycle of a prepared recruiting email:
+ *   pending_approval → (approved → ready) | returned
+ *   ready → sent_manual (athlete sent it from their own email and logged it)
+ * "sent" through RaiderRecruit is not possible until an approved email
+ * integration is enabled.
+ */
+export type EmailStatus = "pending_approval" | "returned" | "ready" | "sent_manual" | "discarded";
+
+export interface EmailMessage {
+  id: string;
+  athleteId: string;
+  contactId: string;
+  templateId: EmailTemplateId;
+  batchId: string;
+  to: { name: string; email: string; school: string };
+  subject: string;
+  body: string;
+  status: EmailStatus;
+  createdAt: string;
+  updatedAt: string;
+  reviewedBy?: string;
+  reviewedAt?: string;
+  reviewNote?: string;
+  sentAt?: string;
+  followUpOn?: string;
+}
+
+export interface EmailSettings {
+  /** Which emails need coordinator approval before they're ready. */
+  approval: "none" | "introductions" | "all";
+  /** Max personalized emails in one batch. */
+  batchLimit: number;
+  /** Max emails an athlete may prepare per day. */
+  dailyLimit: number;
+  /** Days after sending before a follow-up reminder is due. */
+  followUpDays: number;
+  /** Always false until the district approves an email integration. */
+  sendingEnabled: false;
+}
+
+export interface TemplateOverride {
+  subject: string;
+  body: string;
+  updatedAt: string;
+  updatedBy: string;
+}
+
+export interface Session {
+  userId: string;
+  startedAt: string;
+  mode: "demo";
+}
