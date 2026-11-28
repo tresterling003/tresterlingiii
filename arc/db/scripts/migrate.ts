@@ -35,6 +35,14 @@ async function migrate(url: string) {
         throw new Error(`migration ${f} failed: ${(e as Error).message}`);
       }
     }
+    // If the database has the restricted app role from the other app on this account, let it use arc.
+    const app = await client.query("select 1 from pg_roles where rolname = 'rival_app'");
+    if (app.rowCount) {
+      await client.query("grant usage on schema arc to rival_app");
+      await client.query("grant select, insert, update, delete on all tables in schema arc to rival_app");
+      await client.query("grant usage, select on all sequences in schema arc to rival_app");
+      console.log("granted arc access to rival_app");
+    }
   } finally {
     await client.end();
   }

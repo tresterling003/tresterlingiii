@@ -54,6 +54,10 @@ Last run: 30/30 passed (Next.js production build, Postgres 16).
 
 ## Deploy on Vercel (free)
 
+**From a Claude Code session with Vercel connected:** `node arc/scripts/deploy-vercel.mjs` does all of the steps below (reusing the database already on the account, in a separate `arc` schema) and prints the live link and the setup code.
+
+**By hand:**
+
 1. vercel.com → **Add New → Project** → import `tresterlingiii` → **Root Directory: `arc`** → Deploy.
 2. Project → **Storage → Create → Neon (Postgres)** → connect it to the project (this sets `DATABASE_URL`).
 3. Project → **Settings → Environment Variables**:
