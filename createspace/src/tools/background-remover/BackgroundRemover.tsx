@@ -27,6 +27,8 @@ import {
   dominantBorderColor,
   feather,
   fitSize,
+  focusMainSubject,
+  guidedRefine,
   keptShare,
   KEEP,
   paintStroke,
@@ -35,7 +37,7 @@ import {
   selectSimilar,
   toleranceToDistance,
 } from './maskOps';
-import { detectSubject, loadSegmenter } from './segment';
+import { detectSubject, isLoaded, loadSegmenter, refineRadius, type Quality } from './segment';
 
 const MAX_SIDE = 2500;
 const HISTORY = 15;
@@ -88,6 +90,15 @@ export default function BackgroundRemover() {
   const [custom, setCustom] = useState('#ff6b4a');
   const [comparing, setComparing] = useState(false);
   const [ai, setAi] = useState<'idle' | 'loading' | 'running' | 'error'>('idle');
+  const [loadPct, setLoadPct] = useState(0);
+  const [quality, setQuality] = useState<Quality>(() => {
+    // Default to the best model unless the device signals it is low on memory or data.
+    const nav = navigator as Navigator & { deviceMemory?: number; connection?: { saveData?: boolean } };
+    return nav.connection?.saveData || (nav.deviceMemory ?? 8) <= 2 ? 'fast' : 'best';
+  });
+  const [focus, setFocus] = useState(true);
+  /** The AI's raw answer, kept so settings can be changed without running it again. */
+  const rawProb = useRef<{ prob: Uint8Array; quality: Quality } | null>(null);
   const [method, setMethod] = useState<'none' | 'ai' | 'color'>('none');
   const [saveBlob, setSaveBlob] = useState<{ blob: Blob; name: string } | null>(null);
 
@@ -186,31 +197,59 @@ export default function BackgroundRemover() {
     [tolerance],
   );
 
-  const runAi = useCallback(async (image: Loaded) => {
-    setError('');
-    setAi('loading');
-    try {
-      await loadSegmenter();
-      setAi('running');
-      await new Promise((r) => setTimeout(r, 30)); // let the "Detecting…" message paint
-      const p = await detectSubject(image.canvas);
-      prob.current = p;
-      base.current = refineProbability(p, cleanupRef.current);
-      setMethod('ai');
-      commit();
-      setAi('idle');
-      setNotice('Subject detected. Use the brushes to fix any spots it missed.');
-    } catch {
-      setAi('error');
-      // Fall back to the color method when the image has a plain backdrop.
-      const { share } = dominantBorderColor(image.rgba, image.w, image.h);
-      if (share > 0.6) {
-        removePlain(image, true);
-        setNotice('Automatic subject detection isn’t available here, so the plain background was removed by color instead.');
-      } else setNotice('Automatic subject detection isn’t available here. Use “Remove plain background”, the color picker or the brushes.');
-    }
+  /** Clean up the AI's answer: keep the main subject, fill gaps, snap edges to the photo. */
+  const postProcess = (image: Loaded, raw: Uint8Array, q: Quality, focusOn: boolean) => {
+    const focused = focusOn ? focusMainSubject(raw, image.w, image.h) : raw;
+    return guidedRefine(focused, image.rgba, image.w, image.h, refineRadius(q, image.w, image.h));
+  };
+
+  const runAi = useCallback(
+    async (image: Loaded, q: Quality = qualityRef.current) => {
+      setError('');
+      setLoadPct(0);
+      setAi(isLoaded(q) ? 'running' : 'loading');
+      try {
+        await loadSegmenter(q, setLoadPct);
+        setAi('running');
+        await new Promise((r) => setTimeout(r, 30)); // let the "Detecting…" message paint
+        const raw = await detectSubject(image.canvas, q);
+        rawProb.current = { prob: raw, quality: q };
+        prob.current = postProcess(image, raw, q, focusRef.current);
+        base.current = refineProbability(prob.current, cleanupRef.current);
+        setMethod('ai');
+        commit();
+        setAi('idle');
+        setNotice('Subject detected. Use the brushes to fix any spots it missed.');
+      } catch {
+        if (q === 'best') {
+          // The large model may not fit in memory on some devices: try the fast one.
+          setQuality('fast');
+          setNotice('The best-quality detector couldn’t run on this device, so the fast one was used.');
+          return runAi(image, 'fast');
+        }
+        setAi('error');
+        const { share } = dominantBorderColor(image.rgba, image.w, image.h);
+        if (share > 0.6) {
+          removePlain(image, true);
+          setNotice('Automatic subject detection isn’t available here, so the plain background was removed by color instead.');
+        } else setNotice('Automatic subject detection isn’t available here. Use “Remove plain background”, the color picker or the brushes.');
+      }
+    },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [removePlain]);
+    [removePlain],
+  );
+  const qualityRef = useRef(quality);
+  qualityRef.current = quality;
+  const focusRef = useRef(focus);
+  focusRef.current = focus;
+  const changeFocus = (on: boolean) => {
+    setFocus(on);
+    if (img && rawProb.current) {
+      prob.current = postProcess(img, rawProb.current.prob, rawProb.current.quality, on);
+      base.current = refineProbability(prob.current, cleanup);
+      commit();
+    }
+  };
 
   const cleanupRef = useRef(cleanup);
   cleanupRef.current = cleanup;
@@ -388,7 +427,27 @@ export default function BackgroundRemover() {
           <Button variant="primary" className="mt-5" onClick={() => fileInput.current?.click()}>
             <ImagePlus aria-hidden="true" /> Choose image
           </Button>
-          <p className="mt-5 flex items-center justify-center gap-1.5 text-xs font-bold text-muted">
+          <div role="radiogroup" aria-label="Detection quality" className="mx-auto mt-5 grid max-w-64 grid-cols-2 gap-1 rounded-full bg-surface-2 p-1">
+            {(
+              [
+                ['best', 'Best quality'],
+                ['fast', 'Fast'],
+              ] as const
+            ).map(([q, label]) => (
+              <button
+                key={q}
+                type="button"
+                role="radio"
+                aria-checked={quality === q}
+                onClick={() => setQuality(q)}
+                className={cn('h-8 rounded-full text-xs font-bold', quality === q ? 'bg-surface text-fg shadow-card' : 'text-muted hover:text-fg')}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <p className="mt-1.5 text-xs text-muted">{quality === 'best' ? 'Most accurate; downloads 46 MB the first time.' : 'Quicker and lighter, less precise.'}</p>
+          <p className="mt-4 flex items-center justify-center gap-1.5 text-xs font-bold text-muted">
             <ShieldCheck className="size-4" aria-hidden="true" /> Processed on your device. Your image isn’t uploaded.
           </p>
           {error && (
@@ -457,7 +516,13 @@ export default function BackgroundRemover() {
             <div role="status" className="absolute inset-0 grid place-items-center bg-black/35 text-sm font-extrabold text-white">
               <span className="flex items-center gap-2 rounded-full bg-black/60 px-4 py-2">
                 <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
-                {ai === 'loading' ? 'Loading the detector (first time only)…' : 'Detecting the subject…'}
+                {ai === 'loading'
+                  ? quality === 'best'
+                    ? `Downloading the best-quality detector (one time, 46 MB)… ${Math.round(loadPct * 100)}%`
+                    : 'Loading the detector (first time only)…'
+                  : quality === 'best'
+                    ? 'Detecting the subject (this can take a few seconds)…'
+                    : 'Detecting the subject…'}
               </span>
             </div>
           )}
@@ -474,9 +539,42 @@ export default function BackgroundRemover() {
 
       <aside aria-label="Background Remover controls" className="space-y-4">
         <Group title="1. Remove the background">
+          <div role="radiogroup" aria-label="Detection quality" className="grid grid-cols-2 gap-1.5 rounded-full bg-surface-2 p-1">
+            {(
+              [
+                ['best', 'Best'],
+                ['fast', 'Fast'],
+              ] as const
+            ).map(([q, label]) => (
+              <button
+                key={q}
+                type="button"
+                role="radio"
+                aria-checked={quality === q}
+                onClick={() => {
+                  if (q === quality) return;
+                  setQuality(q);
+                  if (method === 'ai') runAi(img, q);
+                }}
+                className={cn('h-9 rounded-full text-sm font-bold', quality === q ? 'bg-surface text-fg shadow-card' : 'text-muted hover:text-fg')}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <p className="-mt-1 px-1 text-xs text-muted">
+            {quality === 'best' ? 'Most accurate. Downloads 46 MB the first time.' : 'Quicker and lighter, less precise.'}
+          </p>
+          <label className="flex items-start gap-2 px-1 text-sm font-bold">
+            <input type="checkbox" checked={focus} onChange={(e) => changeFocus(e.target.checked)} className="mt-0.5 size-4 accent-[var(--color-brand)]" />
+            <span>
+              Focus on the main subject
+              <span className="block text-xs font-normal text-muted">Removes stray bits and fills small gaps</span>
+            </span>
+          </label>
           <div className="grid gap-2">
-            <Button variant={method === 'ai' ? 'primary' : 'secondary'} onClick={() => runAi(img)} disabled={ai === 'loading' || ai === 'running'}>
-              <ScanSearch aria-hidden="true" /> Detect subject
+            <Button variant={method === 'ai' ? 'primary' : 'secondary'} onClick={() => runAi(img, quality)} disabled={ai === 'loading' || ai === 'running'}>
+              <ScanSearch aria-hidden="true" /> {method === 'ai' ? 'Detect again' : 'Detect subject'}
             </Button>
             <Button variant={method === 'color' ? 'primary' : 'secondary'} onClick={() => removePlain(img)}>
               <Wand2 aria-hidden="true" /> Remove plain background

@@ -1,85 +1,134 @@
 /**
  * Automatic subject detection, running entirely in the browser (the image is never uploaded).
  *
- * Model: U²-Net-p ("u2netp", ~4.6 MB, Apache-2.0) from the U-2-Net project, run with
- * ONNX Runtime Web (MIT) on WebAssembly. Both are bundled with CreateSpace, so nothing is
- * downloaded from other websites and no API keys are needed. They load only when used.
+ * Two models, both bundled with CreateSpace (no downloads from other sites, no API keys) and
+ * loaded only when used, run with ONNX Runtime Web (MIT) on WebAssembly:
+ * - "best": ISNet general-use (Apache-2.0, from the DIS project), weights stored as 8-bit to cut
+ *   its size from 178 MB to 46 MB. Much better at finding the main subject. Slower.
+ * - "fast": U²-Net-p (Apache-2.0, from the U-2-Net project), 4.6 MB. Quick, less precise.
  */
+export type Quality = 'best' | 'fast';
 
-const SIZE = 320;
-const MEAN = [0.485, 0.456, 0.406];
-const STD = [0.229, 0.224, 0.225];
+interface ModelSpec {
+  size: number;
+  mean: number[];
+  std: number[];
+  /** Load the model's bytes, reporting progress (0–1). */
+  bytes: (progress: (p: number) => void) => Promise<Uint8Array>;
+}
+
+const decode = (b64: string): Uint8Array => {
+  const bin = atob(b64.slice(b64.indexOf(',') + 1)); // tolerates a data: URL prefix
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+};
+
+const ISNET_PARTS = [
+  () => import('virtual:model-part:src/tools/background-remover/models/isnet-general-use.q8.onnx:0:4'),
+  () => import('virtual:model-part:src/tools/background-remover/models/isnet-general-use.q8.onnx:1:4'),
+  () => import('virtual:model-part:src/tools/background-remover/models/isnet-general-use.q8.onnx:2:4'),
+  () => import('virtual:model-part:src/tools/background-remover/models/isnet-general-use.q8.onnx:3:4'),
+];
+
+const MODELS: Record<Quality, ModelSpec> = {
+  best: {
+    size: 1024,
+    mean: [0.5, 0.5, 0.5],
+    std: [1, 1, 1],
+    bytes: async (progress) => {
+      const parts: Uint8Array[] = [];
+      for (let i = 0; i < ISNET_PARTS.length; i++) {
+        parts.push(decode((await ISNET_PARTS[i]()).default));
+        progress((i + 1) / ISNET_PARTS.length);
+      }
+      const all = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+      let at = 0;
+      for (const p of parts) all.set(p, at), (at += p.length);
+      return all;
+    },
+  },
+  fast: {
+    size: 320,
+    mean: [0.485, 0.456, 0.406],
+    std: [0.229, 0.224, 0.225],
+    bytes: async (progress) => {
+      const { default: dataUrl } = await import('./models/u2netp.onnx?inline');
+      progress(1);
+      return decode(dataUrl);
+    },
+  },
+};
 
 type Ort = typeof import('onnxruntime-web/wasm');
-let sessionPromise: Promise<{ ort: Ort; session: import('onnxruntime-web/wasm').InferenceSession }> | null = null;
+type Session = import('onnxruntime-web/wasm').InferenceSession;
+let ortPromise: Promise<Ort> | null = null;
+const sessions: Partial<Record<Quality, Promise<Session>>> = {};
 
-/** Load the engine and model once (about 20 MB the first time). */
-export function loadSegmenter() {
-  if (!sessionPromise) {
-    sessionPromise = (async () => {
-      const [ort, wasmUrl] = await Promise.all([
-        import('onnxruntime-web/wasm'),
-        import('onnxruntime-web/ort-wasm-simd-threaded.wasm?url').then((m) => m.default),
-      ]);
-      ort.env.wasm.numThreads = 1; // threads need special server headers that most hosts don't send
-      ort.env.wasm.proxy = false;
-      ort.env.wasm.wasmPaths = { wasm: wasmUrl };
-      // The model is packaged inside a JavaScript file (as base64 text) so every host can serve it.
-      const { default: dataUrl } = await import('./models/u2netp.onnx?inline');
-      const session = await ort.InferenceSession.create(decodeDataUrl(dataUrl), { executionProviders: ['wasm'] });
-      return { ort, session };
-    })().catch((e) => {
-      sessionPromise = null; // allow a retry
-      throw e;
-    });
-  }
-  return sessionPromise;
+function loadOrt() {
+  ortPromise ??= (async () => {
+    const [ort, wasmUrl] = await Promise.all([
+      import('onnxruntime-web/wasm'),
+      import('onnxruntime-web/ort-wasm-simd-threaded.wasm?url').then((m) => m.default),
+    ]);
+    ort.env.wasm.numThreads = 1; // threads need special server headers that most hosts don't send
+    ort.env.wasm.proxy = false;
+    ort.env.wasm.wasmPaths = { wasm: wasmUrl };
+    return ort;
+  })().catch((e) => {
+    ortPromise = null;
+    throw e;
+  });
+  return ortPromise;
 }
 
-function decodeDataUrl(url: string): Uint8Array {
-  const bin = atob(url.slice(url.indexOf(',') + 1));
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return bytes;
+/** Load a model once. `progress` reports download progress (0–1). */
+export function loadSegmenter(quality: Quality, progress: (p: number) => void = () => {}) {
+  sessions[quality] ??= (async () => {
+    const ort = await loadOrt();
+    const bytes = await MODELS[quality].bytes(progress);
+    return ort.InferenceSession.create(bytes, { executionProviders: ['wasm'] });
+  })().catch((e) => {
+    delete sessions[quality];
+    throw e;
+  });
+  return sessions[quality]!;
 }
 
-/**
- * Returns a "probability of subject" map (0–255) at the image's own size.
- * `source` is the image drawn on a canvas.
- */
-export async function detectSubject(source: HTMLCanvasElement): Promise<Uint8Array> {
-  const { ort, session } = await loadSegmenter();
+export const isLoaded = (quality: Quality) => quality in sessions;
+
+/** "Probability of subject" map (0–255) at the image's own size. */
+export async function detectSubject(source: HTMLCanvasElement, quality: Quality): Promise<Uint8Array> {
+  const ort = await loadOrt();
+  const session = await loadSegmenter(quality);
+  const { size: S, mean, std } = MODELS[quality];
   const { width: w, height: h } = source;
 
-  // 1. Shrink to the model's input size.
   const small = document.createElement('canvas');
-  small.width = SIZE;
-  small.height = SIZE;
+  small.width = S;
+  small.height = S;
   const sctx = small.getContext('2d', { willReadFrequently: true })!;
-  sctx.drawImage(source, 0, 0, SIZE, SIZE);
-  const px = sctx.getImageData(0, 0, SIZE, SIZE).data;
+  sctx.imageSmoothingQuality = 'high';
+  sctx.drawImage(source, 0, 0, S, S);
+  const px = sctx.getImageData(0, 0, S, S).data;
 
-  // 2. Normalize like the model was trained (scale by the brightest value, then mean/std).
   let max = 1;
   for (let i = 0; i < px.length; i += 4) max = Math.max(max, px[i], px[i + 1], px[i + 2]);
-  const input = new Float32Array(3 * SIZE * SIZE);
-  for (let i = 0, p = 0; p < SIZE * SIZE; i += 4, p++)
-    for (let c = 0; c < 3; c++) input[c * SIZE * SIZE + p] = (px[i + c] / max - MEAN[c]) / STD[c];
+  const input = new Float32Array(3 * S * S);
+  for (let i = 0, p = 0; p < S * S; i += 4, p++) for (let c = 0; c < 3; c++) input[c * S * S + p] = (px[i + c] / max - mean[c]) / std[c];
 
-  // 3. Run the model.
-  const feeds = { [session.inputNames[0]]: new ort.Tensor('float32', input, [1, 3, SIZE, SIZE]) };
-  const result = await session.run(feeds);
+  const result = await session.run({ [session.inputNames[0]]: new ort.Tensor('float32', input, [1, 3, S, S]) });
   const out = result[session.outputNames[0]].data as Float32Array;
 
-  // 4. Stretch to 0–255 and scale back up smoothly to the image size.
   let lo = Infinity;
   let hi = -Infinity;
-  for (const v of out) (lo = Math.min(lo, v)), (hi = Math.max(hi, v));
+  for (let i = 0; i < S * S; i++) (lo = Math.min(lo, out[i])), (hi = Math.max(hi, out[i]));
   const range = hi - lo || 1;
-  const maskImg = sctx.createImageData(SIZE, SIZE);
-  for (let p = 0; p < SIZE * SIZE; p++) {
+  const maskImg = sctx.createImageData(S, S);
+  for (let p = 0; p < S * S; p++) {
     const v = Math.round(((out[p] - lo) / range) * 255);
-    maskImg.data.set([v, v, v, 255], p * 4);
+    maskImg.data[p * 4] = maskImg.data[p * 4 + 1] = maskImg.data[p * 4 + 2] = v;
+    maskImg.data[p * 4 + 3] = 255;
   }
   sctx.putImageData(maskImg, 0, 0);
   const big = document.createElement('canvas');
@@ -94,3 +143,7 @@ export async function detectSubject(source: HTMLCanvasElement): Promise<Uint8Arr
   for (let p = 0; p < w * h; p++) prob[p] = up[p * 4];
   return prob;
 }
+
+/** Guided-filter radius for edge refinement: roughly how blurry the upscaled mask is. */
+export const refineRadius = (quality: Quality, w: number, h: number) =>
+  Math.min(16, Math.max(2, Math.round((Math.max(w, h) / MODELS[quality].size) * 2)));

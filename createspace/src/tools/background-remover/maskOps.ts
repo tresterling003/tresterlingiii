@@ -202,3 +202,139 @@ export function fitSize(w: number, h: number, maxSide: number) {
   const scale = Math.min(1, maxSide / Math.max(w, h));
   return { w: Math.max(1, Math.round(w * scale)), h: Math.max(1, Math.round(h * scale)), scaled: scale < 1 };
 }
+
+// ---------------------------------------------------------------------------
+// Main-subject focus and edge refinement (applied to the AI's output)
+// ---------------------------------------------------------------------------
+
+/** Label 4-connected regions where `on(i)` is true. Returns labels (0 = none) and each region's size. */
+export function labelRegions(w: number, h: number, on: (i: number) => boolean) {
+  const labels = new Int32Array(w * h);
+  const sizes: number[] = [0];
+  const touchesEdge: boolean[] = [false];
+  const stack = new Int32Array(w * h);
+  let next = 1;
+  for (let start = 0; start < w * h; start++) {
+    if (labels[start] || !on(start)) continue;
+    let top = 0;
+    let size = 0;
+    let edge = false;
+    stack[top++] = start;
+    labels[start] = next;
+    while (top) {
+      const i = stack[--top];
+      size++;
+      const x = i % w;
+      const y = (i - x) / w;
+      if (x === 0 || y === 0 || x === w - 1 || y === h - 1) edge = true;
+      if (x > 0 && !labels[i - 1] && on(i - 1)) (labels[i - 1] = next), (stack[top++] = i - 1);
+      if (x < w - 1 && !labels[i + 1] && on(i + 1)) (labels[i + 1] = next), (stack[top++] = i + 1);
+      if (y > 0 && !labels[i - w] && on(i - w)) (labels[i - w] = next), (stack[top++] = i - w);
+      if (y < h - 1 && !labels[i + w] && on(i + w)) (labels[i + w] = next), (stack[top++] = i + w);
+    }
+    sizes.push(size);
+    touchesEdge.push(edge);
+    next++;
+  }
+  return { labels, sizes, touchesEdge };
+}
+
+/**
+ * Keep the main subject: the biggest detected region plus any other region at least
+ * `keepRatio` of its size (so two people side by side both stay). Smaller islands — stray bits
+ * of background the AI picked up — are removed. Then small holes inside the subject (spots the
+ * AI wrongly dropped, smaller than `holeRatio` of the subject) are filled in.
+ * Works on a 0–255 probability map and returns a new one.
+ */
+export function focusMainSubject(
+  prob: Uint8Array,
+  w: number,
+  h: number,
+  { keepRatio = 0.15, holeRatio = 0.02, fillHoles = true, haloPx = Math.max(3, Math.round(Math.max(w, h) / 160)) } = {},
+): Uint8Array {
+  const out = prob.slice();
+  const fg = labelRegions(w, h, (i) => prob[i] >= 128);
+  if (fg.sizes.length <= 1) return out;
+  const biggest = Math.max(...fg.sizes.slice(1));
+  const keep = fg.sizes.map((s, l) => l > 0 && s >= biggest * keepRatio);
+  let subjectArea = 0;
+  const core = new Float32Array(w * h);
+  for (let i = 0; i < out.length; i++) {
+    const l = fg.labels[i];
+    if (l && !keep[l]) out[i] = 0;
+    else if (l) (subjectArea++, (core[i] = 1));
+  }
+  // Faint, uncertain areas are only allowed as a thin edge around the solid subject;
+  // anything faint further out (e.g. a patterned backdrop next to a shoulder) is removed.
+  const near = boxMean(core, w, h, haloPx);
+  for (let i = 0; i < out.length; i++) if (out[i] < 128 && near[i] === 0) out[i] = 0;
+  if (!fillHoles) return out;
+  const bg = labelRegions(w, h, (i) => out[i] < 128);
+  for (let i = 0; i < out.length; i++) {
+    const l = bg.labels[i];
+    if (l && !bg.touchesEdge[l] && bg.sizes[l] <= subjectArea * holeRatio) out[i] = 255;
+  }
+  return out;
+}
+
+/** Mean over a (2r+1)² window, edges clamped. */
+export function boxMean(src: Float32Array, w: number, h: number, r: number): Float32Array {
+  const tmp = new Float32Array(src.length);
+  const out = new Float32Array(src.length);
+  const n = 2 * r + 1;
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    let acc = 0;
+    for (let x = -r; x <= r; x++) acc += src[row + Math.min(w - 1, Math.max(0, x))];
+    for (let x = 0; x < w; x++) {
+      tmp[row + x] = acc / n;
+      acc += src[row + Math.min(w - 1, x + r + 1)] - src[row + Math.max(0, x - r)];
+    }
+  }
+  for (let x = 0; x < w; x++) {
+    let acc = 0;
+    for (let y = -r; y <= r; y++) acc += tmp[Math.min(h - 1, Math.max(0, y)) * w + x];
+    for (let y = 0; y < h; y++) {
+      out[y * w + x] = acc / n;
+      acc += tmp[Math.min(h - 1, y + r + 1) * w + x] - tmp[Math.max(0, y - r) * w + x];
+    }
+  }
+  return out;
+}
+
+/**
+ * Edge-aware refinement ("guided filter", He et al. 2010): reshapes the soft, low-resolution
+ * AI mask so its edges follow the real edges in the photo (hair, sleeves, fingers).
+ */
+export function guidedRefine(prob: Uint8Array, rgba: Uint8ClampedArray, w: number, h: number, r: number, eps = 2e-3): Uint8Array {
+  const n = w * h;
+  const I = new Float32Array(n);
+  const p = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    I[i] = (0.299 * rgba[i * 4] + 0.587 * rgba[i * 4 + 1] + 0.114 * rgba[i * 4 + 2]) / 255;
+    p[i] = prob[i] / 255;
+  }
+  const II = new Float32Array(n);
+  const Ip = new Float32Array(n);
+  for (let i = 0; i < n; i++) (II[i] = I[i] * I[i]), (Ip[i] = I[i] * p[i]);
+  const mI = boxMean(I, w, h, r);
+  const mP = boxMean(p, w, h, r);
+  const mII = boxMean(II, w, h, r);
+  const mIp = boxMean(Ip, w, h, r);
+  const a = new Float32Array(n);
+  const b = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const varI = mII[i] - mI[i] * mI[i];
+    const cov = mIp[i] - mI[i] * mP[i];
+    a[i] = cov / (varI + eps);
+    b[i] = mP[i] - a[i] * mI[i];
+  }
+  const mA = boxMean(a, w, h, r);
+  const mB = boxMean(b, w, h, r);
+  const out = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const q = mA[i] * I[i] + mB[i];
+    out[i] = q <= 0 ? 0 : q >= 1 ? 255 : Math.round(q * 255);
+  }
+  return out;
+}

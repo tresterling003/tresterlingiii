@@ -106,3 +106,69 @@ describe('AI mask refinement and edges', () => {
     expect(fitSize(800, 600, 2500)).toEqual({ w: 800, h: 600, scaled: false });
   });
 });
+
+import { focusMainSubject, guidedRefine, labelRegions } from './maskOps';
+
+describe('main-subject focus', () => {
+  /** 20×20 map with rectangles set to 255. */
+  const map = (rects: number[][]) => {
+    const m = new Uint8Array(400);
+    for (const [x0, y0, x1, y1] of rects) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) m[y * 20 + x] = 255;
+    return m;
+  };
+
+  it('labels regions and notes which touch the edge', () => {
+    const r = labelRegions(20, 20, (i) => map([[0, 0, 2, 2], [10, 10, 12, 12]])[i] > 0);
+    expect(r.sizes.slice(1).sort()).toEqual([9, 9]);
+    expect(r.touchesEdge.slice(1).sort()).toEqual([false, true]);
+  });
+
+  it('drops small stray islands but keeps the subject and other large regions', () => {
+    const m = map([[5, 5, 14, 14], [0, 0, 1, 1], [16, 2, 19, 9]]); // subject 100px, stray 4px, second subject 32px
+    const out = focusMainSubject(m, 20, 20);
+    expect(out[10 * 20 + 10]).toBe(255);
+    expect(out[0]).toBe(0); // stray removed
+    expect(out[5 * 20 + 17]).toBe(255); // 32% of the subject: kept
+  });
+
+  it('fills small holes inside the subject but not background touching the edge', () => {
+    const m = map([[3, 3, 16, 16]]);
+    m[10 * 20 + 10] = 0; // a missed pixel inside
+    const out = focusMainSubject(m, 20, 20);
+    expect(out[10 * 20 + 10]).toBe(255);
+    expect(out[0]).toBe(0);
+    expect(focusMainSubject(m, 20, 20, { fillHoles: false })[10 * 20 + 10]).toBe(0);
+  });
+});
+
+describe('edge refinement', () => {
+  it('snaps a blurry mask edge to the real edge in the image', () => {
+    const w = 40, h = 10;
+    const rgba = new Uint8ClampedArray(w * h * 4);
+    const prob = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const i = y * w + x;
+        rgba.set(x < 20 ? [240, 240, 240, 255] : [20, 20, 20, 255], i * 4); // sharp edge at x=20
+        prob[i] = Math.max(0, Math.min(255, Math.round(((x - 12) / 16) * 255))); // blurry ramp from x=12 to 28
+      }
+    const out = guidedRefine(prob, rgba, w, h, 4);
+    const row = 5 * w;
+    // a few pixels away from the edge the refined mask is much closer to 0 / 255 than the ramp
+    expect(out[row + 16]).toBeLessThan(prob[row + 16]);
+    expect(out[row + 24]).toBeGreaterThan(prob[row + 24]);
+  });
+});
+
+describe('faint halo', () => {
+  it('removes faint areas far from the subject but keeps a thin soft edge', () => {
+    const w = 40, h = 10;
+    const m = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) m[y * w + x] = x >= 20 ? 255 : 60; // subject on the right, faint junk on the left
+    const out = focusMainSubject(m, w, h, { haloPx: 3 });
+    expect(out[5 * w + 2]).toBe(0); // far faint junk removed
+    expect(out[5 * w + 18]).toBe(60); // thin edge kept
+    expect(out[5 * w + 30]).toBe(255);
+  });
+});

@@ -9,6 +9,14 @@ CreateSpace bundles the following open-source components.
 - License: Apache License 2.0
 - ONNX export as distributed by the rembg project (MIT) <https://github.com/danielgatis/rembg>
 
+## ISNet general-use model (Background Remover, "Best" quality)
+
+- File: `src/tools/background-remover/models/isnet-general-use.q8.onnx` (SHA-256 `1f513a69287e05c689834d7a04d10de21bd9dca43565fd5a0e962383a2d58b21`)
+- Model: IS-Net from "Highly Accurate Dichotomous Image Segmentation" (DIS), Xuebin Qin et al., ECCV 2022. <https://github.com/xuebinqin/DIS>
+- License: Apache License 2.0
+- Source file: `isnet-general-use.onnx` as distributed by the rembg project (MIT), SHA-256 `60920e99c45464f2ba57bee2ad08c919a52bbf852739e96947fbb4358c0d964a`.
+- Modification: weights quantized to 8-bit with ONNX Runtime's `quantize_dynamic` (QUInt8) to reduce size from 178 MB to 46 MB.
+
 ## ONNX Runtime Web
 
 - Package: `onnxruntime-web` (runs the model in the browser with WebAssembly)

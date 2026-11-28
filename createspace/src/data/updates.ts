@@ -9,9 +9,20 @@ export interface Update {
   highlights: string[];
 }
 
-export const APP_VERSION = '0.4.0';
+export const APP_VERSION = '0.4.1';
 
 export const UPDATES: Update[] = [
+  {
+    version: '0.4.1',
+    title: 'Sharper Background Remover',
+    date: '2026-11-28',
+    highlights: [
+      'New “Best” detector that’s much better at finding the main subject',
+      'Focus on the main subject: stray bits removed, small gaps filled',
+      'Edges now follow the real outline of hair, clothes and hands',
+      'Choose Best or Fast before you start',
+    ],
+  },
   {
     version: '0.4.0',
     title: 'Background Remover',

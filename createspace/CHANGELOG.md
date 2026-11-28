@@ -2,6 +2,14 @@
 
 All notable changes to CreateSpace. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.4.1] Sharper Background Remover (2026-11-28)
+
+### Added
+- "Best" detection quality using ISNet (8-bit weights, 46 MB, loaded once on demand), now the default; "Fast" keeps the small model. Choice available before loading an image. Falls back to Fast automatically if Best can't run.
+- Main-subject focus (on by default): keeps the main subject and any similarly large subjects, removes stray islands and faint areas beyond a thin edge, fills small holes.
+- Edge refinement (guided filter) so cut-out edges follow the real outline in the photo.
+- Build plugin that ships large model files as several script files any host can serve.
+
 ## [0.4.0] Background Remover (2026-11-25)
 
 ### Added

@@ -310,7 +310,7 @@ async function run(label, viewport) {
     'base64',
   );
   await page.getByTestId('image-input').first().setInputFiles({ name: 'portrait.png', mimeType: 'image/png', buffer: photo });
-  await page.getByText('Subject detected').waitFor({ timeout: 60000 });
+  await page.getByText('Subject detected').waitFor({ timeout: 120000 });
   const alphaAt = (x, y) => page.evaluate(([x, y]) => { const c = document.querySelector('[data-testid=stage]'); return c.getContext('2d').getImageData(x, y, 1, 1).data[3]; }, [x, y]);
   const waitAlpha = async (x, y, ok, what) => {
     const end = Date.now() + 4000; let a;
@@ -321,6 +321,19 @@ async function run(label, viewport) {
   await waitAlpha(320, 340, (a) => a === 255, 'subject kept');
   await shot(page, '07-bg-detected');
   check('Background Remover: AI detects the subject on a busy background (runs in the browser)');
+
+  // switch to the fast model, toggle main-subject focus, then back to best
+  const overlayGone = () => page.getByText(/Detecting the subject|Downloading the best/).waitFor({ state: 'detached', timeout: 120000 });
+  await page.getByRole('radio', { name: 'Fast', exact: true }).click();
+  await overlayGone();
+  await waitAlpha(320, 340, (a) => a === 255, 'fast model keeps the subject');
+  await waitAlpha(5, 5, (a) => a === 0, 'fast model removes the background');
+  await page.getByLabel(/Focus on the main subject/).uncheck();
+  await page.getByLabel(/Focus on the main subject/).check();
+  await page.getByRole('radio', { name: 'Best', exact: true }).click();
+  await overlayGone();
+  await waitAlpha(320, 340, (a) => a === 255, 'best model again');
+  check('switch between Best and Fast detection; main-subject focus toggles');
 
   // erase the head with a brush stroke, undo, then restore with the brush
   await page.getByRole('slider', { name: /Brush size/ }).fill('120');
