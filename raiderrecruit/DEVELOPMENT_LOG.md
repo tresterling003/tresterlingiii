@@ -72,3 +72,8 @@
 
 ### Still blocked
 - Sending directly from RaiderRecruit, delivery status and response tracking need a district-approved email integration with delegated sign-in.
+
+## 2026-11-28 — Installable web app on GitHub Pages
+
+- Added `npm run build:app`, which builds the demo as an installable web app into `raiderrecruit/app/`: a single-file app plus `manifest.webmanifest`, home-screen icons and standalone display. The repository publishes GitHub Pages from `main`, so it's served at https://tresterling003.github.io/tresterlingiii/raiderrecruit/app/ once merged, the same way Character Creator and Voice Quest are hosted.
+- Tested under the same sub-path: the manifest and all icons load, sign-in works, hash deep links survive a reload, and there are no page errors at phone width.

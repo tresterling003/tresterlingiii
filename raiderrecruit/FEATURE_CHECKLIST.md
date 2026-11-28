@@ -52,6 +52,7 @@ Statuses: **Planned** · **In Development** · **Implemented** · **Tested** · 
 | Proposed database schema with RLS | Tested | db: 36/36 policy checks |
 | Permissions + privacy documentation | Implemented | `docs/DATABASE.md` |
 | Production build | Tested | `npm run build` succeeds (31 routes) |
+| Installable web app build for GitHub Pages (`npm run build:app`, manifest + icons) | Tested | Browser check under the Pages sub-path (manifest, icons, deep links, reload) |
 | Shareable single-file preview (`npm run build:preview`) | Tested | Browser check: direct load, deep links, sandboxed frame with blocked storage |
 
 ## Phase 6 (early) — Email Center, sandbox mode
