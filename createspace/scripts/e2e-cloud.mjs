@@ -29,6 +29,7 @@ async function expectCount(locator, n, msg = '') {
 }
 
 async function run(label, viewport) {
+  void viewport;
   console.log(`\n${label} (${viewport.width}×${viewport.height})`);
   const ctx = await browser.newContext({ viewport, colorScheme: 'light' });
   await ctx.addInitScript(FAKE);
@@ -292,6 +293,85 @@ async function run(label, viewport) {
   const filesLeft = await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('fake-claude:assets') || '{}')).length);
   assert.equal(filesLeft, 0, 'deleting a contract removes its attached file');
   check('deleting a contract removes its attached file');
+
+  // ---------------- Content Calendar + Coming up ----------------
+  const isoIn = (n) => page.evaluate((o) => { const d = new Date(); d.setDate(d.getDate() + o); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }, n);
+  await page.goto(URL + '/tools/content-calendar');
+  await page.getByText('Nothing planned yet').waitFor();
+  const cal = page.getByRole('dialog');
+  // a post in two days
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await cal.getByRole('button', { name: 'Add', exact: true }).click();
+  await cal.getByText('Give it a short title.').waitFor();
+  await cal.getByLabel('Title').fill('Launch reel');
+  await cal.getByLabel('Date').fill(await isoIn(2));
+  await cal.getByLabel('Time (optional)').fill('18:00');
+  await cal.getByRole('button', { name: 'TikTok' }).click();
+  await cal.getByRole('button', { name: 'Add', exact: true }).click();
+  await cal.waitFor({ state: 'detached' });
+  await page.locator('ul[aria-label="Items on this day"] > li', { hasText: 'Launch reel' }).waitFor();
+  // an overdue deadline
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await cal.getByLabel('Title').fill('Send storyboard');
+  await cal.getByLabel('Date').fill(await isoIn(-1));
+  await cal.getByRole('button', { name: 'Deadline' }).click();
+  await cal.getByRole('button', { name: 'Add', exact: true }).click();
+  await cal.waitFor({ state: 'detached' });
+  await shot(page, '08-calendar');
+  check('Content Calendar: add items with validation, time, type and platform');
+
+  // Home shows them in Coming up (overdue first); Business Dashboard too
+  await page.goto(URL + '/');
+  const feed = page.locator('ul[aria-label="Coming up"] > li');
+  await expectCount(feed, 2);
+  assert.match(await feed.nth(0).innerText(), /Send storyboard[\s\S]*Overdue/);
+  assert.match(await feed.nth(1).innerText(), /Launch reel[\s\S]*In 2 days/);
+  await shot(page, '09-home-coming-up');
+  await page.goto(URL + '/tools/business-dashboard');
+  await page.locator('ul[aria-label="Coming up"] > li', { hasText: 'Launch reel' }).waitFor();
+  check('upcoming and overdue calendar items show on Home and in the Business Dashboard');
+
+  // List view: mark the deadline done → it leaves Coming up
+  await page.goto(URL + '/tools/content-calendar');
+  await page.getByRole('tab', { name: 'List' }).click();
+  await page.locator('ul[aria-label="Overdue items"] > li', { hasText: 'Send storyboard' }).waitFor();
+  await page.getByRole('button', { name: 'Mark Send storyboard done' }).click();
+  await expectCount(page.locator('ul[aria-label="Overdue items"] > li'), 0);
+  await page.goto(URL + '/');
+  await expectCount(page.locator('ul[aria-label="Coming up"] > li'), 1);
+  check('marking an item done removes it from Coming up');
+
+  // month navigation, editing the date, drag-and-drop (larger screens), delete, export
+  await page.goto(URL + '/tools/content-calendar');
+  const title0 = await page.locator('h2[aria-live]').innerText();
+  await page.getByRole('button', { name: 'Next month' }).click();
+  assert.notEqual(await page.locator('h2[aria-live]').innerText(), title0);
+  await page.getByRole('button', { name: 'Today' }).click();
+  assert.equal(await page.locator('h2[aria-live]').innerText(), title0);
+  if (viewport.width >= 640) {
+    const chip = page.locator('[draggable=true]', { hasText: 'Launch reel' });
+    const target = await isoIn(5);
+    const targetCell = page.getByRole('gridcell').filter({ has: page.getByRole('button', { name: new RegExp(new Date(target + 'T12:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })) }) });
+    if ((await targetCell.count()) === 1) {
+      await chip.dragTo(targetCell);
+      await page.waitForFunction((t) => JSON.parse(localStorage.getItem('fake-claude:db') || '{}') && Object.entries(JSON.parse(localStorage.getItem('fake-claude:db'))).some(([k, v]) => k.endsWith('_cal-events') && v.items.some((i) => i.title === 'Launch reel' && i.date === t)), target, { timeout: 4000 });
+      check('drag an item to another day to reschedule');
+    }
+  }
+  await page.getByRole('tab', { name: 'List' }).click();
+  await page.getByRole('button', { name: 'Export' }).click();
+  await page.getByText('Exported your calendar').waitFor();
+  assert.match((await page.evaluate(() => window.__downloads.at(-1))).filename, /^createspace-calendar-.*\.csv$/);
+  await page.getByRole('button', { name: 'Edit Launch reel' }).click();
+  await cal.getByRole('button', { name: 'Delete' }).click();
+  await cal.getByRole('button', { name: 'Confirm delete' }).click();
+  await page.getByLabel('Show past').check();
+  await expectCount(page.locator('button[aria-label^="Edit Launch reel"]'), 0);
+  const stranger2 = await newPage({ userId: 'u_guest', isOwner: false });
+  await stranger2.goto(URL + '/tools/content-calendar');
+  await stranger2.getByText('Nothing planned yet').waitFor();
+  await stranger2.close();
+  check('month navigation, CSV export, delete; calendars are private to each person');
 
   // ---------------- Background Remover ----------------
   await page.goto(URL + '/tools/background-remover');

@@ -47,7 +47,7 @@ Each task is built, tested and approved before the next starts.
 | 4 | Character Vault *(tentative)* | Creative | Coming soon |
 | 5 | Pose Challenge | Creative | Coming soon |
 | 6 | Background Remover | Content | **Beta (working)** |
-| 7 | Content Calendar | Content | Coming soon |
+| 7 | Content Calendar | Content | **Beta (working)** |
 | 8 | Teleprompter | Content | Coming soon |
 | 9 | Focus Room | Productivity | Coming soon |
 | 10 | Brain Dump | Productivity | Coming soon |

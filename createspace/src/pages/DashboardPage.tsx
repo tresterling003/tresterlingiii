@@ -1,5 +1,6 @@
 import { ArrowRight, Bookmark } from 'lucide-react';
 import { Link } from 'react-router';
+import { ComingUp } from '@/components/cloud/ComingUp';
 import { RecentProjects } from '@/components/cloud/RecentProjects';
 import { CategoryFilter } from '@/components/tools/CategoryFilter';
 import { NoResults } from '@/components/tools/NoResults';
@@ -31,6 +32,8 @@ export function DashboardPage() {
         <p className="text-sm font-bold text-muted">{greeting()}</p>
         <h1 className="font-display text-[1.75rem] leading-tight sm:text-[2rem]">What are you making today?</h1>
       </header>
+
+      {!searching && <ComingUp />}
 
       {!searching &&
         (favorites.tools.length > 0 ? (

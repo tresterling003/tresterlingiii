@@ -9,9 +9,20 @@ export interface Update {
   highlights: string[];
 }
 
-export const APP_VERSION = '0.4.2';
+export const APP_VERSION = '0.5.0';
 
 export const UPDATES: Update[] = [
+  {
+    version: '0.5.0',
+    title: 'Content Calendar',
+    date: '2026-11-28',
+    highlights: [
+      'Content Calendar: plan posts, videos, deadlines, shoots and meetings',
+      'Month and list views, statuses, platforms, drag to reschedule',
+      'New “Coming up” on Home shows what’s due and overdue',
+      'Business payment and contract dates appear on the calendar',
+    ],
+  },
   {
     version: '0.4.2',
     title: 'Background Remover handles sideways photos',

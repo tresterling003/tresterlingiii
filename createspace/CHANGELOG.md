@@ -2,6 +2,13 @@
 
 All notable changes to CreateSpace. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.5.0] Content Calendar (2026-11-28)
+
+### Added
+- **Content Calendar** (Beta): month and list views; posts, videos, deadlines, shoots, meetings; time, status, platforms, notes; drag to reschedule; type filters; overdue section; Business Dashboard dates shown read-only; CSV export. Private per person in cloud storage.
+- **Coming up** on Home: unfinished calendar items, payments due and contracts ending in the next two weeks, overdue first.
+- Business Dashboard's "Coming up" now includes calendar items.
+
 ## [0.4.2] Sideways photos (2026-11-28)
 
 ### Added

@@ -127,13 +127,14 @@ const tools = [
   {
     id: 'content-calendar',
     name: 'Content Calendar',
-    description: 'Plan posts and videos across platforms on a simple calendar.',
+    description: 'Plan posts, videos, deadlines and shoots on a calendar. What’s due shows on your Home page.',
     category: 'content',
     icon: CalendarDays,
     accent: '#1C9DC4',
-    keywords: ['schedule', 'posts', 'social media', 'planning', 'calendar', 'youtube', 'tiktok', 'instagram'],
-    status: 'coming-soon',
-    plannedFeatures: ['Month and week views', 'Status per post', 'Platform tags'],
+    keywords: ['schedule', 'posts', 'social media', 'planning', 'calendar', 'youtube', 'tiktok', 'instagram', 'deadline', 'due', 'agenda', 'shoot', 'meeting'],
+    status: 'beta',
+    plannedFeatures: ['Month and list views', 'Status per item', 'Platform tags'],
+    workspace: lazy(() => import('./content-calendar/ContentCalendar')),
   },
   {
     id: 'teleprompter',

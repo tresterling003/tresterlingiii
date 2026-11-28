@@ -45,6 +45,8 @@ import {
   type IncomeEntry,
 } from './model';
 import { useBusiness } from './useBusiness';
+import { comingUp, type CalEvent } from '@/tools/content-calendar/model';
+import { useCalendar } from '@/tools/content-calendar/useCalendar';
 
 type Tab = 'overview' | 'income' | 'expenses' | 'contracts' | 'clients';
 type Open =
@@ -76,6 +78,7 @@ export default function BusinessDashboard() {
 function Dashboard() {
   const { assets, downloads } = useCloud();
   const { data, state, save, setCurrency } = useBusiness();
+  const calendar = useCalendar();
   const [tab, setTab] = useState<Tab>('overview');
   const [open, setOpen] = useState<Open>(null);
   const [notice, setNotice] = useState('');
@@ -174,7 +177,7 @@ function Dashboard() {
         (isEmpty && state !== 'loading' ? (
           <GettingStarted {...actions} />
         ) : (
-          <Overview income={income} expenses={expenses} contracts={contracts} money={money} {...actions} />
+          <Overview income={income} expenses={expenses} contracts={contracts} events={calendar.events} money={money} {...actions} />
         ))}
 
       {tab === 'income' && (
@@ -339,6 +342,7 @@ function Stat({ label, value, note, accent }: { label: string; value: string; no
 }
 
 function Overview(props: {
+  events: CalEvent[];
   income: IncomeEntry[];
   expenses: ExpenseEntry[];
   contracts: Contract[];
@@ -351,7 +355,17 @@ function Overview(props: {
   const s = summarize(income, expenses);
   const months = monthlyIncome(income);
   const max = Math.max(...months.map((m) => m.cents), 1);
-  const next = upcoming(income, contracts).slice(0, 6);
+  // Payments and contracts, plus unfinished calendar items (deadlines, shoots, posts…) in the next two weeks.
+  const calendarItems = comingUp({ events: props.events }).map((f) => ({
+    kind: 'calendar' as const,
+    id: f.key,
+    title: f.title,
+    date: f.date,
+    daysAway: f.daysAway,
+    amountCents: 0,
+    label: f.label,
+  }));
+  const next = [...upcoming(income, contracts).map((u) => ({ ...u, label: '' })), ...calendarItems].sort((a, b) => a.daysAway - b.daysAway).slice(0, 6);
   const year = today().slice(0, 4);
   const active = contracts.filter((c) => c.status === 'signed' || c.status === 'sent');
 
@@ -399,7 +413,7 @@ function Overview(props: {
             Coming up
           </h2>
           {next.length === 0 ? (
-            <p className="mt-3 text-sm font-semibold text-muted">No payments waiting and no contracts ending soon.</p>
+            <p className="mt-3 text-sm font-semibold text-muted">No payments waiting, contracts ending or calendar items due soon.</p>
           ) : (
             <ul className="mt-3 space-y-2" aria-label="Coming up">
               {next.map((u) => {
@@ -419,7 +433,7 @@ function Overview(props: {
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-extrabold">{u.title}</span>
                       <span className="block text-xs font-semibold text-muted">
-                        {u.kind === 'payment' ? 'Payment' : 'Contract ends'} · {when}
+                        {u.kind === 'payment' ? 'Payment' : u.kind === 'contract' ? 'Contract ends' : u.label} · {when}
                       </span>
                     </span>
                     {u.amountCents > 0 && <span className="text-sm font-extrabold tabular-nums">{money(u.amountCents)}</span>}
