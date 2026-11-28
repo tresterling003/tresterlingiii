@@ -25,7 +25,10 @@ export type Action =
   | "roster.read"
   | "announcement.publish"
   | "notification.send"
-  | "program.settings";
+  | "program.settings"
+  | "email.prepare"
+  | "email.review"
+  | "email.manage";
 
 export interface PolicyContext {
   /** Athletes assigned to an assistant coach (future feature). */
@@ -59,12 +62,15 @@ export function can(user: Pick<DemoUser, "id" | "role" | "athleteId"> | null, ac
     case "athlete.update":
     case "athlete.manage_visibility":
     case "tracker.write":
+    case "email.prepare":
       // Athletes own their profile, visibility choices, and tracker.
       return own && role === "athlete";
 
     case "athlete.verify_measurement":
       return role === "coordinator";
 
+    case "email.review":
+    case "email.manage":
     case "roster.read":
     case "announcement.publish":
     case "notification.send":

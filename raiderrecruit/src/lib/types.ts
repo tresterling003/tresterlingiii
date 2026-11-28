@@ -275,6 +275,63 @@ export interface DemoState {
   roadmapProgress: Record<string, string[]>;
   activity: ActivityEvent[];
   audit: AuditEntry[];
+  /** Email Center (sandbox: RaiderRecruit never transmits these). */
+  emails: EmailMessage[];
+  emailSettings: EmailSettings;
+  /** Coordinator edits to the default template wording, keyed by template id. */
+  templateOverrides: Record<string, TemplateOverride>;
+}
+
+export type EmailTemplateId =
+  | "intro" | "follow_up" | "film_update" | "stats_update" | "camp_intro" | "camp_thanks"
+  | "visit_request" | "academic" | "athletic" | "continued_interest" | "thank_you" | "commitment";
+
+/**
+ * Lifecycle of a prepared recruiting email:
+ *   pending_approval → (approved → ready) | returned
+ *   ready → sent_manual (athlete sent it from their own email and logged it)
+ * "sent" through RaiderRecruit is not possible until an approved email
+ * integration is enabled.
+ */
+export type EmailStatus = "pending_approval" | "returned" | "ready" | "sent_manual" | "discarded";
+
+export interface EmailMessage {
+  id: string;
+  athleteId: string;
+  contactId: string;
+  templateId: EmailTemplateId;
+  batchId: string;
+  to: { name: string; email: string; school: string };
+  subject: string;
+  body: string;
+  status: EmailStatus;
+  createdAt: string;
+  updatedAt: string;
+  reviewedBy?: string;
+  reviewedAt?: string;
+  reviewNote?: string;
+  sentAt?: string;
+  followUpOn?: string;
+}
+
+export interface EmailSettings {
+  /** Which emails need coordinator approval before they're ready. */
+  approval: "none" | "introductions" | "all";
+  /** Max personalized emails in one batch. */
+  batchLimit: number;
+  /** Max emails an athlete may prepare per day. */
+  dailyLimit: number;
+  /** Days after sending before a follow-up reminder is due. */
+  followUpDays: number;
+  /** Always false until the district approves an email integration. */
+  sendingEnabled: false;
+}
+
+export interface TemplateOverride {
+  subject: string;
+  body: string;
+  updatedAt: string;
+  updatedBy: string;
 }
 
 export interface Session {

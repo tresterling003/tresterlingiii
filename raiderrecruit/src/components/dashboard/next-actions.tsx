@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, CalendarClock, CheckCircle2, ClipboardList, Film, Gauge, MessageSquare, Send, Tent, UserRound } from "lucide-react";
+import { ArrowRight, CalendarClock, CheckCircle2, ClipboardList, Film, Gauge, Mail, MessageSquare, Send, Tent, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -16,6 +16,7 @@ const ICON: Record<NextAction["category"], typeof Film> = {
   film: Film,
   outreach: Send,
   measurement: Gauge,
+  email: Mail,
 };
 
 /**

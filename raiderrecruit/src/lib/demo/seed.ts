@@ -13,12 +13,14 @@ import { addDays, todayISO } from "@/lib/dates";
 import { ROADMAP } from "@/config/roadmap";
 import { positionGroupOf } from "@/lib/domain";
 import { seniorClassYear } from "@/lib/logic/stage";
+import { DEFAULT_EMAIL_SETTINGS } from "@/lib/email/rules";
+import { getTemplate, renderTemplate } from "@/lib/email/templates";
 import type {
-  ActivityEvent, Announcement, AppNotification, Assignment, Athlete, Camp, ContactRecord, DemoState, DemoUser,
+  ActivityEvent, Announcement, AppNotification, Assignment, Athlete, Camp, ContactRecord, DemoState, DemoUser, EmailMessage, EmailTemplateId,
   Deadline, Division, GradeLevel, Interaction, Measurement, PositionCode, RecruitingStatus, WeeklyGoal,
 } from "@/lib/types";
 
-export const DEMO_VERSION = 1;
+export const DEMO_VERSION = 2;
 
 export const DEMO_IDS = {
   athleteUser: "u_demo_athlete",
@@ -439,6 +441,48 @@ export function createSeedState(now: Date = new Date()): DemoState {
     n(DEMO_IDS.coordinator, 6, 1, true, { title: "Offer recorded", body: "A senior logged a new offer (sample).", category: "roster", priority: "normal", href: "/coordinator/athletes" }),
   ];
 
+  // --- Email Center history (sandbox: these were "sent" by the athlete from
+  // their own email and logged; RaiderRecruit itself never sends) --------------
+  const emails: EmailMessage[] = [];
+  const email = (athleteId: string, contact: ContactRecord, templateId: EmailTemplateId, status: EmailMessage["status"], daysAgo: number, extras: Record<string, string> = {}, batch = id("b")) => {
+    const a = athletes.find((x) => x.id === athleteId)!;
+    const u = users.find((x) => x.id === a.userId)!;
+    const r = renderTemplate(getTemplate(templateId), { athlete: a, contact, athleteEmail: u.email, coordinatorName: "Demo Coordinator", includeAcademics: false, extras });
+    const at = ts(daysAgo, 1);
+    emails.push({
+      id: id("em"), athleteId, contactId: contact.id, templateId, batchId: batch,
+      to: { name: contact.coachName, email: contact.coachEmail, school: contact.schoolName },
+      subject: r.subject, body: r.body, status, createdAt: at, updatedAt: at,
+      ...(status === "sent_manual" ? { sentAt: at, followUpOn: addDays(at.slice(0, 10), DEFAULT_EMAIL_SETTINGS.followUpDays) } : {}),
+      ...(status === "ready" && templateId === "intro" ? { reviewedBy: DEMO_IDS.coordinator, reviewedAt: at } : {}),
+    });
+  };
+  const mc = (name: string) => contacts.find((c) => c.athleteId === DEMO_IDS.athlete && c.schoolName === name)!;
+  email(DEMO_IDS.athlete, mc("Cedar Plains College"), "intro", "sent_manual", 62);
+  email(DEMO_IDS.athlete, mc("Northgate State University"), "intro", "sent_manual", 48);
+  email(DEMO_IDS.athlete, mc("Prairie Ridge University"), "intro", "sent_manual", 30);
+  email(DEMO_IDS.athlete, mc("Bluewater Community College"), "intro", "sent_manual", 20);
+  email(DEMO_IDS.athlete, mc("Lakemont College"), "intro", "sent_manual", 6);
+  email(DEMO_IDS.athlete, mc("Northgate State University"), "continued_interest", "sent_manual", 5);
+  email(DEMO_IDS.athlete, mc("Ironwood State University"), "intro", "sent_manual", 2);
+  email(DEMO_IDS.athlete, mc("Cedar Plains College"), "thank_you", "ready", 1, { reason: "calling me last week about your junior day" });
+
+  // Two introductions from other athletes waiting for coordinator approval.
+  const pendingFrom = ["a_demo_roster_7", "a_demo_roster_1"];
+  for (const aid of pendingFrom) {
+    const a = athletes.find((x) => x.id === aid);
+    const target = contacts.find((c) => c.athleteId === aid && !c.firstContactedOn);
+    if (a && a.onboarding.status === "complete" && target) email(aid, target, "intro", "pending_approval", 0);
+  }
+  const pendingCount = emails.filter((e) => e.status === "pending_approval").length;
+  if (pendingCount) {
+    notifications.unshift({
+      id: id("n"), recipientUserId: DEMO_IDS.coordinator, createdAt: ts(0, 1), readAt: null, demo: true,
+      title: `${pendingCount} recruiting email${pendingCount === 1 ? "" : "s"} waiting for your approval`,
+      body: "Introductions from athletes need your review before they can be sent.", category: "follow_up", priority: "high", href: "/coordinator/email",
+    });
+  }
+
   return {
     version: DEMO_VERSION,
     seededAt: nowIso,
@@ -454,5 +498,8 @@ export function createSeedState(now: Date = new Date()): DemoState {
     roadmapProgress,
     activity: activity.sort((a, b) => b.at.localeCompare(a.at)),
     audit: [{ id: id("au"), actorUserId: "system", action: "demo.seeded", targetAthleteId: null, detail: "Demonstration data initialized in this browser.", at: nowIso }],
+    emails,
+    emailSettings: { ...DEFAULT_EMAIL_SETTINGS },
+    templateOverrides: {},
   };
 }

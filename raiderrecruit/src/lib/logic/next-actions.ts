@@ -1,5 +1,5 @@
 import { daysBetween, dueLabel, formatDate } from "@/lib/dates";
-import type { Assignment, Athlete, Camp, ContactRecord, Deadline } from "@/lib/types";
+import type { Assignment, Athlete, Camp, ContactRecord, Deadline, EmailMessage } from "@/lib/types";
 import { profileCompletion } from "./completion";
 import { athleteGrade } from "./stage";
 import { isFollowUpDue } from "./tracker";
@@ -15,7 +15,7 @@ export interface NextAction {
   timing?: string;
   href: string;
   cta: string;
-  category: "profile" | "follow_up" | "assignment" | "deadline" | "camp" | "film" | "outreach" | "measurement";
+  category: "profile" | "follow_up" | "assignment" | "deadline" | "camp" | "film" | "outreach" | "measurement" | "email";
   /** Sort key: lower first. */
   sort: number;
 }
@@ -27,6 +27,7 @@ export interface NextActionInput {
   deadlines: Deadline[];
   camps: Camp[];
   today: string;
+  emails?: EmailMessage[];
 }
 
 const RANK: Record<ActionPriority, number> = { urgent: 0, high: 100, normal: 200 };
@@ -36,7 +37,7 @@ const RANK: Record<ActionPriority, number> = { urgent: 0, high: 100, normal: 200
  * profile gaps, overdue follow-ups, assignments, deadlines and camps. Every
  * item explains why it is there and links to where the work happens.
  */
-export function nextActions({ athlete, contacts, assignments, deadlines, camps, today }: NextActionInput): NextAction[] {
+export function nextActions({ athlete, contacts, assignments, deadlines, camps, today, emails = [] }: NextActionInput): NextAction[] {
   const out: NextAction[] = [];
   const grade = athleteGrade(athlete, today);
   const completion = profileCompletion(athlete);
@@ -63,10 +64,39 @@ export function nextActions({ athlete, contacts, assignments, deadlines, camps, 
       detail: `${c.coachName}, ${c.coachPosition}. Last contact ${formatDate(c.lastContactedOn)}. A short, professional follow-up keeps you on their radar.`,
       priority: overdue > 0 ? "urgent" : "high",
       timing: c.followUpOn ? dueLabel(c.followUpOn, today) : "Due now",
-      href: `/athlete/tracker?contact=${c.id}`,
-      cta: "Open contact",
+      href: `/athlete/email?template=follow_up&contact=${c.id}`,
+      cta: "Write follow-up",
       category: "follow_up",
       sort: (overdue > 0 ? RANK.urgent : RANK.high) - Math.min(overdue, 60),
+    });
+  }
+
+  // Emails the coordinator returned, and approved emails waiting to be sent.
+  const mine = emails.filter((e) => e.athleteId === athlete.id);
+  const returned = mine.filter((e) => e.status === "returned");
+  if (returned.length) {
+    out.push({
+      id: "email-returned",
+      title: returned.length === 1 ? `Revise your email to ${returned[0]!.to.school}` : `Revise ${returned.length} emails your coordinator returned`,
+      detail: returned[0]!.reviewNote ? `Coordinator note: "${returned[0]!.reviewNote}"` : "Your coordinator asked for changes before it's sent.",
+      priority: "urgent",
+      href: "/athlete/email?tab=outbox",
+      cta: "Open outbox",
+      category: "email",
+      sort: RANK.urgent + 1,
+    });
+  }
+  const ready = mine.filter((e) => e.status === "ready");
+  if (ready.length) {
+    out.push({
+      id: "email-ready",
+      title: ready.length === 1 ? `Send your email to ${ready[0]!.to.school}` : `Send ${ready.length} prepared recruiting emails`,
+      detail: "They're approved and ready. Send each one from your school email, then log it so your tracker and follow-up reminders stay current.",
+      priority: "high",
+      href: "/athlete/email?tab=outbox",
+      cta: "Open outbox",
+      category: "email",
+      sort: RANK.high + 1,
     });
   }
 

@@ -38,7 +38,7 @@ export const ATHLETE_NAV: NavGroup[] = [
     items: [
       { href: "/athlete/colleges", label: "College Finder", icon: School, status: "preview", phase: 5, moduleId: "college-finder" },
       { href: "/athlete/tracker", label: "Recruiting Tracker", icon: Kanban, status: "partial", phase: 3, moduleId: "tracker" },
-      { href: "/athlete/email", label: "Email Center", icon: Mail, status: "preview", phase: 6, moduleId: "email-center" },
+      { href: "/athlete/email", label: "Email Center", icon: Mail, status: "live", phase: 6 },
     ],
   },
   {
@@ -87,7 +87,7 @@ export const COORDINATOR_NAV: NavGroup[] = [
     label: "Recruiting Data",
     items: [
       { href: "/coordinator/colleges", label: "College Database", icon: Database, status: "preview", phase: 5, moduleId: "admin-colleges" },
-      { href: "/coordinator/email", label: "Email Management", icon: MailCheck, status: "preview", phase: 6, moduleId: "admin-email" },
+      { href: "/coordinator/email", label: "Email Management", icon: MailCheck, status: "live", phase: 6 },
       { href: "/coordinator/highlights", label: "Highlight Reviews", icon: Clapperboard, status: "preview", phase: 7, moduleId: "admin-highlights" },
       { href: "/coordinator/camps", label: "Camps", icon: Tent, status: "preview", phase: 8, moduleId: "admin-camps" },
     ],

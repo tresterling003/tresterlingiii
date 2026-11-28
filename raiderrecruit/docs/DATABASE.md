@@ -1,6 +1,6 @@
 # RaiderRecruit database design (proposed)
 
-Status: **proposed, not deployed.** The schema lives in [`db/migrations/0001_foundation.sql`](../db/migrations/0001_foundation.sql) and is validated by `npm run db:check`, which applies it to an in-process PostgreSQL engine (PGlite) and runs 36 row-level-security checks by impersonating each role. Last run: 36/36 passed.
+Status: **proposed, not deployed.** The schema lives in [`db/migrations/0001_foundation.sql`](../db/migrations/0001_foundation.sql) and is validated by `npm run db:check`, which applies it to an in-process PostgreSQL engine (PGlite) and runs 36 row-level-security checks by impersonating each role. Last run: 60/60 passed (36 foundation + 24 Email Center).
 
 Target: PostgreSQL 15+ on Supabase (free tier for development) or a district-approved equivalent that provides `auth.uid()`.
 
@@ -26,8 +26,9 @@ Target: PostgreSQL 15+ on Supabase (free tier for development) or a district-app
 | Roadmap & assignments (Phase 2) | `roadmap_tasks`, `assignments`, `assignment_recipients` |
 | Communication (Phase 4) | `announcements`, `notifications`, `notification_deliveries`, `notification_preferences` |
 | Accountability | `audit_log` (append-only) |
+| Email Center (Phase 6, `0002_email_center.sql`) | `email_messages` (workflow enforced by trigger; unique in-flight email per school and template), `program_email_settings` (`sending_enabled` service-role only), `email_template_overrides` |
 
-Planned in later phases: `email_templates`, `email_messages` (Phase 6), `camps`, `camp_attendance` (Phase 8), `visits`, `offers` (Phase 9).
+Planned in later phases: `camps`, `camp_attendance` (Phase 8), `visits`, `offers` (Phase 9).
 
 ## Permission matrix
 
@@ -48,6 +49,9 @@ R = read, W = write, — = no access. "Own" = the athlete's own record. Coordina
 | Delivery records | — | R | — | — |
 | Colleges / staff | R | R/W | R | R |
 | Audit log | — | R program | — | — |
+| Recruiting emails | R/W own (prepare, edit, log sent; cannot approve) | R; approve/return only (cannot edit content) | — | — |
+| Email rules | R | R/W (except `sending_enabled`) | R | R |
+| Template edits | R | R/W | R | R |
 
 The application-side mirror of these rules is `src/lib/auth/permissions.ts`. Demo mode runs it in the browser for usability only.
 
@@ -56,7 +60,7 @@ The application-side mirror of these rules is `src/lib/auth/permissions.ts`. Dem
 - **Student data never leaves the program** without district approval. There are no public student profiles, external emails, or exports in Phase 1.
 - **Academic and financial information** (GPA, test scores, eligibility, financial notes) is readable only by the athlete and their coordinator. Assistant coaches and parents can't read it.
 - **Public recruiting pages** (Phase 7) will show only the fields an athlete switched on in `athlete_visibility`, and only after district approval.
-- **Email** (Phase 6) uses delegated authorization with a district-approved provider. RaiderRecruit never stores student email passwords.
+- **Email** (Phase 6) runs in sandbox mode: RaiderRecruit prepares emails and athletes send them from their own school email. Direct sending will use delegated authorization with a district-approved provider. RaiderRecruit never stores student email passwords. Academic details go into an email only when the athlete opts in for that batch.
 - **Deletion**: athletes can't delete their own core record directly. Deletion requests go through a server workflow that cascades to dependent rows and is audit-logged.
 - **Retention**: define with the district before launch (for example, archive a graduated class after a set period).
 

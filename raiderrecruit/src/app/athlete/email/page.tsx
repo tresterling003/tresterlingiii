@@ -1,12 +1,13 @@
-import { ModulePreview } from "@/components/modules/module-preview";
-import { EmailPreview } from "@/components/modules/athlete-previews";
+import { Suspense } from "react";
+import { EmailCenter } from "@/components/email/email-center";
+import { LoadingScreen } from "@/components/ui/misc";
 
 export const metadata = { title: "Email Center" };
 
 export default function Page() {
   return (
-    <ModulePreview moduleId="email-center" previewTitle="Preview">
-      <EmailPreview />
-    </ModulePreview>
+    <Suspense fallback={<LoadingScreen />}>
+      <EmailCenter />
+    </Suspense>
   );
 }

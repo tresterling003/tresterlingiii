@@ -265,6 +265,89 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
     await ctx.close();
   }
 
+  // ---- Email Center workflow (one browser, both roles) -------------------------------
+  {
+    const { ctx, page } = await fresh(browser);
+    await signIn(page, "athlete");
+
+    await test("email: overdue follow-up opens a pre-filled, personalized draft", async () => {
+      await page.getByRole("link", { name: /Write follow-up/ }).first().click();
+      await page.getByTestId("draft-card").first().waitFor();
+      const body = await page.getByTestId("draft-card").first().locator("textarea").inputValue();
+      assert(body.startsWith("Coach Whitfield,"), "greeting should use the coach's last name");
+      assert(body.includes("Prairie Ridge University"), "body should name the school");
+      assert(!body.includes("{{"), "no unfilled placeholders");
+    });
+
+    await test("email: reviewed follow-up is prepared, logged as sent, and clears the overdue action", async () => {
+      await page.getByTestId("approve-draft").first().check();
+      await page.getByTestId("prepare-emails").click();
+      await page.getByTestId("outbox").waitFor();
+      const ready = page.getByTestId("ready-email").filter({ hasText: "Prairie Ridge University" });
+      await ready.getByTestId("mark-sent").click();
+      await ready.getByTestId("confirm-sent").click();
+      await page.getByText(/Follow-up reminder set/).waitFor();
+      await page.goto(`${BASE}/athlete`);
+      await page.getByText("What You Need To Do Next").waitFor();
+      const first = await page.getByTestId("next-actions").locator("li").first().innerText();
+      assert(!/Prairie Ridge/.test(first), "Prairie Ridge follow-up should no longer be first");
+      await page.goto(`${BASE}/athlete/tracker?contact=`);
+      await page.getByRole("button", { name: /Prairie Ridge University/ }).first().click();
+      await page.getByText(/Follow-up email: "Following up/).waitFor();
+      await page.keyboard.press("Escape");
+    });
+
+    await test("email: duplicates are blocked and introductions need coordinator approval", async () => {
+      await page.goto(`${BASE}/athlete/email`);
+      await page.getByTestId("template-select").selectOption("intro");
+      const picker = page.getByTestId("school-picker");
+      assert(await picker.getByRole("checkbox", { name: "Ironwood State University" }).isDisabled(), "recent intro should be blocked");
+      await picker.getByRole("checkbox", { name: "Harbor Point University" }).check();
+      await picker.getByRole("checkbox", { name: "Summit Valley University" }).check();
+      assert((await page.getByTestId("draft-card").count()) === 2, "one draft per school");
+      const bodies = await page.getByTestId("draft-card").locator("textarea").evaluateAll((els) => els.map((el) => el.value));
+      assert(bodies[0] !== bodies[1] && bodies.some((b) => b.includes("Harbor Point")) && bodies.some((b) => b.includes("Summit Valley")), "each email personalized");
+      await page.getByRole("button", { name: "Review all" }).click();
+      await page.getByTestId("prepare-emails").click();
+      await page.getByText("Waiting for coordinator approval").waitFor();
+    });
+
+    await test("email: coordinator approves from the queue and edits a template", async () => {
+      await page.goto(`${BASE}/`);
+      await page.getByRole("button", { name: /Recruiting Coordinator/ }).click();
+      await page.waitForURL(/\/coordinator/);
+      await page.getByTestId("approval-alert").click();
+      await page.getByTestId("approval-queue").waitFor();
+      const item = page.getByTestId("queue-item").filter({ hasText: "Harbor Point University" });
+      await item.getByTestId("approve-email").click();
+      await page.getByText(/Approved/).first().waitFor();
+      const summit = page.getByTestId("queue-item").filter({ hasText: "Summit Valley University" });
+      await summit.getByTestId("return-email").click();
+      await summit.locator("textarea").fill("Add why Summit Valley's kinesiology program interests you.");
+      await summit.getByTestId("confirm-return").click();
+      await page.getByRole("radio", { name: "Templates" }).click();
+      await page.locator("#tpl").selectOption("thank_you");
+      await page.locator("#tpl-subject").fill("Thank you, Coach {{coachLastName}} — {{athleteName}}");
+      await page.getByTestId("save-template").click();
+      await page.getByText("Template saved for the whole program").waitFor();
+      await page.locator("#tpl-body").fill("Coach {{coachLastName}}, thanks {{notAVariable}}");
+      await page.getByTestId("save-template").click();
+      await page.getByText(/Unknown variable/).waitFor();
+    });
+
+    await test("email: athlete sees approved, returned and customized results", async () => {
+      await page.goto(`${BASE}/`);
+      await page.getByTestId("demo-athlete").click();
+      await page.waitForURL(/\/athlete/);
+      await page.goto(`${BASE}/athlete/email?tab=outbox`);
+      await page.getByTestId("ready-email").filter({ hasText: "Harbor Point University" }).waitFor();
+      await page.getByText("Add why Summit Valley's kinesiology program interests you.").waitFor();
+      await page.goto(`${BASE}/athlete/email?tab=templates`);
+      await page.getByText("Customized by your coordinator").waitFor();
+    });
+    await ctx.close();
+  }
+
   // ---- Mobile --------------------------------------------------------------------------
   await test("mobile: bottom navigation, More menu, and no horizontal overflow", async () => {
     const { ctx, page } = await fresh(browser, { viewport: { width: 375, height: 740 }, isMobile: true, hasTouch: true });

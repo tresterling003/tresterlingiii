@@ -61,7 +61,7 @@ export function AthleteDetail({ athleteId }: { athleteId: string }) {
   const summary = trackerSummary(contacts, today);
   const done = state.roadmapProgress[athlete.id] ?? [];
   const stageDone = stage ? stage.milestones.filter((m) => done.includes(m.id)).length : 0;
-  const actions = nextActions({ athlete, contacts, assignments: state.assignments, deadlines: state.deadlines, camps: state.camps, today });
+  const actions = nextActions({ athlete, contacts, assignments: state.assignments, deadlines: state.deadlines, camps: state.camps, today, emails: state.emails });
   const activity = state.activity.filter((e) => e.athleteId === athlete.id).slice(0, 6);
   const inactiveDays = daysBetween(athlete.lastActiveAt.slice(0, 10), today);
 

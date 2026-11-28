@@ -2,7 +2,7 @@
 
 Statuses: **Planned** · **In Development** · **Implemented** · **Tested** · **Blocked**
 
-**Tested** means verified by an automated test that passed on 2026-11-28 (unit = Vitest, e2e = Playwright browser test, db = PGlite RLS check). Visual review against screenshots is noted separately and doesn't count as Tested by itself. Everything runs in demo mode with fictional data.
+**Tested** means verified by an automated test that passed on 2026-11-28 (Email Center rows: same day, later build) (unit = Vitest, e2e = Playwright browser test, db = PGlite RLS check). Visual review against screenshots is noted separately and doesn't count as Tested by itself. Everything runs in demo mode with fictional data.
 
 ## Phase 1 — Application foundation
 
@@ -52,6 +52,30 @@ Statuses: **Planned** · **In Development** · **Implemented** · **Tested** · 
 | Proposed database schema with RLS | Tested | db: 36/36 policy checks |
 | Permissions + privacy documentation | Implemented | `docs/DATABASE.md` |
 | Production build | Tested | `npm run build` succeeds (31 routes) |
+| Shareable single-file preview (`npm run build:preview`) | Tested | Browser check: direct load, deep links, sandboxed frame with blocked storage |
+
+## Phase 6 (early) — Email Center, sandbox mode
+
+| Feature | Status | Evidence |
+|---|---|---|
+| 12 recruiting email templates (intro, follow-up, film, stats, camp intro, post-camp thanks, visit request, academic, athletic, continued interest, thank-you, commitment) | Tested | unit: all 12 present, only known variables |
+| Dynamic variables from the athlete profile and tracker (name, class, position, height/weight, stats, verified measurements, film, school, coach…) | Tested | unit + e2e |
+| Lines with missing details drop out; required/recommended detail warnings | Tested | unit |
+| Academic details (GPA, tests, major) included only when the athlete opts in per batch | Tested | unit |
+| Only verified measurements included | Tested | unit |
+| Multi-school batch → one individually personalized email per coach (never one group message) | Tested | e2e (two schools, two distinct emails) |
+| Individual previews, inline editing, reset to template | Implemented | e2e covers preview; edit/reset not covered |
+| Athlete review required per email before preparing | Tested | e2e |
+| Duplicate prevention (same template in outbox or sent within 14 days; "no longer pursuing") and fit warnings | Tested | unit + e2e (blocked school) + db (unique in-flight index) |
+| Batch and daily sending limits (configurable) | Tested | unit (count) + db (daily limit trigger) |
+| Optional coordinator approval (none / introductions / all) | Tested | e2e (approve + return with note) + db |
+| Outbox: copy email, open in email app (single recipient), "I sent it" logging | Tested | e2e (logging); copy and mail app not covered |
+| Logging updates the tracker (interaction, status, last contact) and schedules a follow-up reminder | Tested | e2e (overdue action clears; history shows the email) |
+| Overdue follow-ups open a pre-filled follow-up draft from the dashboard | Tested | unit + e2e |
+| Ready and returned emails appear in What You Need To Do Next | Tested | unit |
+| Coordinator Email Management: approval queue, template editor with live preview and variable validation, sending rules, program email log | Tested | e2e (queue, template save, unknown-variable rejection); rules form not covered |
+| Notifications for approvals, returns and submissions | Implemented | Visual review |
+| Email database tables with RLS, workflow trigger and service-role-only sending switch | Tested | db: 24 email checks (60/60 total) |
 
 ## Later phases
 
@@ -69,7 +93,7 @@ Statuses: **Planned** · **In Development** · **Implemented** · **Tested** · 
 | Web push notifications + PWA install | 4 / 10 | Planned |
 | Notification preferences and quiet hours | 4 | Planned (shown disabled in Settings) |
 | College database, search, recommendations, coach directory | 5 | Blocked — needs a verified data source |
-| Email Center (templates, personalization, approval, sending) | 6 | Planned; sending Blocked pending district approval |
+| Direct sending from RaiderRecruit (delivery status, response tracking) | 6 | Blocked — needs a district-approved email integration with delegated sign-in |
 | Highlight Lab | 7 | Planned |
 | Social Media Center | 7 | Planned |
 | Shareable athlete recruiting pages | 7 | Blocked — needs district approval and privacy review |

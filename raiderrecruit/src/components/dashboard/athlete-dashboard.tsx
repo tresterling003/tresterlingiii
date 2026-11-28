@@ -39,8 +39,8 @@ export function AthleteDashboard() {
   const contacts = useMemo(() => state.contacts.filter((c) => c.athleteId === athlete.id), [state.contacts, athlete.id]);
   const summary = trackerSummary(contacts, today);
   const actions = useMemo(
-    () => nextActions({ athlete, contacts, assignments: state.assignments, deadlines: state.deadlines, camps: state.camps, today }),
-    [athlete, contacts, state.assignments, state.deadlines, state.camps, today],
+    () => nextActions({ athlete, contacts, assignments: state.assignments, deadlines: state.deadlines, camps: state.camps, today, emails: state.emails }),
+    [athlete, contacts, state.assignments, state.deadlines, state.camps, state.emails, today],
   );
   const done = state.roadmapProgress[athlete.id] ?? [];
   const stageDone = stage ? stage.milestones.filter((m) => done.includes(m.id)).length : 0;
@@ -245,7 +245,7 @@ export function AthleteDashboard() {
               <QuickTool href="/athlete/profile" icon={<UserRound />} label="Update profile" />
               <QuickTool href="/athlete/tracker" icon={<Kanban />} label="Recruiting tracker" />
               <QuickTool href="/athlete/colleges" icon={<School />} label="College Finder" soon />
-              <QuickTool href="/athlete/email" icon={<Mail />} label="Email Center" soon />
+              <QuickTool href="/athlete/email" icon={<Mail />} label="Email Center" />
               <QuickTool href="/athlete/highlights" icon={<Film />} label="Highlight Lab" soon />
               <QuickTool href="/athlete/camps" icon={<Tent />} label="Camp Finder" soon />
             </div>

@@ -59,7 +59,7 @@ export const MODULES: Record<string, ModuleDef> = {
     ],
   },
   "email-center": {
-    id: "email-center", title: "Email Center", phase: 6, status: "Planned",
+    id: "email-center", title: "Email Center", phase: 6, status: "In Development",
     summary: "Write professional, individually personalized recruiting emails from templates — then review every one before it is sent.",
     capabilities: [
       "Templates for introductions, follow-ups, film and stat updates, camps, visits, thank-yous and commitments",
@@ -165,7 +165,7 @@ export const MODULES: Record<string, ModuleDef> = {
     requirements: ["Verified data source — no fabricated programs or coach contact information"],
   },
   "admin-email": {
-    id: "admin-email", title: "Email Management", phase: 6, status: "Planned",
+    id: "admin-email", title: "Email Management", phase: 6, status: "In Development",
     summary: "Manage templates, approval rules and sending limits for athlete outreach.",
     capabilities: ["Template library management", "Optional coordinator approval queue", "Sending limits and duplicate rules", "Delivery history where supported"],
     requirements: ["District-approved email infrastructure and delegated authorization"],

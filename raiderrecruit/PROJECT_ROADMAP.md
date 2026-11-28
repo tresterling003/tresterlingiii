@@ -9,7 +9,7 @@ RaiderRecruit is built in controlled phases. Each phase ends with a review befor
 | 3. Recruiting contact tracker | Add schools and coaches, contact history, pipeline, all 12 statuses, manual communication logging, follow-up scheduling, duplicate prevention | Planned (read-only preview exists) |
 | 4. Notification system | Notification center, announcements, targeted notifications, automatic reminders, scheduled delivery, approved email and web push, preferences and quiet hours | Planned (in-app demo exists) |
 | 5. College discovery | Verified college database, search and filters, explained recommendations, coach directory, questionnaires | Planned |
-| 6. Email Center | Template library, personalized generation, batch preparation, approval workflow, approved sending, history | Planned |
+| 6. Email Center | Template library, personalized generation, batch preparation, approval workflow, approved sending, history | **In development** — everything except direct sending is built (sandbox mode); sending is blocked pending a district-approved integration |
 | 7. Exposure tools | Highlight Lab, Social Media Center, shareable athlete pages (after approval), recruiting education | Planned |
 | 8. Camps and calendar | Camp discovery and tracking, recruiting calendar, registration reminders | Planned |
 | 9. Advanced management | Eligibility, scholarships, visits, offers, commitments, analytics, reports, parent portal | Planned |

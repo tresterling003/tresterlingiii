@@ -57,6 +57,14 @@ export function CoordinatorDashboard() {
         </div>
       </div>
 
+      {state.emails.some((e) => e.status === "pending_approval") ? (
+        <Link href="/coordinator/email" className="flex items-center gap-3 rounded-lg border border-warning/40 bg-warning-soft px-4 py-3 text-sm font-semibold text-ink transition-colors hover:border-warning" data-testid="approval-alert">
+          <Mail className="size-4 text-warning" aria-hidden />
+          {(() => { const n = state.emails.filter((e) => e.status === "pending_approval").length; return `${n} recruiting email${n === 1 ? "" : "s"} waiting for your approval`; })()}
+          <ArrowRight className="ml-auto size-4" aria-hidden />
+        </Link>
+      ) : null}
+
       {/* KPI rows */}
       <section aria-label="Program totals" className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <StatTile label="Registered athletes" value={stats.totalAthletes} context={`${stats.byGrade.map((g) => g.count).join(" / ")} by class (12→9)`} icon={<Users aria-hidden />} />

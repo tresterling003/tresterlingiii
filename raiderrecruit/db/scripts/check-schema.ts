@@ -72,6 +72,8 @@ async function main() {
       ('${ids.athleteA}', '${ids.program}', 'follow_up', 'Follow up', 'Due', 'follow_up:1'),
       ('${ids.athleteB}', '${ids.program}', 'follow_up', 'Follow up', 'Due', 'follow_up:2');
     insert into audit_log (program_id, actor_id, action) values ('${ids.program}', '${ids.coordinator}', 'seed');
+    insert into recruiting_contacts (athlete_id, school_name, status) values ('${ids.bRec}', 'Other Sample College', 'interested');
+    insert into program_email_settings (program_id, approval, batch_limit, daily_limit) values ('${ids.program}', 'introductions', 1, 3);
   `);
 
   const as = async (userId: string) => {
@@ -131,7 +133,7 @@ async function main() {
   await as(ids.coordinator);
   await expectCount("coordinator sees every athlete in their program", "select * from athletes", 2);
   await expectCount("coordinator reads academics for their program", "select * from athlete_academics", 2);
-  await expectCount("coordinator reads athlete trackers", "select * from recruiting_contacts", 1);
+  await expectCount("coordinator reads every athlete tracker in the program", "select * from recruiting_contacts", 2);
   await expectCount("coordinator does not read other users' notifications", "select * from notifications", 0);
   await expectAffected("coordinator can verify a measurement", `update athlete_measurements set source = 'verified', verified_by = '${ids.coordinator}', verified_at = now() where athlete_id = '${ids.aRec}' and kind = 'forty'`, 1);
   await expectAffected("coordinator cannot edit an athlete's profile directly", `update athletes set first_name = 'Coach Edit' where id = '${ids.aRec}'`, 0);
@@ -141,6 +143,45 @@ async function main() {
   await expectCount("log_audit() records coordinator actions with actor and program", `select * from audit_log where action = 'athlete.view' and actor_id = '${ids.coordinator}' and program_id = '${ids.program}'`, 1);
   await expectCount("coordinator reads their program's audit log", "select * from audit_log", 2);
   await expectFail("audit log cannot be altered", `update audit_log set action = 'tampered'`);
+
+
+  // --- Email Center (migration 0002) ------------------------------------------------------
+  const aContact = `(select id from recruiting_contacts where athlete_id = '${ids.aRec}' limit 1)`;
+  const bContact = `(select id from recruiting_contacts where athlete_id = '${ids.bRec}' limit 1)`;
+  const emailInsert = (tpl: string, contact = aContact, athlete = ids.aRec, status = "ready") =>
+    `insert into email_messages (athlete_id, contact_id, template_id, batch_id, to_name, to_email, school_name, subject, body, status)
+     values ('${athlete}', ${contact}, '${tpl}', gen_random_uuid(), 'Coach X', 'x@sample.example', 'Sample State University', 'Subject', 'Body', '${status}')`;
+  await as(ids.athleteA);
+  await expectAffected("email: athlete prepares an email for their own tracker contact", emailInsert("intro"), 1);
+  await expectCount("email: introductions are forced to pending approval", `select * from email_messages where template_id = 'intro' and status = 'pending_approval'`, 1);
+  await expectFail("email: duplicate in-progress email to the same school is rejected", emailInsert("intro"));
+  await expectAffected("email: follow-ups don't need approval under 'introductions only'", emailInsert("follow_up"), 1);
+  await expectCount("email: follow-up is ready", `select * from email_messages where template_id = 'follow_up' and status = 'ready'`, 1);
+  await expectFail("email: athlete cannot email from another athlete's tracker", emailInsert("thank_you", bContact));
+  await expectFail("email: athlete cannot create emails for another athlete", emailInsert("thank_you", bContact, ids.bRec));
+  await db.query(`update email_messages set status = 'ready' where template_id = 'intro'`);
+  await expectCount("email: athlete cannot approve their own introduction", `select * from email_messages where template_id = 'intro' and status = 'pending_approval'`, 1);
+  await expectFail("email: athlete cannot write review fields", `update email_messages set review_note = 'ok' where template_id = 'intro'`);
+  await expectFail("email: only the approved integration can mark an email 'sent'", `update email_messages set status = 'sent' where template_id = 'follow_up'`);
+  await expectAffected("email: athlete logs a ready email as sent from their own account", `update email_messages set status = 'sent_manual' where template_id = 'follow_up'`, 1);
+  await expectCount("email: sent time is recorded by the database", `select * from email_messages where status = 'sent_manual' and sent_at is not null`, 1);
+  await expectAffected("email: third email today is within the daily limit", emailInsert("thank_you"), 1);
+  await expectFail("email: daily limit is enforced", emailInsert("continued_interest"));
+
+  await as(ids.coordinator);
+  await expectCount("email: coordinator reads their athletes' emails", "select * from email_messages", 3);
+  await expectFail("email: coordinator cannot rewrite an athlete's email", `update email_messages set body = 'Changed' where template_id = 'intro'`);
+  await expectAffected("email: coordinator approves an introduction", `update email_messages set status = 'ready', review_note = 'Looks good' where template_id = 'intro'`, 1);
+  await expectCount("email: approval records the reviewer", `select * from email_messages where template_id = 'intro' and status = 'ready' and reviewed_by = '${ids.coordinator}'`, 1);
+  await expectFail("email: coordinator cannot turn on sending", `update program_email_settings set sending_enabled = true`);
+  await expectAffected("email: coordinator can require approval for every email", `update program_email_settings set approval = 'all'`, 1);
+  await expectAffected("email: coordinator customizes a template", `insert into email_template_overrides (program_id, template_id, subject, body, updated_by) values ('${ids.program}', 'thank_you', 'Thanks', 'Body', '${ids.coordinator}')`, 1);
+
+  await as(ids.coach);
+  await expectCount("email: assistant coaches cannot read athlete emails", "select * from email_messages", 0);
+  await as(ids.otherCoordinator);
+  await expectCount("email: another program's coordinator sees none of our emails", "select * from email_messages", 0);
+  await expectCount("email: another program's coordinator sees none of our template edits", "select * from email_template_overrides", 0);
 
   // --- Coordinator from another program --------------------------------------------
   await as(ids.otherCoordinator);

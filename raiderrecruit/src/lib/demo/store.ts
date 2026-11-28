@@ -15,7 +15,18 @@
  */
 import { useSyncExternalStore } from "react";
 import type { DemoState, Session } from "@/lib/types";
+import { DEFAULT_EMAIL_SETTINGS } from "@/lib/email/rules";
 import { createSeedState, DEMO_VERSION } from "./seed";
+
+/** Upgrade demo data saved by an earlier version instead of discarding it. */
+function migrate(parsed: DemoState): DemoState | null {
+  if (!parsed || !Array.isArray(parsed.athletes)) return null;
+  if (parsed.version === DEMO_VERSION) return parsed;
+  if (parsed.version === 1) {
+    return { ...parsed, version: 2, emails: [], emailSettings: { ...DEFAULT_EMAIL_SETTINGS }, templateOverrides: {} };
+  }
+  return null;
+}
 
 const STATE_KEY = "raiderrecruit.demo.state.v1";
 const SESSION_KEY = "raiderrecruit.demo.session.v1";
@@ -57,8 +68,11 @@ function readState(): DemoState {
   try {
     const raw = storage().getItem(STATE_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as DemoState;
-      if (parsed && parsed.version === DEMO_VERSION && Array.isArray(parsed.athletes)) return parsed;
+      const migrated = migrate(JSON.parse(raw) as DemoState);
+      if (migrated) {
+        if (migrated.version !== (JSON.parse(raw) as DemoState).version) writeState(migrated);
+        return migrated;
+      }
     }
   } catch {
     // Corrupt or unavailable storage: fall through and reseed.

@@ -4,7 +4,7 @@
 
 RaiderRecruit is a free recruiting management platform for Sunnyvale High School football (Sunnyvale, Texas). It guides every athlete through the college recruiting process from freshman year through signing day, and gives the recruiting coordinator one place to oversee the whole program.
 
-> **Current status: Phase 1 (application foundation) in demonstration mode.**
+> **Current status: Phase 1 complete, plus the Phase 6 Email Center in sandbox mode, all in demonstration mode.**
 > Every athlete, coach, school, camp and statistic in the app is fictional. Data is saved only in your browser. No emails or notifications are sent, and no real student data should be entered.
 
 Free for every athlete and family — no subscriptions, ads, premium tiers or paid AI services.
@@ -52,6 +52,7 @@ Switch accounts from the user menu (top right) → **Switch demo account**. **Se
 - **Multi-step onboarding** (basic, athletic, academic, recruiting, review) with validation, skip-for-now, per-step saving and draft recovery
 - **Editable athlete profile** with per-section editing, validation, completion tracking, private academic section and opt-in visibility choices for a future public page
 - **Recruiting tracker preview**: list, table and pipeline views, search, filters, sorting and a detail drawer with communication history (read-only)
+- **Email Center (sandbox)**: 12 recruiting templates personalized from the profile and tracker, multi-school batches with one email per coach, per-email review, duplicate and limit checks, optional coordinator approval, and an outbox to copy, open in your mail app, or log as sent (updates the tracker and schedules the follow-up). Coordinators get an approval queue, a template editor and sending rules. RaiderRecruit itself never sends email.
 - **Notification bell + notification center** with unread counts, mark read/unread, filters (demonstration notifications, in-app only)
 - **Coordinator dashboard**: program KPIs, needs-attention lists, deadlines, charts by class and position, assignment completion, activity feed
 - **Athletes list** with filters, search, sort and URL-linkable views; **individual athlete record** (overview, profile, tracker) with measurement verification and audit logging
@@ -70,8 +71,8 @@ See [FEATURE_CHECKLIST.md](FEATURE_CHECKLIST.md) for the status of every feature
 | `npm run dev` | Development server (Turbopack) |
 | `npm run build` / `npm start` | Production build / server |
 | `npm run typecheck` | Generates route types and runs TypeScript |
-| `npm test` | Unit tests (Vitest): stages, validation, completion, next actions, permissions, tracker rules, demo-data integrity |
-| `npm run db:check` | Applies `db/migrations` to an in-process PostgreSQL (PGlite) and runs 36 row-level-security checks |
+| `npm test` | Unit tests (Vitest): stages, validation, completion, next actions, permissions, tracker rules, email templates and rules, demo-data integrity |
+| `npm run db:check` | Applies `db/migrations` to an in-process PostgreSQL (PGlite) and runs 60 row-level-security checks |
 | `npm run build:preview` | Builds a single self-contained HTML file of the demo (`preview/dist/index.html`) for sharing as a static page; uses hash routing (`#athlete-profile`) and the same components |
 | `npm run test:e2e` | Browser tests (Playwright). Start the app on port 3100 first: `npm run build && npx next start -p 3100`. Requires Playwright: `npm i -D playwright && npx playwright install chromium` (pre-installed in Claude Code cloud sessions). Set `BASE_URL` to test another address. |
 
