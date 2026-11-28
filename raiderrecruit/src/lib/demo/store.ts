@@ -27,12 +27,35 @@ let state: DemoState | null = null;
 let session: Session | null | undefined; // undefined = not loaded yet
 
 function isBrowser() {
-  return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
+  return typeof window !== "undefined";
+}
+
+// Some browsers and sandboxed frames block localStorage (access can throw).
+// Fall back to memory so the demo still works for the current visit.
+const memory = new Map<string, string>();
+const memoryStorage = {
+  getItem: (k: string) => memory.get(k) ?? null,
+  setItem: (k: string, v: string) => void memory.set(k, v),
+  removeItem: (k: string) => void memory.delete(k),
+};
+let storageCache: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null = null;
+function storage() {
+  if (storageCache) return storageCache;
+  try {
+    const ls = window.localStorage;
+    const probe = "raiderrecruit.probe";
+    ls.setItem(probe, "1");
+    ls.removeItem(probe);
+    storageCache = ls;
+  } catch {
+    storageCache = memoryStorage;
+  }
+  return storageCache;
 }
 
 function readState(): DemoState {
   try {
-    const raw = window.localStorage.getItem(STATE_KEY);
+    const raw = storage().getItem(STATE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as DemoState;
       if (parsed && parsed.version === DEMO_VERSION && Array.isArray(parsed.athletes)) return parsed;
@@ -47,7 +70,7 @@ function readState(): DemoState {
 
 function writeState(next: DemoState) {
   try {
-    window.localStorage.setItem(STATE_KEY, JSON.stringify(next));
+    storage().setItem(STATE_KEY, JSON.stringify(next));
   } catch {
     // Storage full or blocked (e.g. private mode): keep working in memory.
   }
@@ -55,7 +78,7 @@ function writeState(next: DemoState) {
 
 function readSession(): Session | null {
   try {
-    const raw = window.localStorage.getItem(SESSION_KEY);
+    const raw = storage().getItem(SESSION_KEY);
     return raw ? (JSON.parse(raw) as Session) : null;
   } catch {
     return null;
@@ -102,8 +125,8 @@ export function updateState(updater: (draft: DemoState) => DemoState) {
 export function setSession(next: Session | null) {
   session = next;
   try {
-    if (next) window.localStorage.setItem(SESSION_KEY, JSON.stringify(next));
-    else window.localStorage.removeItem(SESSION_KEY);
+    if (next) storage().setItem(SESSION_KEY, JSON.stringify(next));
+    else storage().removeItem(SESSION_KEY);
   } catch {
     // ignore
   }

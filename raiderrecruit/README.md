@@ -72,6 +72,7 @@ See [FEATURE_CHECKLIST.md](FEATURE_CHECKLIST.md) for the status of every feature
 | `npm run typecheck` | Generates route types and runs TypeScript |
 | `npm test` | Unit tests (Vitest): stages, validation, completion, next actions, permissions, tracker rules, demo-data integrity |
 | `npm run db:check` | Applies `db/migrations` to an in-process PostgreSQL (PGlite) and runs 36 row-level-security checks |
+| `npm run build:preview` | Builds a single self-contained HTML file of the demo (`preview/dist/index.html`) for sharing as a static page; uses hash routing (`#athlete-profile`) and the same components |
 | `npm run test:e2e` | Browser tests (Playwright). Start the app on port 3100 first: `npm run build && npx next start -p 3100`. Requires Playwright: `npm i -D playwright && npx playwright install chromium` (pre-installed in Claude Code cloud sessions). Set `BASE_URL` to test another address. |
 
 ---

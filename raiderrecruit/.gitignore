@@ -8,3 +8,4 @@ out/
 next-env.d.ts
 test-results/
 tests/e2e/screenshots/
+preview/dist/

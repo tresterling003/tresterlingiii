@@ -10,7 +10,8 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "node tests/e2e/run.cjs",
-    "db:check": "tsx db/scripts/check-schema.ts"
+    "db:check": "tsx db/scripts/check-schema.ts",
+    "build:preview": "vite build --config vite.preview.config.mts"
   },
   "engines": {
     "node": ">=20.9"
@@ -30,10 +31,13 @@
     "@types/node": "^22.20.7",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
     "postcss": "^8.5.34",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",
+    "vite": "^8.4.0",
+    "vite-plugin-singlefile": "^2.3.4",
     "vitest": "^5.1.2"
   }
 }

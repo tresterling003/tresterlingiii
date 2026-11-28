@@ -43,3 +43,8 @@
 - The collapsible sidebar, visibility-choice saving, notification category filters, and tracker search, filters and sorting are implemented but not covered by automated tests.
 - A strict Content-Security-Policy with nonces is deferred to Phase 10. The inline theme script would need a nonce.
 - Charts use a single hue; a texture fallback for forced-colors and print modes is not implemented yet.
+
+### Shareable preview
+- Vercel deployment was blocked because the saved Vercel token is invalid. Added `npm run build:preview`, which builds a single-file version of the demo (Vite with shims for `next/link` and `next/navigation`, and hash routing), and published it as a claude.ai artifact.
+- The demo store now falls back to in-memory storage when `localStorage` is blocked (sandboxed frames, some private-browsing modes).
+- Tested in a browser: direct load, hash deep links surviving a reload, back navigation, the coordinator's athlete record deep link, and onboarding inside a sandboxed frame with storage blocked.
