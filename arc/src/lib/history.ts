@@ -192,10 +192,14 @@ export function prescribe(block: Block, h: History, excludeLogId?: string): Pres
     case "bodyweight":
       out.target = "Bodyweight";
       break;
-    case "rpe":
+    case "rpe": {
+      const base = h.e1rm[block.exerciseId];
+      // Starting suggestion for a top set: ~80% of the estimated max at RPE 8, ~75% at RPE 7.
+      if (base && typeof block.reps === "number") out.weightLb = round5(base * (load.rpe >= 8 ? 0.8 : 0.75) * (block.reps <= 3 ? 1.06 : 1));
       out.target = `RPE ${load.rpe}`;
       out.detail = load.note ?? `Work up to a set with ${10 - load.rpe} rep${10 - load.rpe === 1 ? "" : "s"} left.`;
       break;
+    }
     case "pace": {
       if (h.mileS) {
         const perMile = h.mileS * load.factor;

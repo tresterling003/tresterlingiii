@@ -4,9 +4,15 @@ import { useRef, useState } from "react";
 export type Pt = { x: string; y: number; label?: string };
 
 /** Single-series line chart: 2px line, recessive grid, tap/drag to inspect. */
-export function LineChart({ data, color = "#D4FF3A", height = 150, format = (v: number) => String(Math.round(v)), invert = false, smooth }: {
-  data: Pt[]; color?: string; height?: number; format?: (v: number) => string; invert?: boolean; smooth?: Pt[];
+function fmtValue(v: number, kind: "int" | "dec1" | "time", unit: string) {
+  if (kind === "time") { const t = Math.round(v); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; }
+  return (kind === "dec1" ? v.toFixed(1) : Math.round(v).toLocaleString()) + (unit ? " " + unit : "");
+}
+
+export function LineChart({ data, color = "#D4FF3A", height = 150, kind = "int", unit = "", invert = false, smooth }: {
+  data: Pt[]; color?: string; height?: number; kind?: "int" | "dec1" | "time"; unit?: string; invert?: boolean; smooth?: Pt[];
 }) {
+  const format = (v: number) => fmtValue(v, kind, unit);
   const ref = useRef<SVGSVGElement>(null);
   const [hover, setHover] = useState<number | null>(null);
   if (data.length === 0) return <div className="h-[120px] grid place-items-center text-sm text-faint">No data yet</div>;

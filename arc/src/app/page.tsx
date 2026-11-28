@@ -90,7 +90,7 @@ export default async function Today() {
                 ) : mainSkip && !mainLog ? (
                   <div className="text-black font-bold">{mainSkip.legit ? "Excused today" : mainSkip.reason === "tomorrow" ? "Moved" : "Skipped"}</div>
                 ) : (
-                  <Link href={`/workout/${main.key}`} className="w-24 h-24 rounded-full bg-ink text-bg grid place-items-center display text-2xl shadow-lift pulse pressable">
+                  <Link href={`/workout/${main.key}`} className="w-24 h-24 rounded-full bg-bg text-ink grid place-items-center display text-2xl shadow-lift pulse pressable">
                     {mainLog ? "Resume" : "Start"}
                   </Link>
                 )}

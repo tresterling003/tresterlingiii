@@ -55,7 +55,7 @@ const PROG_RUN = "Running time rises about 10% a week at most and drops on deloa
 // ---------------------------------------------------------------- phases
 
 const PHASES: Phase[] = [
-  { key: "prologue", name: "Prologue", subtitle: "The Assessment", weeks: [1, 1], goal: "Test everything. Set real starting numbers.", color: "#9A9AA2" },
+  { key: "prologue", name: "Prologue", subtitle: "The Assessment", weeks: [1, 1], goal: "Test everything. Set real starting numbers.", color: "#F5F5F2" },
   { key: "origin", name: "Origin Arc", subtitle: "Rebuild", weeks: [2, 9], goal: "Consistency, tissue tolerance, aerobic base, rebuild muscle. Fat loss starts.", color: "#3AA0FF" },
   { key: "training", name: "Training Arc", subtitle: "Build", weeks: [10, 17], goal: "Arms, shoulders, chest and back. More running. Weekly station skill work.", color: "#35D07F" },
   { key: "power", name: "Power Arc", subtitle: "Strength + Threshold", weeks: [18, 24], goal: "Heavier strength, faster running, first half-race simulation.", color: "#FFB020" },

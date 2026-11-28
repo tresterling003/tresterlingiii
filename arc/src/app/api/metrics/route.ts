@@ -2,7 +2,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { body, route } from "@/lib/api";
 
-export const METRIC_KINDS = ["weight", "waist", "chest", "arm", "thigh", "hips", "body_fat", "rhr", "hrv", "sleep_h", "steps", "vo2max", "active_kcal"] as const;
+const METRIC_KINDS = ["weight", "waist", "chest", "arm", "thigh", "hips", "body_fat", "rhr", "hrv", "sleep_h", "steps", "vo2max", "active_kcal"] as const;
 const schema = z.object({
   kind: z.enum(METRIC_KINDS),
   value: z.number().min(0).max(100000),

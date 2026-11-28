@@ -1,0 +1,78 @@
+# ARC
+
+Personal training app for one athlete: a HYROX debut (late summer 2027) and a lean, muscular physique. The whole season program is built in. Workouts are guided set by set. A coach holds you accountable, and every number you log is kept for years.
+
+Mobile-first web app (installable to the iPhone home screen). Design direction: Tonal × Nike Run Club: dark, bold italic condensed numbers, one big action per screen, color-flooded workout player.
+
+## What works (implemented and tested)
+
+| Area | Implemented |
+|---|---|
+| **Program** | The full ARC Season 2026–27 (43 weeks, 250 workouts) from the coaching roadmap: Prologue tests, Origin, Training, Power, Summer and Final Arcs, taper, race week, Epilogue. Starts Mon Nov 30, 2026. Deloads and test weeks built in. |
+| **Auto-progression** | Main lifts prescribed as % of your estimated max (computed from logged sets, RPE-aware). Accessories use double progression (+5 lb upper / +10 lb lower when every set hits the top of the range). Run paces from your latest mile; SkiErg/row splits from your latest 1 km tests. |
+| **Today** | Arc + week, hero workout with Start, streak, readiness ring, race countdown, coach message, week strip, water + protein anchors + fruit, morning check-in, up next. |
+| **Guided player** | Warm-up checklist → every set with weight/reps steppers prefilled from the prescription, RPE, previous performance, form cues sheet, exercise swap, supersets in alternating order, stopwatch/countdowns for timed and distance work, full-screen rest timer with beeps (+30 s / skip), PR celebration, resume after leaving, discard, cooldown, finish with session RPE and notes. |
+| **Summary** | Completion ring, duration, total volume, PRs, achievements, every movement. |
+| **10-minute minimum** | Every workout has one. It keeps the streak alive on bad days. |
+| **Accountability** | 5 levels (Supportive → Drill Sergeant) with messages built from your own data. "Not today" asks why: sick, injury, emergency and planned recovery don't break the streak; "tomorrow" requires an exact time and is counted. Excuse log, weekly discipline score, weekly check-in report, missed-workout reports. |
+| **Reminders** | Web push to the installed iPhone app: night-before, morning, 1 hour before, escalations (+2 h, +4 h, last call, depending on level), missed-yesterday, water check, Sunday check-in, race countdown milestones. Quiet hours, max per day, pause until a date. Stops for the day once the workout is logged, skipped with a reason, or a 20+ minute Watch workout is imported. Idempotent per slot. |
+| **Progress** | Rank (E → S, anime-arc style XP), streaks, 12-week consistency, weight with 7-day average, measurements, estimated max for bench/squat/deadlift, mile/ski/row/5 km trials, resting HR/HRV/sleep/steps/VO2 max from Health, PRs, achievements. |
+| **Progress photos** | Camera with a ghost overlay of your last photo for alignment, 5-second timer, front/side/back, line-up and side-by-side compare. Stored on the phone only (IndexedDB), never uploaded. |
+| **HYROX Center** | Countdown, projected finish from your data vs a provisional target, station table, weakest stations, readiness assessment, simulations, race-prep checklist. |
+| **Nutrition** | No-counting system: water, protein anchors, nutrition streak, fast-food cheat sheet for the 5 places you eat, default meals, swaps, grocery list, short science explainers. |
+| **Coach** | Daily message, quick replies (tired, sore, short on time, pain, sick, not feeling it, bad food day, on track?), weekly check-in, performance trends. Rule-based: no outside AI service sees your data. |
+| **Program library** | Import programs as JSON (`arc-program/1`, validated), export, duplicate, rename, archive, activate with a start date, build custom workouts, edit any workout's exercises/sets/reps/rest. History is never deleted. |
+| **Exercise library** | 80 exercises: search, filters, cues, mistakes, alternatives, personal notes (wrist, tailbone), your history and estimated-max chart. Add custom exercises. |
+| **Apple Health (via Shortcut)** | Token-protected import endpoint for steps, resting HR, HRV, sleep, active energy, weight, VO2 max and workouts, with an in-app setup guide for an iOS Shortcut + daily automation. |
+| **Data** | Passcode login, 180-day sessions, rate-limited sign-in, CSRF checks, full JSON export. |
+
+## What is NOT implemented (and why)
+
+- **Native Apple Watch app / live heart rate in ARC / reading Health directly.** Apple only allows these from a native iOS/watchOS app. ARC's notifications still show on the Watch like any iPhone notification.
+- **The Health Shortcut itself** has to be built once on the iPhone (guide in Settings → Apple Health). The endpoint is tested; the Shortcut steps were written without an iPhone to test on.
+- **Reminders breaking through Focus modes.** Needs a native app with Apple's paid developer account.
+- **Exact-minute reminders.** Vercel's free cron runs once an hour (±59 min), so a 4:00 reminder lands between 4:00 and 4:59.
+- **Exercise demo videos.** Each exercise names its official source (Concept2, HYROX); links are only added after they're checked. Cues are in the app now.
+- **LLM-written coaching.** The coach is rule-based on purpose (free, private). A Claude API hook could be added later.
+
+## Run it locally
+
+```bash
+cd arc
+npm install
+echo "DATABASE_URL=postgres://user@localhost:5432/arc" > .env.local
+npm run db:migrate
+npm run build && npm start          # http://localhost:3000 → first run asks for a name + passcode
+```
+
+## Tests
+
+- `npm run test:unit`: validates all 250 workouts (unique keys, known exercises, valid sets).
+- `npm run test:e2e`: 30 checks on an iPhone 13 viewport against a running server on an **empty** database (setup, player, PRs, skip flow, nutrition, check-in, Health import, reminders, program library, photos, export, auth). `BASE_URL=http://localhost:3100 node tests/e2e.cjs`. Set `ARC_TEST_MODE=1` on the server so the cron test can pick a time.
+
+Last run: 30/30 passed (Next.js production build, Postgres 16).
+
+## Deploy on Vercel (free)
+
+1. vercel.com → **Add New → Project** → import `tresterlingiii` → **Root Directory: `arc`** → Deploy.
+2. Project → **Storage → Create → Neon (Postgres)** → connect it to the project (this sets `DATABASE_URL`).
+3. Project → **Settings → Environment Variables**:
+   - `ARC_SETUP_CODE`: any secret phrase. The first-run setup screen requires it, so nobody else can claim your app before you do.
+   - `CRON_SECRET`: any long random string (Vercel Cron sends it automatically; it protects the reminder endpoint).
+4. **Settings → Git → Production Branch**: the branch this code is on (or merge it to `main`).
+5. Redeploy. The build runs the database migration, then `next build`.
+6. On the iPhone: open the URL in Safari → Share → **Add to Home Screen** → open ARC from the home screen → set your passcode → Settings → **Turn on notifications** → Send a test.
+
+Cron: `vercel.json` registers 20 daily jobs (one per waking hour, UTC) because the free plan allows each job once a day; together they make an hourly check.
+
+## Architecture
+
+| Layer | Choice |
+|---|---|
+| UI | Next.js 14 App Router, React server components + client components for interaction, Tailwind, Barlow Condensed (display) + Inter |
+| Data | Postgres (`arc` schema), plain SQL via `pg`, migrations in `db/migrations` |
+| Program format | `src/program/types.ts` (`arc-program/1`), validated by `src/program/schema.ts`; the season is generated by `src/program/arc-season.ts` and exported to `fitness-coach/program/arc-season-2026-27.json` |
+| Prescriptions | `src/lib/history.ts` (estimated max, double progression, paces, splits, previous performance) |
+| Accountability | `src/lib/coach.ts` (voice by level), `src/lib/stats.ts` (streak, discipline, readiness, ranks), `src/lib/reminders.ts` (what to send when) |
+| Push | Web Push (VAPID keys generated and stored in the database on first use), service worker `public/sw.js` |
+| Health | `POST /api/health/import` with a per-user bearer token (hash stored) |

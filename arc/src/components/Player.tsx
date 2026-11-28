@@ -142,6 +142,11 @@ export function Player(props: {
     const entry: LoggedSet = { blockId: blk.id, setIndex: step.s, exerciseId, ...data };
     setLogged((l) => ({ ...l, [`${blk.id}:${step.s}`]: entry }));
     unlockAudio();
+    // Optimistic: rest starts immediately; the save and PR check finish in the background.
+    const restS = blk.restS ?? 0;
+    const nextStep = steps[i + 1];
+    if (restS > 0 && nextStep?.kind === "set") setRest({ until: Date.now() + restS * 1000, total: restS });
+    next();
     try {
       const r = await api("/api/workouts/set", "POST", { logId, blockId: blk.id, exerciseId, setIndex: step.s, weight: data.weight, reps: data.reps, timeS: data.timeS, distanceM: data.distanceM, rpe: data.rpe });
       if (r.isPr) {
@@ -151,13 +156,17 @@ export function Player(props: {
         setTimeout(() => setToast(null), 3500);
       }
     } catch (e) { setErr((e as Error).message); }
-    const restS = blk.restS ?? 0;
-    const nextStep = steps[i + 1];
-    if (restS > 0 && nextStep?.kind === "set") setRest({ until: Date.now() + restS * 1000, total: restS });
-    next();
   }
 
   if (err && !logId) return <div className="p-8 text-bad">{err}</div>;
+
+  const toastEl = toast ? (
+    <div className="fixed top-[max(env(safe-area-inset-top),1rem)] inset-x-4 z-50 rounded-2xl bg-black text-volt p-4 pop border border-volt/40">
+      <div className="display text-3xl">New PR</div>
+      <div className="text-sm text-ink mt-1">{toast}</div>
+    </div>
+  ) : null;
+  const errEl = err ? <div className="fixed bottom-24 inset-x-4 z-50 rounded-2xl bg-bad text-black p-3 text-sm font-semibold" onClick={() => setErr("")}>{err} (tap to dismiss)</div> : null;
 
   // ---------------------------------------------------------------- REST SCREEN
   if (rest) {
@@ -176,6 +185,8 @@ export function Player(props: {
             </div>
           </div>
         </div>
+        {toastEl}
+        {errEl}
         {nx && nxEx && (
           <div className="px-5 pb-6">
             <div className="card p-4">
@@ -250,12 +261,8 @@ export function Player(props: {
         </div>
       </div>
 
-      {toast && (
-        <div className="fixed top-[max(env(safe-area-inset-top),1rem)] inset-x-4 z-50 rounded-2xl bg-black text-volt p-4 pop">
-          <div className="display text-3xl">New PR</div>
-          <div className="text-sm text-ink mt-1">{toast}</div>
-        </div>
-      )}
+      {toastEl}
+      {errEl}
       {sheet === "info" && ex && <InfoSheet ex={ex} onClose={() => setSheet(null)} />}
       {sheet === "swap" && ex && (
         <Sheet onClose={() => setSheet(null)} title="Swap exercise">

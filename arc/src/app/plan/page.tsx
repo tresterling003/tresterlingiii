@@ -59,9 +59,9 @@ export default async function Plan({ searchParams }: { searchParams: { w?: strin
           <p className="text-black/60 text-xs mt-2">{fmtDate(monday, false)} – {fmtDate(days[6], false)}</p>
         </div>
         <div className="flex justify-between mt-3">
-          <Link aria-disabled={n <= 1} href={`/plan?w=${Math.max(1, n - 1)}`} className={clsx("chip", n <= 1 && "opacity-30 pointer-events-none")}>‹ Week {n - 1}</Link>
+          {n > 1 ? <Link href={`/plan?w=${n - 1}`} className="chip">‹ Week {n - 1}</Link> : <span />}
           {n !== current && <Link href={`/plan?w=${current}`} className="chip">This week</Link>}
-          <Link aria-disabled={n >= totalWeeks} href={`/plan?w=${Math.min(totalWeeks, n + 1)}`} className={clsx("chip", n >= totalWeeks && "opacity-30 pointer-events-none")}>Week {n + 1} ›</Link>
+          {n < totalWeeks ? <Link href={`/plan?w=${n + 1}`} className="chip">Week {n + 1} ›</Link> : <span />}
         </div>
       </div>
 

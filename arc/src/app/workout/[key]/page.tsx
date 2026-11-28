@@ -37,7 +37,10 @@ export default async function WorkoutPage({ params }: { params: { key: string } 
     <main className="mx-auto max-w-md min-h-dvh pb-48">
       <div className="relative overflow-hidden stripes" style={{ background: `linear-gradient(170deg, ${accent} 0%, ${accent}B3 55%, #0A0A0B 100%)` }}>
         <div className="safe-t px-5 pb-8">
-          <Link href="/" className="inline-flex items-center text-black/70 text-sm font-semibold -ml-1"><ChevronLeft size={20} /> Today</Link>
+          <div className="flex justify-between items-center">
+            <Link href="/" className="inline-flex items-center text-black/70 text-sm font-semibold -ml-1"><ChevronLeft size={20} /> Today</Link>
+            <Link href={`/programs/edit/${workout.key}`} className="text-black/70 text-sm font-semibold">Edit</Link>
+          </div>
           <div className="mt-6 text-black/70 text-xs font-bold uppercase tracking-widest">{phase?.name} · Week {week.n} · {fmtDate(s.date)}</div>
           <h1 className="display text-[58px] text-black mt-2">{workout.title}</h1>
           <p className="text-black/80 mt-2 font-medium">{workout.objective}</p>
