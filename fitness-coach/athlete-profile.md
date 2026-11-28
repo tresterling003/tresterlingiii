@@ -2,7 +2,7 @@
 
 Built from the Phase One interview. Updated after every round. Nothing here is guessed: if a field is empty, it hasn't been asked yet.
 
-Last updated: 2026-11-28 (after Round 7)
+Last updated: 2026-11-28 (after Round 8: interview complete)
 
 ---
 
@@ -95,6 +95,31 @@ Nutrition approach (coach's decision): no calorie counting. Protein anchors at e
 - **Reminders:** the night before and at 4:00 am. Up to 10 notifications a day. Uses iPhone Focus modes to silence notifications when needed.
 - **Rewards:** new gear, or self-rewards.
 - **Other 2027 goals (outside the fitness app's scope for now):** start the business that keeps getting put off; Teacher of the Year.
+
+## Tech and app
+
+| | |
+|---|---|
+| Phone | iPhone 15 Pro Max |
+| Watch | Apple Watch Hermès edition. Used to wear it daily; not while sleeping |
+| Fitness apps now | None |
+| Apple Health | Yes, OK to read workouts, heart rate, HRV, sleep, steps, VO2 max, weight |
+| Mac | **Yes** |
+| $99/yr Apple Developer Program | **No** |
+| Brand | Coach proposes names |
+| Ranks and levels | **Anime-style arcs** |
+| Dashboard top 5 | "idk": coach chooses |
+| Progress photos | Yes: built-in photo check-ins and a lined-up timeline to compare any time |
+| THC tracking | **None.** Never tracked or mentioned |
+
+### Free Apple account: what works (checked 2026-11-28 on developer.apple.com)
+
+Apple's capability table, free "Apple Developer" column:
+
+- **Supported:** HealthKit, Background Modes, App Groups.
+- **Not supported:** Push Notifications, **Time Sensitive Notifications**, iCloud (CloudKit, documents, key-value), Communication Notifications.
+- Free-account limits: provisioning profiles **expire 7 days** after issue ("rebuild and reinstall your app"), up to 3 apps per device, 3 devices, 10 App IDs.
+- Local (on-device scheduled) notifications need no capability, so scheduled reminders work. They can't break through Focus modes.
 
 ## Facilities
 
@@ -190,6 +215,5 @@ Standards are from memory of the HYROX rulebook; confirm against the current off
 
 ## Open questions
 
-- School weight room access times and shower.
-- Tech and app preferences (Round 8).
-- Health follow-ups: see the private file.
+- Interview complete. Next: Week 1 assessment results set the Block 1 weights and paces.
+
