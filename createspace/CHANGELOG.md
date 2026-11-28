@@ -2,6 +2,15 @@
 
 All notable changes to CreateSpace. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.4.2] Sideways photos (2026-11-28)
+
+### Added
+- Automatic orientation check (Best quality): when the model is unsure, the photo is also analyzed turned left and right and the most certain result is used, mapped back to the original orientation.
+- Rotate left/right buttons that turn the picture itself.
+
+### Fixed
+- Gap filling now only fills holes the model partly believed were subject, so real background gaps (inside a bracelet, between arm and body) stay transparent.
+
 ## [0.4.1] Sharper Background Remover (2026-11-28)
 
 ### Added

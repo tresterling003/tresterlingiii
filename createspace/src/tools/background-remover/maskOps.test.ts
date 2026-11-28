@@ -131,13 +131,13 @@ describe('main-subject focus', () => {
     expect(out[5 * 20 + 17]).toBe(255); // 32% of the subject: kept
   });
 
-  it('fills small holes inside the subject but not background touching the edge', () => {
+  it('fills small holes the model half-believed were subject, but not clear background', () => {
     const m = map([[3, 3, 16, 16]]);
-    m[10 * 20 + 10] = 0; // a missed pixel inside
+    m[10 * 20 + 10] = 90; // the model was unsure here: likely part of the subject
     const out = focusMainSubject(m, 20, 20);
     expect(out[10 * 20 + 10]).toBe(255);
     expect(out[0]).toBe(0);
-    expect(focusMainSubject(m, 20, 20, { fillHoles: false })[10 * 20 + 10]).toBe(0);
+    expect(focusMainSubject(m, 20, 20, { fillHoles: false })[10 * 20 + 10]).toBe(90); // untouched when filling is off
   });
 });
 
@@ -170,5 +170,26 @@ describe('faint halo', () => {
     expect(out[5 * w + 2]).toBe(0); // far faint junk removed
     expect(out[5 * w + 18]).toBe(60); // thin edge kept
     expect(out[5 * w + 30]).toBe(255);
+  });
+});
+
+import { rotateRGBA } from './maskOps';
+
+describe('holes and rotation', () => {
+  it('leaves confident background gaps inside the subject alone (e.g. inside a bracelet)', () => {
+    const m = new Uint8Array(400);
+    for (let y = 3; y <= 16; y++) for (let x = 3; x <= 16; x++) m[y * 20 + x] = 255;
+    m[10 * 20 + 10] = 0; // confidently background
+    expect(focusMainSubject(m, 20, 20)[10 * 20 + 10]).toBe(0);
+  });
+
+  it('rotates images a quarter turn both ways', () => {
+    // 2×1 image: red, blue
+    const img = new Uint8ClampedArray([255, 0, 0, 255, 0, 0, 255, 255]);
+    const cw = rotateRGBA(img, 2, 1, 1); // becomes 1×2: red on top
+    expect(Array.from(cw.slice(0, 4))).toEqual([255, 0, 0, 255]);
+    const ccw = rotateRGBA(img, 2, 1, 3); // blue on top
+    expect(Array.from(ccw.slice(0, 4))).toEqual([0, 0, 255, 255]);
+    expect(Array.from(rotateRGBA(cw, 1, 2, 3))).toEqual(Array.from(img));
   });
 });

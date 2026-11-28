@@ -9,6 +9,7 @@ import {
   Pipette,
   Redo2,
   RotateCcw,
+  RotateCw,
   ScanSearch,
   ShieldCheck,
   Undo2,
@@ -34,10 +35,11 @@ import {
   paintStroke,
   refineProbability,
   REMOVE,
+  rotateRGBA,
   selectSimilar,
   toleranceToDistance,
 } from './maskOps';
-import { detectSubject, isLoaded, loadSegmenter, refineRadius, type Quality } from './segment';
+import { detectBestOrientation, isLoaded, loadSegmenter, refineRadius, type Quality } from './segment';
 
 const MAX_SIDE = 2500;
 const HISTORY = 15;
@@ -89,7 +91,7 @@ export default function BackgroundRemover() {
   const [bg, setBg] = useState<Bg>('transparent');
   const [custom, setCustom] = useState('#ff6b4a');
   const [comparing, setComparing] = useState(false);
-  const [ai, setAi] = useState<'idle' | 'loading' | 'running' | 'error'>('idle');
+  const [ai, setAi] = useState<'idle' | 'loading' | 'running' | 'checking' | 'error'>('idle');
   const [loadPct, setLoadPct] = useState(0);
   const [quality, setQuality] = useState<Quality>(() => {
     // Default to the best model unless the device signals it is low on memory or data.
@@ -212,14 +214,18 @@ export default function BackgroundRemover() {
         await loadSegmenter(q, setLoadPct);
         setAi('running');
         await new Promise((r) => setTimeout(r, 30)); // let the "Detecting…" message paint
-        const raw = await detectSubject(image.canvas, q);
+        const { prob: raw, turns } = await detectBestOrientation(image.canvas, q, () => setAi('checking'));
         rawProb.current = { prob: raw, quality: q };
         prob.current = postProcess(image, raw, q, focusRef.current);
         base.current = refineProbability(prob.current, cleanupRef.current);
         setMethod('ai');
         commit();
         setAi('idle');
-        setNotice('Subject detected. Use the brushes to fix any spots it missed.');
+        setNotice(
+          turns
+            ? 'Subject detected. This photo looked sideways, so it was analyzed upright for a better result. Use “Rotate” if you want the picture itself turned.'
+            : 'Subject detected. Use the brushes to fix any spots it missed.',
+        );
       } catch {
         if (q === 'best') {
           // The large model may not fit in memory on some devices: try the fast one.
@@ -287,6 +293,27 @@ export default function BackgroundRemover() {
     } catch {
       setError('That image couldn’t be opened. Try a different file.');
     }
+  };
+
+  /** Turn the picture itself a quarter turn (the download comes out turned too), then detect again. */
+  const rotate = (turns: 1 | 3) => {
+    if (!img || ai === 'loading' || ai === 'running' || ai === 'checking') return;
+    const rgba = rotateRGBA(img.rgba, img.w, img.h, turns);
+    const canvas = document.createElement('canvas');
+    canvas.width = img.h;
+    canvas.height = img.w;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+    ctx.putImageData(new ImageData(rgba, img.h, img.w), 0, 0);
+    const image: Loaded = { ...img, w: img.h, h: img.w, canvas, rgba };
+    base.current = new Uint8Array(image.w * image.h).fill(255);
+    overrides.current = new Uint8Array(image.w * image.h);
+    prob.current = null;
+    rawProb.current = null;
+    history.current = { stack: [], index: -1 };
+    setMethod('none');
+    setImg(image);
+    commit();
+    runAi(image);
   };
 
   // Paste an image with Ctrl/Cmd+V
@@ -472,6 +499,12 @@ export default function BackgroundRemover() {
           <IconBtn label="Redo" onClick={redo} disabled={!canRedo}>
             <Redo2 />
           </IconBtn>
+          <IconBtn label="Rotate left" onClick={() => rotate(3)}>
+            <RotateCcw />
+          </IconBtn>
+          <IconBtn label="Rotate right" onClick={() => rotate(1)}>
+            <RotateCw />
+          </IconBtn>
           <button
             type="button"
             onPointerDown={() => setComparing(true)}
@@ -512,11 +545,13 @@ export default function BackgroundRemover() {
             className="pointer-events-none absolute top-0 left-0 rounded-full border-2 border-white opacity-0 mix-blend-difference"
             style={{ width: brush, height: brush }}
           />
-          {(ai === 'loading' || ai === 'running') && (
+          {(ai === 'loading' || ai === 'running' || ai === 'checking') && (
             <div role="status" className="absolute inset-0 grid place-items-center bg-black/35 text-sm font-extrabold text-white">
               <span className="flex items-center gap-2 rounded-full bg-black/60 px-4 py-2">
                 <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
-                {ai === 'loading'
+                {ai === 'checking'
+                  ? 'Checking whether the photo is sideways…'
+                  : ai === 'loading'
                   ? quality === 'best'
                     ? `Downloading the best-quality detector (one time, 46 MB)… ${Math.round(loadPct * 100)}%`
                     : 'Loading the detector (first time only)…'
@@ -573,7 +608,7 @@ export default function BackgroundRemover() {
             </span>
           </label>
           <div className="grid gap-2">
-            <Button variant={method === 'ai' ? 'primary' : 'secondary'} onClick={() => runAi(img, quality)} disabled={ai === 'loading' || ai === 'running'}>
+            <Button variant={method === 'ai' ? 'primary' : 'secondary'} onClick={() => runAi(img, quality)} disabled={ai === 'loading' || ai === 'running' || ai === 'checking'}>
               <ScanSearch aria-hidden="true" /> {method === 'ai' ? 'Detect again' : 'Detect subject'}
             </Button>
             <Button variant={method === 'color' ? 'primary' : 'secondary'} onClick={() => removePlain(img)}>

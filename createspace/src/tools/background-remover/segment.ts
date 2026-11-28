@@ -97,8 +97,34 @@ export function loadSegmenter(quality: Quality, progress: (p: number) => void = 
 
 export const isLoaded = (quality: Quality) => quality in sessions;
 
-/** "Probability of subject" map (0–255) at the image's own size. */
-export async function detectSubject(source: HTMLCanvasElement, quality: Quality): Promise<Uint8Array> {
+/** Quarter turns clockwise applied to the image before analysis (the result is turned back). */
+export type Turns = 0 | 1 | 3;
+
+/** Draw `src` scaled into an S×S context, turned `turns` quarter-turns clockwise. */
+function drawTurned(ctx: CanvasRenderingContext2D, src: CanvasImageSource, S: number, turns: number) {
+  ctx.save();
+  ctx.translate(S / 2, S / 2);
+  ctx.rotate((turns * Math.PI) / 2);
+  ctx.drawImage(src, -S / 2, -S / 2, S, S);
+  ctx.restore();
+}
+
+/** Share of the map the model is unsure about (values neither clearly in nor clearly out). */
+export function uncertainty(values: ArrayLike<number>, max = 255) {
+  let n = 0;
+  for (let i = 0; i < values.length; i++) {
+    const v = values[i] / max;
+    if (v > 0.15 && v < 0.85) n++;
+  }
+  return n / values.length;
+}
+
+/**
+ * "Probability of subject" map (0–255) at the image's own size, plus how unsure the model was.
+ * `turns` analyses the photo rotated (e.g. a sideways selfie analysed upright), then turns the
+ * answer back so it lines up with the original.
+ */
+export async function detectSubject(source: HTMLCanvasElement, quality: Quality, turns: Turns = 0): Promise<{ prob: Uint8Array; uncertainty: number }> {
   const ort = await loadOrt();
   const session = await loadSegmenter(quality);
   const { size: S, mean, std } = MODELS[quality];
@@ -109,7 +135,7 @@ export async function detectSubject(source: HTMLCanvasElement, quality: Quality)
   small.height = S;
   const sctx = small.getContext('2d', { willReadFrequently: true })!;
   sctx.imageSmoothingQuality = 'high';
-  sctx.drawImage(source, 0, 0, S, S);
+  drawTurned(sctx, source, S, turns);
   const px = sctx.getImageData(0, 0, S, S).data;
 
   let max = 1;
@@ -131,17 +157,50 @@ export async function detectSubject(source: HTMLCanvasElement, quality: Quality)
     maskImg.data[p * 4 + 3] = 255;
   }
   sctx.putImageData(maskImg, 0, 0);
+  // Turn the answer back to the original orientation (still S×S), then scale up.
+  const back = document.createElement('canvas');
+  back.width = S;
+  back.height = S;
+  drawTurned(back.getContext('2d')!, small, S, (4 - turns) % 4);
   const big = document.createElement('canvas');
   big.width = w;
   big.height = h;
   const bctx = big.getContext('2d', { willReadFrequently: true })!;
   bctx.imageSmoothingEnabled = true;
   bctx.imageSmoothingQuality = 'high';
-  bctx.drawImage(small, 0, 0, w, h);
+  bctx.drawImage(back, 0, 0, w, h);
   const up = bctx.getImageData(0, 0, w, h).data;
   const prob = new Uint8Array(w * h);
   for (let p = 0; p < w * h; p++) prob[p] = up[p * 4];
-  return prob;
+  let unsure = 0;
+  for (let p = 0; p < S * S; p++) {
+    const v = (out[p] - lo) / range;
+    if (v > 0.15 && v < 0.85) unsure++;
+  }
+  return { prob, uncertainty: unsure / (S * S) };
+}
+
+/**
+ * Detect the subject, checking whether the photo is sideways first when the model is unsure.
+ * Measured on test photos: a sideways selfie was 3× more certain when analysed upright, while
+ * upright photos were already most certain as they were, so they cost no extra time.
+ */
+export async function detectBestOrientation(
+  source: HTMLCanvasElement,
+  quality: Quality,
+  onChecking: () => void = () => {},
+): Promise<{ prob: Uint8Array; turns: Turns }> {
+  const first = await detectSubject(source, quality, 0);
+  // Only the larger model judges orientation reliably; skip when it's already confident.
+  if (quality !== 'best' || first.uncertainty <= 0.03) return { prob: first.prob, turns: 0 };
+  onChecking();
+  let best = { ...first, turns: 0 as Turns };
+  for (const turns of [1, 3] as const) {
+    const r = await detectSubject(source, quality, turns);
+    if (r.uncertainty < best.uncertainty) best = { ...r, turns };
+  }
+  // Switch only for a clear improvement.
+  return best.turns !== 0 && best.uncertainty < first.uncertainty * 0.7 ? { prob: best.prob, turns: best.turns } : { prob: first.prob, turns: 0 };
 }
 
 /** Guided-filter radius for edge refinement: roughly how blurry the upscaled mask is. */

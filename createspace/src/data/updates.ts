@@ -9,9 +9,19 @@ export interface Update {
   highlights: string[];
 }
 
-export const APP_VERSION = '0.4.1';
+export const APP_VERSION = '0.4.2';
 
 export const UPDATES: Update[] = [
+  {
+    version: '0.4.2',
+    title: 'Background Remover handles sideways photos',
+    date: '2026-11-28',
+    highlights: [
+      'Sideways photos are detected and analyzed upright automatically',
+      'New Rotate left/right buttons turn the picture itself',
+      'Gaps like inside a bracelet are no longer filled in by mistake',
+    ],
+  },
   {
     version: '0.4.1',
     title: 'Sharper Background Remover',

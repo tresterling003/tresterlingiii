@@ -250,7 +250,7 @@ export function focusMainSubject(
   prob: Uint8Array,
   w: number,
   h: number,
-  { keepRatio = 0.15, holeRatio = 0.02, fillHoles = true, haloPx = Math.max(3, Math.round(Math.max(w, h) / 160)) } = {},
+  { keepRatio = 0.15, holeRatio = 0.02, fillHoles = true, minHoleProb = 38, haloPx = Math.max(3, Math.round(Math.max(w, h) / 160)) } = {},
 ): Uint8Array {
   const out = prob.slice();
   const fg = labelRegions(w, h, (i) => prob[i] >= 128);
@@ -269,10 +269,14 @@ export function focusMainSubject(
   const near = boxMean(core, w, h, haloPx);
   for (let i = 0; i < out.length; i++) if (out[i] < 128 && near[i] === 0) out[i] = 0;
   if (!fillHoles) return out;
+  // Fill a hole only if it's small AND the model half-thought it was subject (average ≥ 15%).
+  // Real gaps (between an arm and the body, inside a bracelet) are confidently background.
   const bg = labelRegions(w, h, (i) => out[i] < 128);
+  const sums = new Float64Array(bg.sizes.length);
+  for (let i = 0; i < out.length; i++) if (bg.labels[i]) sums[bg.labels[i]] += prob[i];
   for (let i = 0; i < out.length; i++) {
     const l = bg.labels[i];
-    if (l && !bg.touchesEdge[l] && bg.sizes[l] <= subjectArea * holeRatio) out[i] = 255;
+    if (l && !bg.touchesEdge[l] && bg.sizes[l] <= subjectArea * holeRatio && sums[l] / bg.sizes[l] >= minHoleProb) out[i] = 255;
   }
   return out;
 }
@@ -336,5 +340,22 @@ export function guidedRefine(prob: Uint8Array, rgba: Uint8ClampedArray, w: numbe
     const q = mA[i] * I[i] + mB[i];
     out[i] = q <= 0 ? 0 : q >= 1 ? 255 : Math.round(q * 255);
   }
+  return out;
+}
+
+/** Rotate an RGBA image a quarter turn: 1 = clockwise, 3 = counter-clockwise. */
+export function rotateRGBA(src: Uint8ClampedArray, w: number, h: number, turns: 1 | 3): Uint8ClampedArray<ArrayBuffer> {
+  const out = new Uint8ClampedArray(src.length);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const nx = turns === 1 ? h - 1 - y : y;
+      const ny = turns === 1 ? x : w - 1 - x;
+      const s = (y * w + x) * 4;
+      const d = (ny * h + nx) * 4;
+      out[d] = src[s];
+      out[d + 1] = src[s + 1];
+      out[d + 2] = src[s + 2];
+      out[d + 3] = src[s + 3];
+    }
   return out;
 }

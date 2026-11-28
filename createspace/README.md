@@ -6,7 +6,7 @@ CreateSpace is an all-in-one toolbox for graphic designers, animators, filmmaker
 content creators, artists and freelancers. It's a single place with practical tools that solve
 everyday creative problems.
 
-> **Current version: 0.4.1 (Background Remover).** The dashboard, navigation, search, favorites and
+> **Current version: 0.4.2 (Background Remover).** The dashboard, navigation, search, favorites and
 > themes, **My Projects**, **Suggest a Tool**, and two working tools (Beta): **Business Dashboard**
 > and **Background Remover**. The other 13 tools are clearly labelled *Coming soon*.
 
