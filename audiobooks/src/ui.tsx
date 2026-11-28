@@ -58,6 +58,9 @@ export const IHome = (p: IconProps) => (
 export const IKids = (p: IconProps) => (
   <Svg {...p}><path d="M12 15c-3.3 0-6-2.9-6-6.5S8.7 2 12 2s6 2.9 6 6.5-2.7 6.5-6 6.5Z" /><path d="m11 15-1 2h4l-1-2" /><path d="M12 17c0 2-2 2.5-2 5" /></Svg>
 );
+export const INew = (p: IconProps) => (
+  <Svg {...p}><path d="M12 3v4M12 17v4M3 12h4M17 12h4" /><path d="m6.3 6.3 2.1 2.1M15.6 15.6l2.1 2.1M6.3 17.7l2.1-2.1M15.6 8.4l2.1-2.1" /></Svg>
+);
 export const ISearch = (p: IconProps) => (
   <Svg {...p}><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></Svg>
 );

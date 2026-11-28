@@ -16,6 +16,7 @@ export type SavedBook = {
   pos: number;
   finished: boolean;
   bookmarks: Bookmark[];
+  kind?: 'serial' | 'stories';
 };
 
 export type State = {
@@ -76,7 +77,7 @@ function patchBook(id: string, fn: (b: SavedBook) => SavedBook) {
 export function saveBook(d: BookDetail): SavedBook {
   const existing = state.books[d.id];
   const book: SavedBook = existing
-    ? { ...existing, chapters: d.chapters.length ? d.chapters : existing.chapters, total: d.total, cover: d.cover }
+    ? { ...existing, chapters: d.chapters.length ? d.chapters : existing.chapters, total: d.total, cover: d.cover, kind: d.kind }
     : {
         id: d.id,
         title: d.title,
@@ -90,6 +91,7 @@ export function saveBook(d: BookDetail): SavedBook {
         pos: 0,
         finished: false,
         bookmarks: [],
+        kind: d.kind,
       };
   setState((s) => ({ ...s, books: { ...s.books, [d.id]: book } }));
   return book;

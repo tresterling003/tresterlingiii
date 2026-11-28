@@ -33,8 +33,9 @@ function assert(cond, msg) {
 (async () => {
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ ...devices['iPhone 13'], deviceScaleFactor: SHOTS ? 2 : 1 });
-  // Serve the tone with byte-range support, as archive.org does, so seeking works.
-  await ctx.route(/archive\.org\/download\/.*\.mp3/i, (r) => {
+  // Chapter and episode audio (archive.org and podcast hosts) is replaced by the
+  // tone, served with byte-range support like the real hosts, so seeking works.
+  await ctx.route(/^https:\/\/(?!localhost)[^#]*\.(mp3|m4a)(\?[^#]*)?$/i, (r) => {
     const headers = { 'Access-Control-Allow-Origin': '*', 'Accept-Ranges': 'bytes', 'Content-Type': 'audio/mpeg' };
     const m = /bytes=(\d*)-(\d*)/.exec(r.request().headers()['range'] || '');
     if (!m) return r.fulfill({ status: 200, headers: { ...headers, 'Content-Length': String(tone.length) }, body: tone });
@@ -86,6 +87,55 @@ function assert(cond, msg) {
     await page.getByLabel('Search kids’ books').fill('');
   });
 
+  await step('Kids tab leads with new kids’ stories and audio adventures', async () => {
+    await page.getByRole('heading', { name: 'New kids’ stories' }).waitFor();
+    const shelves = await page.locator('.row h2').allInnerTexts();
+    assert(shelves[0] === 'New kids’ stories' && shelves[1] === 'Kids’ audio adventures', shelves.join(', '));
+  });
+
+  await step('New tab lists 30+ free modern shows in three shelves', async () => {
+    await page.locator('nav.tabs').getByRole('link', { name: 'New' }).click();
+    await page.getByRole('heading', { name: 'Free and new' }).waitFor();
+    for (const h of ['Podcast novels', 'Audio dramas', 'Short stories, read aloud']) await page.getByRole('heading', { name: h }).waitFor();
+    assert((await page.locator('.row .card').count()) >= 30, 'at least 30 shows');
+    assert(await page.getByText('free with a library card').isVisible(), 'Libby tip');
+    await page.waitForTimeout(1200);
+    await shot('2b-new');
+  });
+
+  await step('a podcast novel lists its episodes from episode 1 and plays the first', async () => {
+    await page.locator('.row .card', { hasText: 'The Infected Trilogy' }).click();
+    await page.getByRole('heading', { name: 'The Infected Trilogy' }).waitFor();
+    await page.locator('.chapters li').nth(10).waitFor({ timeout: 30000 });
+    assert((await page.getByRole('heading', { name: 'Episodes', exact: true }).count()) === 1, 'Episodes heading');
+    assert(/Episode #?1\b/.test(await page.locator('.chapters li').first().innerText()), 'starts at episode 1');
+    await page.locator('.actions').getByRole('button', { name: 'Play', exact: true }).click();
+    await page.waitForFunction(() => !window.__earshotAudio.paused && window.__earshotAudio.currentTime > 0.3, null, { timeout: 10000 });
+    assert((await page.locator('.mini').innerText()).includes('Episode'), 'mini player shows the episode');
+    await page.getByRole('button', { name: 'Pause' }).first().click();
+    await page.waitForTimeout(400);
+    await shot('2c-podcast-novel');
+  });
+
+  await step('a story show plays its newest episode and stops when it ends', async () => {
+    await page.goto(`${BASE}/#book/pod-1246443751`);
+    await page.getByRole('heading', { name: 'Circle Round' }).waitFor();
+    await page.getByRole('heading', { name: 'Episodes, newest first' }).waitFor();
+    await page.locator('.chapters li').nth(10).waitFor({ timeout: 30000 });
+    const newest = await page.locator('.chapters li .ch-title').first().innerText();
+    await page.getByRole('button', { name: 'Play newest' }).click();
+    await page.waitForFunction(() => !window.__earshotAudio.paused, null, { timeout: 10000 });
+    assert((await page.locator('.mini').innerText()).includes(newest.slice(0, 20)), `plays newest: ${newest}`);
+    await page.waitForFunction(() => window.__earshotAudio.duration > 80, null, { timeout: 5000 });
+    const src = await audio('a.src');
+    await page.evaluate(() => { window.__earshotAudio.currentTime = window.__earshotAudio.duration - 1; });
+    await page.waitForFunction(() => window.__earshotAudio.paused, null, { timeout: 8000 });
+    await page.waitForTimeout(800);
+    assert((await audio('a.src')) === src && (await audio('a.paused')), 'stopped, did not roll into another episode');
+    await page.locator('nav.tabs').getByRole('link', { name: 'Kids' }).click();
+    await page.getByRole('heading', { name: 'Kids', exact: true }).waitFor();
+  });
+
   await step('a kids pick opens with its friendly title, and Home is one tap away', async () => {
     await page.locator('.row .card', { hasText: 'The Secret of the Old Clock' }).click();
     await page.getByRole('heading', { name: 'Nancy Drew: The Secret of the Old Clock' }).waitFor();
@@ -127,7 +177,7 @@ function assert(cond, msg) {
   });
 
   await step('Play starts the first chapter and shows the mini player', async () => {
-    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await page.locator('.actions').getByRole('button', { name: 'Play', exact: true }).click();
     await page.locator('.mini').waitFor();
     await page.waitForFunction(() => !window.__earshotAudio.paused && window.__earshotAudio.currentTime > 0.5, null, { timeout: 10000 });
     assert((await audio('a.src')).includes('dracula_01_stoker_64kb.mp3'), 'chapter 1 src');

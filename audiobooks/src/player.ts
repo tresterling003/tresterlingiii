@@ -228,6 +228,13 @@ if (audio) {
   audio.addEventListener('ended', () => {
     const b = book();
     if (!b) return;
+    if (b.kind === 'stories') {
+      // Story shows: each episode stands alone, so stop and rewind it.
+      emit({ playing: false, time: 0, sleep: { mode: 'off' } });
+      saveProgress(b.id, ps.ch, 0);
+      srcFor = null;
+      return;
+    }
     if (ps.ch < b.chapters.length - 1) {
       const stopHere = ps.sleep.mode === 'chapter';
       emit({ ch: ps.ch + 1, time: 0, duration: b.chapters[ps.ch + 1].dur });

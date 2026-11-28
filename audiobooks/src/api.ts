@@ -13,6 +13,8 @@ export type BookSummary = {
 export type Chapter = { title: string; url: string; dur: number };
 
 export type BookDetail = BookSummary & {
+  /** Podcasts: 'serial' plays in order; 'stories' are separate episodes, newest first. */
+  kind?: 'serial' | 'stories';
   description: string;
   cover: string;
   chapters: Chapter[];
@@ -110,7 +112,27 @@ function prettyName(name: string) {
 
 const MP3_FORMATS = ['64Kbps MP3', 'VBR MP3', '128Kbps MP3', 'MP3'];
 
+// Free modern podcasts (ids "pod-<Apple id>") come through the site's own
+// /api/earshot/show route, which reads the show's RSS feed server-side.
+export const isPodcast = (id: string) => id.startsWith('pod-');
+export const podcastPage = (id: string) => `https://podcasts.apple.com/podcast/id${id.slice(4)}`;
+
+async function getPodcast(id: string, signal?: AbortSignal): Promise<BookDetail> {
+  const r = await fetch(`/api/earshot/show?id=${encodeURIComponent(id.slice(4))}`, { signal });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error ? `Couldn't load this show: ${d.error}` : `Couldn't load this show (${r.status})`);
+  const chapters: Chapter[] = (d.episodes ?? []).map((e: { title: string; url: string; dur: number }) => ({
+    title: e.title, url: e.url, dur: e.dur || 0,
+  }));
+  const total = chapters.reduce((s, c) => s + c.dur, 0);
+  return {
+    id, title: d.title, author: d.author, runtime: total, downloads: 0, total, chapters,
+    cover: d.image, description: d.description ?? '', language: 'English',
+  };
+}
+
 export async function getBook(id: string, signal?: AbortSignal): Promise<BookDetail> {
+  if (isPodcast(id)) return getPodcast(id, signal);
   const r = await fetch(`${IA}/metadata/${encodeURIComponent(id)}`, { signal });
   if (!r.ok) throw new Error(`Couldn't load this book (${r.status})`);
   const d = await r.json();

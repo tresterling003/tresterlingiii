@@ -136,6 +136,9 @@ img { display: block; }
 @media (min-width: 900px) { .row-list { grid-auto-columns: 164px; gap: 20px; } }
 .hero + .row .row-head, .continue + .row .row-head { margin-top: 28px; }
 .kids .search { margin-bottom: 4px; }
+.lede { font-size: 17px; color: var(--muted); max-width: 640px; margin: -6px 0 4px; }
+.tip { margin: 36px 0 8px; padding: 18px 20px; border-radius: 16px; background: var(--panel); border-left: 0; max-width: 720px; }
+.tip strong { display: block; font: 600 18px/1.3 var(--title); margin-bottom: 4px; }
 
 /* ---------- browse ---------- */
 .search {
@@ -200,7 +203,7 @@ img { display: block; }
 /* ---------- tabs ---------- */
 .tabs {
   position: fixed; inset: auto 0 0; z-index: 10; height: var(--tabs-h); padding-bottom: var(--safe-b);
-  display: grid; grid-template-columns: repeat(3, minmax(0, 180px)); justify-content: center;
+  display: grid; grid-template-columns: repeat(4, minmax(0, 160px)); justify-content: center;
   background: var(--bg); border-top: 1px solid var(--line);
 }
 .tabs a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 12px; font-weight: 600; text-decoration: none; color: var(--muted); }

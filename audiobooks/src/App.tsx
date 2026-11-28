@@ -5,9 +5,9 @@ import {
 import {
   cue, getPlayer, goToChapter, play, seek, setSleep, setSpeed, skip, SKIP_BACK, SKIP_FORWARD, SPEEDS, toggle, usePlayer, eject,
 } from './player';
-import { Book, Browse, Home, Kids } from './views';
+import { Book, Browse, Home, Kids, New } from './views';
 import {
-  clock, Cover, IBack, IDown, IFwd, IHome, IKids, IList, IMark, IMoon, INext, IPause, IPlay, IPrev, ISearch, IX, length,
+  clock, Cover, IBack, IDown, IFwd, IHome, IKids, IList, INew, IMark, IMoon, INext, IPause, IPlay, IPrev, ISearch, IX, length,
 } from './ui';
 
 function useRoute() {
@@ -39,7 +39,7 @@ export default function App() {
   }, [route]);
 
   const bookId = route.startsWith('book/') ? route.slice(5) : null;
-  const tab = bookId ? null : route === 'browse' || route === 'kids' ? route : 'home';
+  const tab = bookId ? null : route === 'browse' || route === 'kids' || route === 'new' ? route : 'home';
 
   return (
     <div className={`app ${p.bookId ? 'has-player' : ''}`}>
@@ -49,11 +49,11 @@ export default function App() {
         </a>
       </header>
       <main>
-        {bookId ? <Book id={bookId} key={bookId} /> : tab === 'browse' ? <Browse /> : tab === 'kids' ? <Kids /> : <Home />}
+        {bookId ? <Book id={bookId} key={bookId} /> : tab === 'browse' ? <Browse /> : tab === 'kids' ? <Kids /> : tab === 'new' ? <New /> : <Home />}
       </main>
       {p.bookId && <MiniPlayer onOpen={() => setSheet(true)} />}
       <nav className="tabs" aria-label="Sections">
-        {([['home', '#', 'Home', IHome], ['kids', '#kids', 'Kids', IKids], ['browse', '#browse', 'Browse', ISearch]] as const).map(([key, href, label, Icon]) => (
+        {([['home', '#', 'Home', IHome], ['new', '#new', 'New', INew], ['kids', '#kids', 'Kids', IKids], ['browse', '#browse', 'Browse', ISearch]] as const).map(([key, href, label, Icon]) => (
           <a key={key} href={href} className={tab === key ? 'on' : ''} aria-current={tab === key ? 'page' : undefined}
             onClick={() => tab === key && window.scrollTo({ top: 0, behavior: 'smooth' })}>
             <Icon size={22} /> {label}
@@ -167,7 +167,7 @@ function PlayerSheet({ onClose }: { onClose: () => void }) {
         />
         <div className="times small">
           <span>{clock(t)}</span>
-          <span className="muted">{bookLeft > 0 ? `${length(bookLeft)} left in book` : ''}</span>
+          <span className="muted">{b.kind !== 'stories' && bookLeft > 0 ? `${length(bookLeft)} left in book` : ''}</span>
           <span>-{clock(dur - t)}</span>
         </div>
       </div>

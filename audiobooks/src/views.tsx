@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { GENRES, getBook, itemPage, searchBooks, coverThumb, type BookDetail, type BookSummary } from './api';
-import { KIDS_SAMPLER, KIDS_SHELVES, NEWER, type Pick } from './curated';
+import { GENRES, getBook, isPodcast, itemPage, podcastPage, searchBooks, coverThumb, type BookDetail, type BookSummary } from './api';
+import { KIDS_PAGE, KIDS_SAMPLER, MODERN_SAMPLER, MODERN_SHELVES, NEWER, PICKS, type Pick } from './curated';
 import { playBook, toggle, usePlayer, goToChapter } from './player';
 import {
   deleteBookmark, editBookmark, elapsedInBook, getState, progress, removeBook, saveBook, setFinished, setState,
@@ -8,9 +8,7 @@ import {
 } from './store';
 import { Bar, clock, Cover, go, ICheck, ILeft, IPause, IPlay, IPlus, ISearch, IX, length } from './ui';
 
-const PICKS: Record<string, Pick> = Object.fromEntries(
-  [...KIDS_SHELVES.flatMap((s) => s.books), ...NEWER].map((b) => [b.id, b]),
-);
+const coverOf = (b: Pick) => b.cover ?? coverThumb(b.id);
 
 // ---------------------------------------------------------------- Home
 export function Home() {
@@ -38,7 +36,9 @@ export function Home() {
                   <span className="shelf-meta">
                     <strong>{b.title}</strong>
                     <span className="muted">{b.author}</span>
-                    {b.finished ? (
+                    {b.kind === 'stories' ? (
+                      <span className="muted small">Story podcast · {b.chapters.length} episodes</span>
+                    ) : b.finished ? (
                       <span className="tag"><ICheck size={14} /> Finished</span>
                     ) : b.lastPlayedAt ? (
                       <>
@@ -55,7 +55,8 @@ export function Home() {
           </ul>
         </>
       )}
-      <Row title="For the kids" blurb="Pooh, Nancy Drew, the Hardy Boys and more" books={KIDS_SAMPLER} more={{ href: '#kids', label: 'All kids’ books' }} />
+      <Row title="Free and new" blurb="Podcast novels, audio dramas and short stories from 2000 on" books={MODERN_SAMPLER} more={{ href: '#new', label: 'See all' }} />
+      <Row title="For the kids" blurb="Circle Round, Mars Patel, Pooh, Nancy Drew and more" books={KIDS_SAMPLER} more={{ href: '#kids', label: 'All kids’ books' }} />
       <Row title="Newer classics, 1900s–1930" blurb="Gatsby, Hemingway, Hammett and friends" books={NEWER} />
     </div>
   );
@@ -76,7 +77,7 @@ function Row({ title, blurb, books, more }: { title: string; blurb?: string; boo
         {books.map((b) => (
           <li key={b.id}>
             <a className="card" href={`#book/${encodeURIComponent(b.id)}`}>
-              <Cover src={coverThumb(b.id)} title={b.title} />
+              <Cover src={coverOf(b)} title={b.title} />
               <strong>{b.title}</strong>
               <span className="muted small">{b.author}{b.year ? ` · ${b.year}` : ''}</span>
             </a>
@@ -104,8 +105,12 @@ function ContinueCard({ book }: { book: SavedBook }) {
         <a href={`#book/${encodeURIComponent(book.id)}`} className="continue-title">{book.title}</a>
         <span className="muted">{book.author}</span>
         <span className="small">{book.chapters[ch]?.title} · {clock(pos)}</span>
-        <Bar value={book.total ? elapsedInBook(book, ch, pos) / book.total : 0} />
-        <span className="muted small">{book.finished ? 'Finished' : `${length(left)} left`}</span>
+        {book.kind !== 'stories' && (
+          <>
+            <Bar value={book.total ? elapsedInBook(book, ch, pos) / book.total : 0} />
+            <span className="muted small">{book.finished ? 'Finished' : `${length(left)} left`}</span>
+          </>
+        )}
         <button className="btn primary" onClick={() => (active ? toggle() : playBook(book))}>
           {playing ? <IPause size={18} /> : <IPlay size={18} />}
           {playing ? 'Pause' : book.lastPlayedAt && !book.finished ? 'Resume' : 'Play'}
@@ -123,6 +128,24 @@ function Intro() {
         Free LibriVox recordings, read by volunteers. They're all out of copyright, so the newest are from about 1930.
       </p>
     </section>
+  );
+}
+
+// ---------------------------------------------------------------- New
+export function New() {
+  return (
+    <div className="page">
+      <h1 className="title">Free and new</h1>
+      <p className="lede">
+        Modern audio from 2000 on that authors and publishers give away free: whole novels, full-cast audio dramas and
+        short stories by today’s writers. Each one streams from its official podcast.
+      </p>
+      {MODERN_SHELVES.map((s) => <Row key={s.title} title={s.title} blurb={s.blurb} books={s.books} />)}
+      <aside className="tip">
+        <strong>Want this year’s bestsellers?</strong> They’re free with a library card in the Libby app from your local
+        library (search “Libby” in the App Store). Earshot can’t play those, but they cost nothing.
+      </aside>
+    </div>
   );
 }
 
@@ -144,7 +167,7 @@ export function Kids() {
         <Results query={query} genre="children" />
       ) : (
         <>
-          {KIDS_SHELVES.map((s) => <Row key={s.title} title={s.title} blurb={s.blurb} books={s.books} />)}
+          {KIDS_PAGE.map((s) => <Row key={s.title} title={s.title} blurb={s.blurb} books={s.books} />)}
           <h2 className="section">All kids’ books</h2>
           <Results query="" genre="children" />
         </>
@@ -287,7 +310,7 @@ export function Book({ id }: { id: string }) {
     getBook(id, ac.signal)
       .then((raw) => {
         const pick = PICKS[id];
-        const d = pick ? { ...raw, title: pick.title, author: pick.author } : raw;
+        const d = pick ? { ...raw, title: pick.title, author: pick.author, kind: pick.kind ?? raw.kind } : raw;
         setDetail(d);
         // Keep the shelf copy's chapter list fresh.
         if (getState().books[id]) saveBook(d);
@@ -302,7 +325,10 @@ export function Book({ id }: { id: string }) {
 
   const title = detail?.title ?? saved?.title ?? PICKS[id]?.title ?? '';
   const author = detail?.author ?? saved?.author ?? PICKS[id]?.author ?? '';
-  const cover = detail?.cover ?? saved?.cover ?? coverThumb(id);
+  const cover = detail?.cover || saved?.cover || PICKS[id]?.cover || coverThumb(id);
+  const pod = isPodcast(id);
+  const stories = (PICKS[id]?.kind ?? saved?.kind) === 'stories';
+  const [showAll, setShowAll] = useState(false);
   const chapters = detail?.chapters ?? saved?.chapters ?? [];
   const total = detail?.total ?? saved?.total ?? 0;
   const active = p.bookId === id;
@@ -325,7 +351,10 @@ export function Book({ id }: { id: string }) {
   const mainAction = () => {
     if (active) return toggle();
     const b = ensureSaved();
-    if (b) playBook(b);
+    if (!b) return;
+    // Story shows start with the newest episode.
+    if (stories && !b.lastPlayedAt) playBook(b, b.chapters.length - 1, 0);
+    else playBook(b);
   };
 
   if (error && !saved)
@@ -348,10 +377,10 @@ export function Book({ id }: { id: string }) {
           <h1 className="title">{title || <span className="skeleton-line" />}</h1>
           <p className="author">{author}</p>
           <p className="muted small">
-            {[length(total), chapters.length ? `${chapters.length} ${chapters.length === 1 ? 'part' : 'parts'}` : '', 'LibriVox']
+            {[stories ? '' : length(total), chapters.length ? `${chapters.length} ${pod ? (chapters.length === 1 ? 'episode' : 'episodes') : chapters.length === 1 ? 'part' : 'parts'}` : '', PICKS[id]?.year ? `since ${PICKS[id]!.year}` : '', pod ? 'Free podcast' : 'LibriVox']
               .filter(Boolean).join(' · ')}
           </p>
-          {saved && !saved.finished && saved.lastPlayedAt > 0 && (
+          {saved && !stories && !saved.finished && saved.lastPlayedAt > 0 && (
             <div className="book-progress">
               <Bar value={total ? elapsedInBook({ chapters, ch: curCh, pos: curPos }) / total : 0} />
               <span className="muted small">{length(total - elapsedInBook({ chapters, ch: curCh, pos: curPos }))} left</span>
@@ -360,7 +389,7 @@ export function Book({ id }: { id: string }) {
           <div className="actions">
             <button className="btn primary" onClick={mainAction} disabled={!chapters.length}>
               {playing ? <IPause size={18} /> : <IPlay size={18} />}
-              {playing ? 'Pause' : started || active ? 'Resume' : saved?.finished ? 'Listen again' : 'Play'}
+              {playing ? 'Pause' : started || active ? 'Resume' : saved?.finished ? 'Listen again' : stories ? 'Play newest' : 'Play'}
             </button>
             {saved ? (
               confirmRemove ? (
@@ -375,7 +404,7 @@ export function Book({ id }: { id: string }) {
               <button className="btn" onClick={() => detail && saveBook(detail)} disabled={!detail}><IPlus size={18} /> Add to shelf</button>
             )}
           </div>
-          {saved && saved.lastPlayedAt > 0 && (
+          {saved && !stories && saved.lastPlayedAt > 0 && (
             <button className="link small" onClick={() => setFinished(id, !saved.finished)}>
               {saved.finished ? 'Mark as not finished' : 'Mark as finished'}
             </button>
@@ -408,20 +437,25 @@ export function Book({ id }: { id: string }) {
 
       {desc && (
         <section>
-          <h2 className="section">About this book</h2>
+          <h2 className="section">{pod ? 'About this show' : 'About this book'}</h2>
           <p className={`desc ${long && !more ? 'clamped' : ''}`}>{desc}</p>
           {long && <button className="link" onClick={() => setMore(!more)}>{more ? 'Show less' : 'Read more'}</button>}
         </section>
       )}
 
       <section>
-        <h2 className="section">Chapters</h2>
-        {!chapters.length && !error && <p className="muted">Loading chapters…</p>}
+        <h2 className="section">{pod ? (stories ? 'Episodes, newest first' : 'Episodes') : 'Chapters'}</h2>
+        {!chapters.length && !error && <p className="muted">Loading {pod ? 'episodes' : 'chapters'}…</p>}
         {error && <p className="notice">{error}</p>}
         <ol className="chapters">
-          {chapters.map((c, i) => {
+          {(() => {
+            const order = chapters.map((_, i) => i);
+            if (stories) order.reverse();
+            return showAll || order.length <= 120 ? order : order.slice(0, 100);
+          })().map((i) => {
+            const c = chapters[i];
             const isCur = (active || started) && i === curCh;
-            const done = saved && !saved.finished && saved.lastPlayedAt > 0 && i < curCh;
+            const done = !stories && saved && !saved.finished && saved.lastPlayedAt > 0 && i < curCh;
             return (
               <li key={c.url} className={isCur ? 'current' : done ? 'done' : ''}>
                 <button onClick={() => playFrom(i, isCur ? curPos : 0)}>
@@ -433,8 +467,15 @@ export function Book({ id }: { id: string }) {
             );
           })}
         </ol>
+        {!showAll && chapters.length > 120 && (
+          <button className="btn wide" onClick={() => setShowAll(true)}>Show all {chapters.length} episodes</button>
+        )}
         <p className="muted small credit">
-          Recording from LibriVox, hosted by the Internet Archive. <a href={itemPage(id)} target="_blank" rel="noreferrer">See it on archive.org</a>
+          {pod ? (
+            <>Free from {author}, streamed from their official podcast. <a href={podcastPage(id)} target="_blank" rel="noreferrer">See it on Apple Podcasts</a></>
+          ) : (
+            <>Recording from LibriVox, hosted by the Internet Archive. <a href={itemPage(id)} target="_blank" rel="noreferrer">See it on archive.org</a></>
+          )}
         </p>
       </section>
     </div>
