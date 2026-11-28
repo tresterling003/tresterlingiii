@@ -1,0 +1,158 @@
+# RaiderRecruit
+
+**Get Prepared. Get Evaluated. Get Recruited.**
+
+RaiderRecruit is a free recruiting management platform for Sunnyvale High School football (Sunnyvale, Texas). It guides every athlete through the college recruiting process from freshman year through signing day, and gives the recruiting coordinator one place to oversee the whole program.
+
+> **Current status: Phase 1 (application foundation) in demonstration mode.**
+> Every athlete, coach, school, camp and statistic in the app is fictional. Data is saved only in your browser. No emails or notifications are sent, and no real student data should be entered.
+
+Free for every athlete and family — no subscriptions, ads, premium tiers or paid AI services.
+
+---
+
+## Quick start
+
+Requirements: **Node.js 20.9+** (22 LTS recommended) and npm. No accounts or paid services needed.
+
+```bash
+cd raiderrecruit
+npm install
+npm run dev            # http://localhost:3000
+```
+
+Production build:
+
+```bash
+npm run build
+npm start              # http://localhost:3000
+```
+
+### Demo accounts
+
+Open the app and choose an account under **Demonstration access** on the sign-in screen:
+
+| Account | What you'll see |
+|---|---|
+| **Student-Athlete** — Marcus Reed, junior WR *(fictional)* | Full dashboard, active recruiting tracker, assignments, notifications |
+| **New Student-Athlete** — blank account | The multi-step onboarding flow from the beginning |
+| **Recruiting Coordinator** | Coordinator console: program dashboard, athletes, athlete records |
+
+Switch accounts from the user menu (top right) → **Switch demo account**. **Settings → Reset demo data** restores the original dataset.
+
+"Sign in with school account" is shown but disabled until district-approved authentication is connected.
+
+---
+
+## What works in Phase 1
+
+- Login screen with clearly labeled demonstration access
+- Separate **athlete** and **coordinator** consoles (navy vs charcoal chrome, same brand) with collapsible desktop sidebar and mobile bottom navigation
+- **Student dashboard** led by *What You Need To Do Next*, computed live from the athlete's profile, tracker follow-ups, assignments, deadlines and camps
+- **Multi-step onboarding** (basic, athletic, academic, recruiting, review) with validation, skip-for-now, per-step saving and draft recovery
+- **Editable athlete profile** with per-section editing, validation, completion tracking, private academic section and opt-in visibility choices for a future public page
+- **Recruiting tracker preview**: list, table and pipeline views, search, filters, sorting and a detail drawer with communication history (read-only)
+- **Notification bell + notification center** with unread counts, mark read/unread, filters (demonstration notifications, in-app only)
+- **Coordinator dashboard**: program KPIs, needs-attention lists, deadlines, charts by class and position, assignment completion, activity feed
+- **Athletes list** with filters, search, sort and URL-linkable views; **individual athlete record** (overview, profile, tracker) with measurement verification and audit logging
+- **Light, dark and system themes**; responsive layouts from 360px phones to desktop
+- **Module previews** for every planned module with development phase and status
+- **Proposed PostgreSQL schema** with row-level security, validated by an automated policy test
+
+See [FEATURE_CHECKLIST.md](FEATURE_CHECKLIST.md) for the status of every feature.
+
+---
+
+## Scripts
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Development server (Turbopack) |
+| `npm run build` / `npm start` | Production build / server |
+| `npm run typecheck` | Generates route types and runs TypeScript |
+| `npm test` | Unit tests (Vitest): stages, validation, completion, next actions, permissions, tracker rules, demo-data integrity |
+| `npm run db:check` | Applies `db/migrations` to an in-process PostgreSQL (PGlite) and runs 36 row-level-security checks |
+| `npm run test:e2e` | Browser tests (Playwright). Start the app on port 3100 first: `npm run build && npx next start -p 3100`. Requires Playwright: `npm i -D playwright && npx playwright install chromium` (pre-installed in Claude Code cloud sessions). Set `BASE_URL` to test another address. |
+
+---
+
+## Architecture
+
+| Layer | Choice | Why |
+|---|---|---|
+| Framework | **Next.js 16** (App Router) + **React 19** + **TypeScript 5.9** | Full-stack in one project; server components and server actions for the connected phases; free hosting tiers |
+| Styling | **Tailwind CSS 4** with semantic design tokens | Light/dark and school branding change in one file |
+| Icons | **Lucide** | Open source, consistent |
+| Validation | **Zod 4** | Same schemas will validate server requests |
+| Fonts | Inter + Barlow Condensed via **Fontsource** | Self-hosted: no third-party font requests from student devices |
+| Database (planned) | **PostgreSQL on Supabase** (free tier) or district-approved equivalent | Auth, row-level security, scheduled jobs |
+| Tests | Vitest, PGlite, Playwright | All free and local |
+
+TypeScript is pinned to 5.9 (not 7.x) because Next.js's build-time type checker relies on the classic TypeScript compiler API.
+
+```
+src/
+  app/                 routes: / (sign-in), /onboarding, /athlete/*, /coordinator/*
+  components/
+    shell/             console gate (role check), app shell, sidebar, notifications, settings
+    dashboard/         athlete dashboard, next-action list
+    onboarding/        multi-step onboarding
+    profile/           profile view and shared form fields
+    tracker/           recruiting tracker (list / table / pipeline / detail)
+    admin/             coordinator dashboard, athletes list, athlete record
+    charts/            accessible bar charts with table view
+    modules/           module previews
+    ui/                design-system primitives
+  config/              branding, navigation, module status, roadmap milestones
+  lib/
+    auth/permissions.ts   authorization policy (mirrors database RLS)
+    data/                 actions (all writes) and hooks
+    demo/                 fictional seed data and local demo store
+    logic/                stage, completion, next actions, tracker, program stats
+    validation.ts         Zod schemas for every profile section
+db/
+  migrations/          PostgreSQL schema with row-level security
+  scripts/             schema + policy validation (PGlite)
+docs/DATABASE.md       tables, permission matrix, privacy boundaries
+tests/                 unit (Vitest) and e2e (Playwright)
+```
+
+### Demo mode vs. production
+
+| | Demo mode (now) | Connected mode (planned) |
+|---|---|---|
+| Sign-in | Demo account buttons | District school accounts via delegated sign-in (no student passwords collected) |
+| Data | Browser `localStorage` — **not secure**, not synced, editable by anyone using the browser | PostgreSQL with row-level security |
+| Authorization | `can()` policy in the browser (usability only) | Same policy on the server **and** RLS in the database |
+| Notifications | Demonstration, in-app only | In-app + approved email + web push, with delivery records |
+
+All writes go through `src/lib/data/actions.ts`, which applies the permission policy and validated input. Connecting a backend replaces those functions with authenticated server calls; pages don't change.
+
+### Branding
+
+The RaiderRecruit wordmark is a **temporary placeholder, not an official school logo**. To apply approved branding, set `logoSrc` in `src/config/branding.ts` and adjust the semantic color tokens at the top of `src/app/globals.css`.
+
+---
+
+## Environment variables
+
+None are required for Phase 1. See [`.env.example`](.env.example) for the planned variables. Never commit `.env` files. Only variables prefixed `NEXT_PUBLIC_` reach the browser; the Supabase service-role key and any email or push secrets must stay server-side.
+
+## Deployment
+
+Phase 1 is fully static apart from one dynamic route, so it runs on any Node host or on Vercel's free tier with no configuration (`framework: nextjs`, root directory `raiderrecruit`). Don't deploy publicly with real student data until district approval and the connected-mode security work (Phase 10) are done.
+
+### Free-tier notes (planned services)
+
+- **Supabase free tier**: 500 MB database, 50k monthly active users, 2 projects; free projects pause after a week of inactivity, so a district production deployment should plan for a paid or district-hosted tier.
+- **Vercel Hobby**: intended for non-commercial use with usage limits; check district policy for hosting student-facing tools.
+- **Email**: must be a district-approved provider; sending stays disabled until explicitly enabled.
+
+These limits change. Confirm them with each provider before relying on them.
+
+## Documentation
+
+- [PROJECT_ROADMAP.md](PROJECT_ROADMAP.md): phases 1–10
+- [FEATURE_CHECKLIST.md](FEATURE_CHECKLIST.md): status of every feature
+- [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md): what was built and tested, and when
+- [docs/DATABASE.md](docs/DATABASE.md): schema, permissions, privacy boundaries
