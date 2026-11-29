@@ -2,6 +2,8 @@
 
 Personal training app for one athlete: a HYROX debut (late summer 2027) and a lean, muscular physique. The whole season program is built in. Workouts are guided set by set. A coach holds you accountable, and every number you log is kept for years.
 
+**Live: https://arc-hyrox.vercel.app** (Vercel project `arc-hyrox`, database shared with the account's existing Neon database in its own `arc` schema).
+
 Mobile-first web app (installable to the iPhone home screen). Design direction: Tonal × Nike Run Club: dark, bold italic condensed numbers, one big action per screen, color-flooded workout player.
 
 ## What works (implemented and tested)

@@ -2,7 +2,7 @@
 
 | Folder | What it is |
 |---|---|
-| [`arc/`](arc/) | **ARC.** Personal HYROX + physique training app: the full 2026–27 season program built in, guided workout player, accountability coach and reminders, progress, HYROX center, nutrition, program library, Apple Health import via Shortcut (Next.js + Postgres, installable on iPhone). See its README. |
+| [`arc/`](arc/) | **ARC** (live at https://arc-hyrox.vercel.app). Personal HYROX + physique training app: the full 2026–27 season program built in, guided workout player, accountability coach and reminders, progress, HYROX center, nutrition, program library, Apple Health import via Shortcut (Next.js + Postgres, installable on iPhone). See its README. |
 | [`fitness-coach/`](fitness-coach/) | **Fitness Coach.** Personal HYROX and physique training system: athlete profile, season roadmap, Week 1 assessment, exercise library. The training app will be built from it. See its README. |
 | [`voice-quest/`](voice-quest/) | **Voice Quest: Christmas Kingdom.** Voice-interactive 3D adventure for young children practicing communication (TypeScript + Three.js + Vite). See its README. |
 | [`character-creator/`](character-creator/) | **Cartoon Character Creator.** Quiz-style character discovery tool for Digital Arts & Animation students: character brief, story idea, and a ready-to-copy 5-sketch AI prompt (React + Vite). See its README. |
