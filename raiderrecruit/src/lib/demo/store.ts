@@ -22,10 +22,10 @@ import { createSeedState, DEMO_VERSION } from "./seed";
 function migrate(parsed: DemoState): DemoState | null {
   if (!parsed || !Array.isArray(parsed.athletes)) return null;
   if (parsed.version === DEMO_VERSION) return parsed;
-  if (parsed.version === 1) {
-    return { ...parsed, version: 2, emails: [], emailSettings: { ...DEFAULT_EMAIL_SETTINGS }, templateOverrides: {} };
-  }
-  return null;
+  let next = parsed;
+  if (next.version === 1) next = { ...next, version: 2, emails: [], emailSettings: { ...DEFAULT_EMAIL_SETTINGS }, templateOverrides: {} };
+  if (next.version === 2) next = { ...next, version: 3, accounts: [] };
+  return next.version === DEMO_VERSION ? next : null;
 }
 
 const STATE_KEY = "raiderrecruit.demo.state.v1";

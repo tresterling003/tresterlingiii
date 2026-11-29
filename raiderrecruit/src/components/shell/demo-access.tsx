@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowRight, ClipboardCheck, UserPlus, UserRound } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { DemoTag } from "@/components/ui/badge";
@@ -9,9 +10,9 @@ import { useAppData } from "@/lib/data/hooks";
 import { cn } from "@/lib/utils";
 
 const ACCOUNTS: { id: DemoAccount; title: string; role: string; body: string; icon: ReactNode }[] = [
-  { id: "athlete", title: "Student-Athlete", role: "Marcus Reed · Junior WR (fictional)", body: "A junior with an active recruiting tracker, assignments and notifications.", icon: <UserRound /> },
-  { id: "new_athlete", title: "New Student-Athlete", role: "Blank account", body: "Start from scratch and walk through athlete onboarding.", icon: <UserPlus /> },
-  { id: "coordinator", title: "Recruiting Coordinator", role: "Administrator console", body: "Program oversight, athlete records and recruiting activity.", icon: <ClipboardCheck /> },
+  { id: "athlete", title: "Demo Student-Athlete", role: "Marcus Reed · Junior WR (fictional)", body: "A junior with an active recruiting tracker, assignments and notifications.", icon: <UserRound /> },
+  { id: "new_athlete", title: "Demo New Athlete", role: "Blank demo account", body: "Walk through athlete onboarding from the start.", icon: <UserPlus /> },
+  { id: "coordinator", title: "Demo Recruiting Coordinator", role: "Administrator console", body: "Program oversight, athlete records and recruiting activity.", icon: <ClipboardCheck /> },
 ];
 
 export function DemoAccess() {
@@ -30,13 +31,13 @@ export function DemoAccess() {
   return (
     <div className="space-y-2.5">
       {current ? (
-        <a
+        <Link
           href={current.role === "coordinator" ? "/coordinator" : "/athlete"}
           className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-primary/40 bg-primary-soft px-4 py-3 text-sm font-semibold text-primary-soft-fg transition-colors hover:border-primary"
         >
           <span>Continue as {current.displayName}</span>
           <ArrowRight className="size-4" aria-hidden />
-        </a>
+        </Link>
       ) : null}
       {ACCOUNTS.map((a) => (
         <button

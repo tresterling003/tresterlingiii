@@ -47,11 +47,12 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
 (async () => {
   const browser = await chromium.launch();
 
-  await test("login screen shows labeled demonstration access and disabled school sign-in", async () => {
+  await test("welcome screen shows log in, create account, and labeled demo access", async () => {
     const { ctx, page } = await fresh(browser);
     await page.goto(`${BASE}/`);
-    assert(await page.getByText("Demonstration access").isVisible(), "demo access label missing");
-    assert(await page.getByRole("button", { name: /Sign in with school account/ }).isDisabled(), "school sign-in should be disabled");
+    await page.getByTestId("login-form").waitFor();
+    assert(await page.getByText("Or explore the demo").isVisible(), "demo access label missing");
+    assert(await page.getByText(/Secure school-account sign-in/).isVisible(), "school sign-in status note missing");
     assert((await page.getByTestId(/^demo-/).count()) === 3, "expected three demo accounts");
     await ctx.close();
   });
@@ -261,6 +262,92 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
       await page.goto(`${BASE}/coordinator/athletes`);
       await page.getByTestId("athletes-table").waitFor();
       assert((await page.getByText("Jordan Testcase").count()) === 0, "reset should remove onboarding changes");
+    });
+    await ctx.close();
+  }
+
+  // ---- Accounts created on this device ----------------------------------------------
+  {
+    const { ctx, page } = await fresh(browser);
+    await test("accounts: first screen offers log in and create account", async () => {
+      await page.goto(`${BASE}/`);
+      await page.getByTestId("auth-panel").waitFor();
+      assert(await page.getByRole("radio", { name: "Log in" }).isVisible(), "log in tab");
+      assert(await page.getByRole("radio", { name: "Create account" }).isVisible(), "create account tab");
+    });
+
+    await test("accounts: create an athlete account, validate, and land in onboarding", async () => {
+      await page.getByRole("radio", { name: "Create account" }).click();
+      await page.getByTestId("create-account").click();
+      await page.getByText("First name is required.").waitFor();
+      await page.locator("#su-first").fill("Riley");
+      await page.locator("#su-last").fill("Device");
+      await page.locator("#su-email").fill("Riley.Device@Example.com");
+      await page.locator("#su-password").fill("password");
+      await page.locator("#su-confirm").fill("password");
+      await page.getByTestId("create-account").click();
+      await page.getByText("Include at least one letter and one number.").waitFor();
+      await page.locator("#su-password").fill("raiders2028");
+      await page.locator("#su-confirm").fill("raiders2028");
+      await page.locator("#su-ack").check();
+      await page.getByTestId("create-account").click();
+      await page.waitForURL(/\/onboarding/);
+      assert((await page.locator("#ob-b-firstName").inputValue()) === "Riley", "name carried into onboarding");
+      const stored = await page.evaluate(() => localStorage.getItem("raiderrecruit.demo.state.v1"));
+      assert(!stored.includes("raiders2028"), "password must never be stored");
+    });
+
+    await test("accounts: log out, wrong password is rejected, correct password logs in", async () => {
+      await page.locator("#ob-b-gradYear").selectOption({ index: 1 });
+      await page.getByTestId("onboarding-continue").click();
+      await page.getByRole("heading", { name: "Athletic information" }).waitFor();
+      await page.getByRole("link", { name: "Finish later" }).click();
+      await page.waitForURL(/\/athlete$/);
+      await page.getByTestId("user-menu").click();
+      await page.getByRole("menuitem", { name: "Log out" }).click();
+      await page.waitForURL(`${BASE}/`);
+      await page.locator("#login-email").fill("riley.device@example.com");
+      await page.locator("#login-password").fill("wrongpass1");
+      await page.getByRole("button", { name: "Log in", exact: true }).click();
+      await page.getByText("Email or password is incorrect.").waitFor();
+      await page.locator("#login-password").fill("raiders2028");
+      await page.getByRole("button", { name: "Log in", exact: true }).click();
+      await page.waitForURL(/\/onboarding/);
+    });
+
+    await test("accounts: duplicate emails are rejected and coordinators see new athletes", async () => {
+      await page.goto(`${BASE}/`);
+      await page.getByRole("radio", { name: "Create account" }).click();
+      await page.getByRole("radio", { name: /Coordinator/ }).click();
+      await page.locator("#su-first").fill("Casey");
+      await page.locator("#su-last").fill("Coach");
+      await page.locator("#su-email").fill("riley.device@example.com");
+      await page.locator("#su-password").fill("coach2026x");
+      await page.locator("#su-confirm").fill("coach2026x");
+      await page.locator("#su-ack").check();
+      await page.getByTestId("create-account").click();
+      await page.getByText(/already exists on this device/).waitFor();
+      await page.locator("#su-email").fill("casey.coach@example.com");
+      await page.getByTestId("create-account").click();
+      await page.waitForURL(/\/coordinator$/);
+      await page.goto(`${BASE}/coordinator/athletes?filter=not_onboarded`);
+      await page.getByText("Riley Device").first().waitFor();
+    });
+
+    await test("accounts: change password and delete account", async () => {
+      await page.goto(`${BASE}/coordinator/settings`);
+      await page.locator("#pw-current").fill("coach2026x");
+      await page.locator("#pw-next").fill("coach2027y");
+      await page.getByRole("button", { name: "Update password" }).click();
+      await page.getByText("Password changed").waitFor();
+      await page.getByRole("button", { name: "Delete my account" }).click();
+      await page.locator("#del-pw").fill("coach2027y");
+      await page.getByRole("button", { name: "Delete permanently" }).click();
+      await page.waitForURL(`${BASE}/`);
+      await page.locator("#login-email").fill("casey.coach@example.com");
+      await page.locator("#login-password").fill("coach2027y");
+      await page.getByRole("button", { name: "Log in", exact: true }).click();
+      await page.getByText("Email or password is incorrect.").waitFor();
     });
     await ctx.close();
   }

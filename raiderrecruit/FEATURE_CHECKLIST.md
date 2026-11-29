@@ -55,6 +55,18 @@ Statuses: **Planned** · **In Development** · **Implemented** · **Tested** · 
 | Installable web app build for GitHub Pages (`npm run build:app`, manifest + icons) | Tested | Browser check under the Pages sub-path (manifest, icons, deep links, reload) |
 | Shareable single-file preview (`npm run build:preview`) | Tested | Browser check: direct load, deep links, sandboxed frame with blocked storage |
 
+## Accounts (on-device, until secure school sign-in is connected)
+
+| Feature | Status | Evidence |
+|---|---|---|
+| Welcome screen with Log in and Create account (athlete or coordinator) | Tested | e2e |
+| Sign-up validation (names, email, password strength, confirmation, device acknowledgement) | Tested | unit + e2e |
+| Passwords stored only as salted PBKDF2-SHA-256 hashes | Tested | unit + e2e (password never in storage) |
+| Unique email per device, wrong-password rejection, attempt throttling | Tested | e2e (duplicate, wrong password); throttling not covered |
+| New athlete accounts go to onboarding and appear on the coordinator roster | Tested | e2e |
+| Log out, change password, delete account (removes all of the account's data) | Tested | e2e |
+| Accounts that work across devices | Blocked — needs district-approved sign-in and a database |  |
+
 ## Phase 6 (early) — Email Center, sandbox mode
 
 | Feature | Status | Evidence |

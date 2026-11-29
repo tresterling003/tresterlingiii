@@ -75,5 +75,14 @@
 
 ## 2026-11-28 — Installable web app on GitHub Pages
 
-- Added `npm run build:app`, which builds the demo as an installable web app into `raiderrecruit/app/`: a single-file app plus `manifest.webmanifest`, home-screen icons and standalone display. The repository publishes GitHub Pages from `main`, so it's served at https://tresterling003.github.io/tresterlingiii/raiderrecruit/app/ once merged, the same way Character Creator and Voice Quest are hosted.
+- Added `npm run build:app`, which builds the demo as an installable web app into `raiderrecruit/play/`: a single-file app plus `manifest.webmanifest`, home-screen icons and standalone display. The repository publishes GitHub Pages from `main`, so it's served at https://tresterling003.github.io/tresterlingiii/raiderrecruit/play/ once merged, the same way Character Creator and Voice Quest are hosted.
 - Tested under the same sub-path: the manifest and all icons load, sign-in works, hash deep links survive a reload, and there are no page errors at phone width.
+
+## 2026-11-29 — Log in and create account
+
+- The welcome screen now leads with **Log in** and **Create account** (student-athlete or coordinator); demo accounts are still offered below.
+- Accounts are saved on the device where they're created, because the app has no server yet. Passwords are stored only as salted PBKDF2-SHA-256 hashes (Web Crypto). Emails are unique per device, failed attempts are throttled, and athletes go straight to onboarding. Settings adds log out, change password, and delete account, which removes all of that account's data.
+- Demo data is now version 3, with an in-place migration.
+- Fixed: the installable-app folder was named `app/`, which Next.js reserves as its router directory, so the Next build found no routes. It is now `play/`, which changes the live address to `/raiderrecruit/play/`.
+- Tests: unit 41/41, e2e 31/31.
+- Next step: connect a district-approved sign-in service and database (for example Supabase) behind `src/lib/data/accounts.ts`, so accounts work on every device and coordinators see every athlete.
