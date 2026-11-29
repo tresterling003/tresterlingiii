@@ -577,3 +577,10 @@ export function titleMatch(query: string, title: string): number {
   const hits = words.filter((w) => t.has(w) || [...t].some((x) => x.length > 3 && w.length > 3 && (x.startsWith(w) || w.startsWith(x)))).length;
   return hits / words.length;
 }
+
+/** "[[Big 12 Conference|Big 12]] {{small|champs 2014}}" → "Big 12" */
+export function conferenceName(raw: string | undefined): string {
+  if (!raw) return "";
+  const link = raw.match(/\[\[(?:[^|\]]*\|)?([^\]]+)\]\]/)?.[1];
+  return (link ?? cleanWiki(raw).split(/,|\(/)[0] ?? "").trim();
+}

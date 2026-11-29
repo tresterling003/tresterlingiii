@@ -35,7 +35,7 @@ export async function GET(req: NextRequest) {
     return Response.json({ ok: false, error: "Bad request." }, { status: 400, headers: { ...headers, "cache-control": "no-store" } });
   }
 
-  const debug: LookupDebug | undefined = p.get("debug") === "1" ? { tried: [], steps: [] } : undefined;
+  const debug: LookupDebug | undefined = p.get("debug") === "1" ? { tried: [], steps: [] } : p.get("debug") === "2" ? { tried: [], steps: [], snippets: {} } : undefined;
   const today = new Date().toISOString().slice(0, 10);
   try {
     const result = await lookupSchool({ query, title, position, today }, undefined, debug);
@@ -45,7 +45,7 @@ export async function GET(req: NextRequest) {
         ? { school: result.school, best: result.bestIndex !== null ? result.coaches[result.bestIndex] : null, total: result.coaches.length, withEmail: result.coaches.filter((c) => c.email).length,
             roles: result.coaches.filter((c) => c.roles.length).map((c) => `${c.name} | ${c.title} | ${c.roles.join(",")} | ${c.email ?? "-"}`), notes: result.notes, sources: result.sources.map((s) => s.url), candidates: result.candidates.map((c) => c.title) }
         : result;
-      return Response.json({ summary, steps: debug.steps, tried: debug.tried }, { headers: { "cache-control": "no-store" } });
+      return Response.json({ summary, steps: debug.steps, tried: debug.tried, snippets: debug.snippets }, { headers: { "cache-control": "no-store" } });
     }
     return Response.json(result, { status: 200, headers: result.ok ? headers : { ...headers, "cache-control": "public, s-maxage=600" } });
   } catch {

@@ -107,7 +107,6 @@ export function AddSchoolSheet({ open, onClose, onAdded }: { open: boolean; onCl
     <Sheet
       open={open}
       onClose={onClose}
-      consoleKind="athlete"
       title={step === "manual" ? "Add it yourself" : "Add a school"}
       footer={
         step === "result" && result ? (

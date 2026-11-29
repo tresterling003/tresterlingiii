@@ -7,7 +7,7 @@
  * carries just the school name the athlete typed.
  */
 import {
-  athleticsSiteFromLinks, cleanWiki, divisionFrom, extractCoaches, extractInfobox, infoboxType, isProgramTitle, linkTarget,
+  athleticsSiteFromLinks, cleanWiki, conferenceName, divisionFrom, extractCoaches, extractInfobox, infoboxType, isProgramTitle, linkTarget,
   locationFrom, mergeContactInfo, rankCoaches, safeUrl, teamFromTitle, titleMatch, universityFromIntro, websiteFrom,
 } from "./parse";
 import type { FoundCoach, SchoolCandidate, SchoolLookupResponse } from "./types";
@@ -156,7 +156,7 @@ export function staffPageCandidates(site: string): { url: string; footballOnly: 
 }
 
 export interface LookupInput { query: string; title?: string; position: string; today: string }
-export interface LookupDebug { tried: { url: string; status: number; coaches: number }[]; steps?: string[] }
+export interface LookupDebug { tried: { url: string; status: number; coaches: number }[]; steps?: string[]; snippets?: Record<string, string> }
 
 export async function lookupSchool(input: LookupInput, get: Fetcher = httpGet, debug?: LookupDebug): Promise<SchoolLookupResponse> {
   const candidates = input.title ? [] : await searchPrograms(get, input.query, debug);
@@ -202,7 +202,7 @@ export async function lookupSchool(input: LookupInput, get: Fetcher = httpGet, d
     name: universityFromIntro(info.intro) || university?.title || pages.map((p) => universityFromIntro(p.intro)).find(Boolean) || teamFromTitle(info.title),
     program: info.title,
     division: pages.map((p) => divisionFrom(p.box)).find(Boolean) ?? null,
-    conference: cleanWiki(field("conference") ?? "").replace(/\s*\(.*\)$/, ""),
+    conference: conferenceName(field("conference")),
     city,
     state,
     website,
@@ -220,6 +220,11 @@ export async function lookupSchool(input: LookupInput, get: Fetcher = httpGet, d
       const res = await get(c.url);
       const found = res.ok && res.text ? extractCoaches(res.text, res.url, { footballOnly: c.footballOnly }) : [];
       debug?.tried.push({ url: c.url, status: res.status, coaches: found.length });
+      if (debug?.snippets && res.ok && !found.length) {
+        const html = res.text.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<svg[\s\S]*?<\/svg>/gi, "");
+        const at = html.search(/head coach/i);
+        if (at >= 0) debug.snippets[c.url] = html.slice(Math.max(0, at - 1500), at + 1500);
+      }
       return { url: res.url, found };
     }));
     const most = Math.max(...results.map((r) => r.found.length));
