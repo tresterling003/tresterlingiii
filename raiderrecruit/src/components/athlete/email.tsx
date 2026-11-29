@@ -113,7 +113,11 @@ function ReadyCard({ e }: { e: EmailMessage }) {
       {show ? <pre className="mt-2 whitespace-pre-wrap rounded-xl bg-surface p-3 font-sans text-sm leading-relaxed text-ink">{e.body}</pre> : null}
       <div className="mt-4 grid grid-cols-2 gap-2">
         <Pill size="md" tone="outline" onClick={async () => toast((await copyText(emailAsText(e))) ? "Copied. Paste it into your school email." : "Couldn't copy. Use View email.", "info")}><Copy aria-hidden />Copy</Pill>
-        <a href={mailtoHref(e)} className="inline-flex h-11 items-center justify-center gap-2 rounded-full border-2 border-current px-5 text-[0.9375rem] font-semibold text-ink hover:bg-surface-3"><ExternalLink className="size-[18px]" aria-hidden />Open email</a>
+        {e.to.email ? (
+          <a href={mailtoHref(e)} className="inline-flex h-11 items-center justify-center gap-2 rounded-full border-2 border-current px-5 text-[0.9375rem] font-semibold text-ink hover:bg-surface-3"><ExternalLink className="size-[18px]" aria-hidden />Open email</a>
+        ) : (
+          <span className="inline-flex h-11 items-center justify-center rounded-full bg-surface px-3 text-center text-[0.8125rem] font-semibold text-muted">No email listed. Send as an X DM.</span>
+        )}
       </div>
       <Pill
         className="mt-2 w-full"
@@ -358,7 +362,7 @@ function EmailWizard({ initialTemplate, initialContact, onExit }: { initialTempl
               </label>
             ))}
             <div className="overflow-hidden rounded-2xl bg-surface-2">
-              <p className="border-b border-line px-4 py-3 text-sm text-muted">To <span className="font-semibold text-ink">{d.contact.coachName}</span> <span className="text-[0.75rem]">(sample)</span></p>
+              <p className="border-b border-line px-4 py-3 text-sm text-muted">To <span className="font-semibold text-ink">{d.contact.coachName}</span>{d.contact.isSample ? <span className="text-[0.75rem]"> (sample)</span> : d.contact.coachEmail ? <span className="text-[0.75rem]"> · {d.contact.coachEmail}</span> : null}</p>
               <input aria-label="Subject" value={d.subject} onChange={(e) => setEdits((x) => ({ ...x, [cid]: { subject: e.target.value, body: d.body } }))} className="w-full border-b border-line bg-transparent px-4 py-3 font-semibold text-ink focus:outline-none" />
               <textarea aria-label="Message" value={d.body} rows={Math.min(18, d.body.split("\n").length + 1)} onChange={(e) => setEdits((x) => ({ ...x, [cid]: { subject: d.subject, body: e.target.value } }))} className="w-full resize-y bg-transparent px-4 py-3 text-[0.9375rem] leading-relaxed text-ink focus:outline-none" />
             </div>

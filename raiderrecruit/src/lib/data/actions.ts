@@ -15,11 +15,12 @@ import { DEMO_IDS } from "@/lib/demo/seed";
 import { addDays, todayISO } from "@/lib/dates";
 import { checkRecipient, needsApproval, preparedToday, validateDraft } from "@/lib/email/rules";
 import { getTemplate, TEMPLATES, unknownVariables } from "@/lib/email/templates";
+import { findDuplicateSchool } from "@/lib/logic/tracker";
 import { uid } from "@/lib/utils";
 import type { AthleticPatch } from "@/lib/validation";
 import type {
-  AppNotification, Athlete, AthleteAcademic, AthleteBasic, AthleteRecruiting, DemoState, DemoUser,
-  EmailMessage, EmailSettings, EmailTemplateId, Measurement, MeasurementKey, PublicFieldKey, RecruitingStatus,
+  AppNotification, Athlete, AthleteAcademic, AthleteBasic, AthleteRecruiting, ContactRecord, DemoState, DemoUser, Division,
+  EmailMessage, EmailSettings, EmailTemplateId, Measurement, MeasurementKey, PublicFieldKey, RecruitingStatus, StaffContact,
 } from "@/lib/types";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
@@ -503,5 +504,110 @@ export function saveSeasonStats(actorId: string, athleteId: string, season: numb
       activity: [{ id: uid("ev"), athleteId, type: "profile_updated" as const, summary: `${athlete.basic.firstName} ${athlete.basic.lastName} updated ${season} season stats`, at: now }, ...st.activity].slice(0, 200),
     }, actorId, now),
   );
+  return { ok: true };
+}
+
+// --- Schools ------------------------------------------------------------------------------
+
+export interface AddSchoolInput {
+  schoolName: string;
+  division: Division;
+  conference?: string;
+  city?: string;
+  state?: string;
+  /** The coach who gets this athlete's emails. */
+  coach: StaffContact | null;
+  otherCoaches?: StaffContact[];
+  /** Official page the coach details were read from. Absent for typed-in schools. */
+  source?: { label: string; url: string; checkedOn: string };
+}
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
+const DIVISION_IDS: Division[] = ["FBS", "FCS", "D2", "D3", "NAIA", "JUCO"];
+
+function cleanStaff(c: StaffContact): StaffContact | null {
+  const name = c.name.replace(/\s+/g, " ").trim().slice(0, 80);
+  const title = c.title.replace(/\s+/g, " ").trim().slice(0, 140);
+  if (!name) return null;
+  const email = c.email?.trim().toLowerCase();
+  return {
+    name, title,
+    ...(email && EMAIL_RE.test(email) ? { email } : {}),
+    ...(c.phone?.trim() ? { phone: c.phone.trim().slice(0, 30) } : {}),
+    ...(c.x && /^[A-Za-z0-9_]{1,15}$/.test(c.x.replace(/^@/, "")) ? { x: c.x.replace(/^@/, "") } : {}),
+    ...(c.profileUrl && /^https?:\/\//.test(c.profileUrl) ? { profileUrl: c.profileUrl.slice(0, 300) } : {}),
+  };
+}
+
+/** Athlete adds a school to their list. One record per school (duplicates are refused). */
+export function addSchool(actorId: string, athleteId: string, input: AddSchoolInput): { ok: true; contactId: string } | { ok: false; error: string; existingId?: string } {
+  const s = getState();
+  const athlete = findAthlete(s, athleteId);
+  if (!athlete || !can(findUser(s, actorId), "tracker.write", athlete)) return { ok: false, error: DENIED_MSG };
+  const schoolName = input.schoolName.replace(/\s+/g, " ").trim();
+  if (schoolName.length < 2 || schoolName.length > 120) return { ok: false, error: "Type the school's name." };
+  if (!DIVISION_IDS.includes(input.division)) return { ok: false, error: "Pick a division." };
+  const dupe = findDuplicateSchool(s.contacts, athleteId, schoolName);
+  if (dupe) return { ok: false, error: `${dupe.schoolName} is already on your list.`, existingId: dupe.id };
+  if (input.coach?.email && !EMAIL_RE.test(input.coach.email.trim())) return { ok: false, error: "That email doesn't look right." };
+  const coach = input.coach ? cleanStaff(input.coach) : null;
+  const now = new Date().toISOString();
+  const id = uid("ct");
+  const record: ContactRecord = {
+    id, athleteId, schoolName, division: input.division,
+    city: (input.city ?? "").trim().slice(0, 80), state: (input.state ?? "").trim().toUpperCase().slice(0, 2),
+    isSample: false,
+    coachName: coach?.name ?? "", coachPosition: coach?.title ?? "", coachEmail: coach?.email ?? "",
+    ...(coach?.phone ? { coachPhone: coach.phone } : {}),
+    ...(coach?.x ? { coachX: coach.x } : {}),
+    ...(coach?.profileUrl ? { coachProfileUrl: coach.profileUrl } : {}),
+    contactVerified: false,
+    ...(input.conference ? { conference: input.conference.trim().slice(0, 80) } : {}),
+    otherCoaches: (input.otherCoaches ?? []).map(cleanStaff).filter((c): c is StaffContact => !!c && c.name !== coach?.name).slice(0, 40),
+    ...(input.source && /^https:\/\//.test(input.source.url) ? { source: input.source } : {}),
+    status: "interested", firstContactedOn: null, lastContactedOn: null, method: null, followUpOn: null,
+    questionnaire: "not_started", campAttended: false, visit: "none", interestLevel: "none", offer: false,
+    notes: "", nextAction: coach ? "Introduce yourself" : "Pick a coach to email", interactions: [],
+  };
+  updateState((st) => touch({
+    ...st,
+    contacts: [record, ...st.contacts],
+    activity: [{ id: uid("ev"), athleteId, type: "contact_logged" as const, summary: `${athlete.basic.firstName} ${athlete.basic.lastName} added ${schoolName}`, at: now }, ...st.activity].slice(0, 200),
+  }, actorId, now));
+  return { ok: true, contactId: id };
+}
+
+/** Make another coach at the same school the one who gets this athlete's emails. */
+export function setPrimaryCoach(actorId: string, contactId: string, coachName: string): ActionResult {
+  const s = getState();
+  const c = s.contacts.find((x) => x.id === contactId);
+  const athlete = c ? findAthlete(s, c.athleteId) : null;
+  if (!c || !athlete || !can(findUser(s, actorId), "tracker.write", athlete)) return DENIED;
+  const next = (c.otherCoaches ?? []).find((o) => o.name === coachName);
+  if (!next) return { ok: false, error: "Coach not found." };
+  const previous: StaffContact | null = c.coachName ? cleanStaff({ name: c.coachName, title: c.coachPosition, email: c.coachEmail, phone: c.coachPhone, x: c.coachX, profileUrl: c.coachProfileUrl }) : null;
+  updateState((st) => ({
+    ...st,
+    contacts: st.contacts.map((x) => x.id !== contactId ? x : {
+      ...x,
+      coachName: next.name, coachPosition: next.title, coachEmail: next.email ?? "",
+      coachPhone: next.phone, coachX: next.x, coachProfileUrl: next.profileUrl,
+      otherCoaches: [...(previous ? [previous] : []), ...(x.otherCoaches ?? []).filter((o) => o.name !== next.name)],
+      nextAction: x.nextAction === "Pick a coach to email" ? "Introduce yourself" : x.nextAction,
+    }),
+  }));
+  return { ok: true };
+}
+
+/** Remove a school the athlete added by mistake (only if nothing has been sent). */
+export function removeSchool(actorId: string, contactId: string): ActionResult {
+  const s = getState();
+  const c = s.contacts.find((x) => x.id === contactId);
+  const athlete = c ? findAthlete(s, c.athleteId) : null;
+  if (!c || !athlete || !can(findUser(s, actorId), "tracker.write", athlete)) return DENIED;
+  if (c.interactions.length || s.emails.some((e) => e.contactId === contactId && e.status !== "discarded")) {
+    return { ok: false, error: "You've already been in touch with this school. Mark it \"no longer pursuing\" instead." };
+  }
+  updateState((st) => ({ ...st, contacts: st.contacts.filter((x) => x.id !== contactId) }));
   return { ok: true };
 }
