@@ -106,16 +106,30 @@ export function safeUrl(raw: string): URL | null {
 
 const FBS_CONFERENCES = /\b(SEC|Southeastern Conference|Big Ten|Big 12|Atlantic Coast|ACC|Pac-12|American Athletic|American Conference|Mountain West|Mid-American|MAC|Sun Belt|Conference USA|C-USA|FBS independent)\b/i;
 const D2_CONFERENCES = /\b(Lone Star Conference|LSC|Gulf South|GSC|Great American Conference|GAC|Rocky Mountain Athletic|RMAC|Mid-America Intercollegiate|MIAA|Northern Sun|NSIC|Great Lakes Intercollegiate|GLIAC|Great Lakes Valley|GLVC|Pennsylvania State Athletic|PSAC|South Atlantic Conference|Mountain East|MEC|Great Midwest|G-MAC|Central Intercollegiate|CIAA|Southern Intercollegiate|SIAC|Northeast-10|NE10|Lone Star)\b/i;
-const D3_CONFERENCES = /\b(American Southwest Conference|ASC|Southern Collegiate Athletic|SCAC|Southern Athletic Association|SAA|Ohio Athletic|OAC|Wisconsin Intercollegiate|WIAC|Centennial Conference|Commonwealth Coast|Empire 8|Liberty League|Middle Atlantic|MAC Commonwealth|MAC Freedom|Midwest Conference|Minnesota Intercollegiate|MIAC|New England Women's and Men's|NEWMAC|New Jersey Athletic|NJAC|North Coast Athletic|NCAC|Northern Athletics|NACC|Northwest Conference|Old Dominion Athletic|ODAC|Presidents' Athletic|PAC|Southern California Intercollegiate|SCIAC|Upper Midwest|UMAC|USA South|Heartland Collegiate|HCAC|Illinois and Wisconsin|CCIW|Iowa Intercollegiate|American Rivers|Michigan Intercollegiate|MIAA)\b/;
+const D3_CONFERENCES = /\b(American Southwest Conference|ASC|Southern Collegiate Athletic|SCAC|Southern Athletic Association|SAA|Ohio Athletic|OAC|Wisconsin Intercollegiate|WIAC|Centennial Conference|Commonwealth Coast|Empire 8|Liberty League|Middle Atlantic|MAC Commonwealth|MAC Freedom|Midwest Conference|Minnesota Intercollegiate|MIAC|New England Women's and Men's|NEWMAC|New Jersey Athletic|NJAC|North Coast Athletic|NCAC|Northern Athletics|NACC|Northwest Conference|Old Dominion Athletic|ODAC|Presidents' Athletic|PAC|Southern California Intercollegiate|SCIAC|Upper Midwest|UMAC|USA South|Heartland Collegiate|HCAC|Illinois and Wisconsin|CCIW|Iowa Intercollegiate|American Rivers|Michigan Intercollegiate)\b/;
 const NAIA_CONFERENCES = /\b(Sooner Athletic|Kansas Collegiate|KCAC|Mid-South Conference|Frontier Conference|Great Plains Athletic|GPAC|Heart of America|Mid-States Football|MSFA|Appalachian Athletic|Sun Conference)\b/i;
 const JUCO_CONFERENCES = /\b(Southwest Junior College|SWJCFC|Jayhawk|Mississippi Association of Community|MACCC|Northern Plains Athletic|Western States Football|Iowa Community College|Kansas Jayhawk)\b/i;
 const FCS_CONFERENCES = /\b(Southland|United Athletic|UAC|Big Sky|Coastal Athletic|CAA|Missouri Valley Football|MVFC|Southern Conference|SoCon|Ohio Valley|Big South|Patriot League|Ivy League|Northeast Conference|Pioneer Football|SWAC|Southwestern Athletic|MEAC|Mid-Eastern Athletic|FCS independent)\b/i;
 
-/** Division from infobox fields. Null when the page does not say. */
+/** Division from a conference name. Longer, more specific names are checked first. */
+export function divisionFromConference(conference: string): Division | null {
+  if (!conference) return null;
+  if (JUCO_CONFERENCES.test(conference)) return "JUCO";
+  if (NAIA_CONFERENCES.test(conference)) return "NAIA";
+  if (D3_CONFERENCES.test(conference)) return "D3";
+  if (D2_CONFERENCES.test(conference)) return "D2";
+  if (FCS_CONFERENCES.test(conference)) return "FCS";
+  if (FBS_CONFERENCES.test(conference)) return "FBS";
+  return null;
+}
+
+/** Division from infobox fields. The current conference wins; null when the page does not say. */
 export function divisionFrom(box: Record<string, string>): Division | null {
+  const byConference = divisionFromConference(cleanWiki(box.conference ?? box.league ?? ""));
+  if (byConference) return byConference;
   const fields = Object.entries(box)
-    .filter(([k]) => /division|subdivision|association|ncaa|naia|njcaa|level|league|conference|affiliation|athletics|sports/.test(k) && !/past|former|previous|nickname|mascot|website/.test(k))
-    .map(([, v]) => cleanWiki(v))
+    .filter(([k]) => /^(ncaa_)?(sub)?division$|association|^league$|^level$|affiliation|^athletics$/.test(k) && !/past|former|previous/.test(k))
+    .map(([, v]) => cleanWiki(v).replace(/\([^)]*\)/g, ""))
     .join(" | ");
   if (/\bFBS\b|Bowl Subdivision|Division I-A\b/i.test(fields)) return "FBS";
   if (/\bFCS\b|Championship Subdivision|Division I-AA\b/i.test(fields)) return "FCS";
@@ -123,13 +137,6 @@ export function divisionFrom(box: Record<string, string>): Division | null {
   if (/Division II\b|\bD-?II\b/i.test(fields)) return "D2";
   if (/\bNAIA\b/i.test(fields)) return "NAIA";
   if (/NJCAA|junior college|\bJUCO\b|community college|CCCAA/i.test(fields)) return "JUCO";
-  const conference = cleanWiki(box.conference ?? "");
-  if (FBS_CONFERENCES.test(conference)) return "FBS";
-  if (FCS_CONFERENCES.test(conference)) return "FCS";
-  if (D2_CONFERENCES.test(conference)) return "D2";
-  if (D3_CONFERENCES.test(conference)) return "D3";
-  if (NAIA_CONFERENCES.test(conference)) return "NAIA";
-  if (JUCO_CONFERENCES.test(conference)) return "JUCO";
   return null;
 }
 
@@ -145,7 +152,7 @@ const STATES: Record<string, string> = {
 
 /** "Lubbock, Texas, U.S." → { city: "Lubbock", state: "TX" } */
 export function locationFrom(raw: string | undefined): { city: string; state: string } {
-  const parts = cleanWiki(raw ?? "").split(",").map((p) => p.trim()).filter((p) => p && !/^(U\.?S\.?A?\.?|United States)$/i.test(p));
+  const parts = cleanWiki(raw ?? "").replace(/\([^)]*\)/g, "").split(",").map((p) => p.trim()).filter((p) => p && !/^(U\.?S\.?A?\.?|United States)$/i.test(p));
   for (let i = parts.length - 1; i >= 0; i--) {
     const p = parts[i]!.toLowerCase().replace(/\./g, "");
     const abbr = STATES[p] ?? (Object.values(STATES).includes(p.toUpperCase()) ? p.toUpperCase() : undefined);
@@ -522,18 +529,21 @@ export function infoboxType(wikitext: string): string {
   return (wikitext.match(/\{\{\s*Infobox\s+([^|\n}]+)/i)?.[1] ?? "").trim().toLowerCase();
 }
 
-const NOT_ATHLETICS_HOST = /wikipedia|wikidata|wikimedia|espn|cbssports|sports-reference|foxsports|nbcsports|yahoo|bleacherreport|247sports|rivals|on3\.com|ncaa\.(?:com|org)|naia\.org|njcaa\.org|maxpreps|archive\.org|newspapers|google|youtube|twitter|x\.com|facebook|instagram|tiktok|apnews|nytimes|usatoday|si\.com|theathletic|reddit|imdb|bing\.com|geohack|doi\.org|jstor|worldcat|oclc|loc\.gov|nfl\.com|herosports|d3football|footballfoundation|collegefootballdata|sportsreference|cfbstats|mgoblog|sbnation|nationalchamps|fieldhousescores|wikiwand|britannica|census|nces\.ed\.gov/i;
+const NOT_ATHLETICS_HOST = /news|times|tribune|herald|gazette|journal|telegram|chronicle|courier|dispatch|observer|sentinel|examiner|statesman|sportsday|radio|wfaa|kens5|kxan|ksat|wikipedia|wikidata|wikimedia|espn|cbssports|sports-reference|foxsports|nbcsports|yahoo|bleacherreport|247sports|rivals|on3\.com|ncaa\.(?:com|org)|naia\.org|njcaa\.org|maxpreps|archive\.org|newspapers|google|youtube|twitter|x\.com|facebook|instagram|tiktok|apnews|nytimes|usatoday|si\.com|theathletic|reddit|imdb|bing\.com|geohack|doi\.org|jstor|worldcat|oclc|loc\.gov|nfl\.com|herosports|d3football|footballfoundation|collegefootballdata|sportsreference|cfbstats|mgoblog|sbnation|nationalchamps|fieldhousescores|wikiwand|britannica|census|nces\.ed\.gov/i;
 
 /**
  * The school's athletics site from a page's external links: the athletics-
  * looking host that the page links to most, preferring /sports/football.
  */
-export function athleticsSiteFromLinks(links: string[]): string {
+export function athleticsSiteFromLinks(links: string[], schoolSite = ""): string {
+  const schoolHost = safeUrl(schoolSite)?.hostname.replace(/^www\./, "") ?? "";
   const hosts = new Map<string, { count: number; football: string }>();
   for (const raw of links) {
     const u = safeUrl(raw.startsWith("//") ? `https:${raw}` : raw);
     if (!u || NOT_ATHLETICS_HOST.test(u.hostname)) continue;
-    const looksAthletic = /athletic|sports|\bgo[a-z]+\.(com|org)$/i.test(u.hostname) || /^\/(athletics|sports)(\/|$)/i.test(u.pathname);
+    const host = u.hostname.replace(/^www\./, "");
+    const ownDomain = !!schoolHost && (host === schoolHost || host.endsWith(`.${schoolHost}`));
+    const looksAthletic = /athletic|sports|^go[a-z]+\.(com|org)$/i.test(host) || (ownDomain && /^\/(athletics|sports)(\/|$)/i.test(u.pathname));
     if (!looksAthletic) continue;
     const h = hosts.get(u.hostname) ?? { count: 0, football: "" };
     h.count++;

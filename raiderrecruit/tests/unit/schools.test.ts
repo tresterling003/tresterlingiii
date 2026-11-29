@@ -73,6 +73,10 @@ describe("wikipedia parsing", () => {
     expect(divisionFrom({ conference: "[[Southwest Junior College Football Conference|SWJCFC]]", association: "NJCAA" })).toBe("JUCO");
     expect(divisionFrom({ ncaa_division: "Division I", conference: "[[Southland Conference]]" })).toBe("FCS");
     expect(divisionFrom({})).toBeNull();
+    // The current conference beats stray mentions elsewhere in the infobox.
+    expect(divisionFrom({ conference: "[[Lone Star Conference]]", national_titles: "NAIA (1978)" })).toBe("D2");
+    expect(divisionFrom({ conference: "[[Great American Conference]]" })).toBe("D2");
+    expect(divisionFrom({ conference: "[[American Southwest Conference|ASC]]" })).toBe("D3");
   });
   it("keeps program articles only", () => {
     expect(isProgramTitle("Sample State Mustangs football")).toBe(true);
@@ -191,5 +195,8 @@ describe("real-world page quirks", () => {
       "https://samplesports.example.com/sports/football/schedule", "https://www.sample.edu/about",
     ])).toBe("https://samplesports.example.com/sports/football");
     expect(athleticsSiteFromLinks(["https://en.wikipedia.org/wiki/X"])).toBe("");
+    // News sites with a /sports section are not the school's site.
+    expect(athleticsSiteFromLinks(["https://www.citypaper.example/sports/college/article1.html", "https://www.city-telegram.com/sports/a.html"])).toBe("");
+    expect(athleticsSiteFromLinks(["https://www.sample.edu/athletics/football"], "https://www.sample.edu")).toBe("https://www.sample.edu");
   });
 });

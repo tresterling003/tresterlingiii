@@ -161,7 +161,10 @@ export async function lookupSchool(input: LookupInput, get: Fetcher = httpGet, d
       website = websiteFrom(dept.box.website ?? dept.box.url) || (await officialSite(get, dept.wikidata));
     }
   }
-  if (!website) website = athleticsSiteFromLinks(pages.flatMap((p) => p.links));
+  if (!website) {
+    const schoolSite = pages.map((p) => (SCHOOL_TYPE.test(p.type) ? websiteFrom(p.box.website) : "")).find(Boolean) ?? "";
+    website = athleticsSiteFromLinks(pages.flatMap((p) => p.links), schoolSite);
+  }
 
   const field = (key: string) => pages.map((p) => p.box[key]).find(Boolean);
   const loc = locationFrom(field("location") ?? field("city"));

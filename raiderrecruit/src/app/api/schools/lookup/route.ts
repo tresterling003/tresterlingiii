@@ -23,13 +23,15 @@ export async function GET(req: NextRequest) {
   const p = req.nextUrl.searchParams;
   const query = (p.get("q") ?? "").replace(/\s+/g, " ").trim();
   const title = (p.get("title") ?? "").trim() || undefined;
-  const position = (p.get("position") ?? "").toUpperCase();
+  // Unknown positions are ignored (the lookup still works, it just can't pick a position coach).
+  const rawPosition = (p.get("position") ?? "").toUpperCase();
+  const position = POSITIONS.has(rawPosition) ? rawPosition : "";
   const headers = { ...cors(req), "cache-control": "public, s-maxage=21600, stale-while-revalidate=86400" };
 
   if (query.length < 2 || query.length > 80 || !/^[\p{L}\p{N} .,'&()\-–]+$/u.test(query)) {
     return Response.json({ ok: false, error: "Type a school name (2 to 80 letters)." }, { status: 400, headers: { ...headers, "cache-control": "no-store" } });
   }
-  if ((title && (title.length > 140 || !/football/i.test(title))) || !POSITIONS.has(position)) {
+  if (title && title.length > 140) {
     return Response.json({ ok: false, error: "Bad request." }, { status: 400, headers: { ...headers, "cache-control": "no-store" } });
   }
 
