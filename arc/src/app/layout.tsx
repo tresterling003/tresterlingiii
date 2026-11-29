@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   description: "Your training arc: program, coach, accountability.",
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: "ARC", statusBarStyle: "black-translucent" },
-  icons: { icon: "/icons/icon-192.png", apple: "/icons/apple-touch-icon.png" },
+  icons: { icon: "/icons/icon-192.png?v=2", apple: "/icons/apple-touch-icon.png?v=2" },
 };
 
 export const viewport: Viewport = {

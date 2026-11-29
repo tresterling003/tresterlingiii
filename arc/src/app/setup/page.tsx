@@ -10,7 +10,7 @@ export default async function Setup() {
   if (any) redirect("/login");
   return (
     <main className="mx-auto max-w-md min-h-dvh px-6 safe-t flex flex-col justify-center">
-      <Logo size={88} />
+      <Logo size={96} wordmark />
       <h1 className="display text-[56px] mt-6">Start your arc.</h1>
       <p className="text-muted mt-3 mb-8">Your season program is already loaded: Prologue starts Monday Nov 30. Create the passcode that protects your data.</p>
       <AuthForm mode="setup" needsCode={!!process.env.ARC_SETUP_CODE} />
