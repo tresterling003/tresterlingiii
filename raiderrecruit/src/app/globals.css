@@ -164,6 +164,20 @@
   --sb-bg: #0e1013;
 }
 
+/* Athlete app: brighter, simpler canvas (white in light mode, soft grey cards). */
+[data-console="athlete"] {
+  --bg: #ffffff;
+  --surface-2: #f2f4f7;
+  --surface-3: #e8ecf1;
+}
+[data-theme="dark"] [data-console="athlete"],
+[data-theme="dark"][data-console="athlete"] {
+  --bg: #05090f;
+  --surface: #0d1422;
+  --surface-2: #111a2b;
+  --surface-3: #18233a;
+}
+
 @theme inline {
   --color-bg: var(--bg);
   --color-surface: var(--surface);
@@ -249,6 +263,31 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
   line-height: 1.2;
+}
+
+/* Big athletic display type for the athlete app. */
+@utility display-xl {
+  font-family: var(--font-display);
+  font-weight: 700;
+  text-transform: uppercase;
+  line-height: 0.92;
+  letter-spacing: 0.005em;
+  font-size: clamp(2.5rem, 9vw, 3.75rem);
+  text-wrap: balance;
+}
+@utility display-lg {
+  font-family: var(--font-display);
+  font-weight: 700;
+  text-transform: uppercase;
+  line-height: 0.95;
+  font-size: clamp(1.75rem, 6vw, 2.5rem);
+  text-wrap: balance;
+}
+@utility stat-number {
+  font-family: var(--font-display);
+  font-weight: 700;
+  line-height: 0.9;
+  font-size: clamp(2.5rem, 9vw, 3.25rem);
 }
 
 @utility console-stripe {

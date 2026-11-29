@@ -20,7 +20,6 @@ const signUpSchema = z.object({
   email: z.string().trim().max(254).pipe(z.email("Enter a valid email address.")),
   password: passwordRule,
   confirm: z.string(),
-  acknowledge: z.literal(true, { error: "Please confirm you understand where your account is saved." }),
 }).refine((v) => v.password === v.confirm, { path: ["confirm"], message: "Passwords don't match." });
 
 export interface SignUpForm {
@@ -30,7 +29,6 @@ export interface SignUpForm {
   email: string;
   password: string;
   confirm: string;
-  acknowledge: boolean;
 }
 
 export type SignUpData = { role: "athlete" | "coordinator"; firstName: string; lastName: string; email: string; password: string };

@@ -13,7 +13,7 @@ const STATIC = [
   "/", "/onboarding",
   "/athlete", "/athlete/roadmap", "/athlete/profile", "/athlete/colleges", "/athlete/tracker", "/athlete/email",
   "/athlete/highlights", "/athlete/social", "/athlete/camps", "/athlete/calendar", "/athlete/eligibility",
-  "/athlete/resources", "/athlete/notifications", "/athlete/settings",
+  "/athlete/resources", "/athlete/notifications", "/athlete/settings", "/athlete/me",
   "/coordinator", "/coordinator/athletes", "/coordinator/pipeline", "/coordinator/assignments", "/coordinator/announcements",
   "/coordinator/notifications", "/coordinator/colleges", "/coordinator/email", "/coordinator/highlights", "/coordinator/camps",
   "/coordinator/resources", "/coordinator/reports", "/coordinator/settings",

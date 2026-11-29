@@ -1,13 +1,13 @@
 import { Suspense } from "react";
-import { EmailCenter } from "@/components/email/email-center";
+import { AthleteEmail } from "@/components/athlete/email";
 import { LoadingScreen } from "@/components/ui/misc";
 
-export const metadata = { title: "Email Center" };
+export const metadata = { title: "Email" };
 
 export default function Page() {
   return (
     <Suspense fallback={<LoadingScreen />}>
-      <EmailCenter />
+      <AthleteEmail />
     </Suspense>
   );
 }

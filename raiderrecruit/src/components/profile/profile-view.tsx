@@ -1,6 +1,7 @@
 "use client";
 
-import { Check, ExternalLink, Eye, Lock, Pencil, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Check, ExternalLink, Eye, Lock, Pencil, ShieldCheck } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -47,11 +48,8 @@ export function ProfileView() {
 
   return (
     <div className="animate-fade-up">
-      <PageHeader
-        eyebrow="My Profile"
-        title={name}
-        description="Keep your recruiting profile current. Skip anything you don't have yet — you can add it any time."
-      />
+      <Link href="/athlete/me" className="mb-3 inline-flex items-center gap-1.5 text-sm font-semibold text-muted hover:text-ink"><ArrowLeft className="size-4" aria-hidden />Me</Link>
+      <h1 className="display-xl mb-6 text-ink">{name}</h1>
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0 space-y-5">
           <BasicSection athlete={athlete} />
@@ -60,7 +58,7 @@ export function ProfileView() {
           <RecruitingSection athlete={athlete} />
           <VisibilitySection athlete={athlete} />
         </div>
-        <aside className="space-y-5 lg:sticky lg:top-20 lg:self-start">
+        <aside className="hidden space-y-5 lg:sticky lg:top-20 lg:block lg:self-start">
           <Panel>
             <PanelHeader title="Profile strength" />
             <PanelBody>

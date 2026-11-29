@@ -55,6 +55,19 @@ Statuses: **Planned** · **In Development** · **Implemented** · **Tested** · 
 | Installable web app build for GitHub Pages (`npm run build:app`, manifest + icons) | Tested | Browser check under the Pages sub-path (manifest, icons, deep links, reload) |
 | Shareable single-file preview (`npm run build:preview`) | Tested | Browser check: direct load, deep links, sandboxed frame with blocked storage |
 
+## Simplified student app (2026-11-29)
+
+| Feature | Status | Evidence |
+|---|---|---|
+| Five-tab student app (Home, Plan, Schools, Email, Me) with bottom tab bar on phones | Tested | e2e (five tabs, every destination renders, no overflow at 375px) |
+| Welcome: Create account / Log in / Try the demo | Tested | e2e |
+| Home: Next Up card, Then list, big stats, rings | Tested | e2e |
+| Plan: tick off milestones and assignments (saved) | Tested | e2e (milestone persists after reload); assignments not covered |
+| Schools: filters, List/Board, school detail with Write email | Tested | e2e |
+| Email: step-by-step flow and simple outbox | Tested | e2e |
+| Setup: one question per screen, resumes after reload | Tested | e2e |
+| Me: player card, profile progress, coming-soon list | Tested | e2e |
+
 ## Accounts (on-device, until secure school sign-in is connected)
 
 | Feature | Status | Evidence |

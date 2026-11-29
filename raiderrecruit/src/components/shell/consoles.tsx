@@ -1,7 +1,8 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { ATHLETE_MOBILE, ATHLETE_NAV, COORDINATOR_MOBILE, COORDINATOR_NAV } from "@/config/navigation";
+import { COORDINATOR_MOBILE, COORDINATOR_NAV } from "@/config/navigation";
+import { AthleteShell } from "@/components/athlete/shell";
 import { AppShell } from "./app-shell";
 import { ConsoleGate } from "./console";
 
@@ -10,9 +11,7 @@ export function AthleteConsoleLayout({ children }: { children: ReactNode }) {
     <ConsoleGate
       kind="athlete"
       chrome={(v, content) => (
-        <AppShell kind="athlete" user={v.user} groups={ATHLETE_NAV} mobile={ATHLETE_MOBILE} root="/athlete">
-          {content}
-        </AppShell>
+        <AthleteShell user={v.user}>{content}</AthleteShell>
       )}
     >
       {children}
