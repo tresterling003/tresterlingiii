@@ -37,7 +37,15 @@ export async function GET(req: NextRequest) {
   const today = new Date().toISOString().slice(0, 10);
   try {
     const result = await lookupSchool({ query, title, position, today }, undefined, debug);
-    return Response.json(debug ? { ...result, debug } : result, { status: 200, headers: result.ok ? headers : { ...headers, "cache-control": "public, s-maxage=600" } });
+    if (debug) {
+      // Compact view for checking the lookup against real schools.
+      const summary = result.ok
+        ? { school: result.school, best: result.bestIndex !== null ? result.coaches[result.bestIndex] : null, total: result.coaches.length, withEmail: result.coaches.filter((c) => c.email).length,
+            roles: result.coaches.filter((c) => c.roles.length).map((c) => `${c.name} | ${c.title} | ${c.roles.join(",")} | ${c.email ?? "-"}`), notes: result.notes, sources: result.sources.map((s) => s.url), candidates: result.candidates.map((c) => c.title) }
+        : result;
+      return Response.json({ summary, tried: debug.tried }, { headers: { "cache-control": "no-store" } });
+    }
+    return Response.json(result, { status: 200, headers: result.ok ? headers : { ...headers, "cache-control": "public, s-maxage=600" } });
   } catch {
     return Response.json({ ok: false, error: "Lookup failed. Try again, or add the school yourself." }, { status: 502, headers: { ...headers, "cache-control": "no-store" } });
   }

@@ -6,7 +6,7 @@
  * Only public pages are read. No athlete data is sent anywhere: the request
  * carries just the school name the athlete typed.
  */
-import { cleanWiki, divisionFrom, extractCoaches, extractInfobox, isProgramTitle, locationFrom, rankCoaches, safeUrl, teamFromTitle, universityFromIntro, websiteFrom } from "./parse";
+import { cleanWiki, divisionFrom, extractCoaches, extractInfobox, isProgramTitle, locationFrom, mergeContactInfo, rankCoaches, safeUrl, teamFromTitle, universityFromIntro, websiteFrom } from "./parse";
 import type { FoundCoach, SchoolCandidate, SchoolLookupResponse } from "./types";
 
 const UA = "Mozilla/5.0 (compatible; RecruitingStaffLookup/1.0; reads public staff directories)";
@@ -137,7 +137,22 @@ export async function lookupSchool(input: LookupInput, get: Fetcher = httpGet, d
     if (best && best.found.length >= 2) { coaches = best.found; staffUrl = best.url; }
   }
 
-  if (staffUrl) sources.push({ label: "Official staff page", url: staffUrl });
+  // Many coaches pages hide emails but the department staff directory lists them.
+  if (coaches.length && coaches.filter((c) => c.email).length < coaches.length / 2) {
+    const origin = safeUrl(staffUrl)?.origin;
+    for (const path of origin ? ["/staff-directory", "/staff.aspx"] : []) {
+      const res = await get(`${origin}${path}`);
+      const directory = res.ok && res.text ? extractCoaches(res.text, res.url, { footballOnly: true }) : [];
+      debug?.tried.push({ url: `${origin}${path}`, status: res.status, coaches: directory.length });
+      if (!directory.length) continue;
+      const before = coaches.filter((c) => c.email).length;
+      coaches = mergeContactInfo(coaches, directory);
+      if (coaches.filter((c) => c.email).length > before) sources.push({ label: "Official staff directory", url: res.url });
+      break;
+    }
+  }
+
+  if (staffUrl) sources.splice(1, 0, { label: "Official staff page", url: staffUrl });
   else if (website) sources.push({ label: "Official athletics site", url: website });
 
   if (!website) notes.push("We couldn't find the official athletics website.");

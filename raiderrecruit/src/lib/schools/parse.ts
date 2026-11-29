@@ -429,8 +429,8 @@ const POSITION_WORDS: Record<PositionGroup, RegExp | null> = {
 };
 const OFFENSE: PositionGroup[] = ["QB", "RB", "WR", "TE", "OL"];
 const DEFENSE: PositionGroup[] = ["DL", "LB", "CB", "S"];
-const SUPPORT = /graduate assistant|\bg\.?a\.?\b|analyst|quality control|intern|student assistant|volunteer/i;
-const RECRUITING = /recruiting|player personnel|high school relations|personnel director|director of personnel/i;
+const SUPPORT = /graduate assistant|\bg\.?a\.?\b|analyst|quality control|intern|student assistant|volunteer|offensive assistant|defensive assistant|special teams assistant/i;
+const RECRUITING = /recruiting|player personnel|high school (?:relations|personnel|scouting)|personnel director|director of personnel/i;
 const HEAD = /\bhead (?:football )?coach\b/i;
 const NOT_HEAD = /(assistant|associate|deputy) head coach/i;
 
@@ -468,4 +468,15 @@ export function rankCoaches(coaches: FoundCoach[], position: string): { coaches:
     if (i >= 0) return { coaches: ordered, bestIndex: i };
   }
   return { coaches: ordered, bestIndex: null };
+}
+
+/** Fill in emails/phones from a department staff directory, matched by name. Never adds new people. */
+export function mergeContactInfo(coaches: FoundCoach[], directory: FoundCoach[]): FoundCoach[] {
+  const key = (n: string) => n.toLowerCase().replace(/\b(jr|sr|ii|iii|iv)\b/g, "").replace(/[^a-z]/g, "");
+  const byName = new Map(directory.map((d) => [key(d.name), d]));
+  return coaches.map((c) => {
+    const d = byName.get(key(c.name));
+    if (!d) return c;
+    return { ...c, ...(c.email || !d.email ? {} : { email: d.email }), ...(c.phone || !d.phone ? {} : { phone: d.phone }), ...(c.x || !d.x ? {} : { x: d.x }) };
+  });
 }
