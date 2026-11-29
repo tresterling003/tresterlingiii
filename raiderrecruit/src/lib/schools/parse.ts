@@ -110,7 +110,7 @@ const FCS_CONFERENCES = /\b(Southland|United Athletic|UAC|Big Sky|Coastal Athlet
 /** Division from infobox fields. Null when the page does not say. */
 export function divisionFrom(box: Record<string, string>): Division | null {
   const fields = Object.entries(box)
-    .filter(([k]) => /division|subdivision|association|ncaa|naia|njcaa|level|league|conference/.test(k) && !/past|former|previous/.test(k))
+    .filter(([k]) => /division|subdivision|association|ncaa|naia|njcaa|level|league|conference|affiliation|athletics|sports/.test(k) && !/past|former|previous|nickname|mascot|website/.test(k))
     .map(([, v]) => cleanWiki(v))
     .join(" | ");
   if (/\bFBS\b|Bowl Subdivision|Division I-A\b/i.test(fields)) return "FBS";
@@ -179,7 +179,7 @@ export function isProgramTitle(title: string): boolean {
 const EMAIL = /^[^\s@<>()"',;:]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/i;
 const PHONE = /(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}/;
 const COACH_TITLE = /coach|coordinator|director|recruit|analyst|quality control|assistant|personnel|operations|strength|special teams|line|backs|receivers|ends|linebackers|safeties|corners|secondary|quarterbacks|graduate/i;
-const NOT_A_NAME = /\b(coach(es)?|staff|email|phone|name|title|position|directory|roster|football|view|bio|more|full|biography|contact|schedule|news)\b/i;
+const NOT_A_NAME = /\b(coach(es|ing)?|staff|email|phone|name|title|position|directory|roster|football|view|bio|more|full|biography|contact|schedule|news|line|lines|coordinator|assistant|associate|special|teams?|offensive|defensive|offense|defense|director|backs|receivers|ends|safeties|quarterbacks|linebackers|cornerbacks|secondary|recruiting|operations|analyst|strength|conditioning|graduate|head|manager|video|equipment|personnel|player|development|sports|athletics|university|college|department|administration|support|trainer|nutrition|scouting|game|passing|run|kickers|specialists)\b/i;
 
 /** Decodes Cloudflare's "email protection" encoding (the address is on the page, just obfuscated). */
 export function decodeCfEmail(hex: string): string {
@@ -267,7 +267,7 @@ export function cleanName(raw: string): string {
 
 function cleanTitle(raw: string): string {
   const s = raw.replace(/\s+/g, " ").replace(/^[\s,|•·-]+|[\s,|•·-]+$/g, "").trim();
-  return s.length >= 3 && s.length <= 140 && /[a-z]/i.test(s) ? s : "";
+  return s.length >= 3 && s.length <= 140 && /[a-z]/i.test(s) && !s.includes("@") ? s : "";
 }
 
 interface RawCoach { name: string; title: string; email: string; phone: string; profileUrl: string; x: string }
@@ -414,45 +414,72 @@ export function extractCoaches(html: string, pageUrl: string, opts: { footballOn
 // Who should this athlete email?
 // ---------------------------------------------------------------------------
 
-const POSITION_WORDS: Record<PositionGroup, RegExp | null> = {
-  QB: /quarterback|\bqbs?\b/i,
-  RB: /running back|\brbs?\b|backfield/i,
-  WR: /wide receiver|receivers|\bwrs?\b/i,
-  TE: /tight end|\btes?\b/i,
-  OL: /offensive line|\bo-?line\b|\bol\b|offensive tackles|offensive guards/i,
-  DL: /defensive line|\bd-?line\b|\bdl\b|defensive tackles|defensive ends|defensive front|\bedge\b|interior/i,
-  LB: /linebacker|\blbs?\b/i,
-  CB: /cornerback|corners|defensive backs|\bdbs?\b|secondary|nickel/i,
-  S: /safet(?:y|ies)|defensive backs|\bdbs?\b|secondary/i,
-  SPEC: /special teams|kickers|punters|specialists|long snap/i,
-  ATH: null,
+const OL_WORDS = /offensive line|\bo-?line\b|\bol\b|offensive tackles|offensive guards|centers/i;
+const DL_WORDS = /defensive line|\bd-?line\b|\bdl\b|defensive front/i;
+const LB_WORDS = /linebacker|\blbs?\b/i;
+const DB_WORDS = /secondary|defensive backs|\bdbs?\b/i;
+const SPEC_WORDS = /special teams/i;
+
+/** Title patterns for each position, most specific first. */
+const POSITION_MATCH: Record<string, RegExp[]> = {
+  QB: [/quarterback|\bqbs?\b/i],
+  RB: [/running back|\brbs?\b/i, /backfield|offensive backs/i],
+  FB: [/fullback/i, /running back|\brbs?\b/i],
+  WR: [/wide receiver|receivers|\bwrs?\b/i],
+  TE: [/tight end|\btes?\b/i],
+  OT: [OL_WORDS], OG: [OL_WORDS], C: [OL_WORDS],
+  DT: [/defensive tackles|interior (?:defensive )?line/i, DL_WORDS],
+  DE: [/defensive ends|\bedge\b|rush ends?/i, DL_WORDS],
+  ILB: [/inside linebacker/i, LB_WORDS],
+  OLB: [/outside linebacker|\bedge\b/i, LB_WORDS],
+  CB: [/cornerback|corners|\bcbs?\b/i, /nickel/i, DB_WORDS],
+  S: [/safet(?:y|ies)/i, DB_WORDS],
+  K: [/kickers|specialists/i, SPEC_WORDS], P: [/punters|specialists/i, SPEC_WORDS], LS: [/long snap|specialists/i, SPEC_WORDS],
 };
 const OFFENSE: PositionGroup[] = ["QB", "RB", "WR", "TE", "OL"];
 const DEFENSE: PositionGroup[] = ["DL", "LB", "CB", "S"];
 const SUPPORT = /graduate assistant|\bg\.?a\.?\b|analyst|quality control|intern|student assistant|volunteer|offensive assistant|defensive assistant|special teams assistant/i;
+const OFF_FIELD = /strength|conditioning|nutrition|equipment|video|operations|administration|player development|personnel|scouting|recruiting|director/i;
 const RECRUITING = /recruiting|player personnel|high school (?:relations|personnel|scouting)|personnel director|director of personnel/i;
-const HEAD = /\bhead (?:football )?coach\b/i;
-const NOT_HEAD = /(assistant|associate|deputy) head coach/i;
+
+/** "Head Coach" as its own part of the title, not "Assistant Head Coach" or "Special Assistant to the Head Coach". */
+function isHeadCoach(title: string): boolean {
+  return title.split(/\s*(?:\/|,|&|\||;|\band\b)\s*/i).some((part) => /^(?:interim |acting )?head (?:football )?coach$/i.test(part.replace(/\s*\(.*?\)\s*/g, "").trim()));
+}
+
+/** How well a title matches the athlete's position: 0 = not at all, higher = more specific. */
+function positionScore(title: string, position: string): number {
+  const patterns = POSITION_MATCH[position] ?? [];
+  const i = patterns.findIndex((re) => re.test(title));
+  return i < 0 ? 0 : patterns.length - i;
+}
 
 /** Adds roles and orders coaches: head coach, position coach, recruiting, coordinator, everyone else. */
 export function rankCoaches(coaches: FoundCoach[], position: string): { coaches: FoundCoach[]; bestIndex: number | null } {
   const group = position ? statGroupFor(position) : "ATH";
-  const words = POSITION_WORDS[group];
   const side = OFFENSE.includes(group) ? /offensive coordinator/i : DEFENSE.includes(group) ? /defensive coordinator/i : group === "SPEC" ? /special teams coordinator/i : null;
+  const score = new Map<FoundCoach, number>();
   const withRoles = coaches.map((c) => {
     const roles: CoachRole[] = [];
-    if (HEAD.test(c.title) && !NOT_HEAD.test(c.title)) roles.push("head");
-    if (words && words.test(c.title) && !/strength|nutrition|equipment|video|operations/i.test(c.title)) roles.push("position");
+    if (isHeadCoach(c.title)) roles.push("head");
+    const fit = OFF_FIELD.test(c.title) && !/coach/i.test(c.title) ? 0 : positionScore(c.title, position);
+    if (fit > 0) roles.push("position");
     if (side && side.test(c.title)) roles.push("coordinator");
     if (RECRUITING.test(c.title)) roles.push("recruiting");
-    return { ...c, roles };
+    const out = { ...c, roles };
+    score.set(out, fit);
+    return out;
   });
   // Full-time position coaches beat graduate assistants and analysts.
   if (withRoles.some((c) => c.roles.includes("position") && !SUPPORT.test(c.title))) {
-    for (const c of withRoles) if (SUPPORT.test(c.title)) c.roles = c.roles.filter((r) => r !== "position");
+    for (const c of withRoles) if (SUPPORT.test(c.title)) { c.roles = c.roles.filter((r) => r !== "position"); score.set(c, 0); }
   }
+  // Among position coaches, the most specific title wins ("Cornerbacks" over "Secondary"); assistants come after.
+  const best = Math.max(0, ...withRoles.map((c) => score.get(c) ?? 0));
+  const isAssistant = (t: string) => /\bassistant\b/i.test(t.replace(/(?:assistant|associate) head coach/gi, ""));
+  const rank = (c: FoundCoach) => (score.get(c) === best && best > 0 ? (isAssistant(c.title) ? 1 : 0) : 2);
   const weight = (c: FoundCoach) =>
-    c.roles.includes("head") ? 0 : c.roles.includes("position") ? 1 : c.roles.includes("recruiting") ? 2 : c.roles.includes("coordinator") ? 3 : SUPPORT.test(c.title) ? 5 : 4;
+    c.roles.includes("head") ? 0 : c.roles.includes("position") ? 1 + rank(c) / 10 : c.roles.includes("recruiting") ? 2 : c.roles.includes("coordinator") ? 3 : SUPPORT.test(c.title) ? 5 : 4;
   const ordered = withRoles.map((c, i) => ({ c, i })).sort((a, b) => weight(a.c) - weight(b.c) || a.i - b.i).map((x) => x.c);
   // Best first email: position coach, then an on-field recruiting coordinator,
   // then any recruiting staffer, then the side's coordinator, then the head coach.
@@ -479,4 +506,37 @@ export function mergeContactInfo(coaches: FoundCoach[], directory: FoundCoach[])
     if (!d) return c;
     return { ...c, ...(c.email || !d.email ? {} : { email: d.email }), ...(c.phone || !d.phone ? {} : { phone: d.phone }), ...(c.x || !d.x ? {} : { x: d.x }) };
   });
+}
+
+/** "{{Infobox NCAA football school" → "ncaa football school" */
+export function infoboxType(wikitext: string): string {
+  return (wikitext.match(/\{\{\s*Infobox\s+([^|\n}]+)/i)?.[1] ?? "").trim().toLowerCase();
+}
+
+const NOT_ATHLETICS_HOST = /wikipedia|wikidata|wikimedia|espn|cbssports|sports-reference|foxsports|nbcsports|yahoo|bleacherreport|247sports|rivals|on3\.com|ncaa\.(?:com|org)|naia\.org|njcaa\.org|maxpreps|archive\.org|newspapers|google|youtube|twitter|x\.com|facebook|instagram|tiktok|apnews|nytimes|usatoday|si\.com|theathletic|reddit|imdb|bing\.com|geohack|doi\.org|jstor|worldcat|oclc|loc\.gov|nfl\.com|herosports|d3football|footballfoundation|collegefootballdata|sportsreference|cfbstats|mgoblog|sbnation|nationalchamps|fieldhousescores|wikiwand|britannica|census|nces\.ed\.gov/i;
+
+/**
+ * The school's athletics site from a page's external links: the athletics-
+ * looking host that the page links to most, preferring /sports/football.
+ */
+export function athleticsSiteFromLinks(links: string[]): string {
+  const hosts = new Map<string, { count: number; football: string }>();
+  for (const raw of links) {
+    const u = safeUrl(raw.startsWith("//") ? `https:${raw}` : raw);
+    if (!u || NOT_ATHLETICS_HOST.test(u.hostname)) continue;
+    const looksAthletic = /athletic|sports|\bgo[a-z]+\.(com|org)$/i.test(u.hostname) || /^\/(athletics|sports)(\/|$)/i.test(u.pathname);
+    if (!looksAthletic) continue;
+    const h = hosts.get(u.hostname) ?? { count: 0, football: "" };
+    h.count++;
+    if (!h.football && /\/sports\/(football|fball)/i.test(u.pathname)) h.football = `${u.origin}/sports/${/fball/i.test(u.pathname) ? "fball" : "football"}`;
+    hosts.set(u.hostname, h);
+  }
+  const best = [...hosts.entries()].sort((a, b) => (b[1].football ? 1 : 0) - (a[1].football ? 1 : 0) || b[1].count - a[1].count)[0];
+  if (!best) return "";
+  return best[1].football || `https://${best[0]}`;
+}
+
+/** A wikilink target from an infobox field: "[[Mary Hardin–Baylor Crusaders|Crusaders]]" → "Mary Hardin–Baylor Crusaders" */
+export function linkTarget(raw: string | undefined): string {
+  return raw?.match(/\[\[([^|\]#]+)/)?.[1]?.trim() ?? "";
 }

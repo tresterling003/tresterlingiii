@@ -372,7 +372,7 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
     await test("email: Next Up opens a pre-filled, personalized follow-up", async () => {
       await page.getByTestId("next-up").getByRole("link").click();
       await page.getByTestId("draft-card").waitFor();
-      const body = await page.getByTestId("draft-card").locator("textarea").inputValue();
+      const body = await page.getByLabel("Message").inputValue();
       assert(body.startsWith("Coach Whitfield,"), "greeting should use the coach's last name");
       assert(body.includes("Prairie Ridge University"), "body should name the school");
       assert(!body.includes("{{"), "no unfilled placeholders");
@@ -390,7 +390,7 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
       assert(!/Prairie Ridge/i.test(next), "Prairie Ridge should no longer be Next Up");
       await page.goto(`${BASE}/athlete/tracker`);
       await page.getByRole("button", { name: /Prairie Ridge University/ }).first().click();
-      await page.getByText(/Follow-up email: "Following up/).waitFor();
+      await page.getByText(/Follow-up email: "\d{4} WR Marcus Reed \| following up/).waitFor();
       await page.keyboard.press("Escape");
     });
 
@@ -409,7 +409,7 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
       const why = page.locator('textarea[id^="why-"]');
       assert(await page.getByTestId("approve-draft").isDisabled(), "intro needs a reason for this school");
       await why.fill("Your receivers run the same choice routes we run, and I want to play in that offense.");
-      const first = await page.getByTestId("draft-card").locator("textarea").first().inputValue();
+      const first = await page.getByLabel("Message").inputValue();
       assert(first.includes("Harbor Point"), "first email personalized");
       assert(first.includes("Start my film at 0:42"), "film hook comes first");
       assert(first.includes("choice routes"), "the athlete's own reason is in the email");
@@ -417,7 +417,7 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
       assert(/^\d{4} WR \| /.test(subject1), `scannable subject, got "${subject1}"`);
       await page.getByTestId("approve-draft").click();
       await why.fill("I watched you beat Harbor Point on film and your corners play press like we do.");
-      const second = await page.getByTestId("draft-card").locator("textarea").first().inputValue();
+      const second = await page.getByLabel("Message").inputValue();
       assert(second.includes("Summit Valley") && second !== first, "second email personalized");
       await page.getByTestId("approve-draft").click();
       await page.getByTestId("email-done").waitFor();
@@ -490,7 +490,7 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
         { name: "Pat Example", title: "Head Coach", email: "pat@sampletech.example", roles: ["head"] },
         { name: "Jo Sample", title: "Wide Receivers", email: "jo@sampletech.example", roles: ["position"] },
         { name: "Lee Placeholder", title: "Recruiting Coordinator / Safeties", roles: ["recruiting"] },
-        { name: "Sam Analyst", title: "Offensive Analyst", roles: [] },
+        { name: "Sam Tester", title: "Offensive Analyst", roles: [] },
       ],
       bestIndex: 1,
       sources: [{ label: "Wikipedia", url: "https://en.wikipedia.org/wiki/Example" }, { label: "Official staff page", url: "https://sampletech.example/sports/football/coaches" }],
@@ -555,7 +555,7 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
       await page.getByTestId("write-email").click();
       await page.getByTestId("draft-card").waitFor();
       await page.locator('textarea[id^="why-"]').fill("Your D3 offense throws it 40 times a game and I want to be part of it.");
-      const body = await page.getByTestId("draft-card").locator("textarea").first().inputValue();
+      const body = await page.getByLabel("Message").inputValue();
       assert(body.startsWith("Coach Example,"), `greeting, got "${body.slice(0, 30)}"`);
       assert(body.includes("Example Valley College") && body.includes("40 times a game"), "school + reason in the email");
       await page.getByTestId("approve-draft").click();

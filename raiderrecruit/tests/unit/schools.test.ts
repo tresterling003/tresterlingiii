@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { lookupSchool, staffPageCandidates, type Fetcher } from "@/lib/schools/lookup.server";
-import { cleanName, decodeCfEmail, divisionFrom, extractCoaches, extractInfobox, isProgramTitle, locationFrom, rankCoaches, safeUrl, universityFromIntro, websiteFrom } from "@/lib/schools/parse";
+import { athleticsSiteFromLinks, cleanName, decodeCfEmail, divisionFrom, extractCoaches, extractInfobox, isProgramTitle, locationFrom, rankCoaches, safeUrl, universityFromIntro, websiteFrom } from "@/lib/schools/parse";
 
 // Fictional fixtures shaped like real pages. No real coaches.
 const WIKITEXT = `{{Short description|College football team}}
@@ -28,7 +28,7 @@ const SIDEARM_TABLE = `<html><body>
   <tr><th scope="row"><a href="/sports/football/roster/coaches/jo-sample/2">Jo Sample</a></th><td>Wide Receivers</td><td></td><td><a href="mailto:jo.sample@samplestate.example">Email</a></td></tr>
   <tr><th scope="row"><a href="/coaches/3">Chris Demo</a></th><td>Offensive Coordinator / Quarterbacks</td><td></td><td></td></tr>
   <tr><th scope="row">Lee Placeholder</th><td>Assistant Head Coach / Recruiting Coordinator / Safeties</td><td></td><td><a href="/cdn-cgi/l/email-protection#${cfEncode("lee@samplestate.example")}">[email protected]</a></td></tr>
-  <tr><th scope="row">Sam Analyst</th><td>Offensive Analyst - Wide Receivers</td><td></td><td></td></tr>
+  <tr><th scope="row">Sam Tester</th><td>Offensive Analyst - Wide Receivers</td><td></td><td></td></tr>
   <tr><th scope="row">Morgan Ops</th><td>Director of Recruiting Operations</td><td></td><td></td></tr>
  </tbody>
 </table></body></html>`;
@@ -91,7 +91,7 @@ describe("wikipedia parsing", () => {
 describe("staff page parsing", () => {
   it("reads a Sidearm-style coaches table", () => {
     const coaches = extractCoaches(SIDEARM_TABLE, "https://samplestate.example.com/sports/football/coaches");
-    expect(coaches.map((c) => c.name)).toEqual(["Pat Example", "Jo Sample", "Chris Demo", "Lee Placeholder", "Sam Analyst", "Morgan Ops"]);
+    expect(coaches.map((c) => c.name)).toEqual(["Pat Example", "Jo Sample", "Chris Demo", "Lee Placeholder", "Sam Tester", "Morgan Ops"]);
     expect(coaches[0]).toMatchObject({ title: "Head Coach", email: "pat.example@samplestate.example", phone: "806-555-0100", profileUrl: "https://samplestate.example.com/sports/football/roster/coaches/pat-example/1" });
     expect(coaches[2]!.email).toBeUndefined(); // never guessed
     expect(coaches[3]!.email).toBe("lee@samplestate.example"); // decoded, it was on the page
@@ -121,7 +121,7 @@ describe("who to email", () => {
     const r = rankCoaches(coaches, "WR");
     expect(r.coaches[r.bestIndex!]!.name).toBe("Jo Sample");
     expect(r.coaches[0]!.roles).toContain("head");
-    expect(r.coaches.find((c) => c.name === "Sam Analyst")!.roles).not.toContain("position");
+    expect(r.coaches.find((c) => c.name === "Sam Tester")!.roles).not.toContain("position");
   });
   it("uses the safeties coach for a S and flags the recruiting coordinator", () => {
     const r = rankCoaches(coaches, "S");
@@ -163,5 +163,33 @@ describe("lookupSchool", () => {
   it("tries the common staff page addresses", () => {
     expect(staffPageCandidates("https://samplestate.example.com/sports/football").map((c) => c.url)[0]).toBe("https://samplestate.example.com/sports/football/coaches");
     expect(staffPageCandidates("ftp://nope")).toEqual([]);
+  });
+});
+
+describe("real-world page quirks", () => {
+  const staff = (rows: [string, string][]) => rows.map(([name, title]) => ({ name, title, roles: [] }));
+  it("prefers the exact position coach over a broader one", () => {
+    const r = rankCoaches(staff([["Pat Example", "Head Coach"], ["Alex Broad", "Co-Defensive Coordinator / Secondary"], ["Kim Corner", "Cornerbacks"], ["Jo Helper", "Assistant Secondary Coach"]]), "CB");
+    expect(r.coaches[r.bestIndex!]!.name).toBe("Kim Corner");
+    const ilb = rankCoaches(staff([["Lee Outside", "Outside Linebackers Coach"], ["Ray Inside", "Defensive Coordinator / Inside Linebackers"]]), "ILB");
+    expect(ilb.coaches[ilb.bestIndex!]!.name).toBe("Ray Inside");
+  });
+  it("only the real head coach gets the head coach tag", () => {
+    const r = rankCoaches(staff([["Ann Ops", "Executive Director of Head Coach Operations"], ["Bo Aide", "Special Assistant to the Head Coach"], ["Cy Boss", "Head Coach"], ["Di Second", "Associate Head Coach / Defensive Line"]]), "WR");
+    expect(r.coaches.filter((c) => c.roles.includes("head")).map((c) => c.name)).toEqual(["Cy Boss"]);
+  });
+  it("never reads a position label or an email as a person", () => {
+    expect(cleanName("Defensive Line")).toBe("");
+    expect(cleanName("Special Teams Coordinator")).toBe("");
+    const html = `<table><thead><tr><th>Name</th><th>Title</th></tr></thead><tbody>
+      <tr><td>Defensive Line</td><td>fbrecruiting@x.example</td></tr><tr><td>Kim Corner</td><td>Cornerbacks</td></tr></tbody></table>`;
+    expect(extractCoaches(html, "https://x.example/sports/football/coaches").map((c) => c.name)).toEqual(["Kim Corner"]);
+  });
+  it("finds the athletics site from a page's links", () => {
+    expect(athleticsSiteFromLinks([
+      "https://www.espn.com/college-football/team/_/id/1", "https://samplesports.example.com/news/2025/1/1/story.aspx",
+      "https://samplesports.example.com/sports/football/schedule", "https://www.sample.edu/about",
+    ])).toBe("https://samplesports.example.com/sports/football");
+    expect(athleticsSiteFromLinks(["https://en.wikipedia.org/wiki/X"])).toBe("");
   });
 });

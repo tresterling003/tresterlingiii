@@ -6,7 +6,10 @@
  * Only public pages are read. No athlete data is sent anywhere: the request
  * carries just the school name the athlete typed.
  */
-import { cleanWiki, divisionFrom, extractCoaches, extractInfobox, isProgramTitle, locationFrom, mergeContactInfo, rankCoaches, safeUrl, teamFromTitle, universityFromIntro, websiteFrom } from "./parse";
+import {
+  athleticsSiteFromLinks, cleanWiki, divisionFrom, extractCoaches, extractInfobox, infoboxType, isProgramTitle, linkTarget,
+  locationFrom, mergeContactInfo, rankCoaches, safeUrl, teamFromTitle, universityFromIntro, websiteFrom,
+} from "./parse";
 import type { FoundCoach, SchoolCandidate, SchoolLookupResponse } from "./types";
 
 const UA = "Mozilla/5.0 (compatible; RecruitingStaffLookup/1.0; reads public staff directories)";
@@ -43,16 +46,50 @@ export async function searchPrograms(get: Fetcher, query: string): Promise<Schoo
   return [...new Set(titles)].slice(0, 6).map((title) => ({ title, label: teamFromTitle(title) }));
 }
 
-interface PageInfo { title: string; wikitext: string; intro: string; wikidata: string }
+interface PageInfo { title: string; wikitext: string; intro: string; wikidata: string; links: string[]; box: Record<string, string>; type: string }
 
 async function page(get: Fetcher, title: string): Promise<PageInfo | null> {
   const data = (await wiki(get, {
-    action: "query", prop: "revisions|extracts|pageprops", rvprop: "content", rvslots: "main", rvsection: "0",
-    exintro: "1", explaintext: "1", exsentences: "3", ppprop: "wikibase_item", redirects: "1", titles: title,
-  })) as { query?: { pages?: { title: string; missing?: boolean; extract?: string; pageprops?: { wikibase_item?: string }; revisions?: { slots?: { main?: { content?: string } } }[] }[] } } | null;
+    action: "query", prop: "revisions|extracts|pageprops|extlinks", rvprop: "content", rvslots: "main", rvsection: "0",
+    exintro: "1", explaintext: "1", exsentences: "3", ppprop: "wikibase_item", ellimit: "300", redirects: "1", titles: title,
+  })) as { query?: { pages?: { title: string; missing?: boolean; extract?: string; pageprops?: { wikibase_item?: string }; extlinks?: { url: string }[]; revisions?: { slots?: { main?: { content?: string } } }[] }[] } } | null;
   const p = data?.query?.pages?.[0];
   if (!p || p.missing) return null;
-  return { title: p.title, wikitext: p.revisions?.[0]?.slots?.main?.content ?? "", intro: p.extract ?? "", wikidata: p.pageprops?.wikibase_item ?? "" };
+  const wikitext = p.revisions?.[0]?.slots?.main?.content ?? "";
+  return {
+    title: p.title, wikitext, intro: p.extract ?? "", wikidata: p.pageprops?.wikibase_item ?? "",
+    links: (p.extlinks ?? []).map((l) => l.url), box: extractInfobox(wikitext), type: infoboxType(wikitext),
+  };
+}
+
+const ATHLETICS_TYPE = /college athletics|ncaa football school|college sports team|sports team|athletic/;
+const SCHOOL_TYPE = /university|college|school|institute/;
+
+/**
+ * When there is no football article (common for D2, D3, NAIA and JUCO), find
+ * the school's athletics or university article instead.
+ */
+async function findSchoolPage(get: Fetcher, query: string): Promise<PageInfo | null> {
+  const data = (await wiki(get, { action: "query", list: "search", srsearch: query, srlimit: "8", srnamespace: "0" })) as { query?: { search?: { title: string }[] } } | null;
+  const titles = (data?.query?.search ?? []).map((r) => r.title).filter((t) => !/^\d{4}|list of|disambiguation|season|high school|ISD\b/i.test(t)).slice(0, 3);
+  let fallback: PageInfo | null = null;
+  for (const t of titles) {
+    const info = await page(get, t);
+    if (!info) continue;
+    if (ATHLETICS_TYPE.test(info.type)) return info;
+    if (!fallback && SCHOOL_TYPE.test(info.type)) fallback = info;
+  }
+  return fallback;
+}
+
+/** A university article's link to its athletics article, e.g. its sports nickname. */
+function athleticsArticle(box: Record<string, string>): string {
+  for (const key of ["sports_nickname", "nickname", "athletics_nickname", "athletics", "sports_teams"]) {
+    const links = [...(box[key] ?? "").matchAll(/\[\[([^|\]#]+)/g)].map((m) => m[1]!.trim());
+    const hit = links.find((l) => !/NCAA|NAIA|NJCAA|CCCAA|USCAA|Conference|Division|Association|League|Athletic Conference/i.test(l));
+    if (hit) return hit;
+  }
+  return linkTarget(undefined);
 }
 
 async function officialSite(get: Fetcher, qid: string): Promise<string> {
@@ -93,27 +130,44 @@ export interface LookupDebug { tried: { url: string; status: number; coaches: nu
 export async function lookupSchool(input: LookupInput, get: Fetcher = httpGet, debug?: LookupDebug): Promise<SchoolLookupResponse> {
   const candidates = input.title ? [] : await searchPrograms(get, input.query);
   const title = input.title ?? candidates[0]?.title;
-  if (!title) return { ok: false, error: `Couldn't find a college football program called "${input.query}". Check the spelling or add it yourself.` };
+  let info = title ? await page(get, title) : null;
+  if (!info && !input.title) info = await findSchoolPage(get, input.query);
+  if (!info) return { ok: false, error: `Couldn't find a college called "${input.query}". Check the spelling or add it yourself.`, candidates };
 
-  const info = await page(get, title);
-  if (!info) return { ok: false, error: "That school's page couldn't be loaded. Try again in a minute.", candidates };
-  const box = extractInfobox(info.wikitext);
+  // Gather the program article, the athletics department article and the university article where they exist.
+  const pages: PageInfo[] = [info];
+  const isProgram = /football/.test(info.type) || /football/i.test(info.title);
+  if (!isProgram && !ATHLETICS_TYPE.test(info.type)) {
+    const target = athleticsArticle(info.box);
+    const dept = target ? await page(get, target) : null;
+    if (dept) pages.push(dept);
+  }
+  const box = info.box;
   const sources: { label: string; url: string }[] = [{ label: "Wikipedia", url: `https://en.wikipedia.org/wiki/${encodeURIComponent(info.title.replace(/ /g, "_"))}` }];
 
-  let website = websiteFrom(box.website ?? box.url);
-  if (!website) website = await officialSite(get, info.wikidata);
-  if (!website) {
-    // Fall back to the athletics department article (title without "football").
+  // Official athletics website: infobox, then Wikidata, then the department article, then the pages' own links.
+  const athleticsPages = () => pages.filter((p) => !SCHOOL_TYPE.test(p.type) || ATHLETICS_TYPE.test(p.type) || /football/.test(p.type));
+  let website = "";
+  for (const p of athleticsPages()) website ||= websiteFrom(p.box.website ?? p.box.url ?? p.box.athletics_website);
+  for (const p of athleticsPages()) website ||= await officialSite(get, p.wikidata);
+  if (!website && isProgram) {
     const dept = await page(get, teamFromTitle(info.title));
-    if (dept) website = websiteFrom(extractInfobox(dept.wikitext).website) || (await officialSite(get, dept.wikidata));
+    if (dept) {
+      pages.push(dept);
+      website = websiteFrom(dept.box.website ?? dept.box.url) || (await officialSite(get, dept.wikidata));
+    }
   }
+  if (!website) website = athleticsSiteFromLinks(pages.flatMap((p) => p.links));
 
-  const { city, state } = locationFrom(box.location ?? box.city);
+  const field = (key: string) => pages.map((p) => p.box[key]).find(Boolean);
+  const loc = locationFrom(field("location") ?? field("city"));
+  const { city, state } = loc.state ? loc : locationFrom([field("city"), field("state")].filter(Boolean).join(", "));
+  const university = pages.find((p) => SCHOOL_TYPE.test(p.type) && !ATHLETICS_TYPE.test(p.type) && !/football/.test(p.type));
   const school = {
-    name: universityFromIntro(info.intro) || teamFromTitle(info.title),
+    name: universityFromIntro(info.intro) || university?.title || pages.map((p) => universityFromIntro(p.intro)).find(Boolean) || teamFromTitle(info.title),
     program: info.title,
-    division: divisionFrom(box),
-    conference: cleanWiki(box.conference ?? "").replace(/\s*\(.*\)$/, ""),
+    division: pages.map((p) => divisionFrom(p.box)).find(Boolean) ?? null,
+    conference: cleanWiki(field("conference") ?? "").replace(/\s*\(.*\)$/, ""),
     city,
     state,
     website,
@@ -124,17 +178,18 @@ export async function lookupSchool(input: LookupInput, get: Fetcher = httpGet, d
   const notes: string[] = [];
   let coaches: FoundCoach[] = [];
   let staffUrl = "";
-  const pages = staffPageCandidates(website);
-  for (let i = 0; i < pages.length && !coaches.length; i += 3) {
-    const batch = pages.slice(i, i + 3);
+  const staffPages = staffPageCandidates(website);
+  for (let i = 0; i < staffPages.length && !coaches.length; i += 3) {
+    const batch = staffPages.slice(i, i + 3);
     const results = await Promise.all(batch.map(async (c) => {
       const res = await get(c.url);
       const found = res.ok && res.text ? extractCoaches(res.text, res.url, { footballOnly: c.footballOnly }) : [];
       debug?.tried.push({ url: c.url, status: res.status, coaches: found.length });
       return { url: res.url, found };
     }));
-    const best = results.sort((a, b) => b.found.length - a.found.length)[0];
-    if (best && best.found.length >= 2) { coaches = best.found; staffUrl = best.url; }
+    const most = Math.max(...results.map((r) => r.found.length));
+    const best = results.find((r) => r.found.length >= Math.max(2, most * 0.67));
+    if (best) { coaches = best.found; staffUrl = best.url; }
   }
 
   // Many coaches pages hide emails but the department staff directory lists them.
@@ -162,6 +217,10 @@ export async function lookupSchool(input: LookupInput, get: Fetcher = httpGet, d
   } else if (wikiHeadCoach && coaches.length && !coaches.some((c) => c.name.toLowerCase().includes(wikiHeadCoach.split(" ").pop()!.toLowerCase()))) {
     notes.push(`Wikipedia lists ${wikiHeadCoach} as head coach, but the official site doesn't. There may have been a coaching change. Trust the official site.`);
   }
+  const counts = new Map<string, number>();
+  for (const c of coaches) if (c.email) counts.set(c.email, (counts.get(c.email) ?? 0) + 1);
+  const shared = [...counts.entries()].find(([, n]) => n >= 3)?.[0];
+  if (shared) notes.push(`Coaches here share one recruiting inbox (${shared}). Start with "Coach [last name]," so it reaches the right person.`);
   if (coaches.length && !coaches.some((c) => c.email)) notes.push("The official site doesn't list coach emails. Use the recruiting questionnaire or X DMs, or ask your coordinator.");
 
   const ranked = rankCoaches(coaches, input.position);
