@@ -105,6 +105,10 @@ export function safeUrl(raw: string): URL | null {
 }
 
 const FBS_CONFERENCES = /\b(SEC|Southeastern Conference|Big Ten|Big 12|Atlantic Coast|ACC|Pac-12|American Athletic|American Conference|Mountain West|Mid-American|MAC|Sun Belt|Conference USA|C-USA|FBS independent)\b/i;
+const D2_CONFERENCES = /\b(Lone Star Conference|LSC|Gulf South|GSC|Great American Conference|GAC|Rocky Mountain Athletic|RMAC|Mid-America Intercollegiate|MIAA|Northern Sun|NSIC|Great Lakes Intercollegiate|GLIAC|Great Lakes Valley|GLVC|Pennsylvania State Athletic|PSAC|South Atlantic Conference|Mountain East|MEC|Great Midwest|G-MAC|Central Intercollegiate|CIAA|Southern Intercollegiate|SIAC|Northeast-10|NE10|Lone Star)\b/i;
+const D3_CONFERENCES = /\b(American Southwest Conference|ASC|Southern Collegiate Athletic|SCAC|Southern Athletic Association|SAA|Ohio Athletic|OAC|Wisconsin Intercollegiate|WIAC|Centennial Conference|Commonwealth Coast|Empire 8|Liberty League|Middle Atlantic|MAC Commonwealth|MAC Freedom|Midwest Conference|Minnesota Intercollegiate|MIAC|New England Women's and Men's|NEWMAC|New Jersey Athletic|NJAC|North Coast Athletic|NCAC|Northern Athletics|NACC|Northwest Conference|Old Dominion Athletic|ODAC|Presidents' Athletic|PAC|Southern California Intercollegiate|SCIAC|Upper Midwest|UMAC|USA South|Heartland Collegiate|HCAC|Illinois and Wisconsin|CCIW|Iowa Intercollegiate|American Rivers|Michigan Intercollegiate|MIAA)\b/;
+const NAIA_CONFERENCES = /\b(Sooner Athletic|Kansas Collegiate|KCAC|Mid-South Conference|Frontier Conference|Great Plains Athletic|GPAC|Heart of America|Mid-States Football|MSFA|Appalachian Athletic|Sun Conference)\b/i;
+const JUCO_CONFERENCES = /\b(Southwest Junior College|SWJCFC|Jayhawk|Mississippi Association of Community|MACCC|Northern Plains Athletic|Western States Football|Iowa Community College|Kansas Jayhawk)\b/i;
 const FCS_CONFERENCES = /\b(Southland|United Athletic|UAC|Big Sky|Coastal Athletic|CAA|Missouri Valley Football|MVFC|Southern Conference|SoCon|Ohio Valley|Big South|Patriot League|Ivy League|Northeast Conference|Pioneer Football|SWAC|Southwestern Athletic|MEAC|Mid-Eastern Athletic|FCS independent)\b/i;
 
 /** Division from infobox fields. Null when the page does not say. */
@@ -122,6 +126,10 @@ export function divisionFrom(box: Record<string, string>): Division | null {
   const conference = cleanWiki(box.conference ?? "");
   if (FBS_CONFERENCES.test(conference)) return "FBS";
   if (FCS_CONFERENCES.test(conference)) return "FCS";
+  if (D2_CONFERENCES.test(conference)) return "D2";
+  if (D3_CONFERENCES.test(conference)) return "D3";
+  if (NAIA_CONFERENCES.test(conference)) return "NAIA";
+  if (JUCO_CONFERENCES.test(conference)) return "JUCO";
   return null;
 }
 
@@ -169,6 +177,7 @@ export function teamFromTitle(title: string): string {
 export function isProgramTitle(title: string): boolean {
   return /\bfootball\b/i.test(title)
     && !/^\d{4}/.test(title)
+    && !/\(/.test(title)
     && !/\b(season|seasons|team|bowl|game|rivalry|list of|statistical|leaders|records|conference|league|high school|association|award|coaches|players|venues|history of|NFL|CFL|XFL|USFL|arena)\b/i.test(title.replace(/\s+football(\s+program)?$/i, ""));
 }
 
@@ -444,7 +453,7 @@ const RECRUITING = /recruiting|player personnel|high school (?:relations|personn
 
 /** "Head Coach" as its own part of the title, not "Assistant Head Coach" or "Special Assistant to the Head Coach". */
 function isHeadCoach(title: string): boolean {
-  return title.split(/\s*(?:\/|,|&|\||;|\band\b)\s*/i).some((part) => /^(?:interim |acting )?head (?:football )?coach$/i.test(part.replace(/\s*\(.*?\)\s*/g, "").trim()));
+  return title.split(/\s*(?:\/|,|&|\||;|\band\b)\s*|\s+[-–—]\s+/i).some((part) => /^(?:interim |acting )?head (?:football )?coach$/i.test(part.replace(/\s*\(.*?\)\s*/g, "").trim()));
 }
 
 /** How well a title matches the athlete's position: 0 = not at all, higher = more specific. */

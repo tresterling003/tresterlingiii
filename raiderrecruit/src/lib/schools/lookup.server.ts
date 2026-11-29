@@ -40,8 +40,9 @@ async function wiki(get: Fetcher, params: Record<string, string>): Promise<unkno
 }
 
 /** Program articles that match what the athlete typed. */
-export async function searchPrograms(get: Fetcher, query: string): Promise<SchoolCandidate[]> {
+export async function searchPrograms(get: Fetcher, query: string, debug?: LookupDebug): Promise<SchoolCandidate[]> {
   const data = (await wiki(get, { action: "query", list: "search", srsearch: `${query} football`, srlimit: "12", srnamespace: "0" })) as { query?: { search?: { title: string }[] } } | null;
+  debug?.steps?.push(`search "${query} football": ${data ? (data.query?.search ?? []).map((r) => r.title).join(" ; ") : "FAILED"}`);
   const titles = (data?.query?.search ?? []).map((r) => r.title).filter(isProgramTitle);
   return [...new Set(titles)].slice(0, 6).map((title) => ({ title, label: teamFromTitle(title) }));
 }
@@ -69,12 +70,14 @@ const SCHOOL_TYPE = /university|college|school|institute/;
  * When there is no football article (common for D2, D3, NAIA and JUCO), find
  * the school's athletics or university article instead.
  */
-async function findSchoolPage(get: Fetcher, query: string): Promise<PageInfo | null> {
+async function findSchoolPage(get: Fetcher, query: string, debug?: LookupDebug): Promise<PageInfo | null> {
   const data = (await wiki(get, { action: "query", list: "search", srsearch: query, srlimit: "8", srnamespace: "0" })) as { query?: { search?: { title: string }[] } } | null;
+  debug?.steps?.push(`search "${query}": ${data ? (data.query?.search ?? []).map((r) => r.title).join(" ; ") : "FAILED"}`);
   const titles = (data?.query?.search ?? []).map((r) => r.title).filter((t) => !/^\d{4}|list of|disambiguation|season|high school|ISD\b/i.test(t)).slice(0, 3);
   let fallback: PageInfo | null = null;
   for (const t of titles) {
     const info = await page(get, t);
+    debug?.steps?.push(`page "${t}": ${info ? `infobox "${info.type}"` : "FAILED"}`);
     if (!info) continue;
     if (ATHLETICS_TYPE.test(info.type)) return info;
     if (!fallback && SCHOOL_TYPE.test(info.type)) fallback = info;
@@ -125,13 +128,14 @@ export function staffPageCandidates(site: string): { url: string; footballOnly: 
 }
 
 export interface LookupInput { query: string; title?: string; position: string; today: string }
-export interface LookupDebug { tried: { url: string; status: number; coaches: number }[] }
+export interface LookupDebug { tried: { url: string; status: number; coaches: number }[]; steps?: string[] }
 
 export async function lookupSchool(input: LookupInput, get: Fetcher = httpGet, debug?: LookupDebug): Promise<SchoolLookupResponse> {
-  const candidates = input.title ? [] : await searchPrograms(get, input.query);
+  const candidates = input.title ? [] : await searchPrograms(get, input.query, debug);
   const title = input.title ?? candidates[0]?.title;
   let info = title ? await page(get, title) : null;
-  if (!info && !input.title) info = await findSchoolPage(get, input.query);
+  debug?.steps?.push(`program page "${title ?? "-"}": ${info ? `infobox "${info.type}"` : "none"}`);
+  if (!info && !input.title) info = await findSchoolPage(get, input.query, debug);
   if (!info) return { ok: false, error: `Couldn't find a college called "${input.query}". Check the spelling or add it yourself.`, candidates };
 
   // Gather the program article, the athletics department article and the university article where they exist.
