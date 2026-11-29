@@ -10,6 +10,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { branding } from "@/config/branding";
 import { flatNav, isActive, type NavGroup } from "@/config/navigation";
 import { signOut } from "@/lib/data/actions";
+import { useDemoSession } from "@/lib/demo/store";
 import { useTheme, type ThemePreference } from "@/lib/theme";
 import type { DemoUser } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -124,6 +125,8 @@ function UserMenu({ user, settingsHref }: { user: DemoUser; settingsHref: string
   };
 
   const roleLabel = user.role === "coordinator" ? "Recruiting Coordinator" : "Student-Athlete";
+  const session = useDemoSession();
+  const isDemo = session?.mode !== "device";
 
   return (
     <div className="relative" ref={ref}>
@@ -143,11 +146,11 @@ function UserMenu({ user, settingsHref }: { user: DemoUser; settingsHref: string
         <div role="menu" className="absolute right-0 top-11 z-40 w-64 animate-fade-up overflow-hidden rounded-lg border border-line bg-surface py-1 shadow-2">
           <div className="border-b border-line px-3.5 py-3">
             <p className="truncate text-sm font-semibold text-ink">{user.displayName}</p>
-            <p className="text-[0.8125rem] text-muted">{roleLabel} · Demo account</p>
+            <p className="text-[0.8125rem] text-muted">{roleLabel} · {isDemo ? "Demo account" : "Account on this device"}</p>
           </div>
           <MenuItem href={settingsHref} icon={<Settings />} onClick={() => setOpen(false)}>Settings</MenuItem>
-          <MenuButton icon={<Repeat />} onClick={leave}>Switch demo account</MenuButton>
-          <MenuButton icon={<LogOut />} onClick={leave}>Sign out</MenuButton>
+          {isDemo ? <MenuButton icon={<Repeat />} onClick={leave}>Switch demo account</MenuButton> : null}
+          <MenuButton icon={<LogOut />} onClick={leave}>Log out</MenuButton>
         </div>
       ) : null}
     </div>

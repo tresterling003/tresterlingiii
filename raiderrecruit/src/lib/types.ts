@@ -280,6 +280,23 @@ export interface DemoState {
   emailSettings: EmailSettings;
   /** Coordinator edits to the default template wording, keyed by template id. */
   templateOverrides: Record<string, TemplateOverride>;
+  /** Accounts created on this device (password hashes only — never passwords). */
+  accounts: LocalAccount[];
+}
+
+/**
+ * An account created on this device. The password is stored only as a
+ * salted PBKDF2-SHA-256 hash. When a database is connected, accounts move to
+ * the server-side auth provider and this list is no longer used.
+ */
+export interface LocalAccount {
+  userId: string;
+  /** Normalized (trimmed, lower-case) email used to log in. */
+  email: string;
+  salt: string;
+  hash: string;
+  iterations: number;
+  createdAt: string;
 }
 
 export type EmailTemplateId =
@@ -337,5 +354,6 @@ export interface TemplateOverride {
 export interface Session {
   userId: string;
   startedAt: string;
-  mode: "demo";
+  /** demo = a built-in demonstration account; device = an account created on this device. */
+  mode: "demo" | "device";
 }

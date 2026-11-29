@@ -1,6 +1,6 @@
 // Builds a single self-contained HTML file of the demo app.
 //   npm run build:preview → preview/dist/index.html (shareable page)
-//   npm run build:app     → app/ (installable web app: index.html + manifest
+//   npm run build:app     → play/ (installable web app: index.html + manifest
 //                           + icons), committed so GitHub Pages serves it.
 // The Next.js app is unaffected.
 import path from "node:path";
@@ -45,5 +45,5 @@ export default defineConfig({
     ],
   },
   define: { "process.env.NODE_ENV": JSON.stringify("production") },
-  build: { outDir: path.join(here, APP ? "app" : "preview/dist"), emptyOutDir: true, chunkSizeWarningLimit: 4000, assetsInlineLimit: 100_000_000 },
+  build: { outDir: path.join(here, APP ? "play" : "preview/dist"), emptyOutDir: true, chunkSizeWarningLimit: 4000, assetsInlineLimit: 100_000_000 },
 });

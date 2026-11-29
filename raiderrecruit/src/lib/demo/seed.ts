@@ -20,7 +20,7 @@ import type {
   Deadline, Division, GradeLevel, Interaction, Measurement, PositionCode, RecruitingStatus, WeeklyGoal,
 } from "@/lib/types";
 
-export const DEMO_VERSION = 2;
+export const DEMO_VERSION = 3;
 
 export const DEMO_IDS = {
   athleteUser: "u_demo_athlete",
@@ -501,5 +501,6 @@ export function createSeedState(now: Date = new Date()): DemoState {
     emails,
     emailSettings: { ...DEFAULT_EMAIL_SETTINGS },
     templateOverrides: {},
+    accounts: [],
   };
 }

@@ -9,7 +9,7 @@ RaiderRecruit is a free recruiting management platform for Sunnyvale High School
 
 Free for every athlete and family — no subscriptions, ads, premium tiers or paid AI services.
 
-**Live demo app:** https://tresterling003.github.io/tresterlingiii/raiderrecruit/app/ (served by GitHub Pages from `main`). On a phone, open it and choose **Add to Home Screen** to install it like an app.
+**Live demo app:** https://tresterling003.github.io/tresterlingiii/raiderrecruit/play/ (served by GitHub Pages from `main`). On a phone, open it and choose **Add to Home Screen** to install it like an app.
 
 ---
 
@@ -29,6 +29,10 @@ Production build:
 npm run build
 npm start              # http://localhost:3000
 ```
+
+### Accounts
+
+The first screen offers **Log in** and **Create account** (student-athlete or coordinator). Until secure school sign-in and a database are connected, accounts are saved **on the device where they're created**. Passwords are stored only as salted hashes. Settings has log out, change password and delete account.
 
 ### Demo accounts
 
@@ -75,7 +79,7 @@ See [FEATURE_CHECKLIST.md](FEATURE_CHECKLIST.md) for the status of every feature
 | `npm run typecheck` | Generates route types and runs TypeScript |
 | `npm test` | Unit tests (Vitest): stages, validation, completion, next actions, permissions, tracker rules, email templates and rules, demo-data integrity |
 | `npm run db:check` | Applies `db/migrations` to an in-process PostgreSQL (PGlite) and runs 60 row-level-security checks |
-| `npm run build:app` | Builds the installable demo web app into `app/` (single-file app + manifest + home-screen icons). `app/` is committed so GitHub Pages serves it from `main`, like the repo's other apps. Rebuild and commit after changes. |
+| `npm run build:app` | Builds the installable demo web app into `play/` (single-file app + manifest + home-screen icons). `play/` is committed so GitHub Pages serves it (it must not be named `app/`, which Next.js reserves) from `main`, like the repo's other apps. Rebuild and commit after changes. |
 | `npm run build:preview` | Builds a single self-contained HTML file of the demo (`preview/dist/index.html`) for sharing as a static page; uses hash routing (`#athlete-profile`) and the same components |
 | `npm run test:e2e` | Browser tests (Playwright). Start the app on port 3100 first: `npm run build && npx next start -p 3100`. Requires Playwright: `npm i -D playwright && npx playwright install chromium` (pre-installed in Claude Code cloud sessions). Set `BASE_URL` to test another address. |
 
