@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { lookupSchool, staffPageCandidates, type Fetcher } from "@/lib/schools/lookup.server";
-import { athleticsSiteFromLinks, titleMatch, cleanName, decodeCfEmail, divisionFrom, extractCoaches, extractInfobox, isProgramTitle, locationFrom, rankCoaches, safeUrl, universityFromIntro, websiteFrom } from "@/lib/schools/parse";
+import { abbreviationMatch, athleticsSiteFromLinks, titleMatch, cleanName, decodeCfEmail, divisionFrom, extractCoaches, extractInfobox, isProgramTitle, locationFrom, rankCoaches, safeUrl, universityFromIntro, websiteFrom } from "@/lib/schools/parse";
 
 // Fictional fixtures shaped like real pages. No real coaches.
 const WIKITEXT = `{{Short description|College football team}}
@@ -209,5 +209,19 @@ describe("search relevance", () => {
     expect(titleMatch("Texas A&M", "Texas A&M Aggies football")).toBe(1);
     expect(titleMatch("texas tech", "Texas Tech Red Raiders football")).toBe(1);
     expect(titleMatch("Hardin Simmons", "Hardin–Simmons Cowboys football")).toBe(1);
+  });
+  it("matches abbreviations by initials", () => {
+    expect(abbreviationMatch("SFA", "Stephen F. Austin Lumberjacks football")).toBe(true);
+    expect(abbreviationMatch("SFA", "Northwestern State Demons football")).toBe(false);
+    expect(abbreviationMatch("UNT", "North Texas Mean Green football")).toBe(true);
+    expect(abbreviationMatch("TCU", "TCU Horned Frogs football")).toBe(true);
+    expect(abbreviationMatch("SHSU", "Sam Houston State University")).toBe(true);
+    expect(abbreviationMatch("UMHB", "Mary Hardin–Baylor Crusaders football")).toBe(true);
+  });
+  it("does not read player cards as staff", () => {
+    const html = `<div class="s-person-card"><h3 class="s-person-details__personal-single-line">Kim Player</h3><div class="s-person-details__position">Defensive Lineman</div></div>
+      <div class="s-person-card"><h3 class="s-person-details__personal-single-line">Ray Wideout</h3><div class="s-person-details__position">Wide Receiver</div></div>
+      <div class="s-person-card"><h3 class="s-person-details__personal-single-line">Ann Rivers</h3><div class="s-person-details__position">Defensive Line</div></div>`;
+    expect(extractCoaches(html, "https://x.example/sports/football/roster").map((c) => c.name)).toEqual(["Ann Rivers"]);
   });
 });

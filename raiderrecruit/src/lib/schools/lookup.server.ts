@@ -7,7 +7,7 @@
  * carries just the school name the athlete typed.
  */
 import {
-  athleticsSiteFromLinks, cleanWiki, conferenceName, divisionFrom, extractCoaches, extractInfobox, infoboxType, isProgramTitle, linkTarget,
+  abbreviationMatch, athleticsSiteFromLinks, cleanWiki, conferenceName, divisionFrom, extractCoaches, extractInfobox, infoboxType, isProgramTitle, linkTarget,
   locationFrom, mergeContactInfo, rankCoaches, safeUrl, teamFromTitle, titleMatch, universityFromIntro, websiteFrom,
 } from "./parse";
 import type { FoundCoach, SchoolCandidate, SchoolLookupResponse } from "./types";
@@ -61,6 +61,13 @@ async function wikiSearch(get: Fetcher, q: string, limit: number, debug?: Lookup
   }
 }
 
+/** Does a Wikipedia title match what was typed? Short all-letter queries are treated as abbreviations. */
+function matchesQuery(query: string, title: string): boolean {
+  const compact = query.replace(/[\s.]+/g, "");
+  if (/^[a-z]{2,5}$/i.test(compact) && !/\s/.test(query.trim())) return abbreviationMatch(compact, title) || titleMatch(query, title) >= 0.5;
+  return titleMatch(query, title) >= 0.5;
+}
+
 /** Program articles that match what the athlete typed. */
 export async function searchPrograms(get: Fetcher, query: string, debug?: LookupDebug): Promise<SchoolCandidate[]> {
   const data = await wikiSearch(get, `${query} football`, 12, debug);
@@ -68,8 +75,7 @@ export async function searchPrograms(get: Fetcher, query: string, debug?: Lookup
   const titles = (data?.query?.search ?? []).map((r) => r.title).filter(isProgramTitle);
   // Keep programs whose name matches what was typed. A short abbreviation ("UNT", "SFA")
   // can't be checked by words, so trust Wikipedia's top program result for those.
-  const abbreviation = /^[a-z&]{2,5}$/i.test(query.replace(/\s+/g, ""));
-  const relevant = titles.filter((t, i) => titleMatch(query, t) >= 0.5 || (abbreviation && i === 0));
+  const relevant = titles.filter((t) => matchesQuery(query, t));
   return [...new Set(relevant)].slice(0, 6).map((title) => ({ title, label: teamFromTitle(title) }));
 }
 
@@ -101,7 +107,7 @@ async function findSchoolPage(get: Fetcher, query: string, debug?: LookupDebug):
   const data = await wikiSearch(get, query, 8, debug);
   debug?.steps?.push(`search "${query}": ${data ? (data.query?.search ?? []).map((r) => r.title).join(" ; ") : "FAILED"}`);
   const titles = (data?.query?.search ?? []).map((r) => r.title)
-    .filter((t) => !/^\d{4}|list of|disambiguation|season|high school|ISD\b/i.test(t) && titleMatch(query, t) >= 0.5).slice(0, 3);
+    .filter((t) => !/^\d{4}|list of|disambiguation|season|high school|ISD\b/i.test(t) && matchesQuery(query, t)).slice(0, 3);
   let fallback: PageInfo | null = null;
   for (const t of titles) {
     const info = await page(get, t);
@@ -207,7 +213,7 @@ export async function lookupSchool(input: LookupInput, get: Fetcher = httpGet, d
     state,
     website,
   };
-  const wikiHeadCoach = cleanWiki(box.head_coach ?? box.headcoach ?? "").split(",")[0]?.replace(/\s*\(.*$/, "").trim() ?? "";
+  const wikiHeadCoach = (cleanWiki(box.head_coach ?? box.headcoach ?? "").split(",")[0]?.replace(/\s*\(.*$/, "").trim() ?? "").replace(/^(vacant|tba|tbd|none|interim)$/i, "");
 
   // Read the official staff page. Try the likely URLs together and keep the best one.
   const notes: string[] = [];
@@ -259,7 +265,7 @@ export async function lookupSchool(input: LookupInput, get: Fetcher = httpGet, d
     notes.push(`Wikipedia lists ${wikiHeadCoach} as head coach, but the official site doesn't. There may have been a coaching change. Trust the official site.`);
   }
   const counts = new Map<string, number>();
-  for (const c of coaches) if (c.email) counts.set(c.email, (counts.get(c.email) ?? 0) + 1);
+  for (const c of coaches) if (c.email && /coach|coordinator/i.test(c.title) && !/strength|equipment|video|nutrition/i.test(c.title)) counts.set(c.email, (counts.get(c.email) ?? 0) + 1);
   const shared = [...counts.entries()].find(([, n]) => n >= 3)?.[0];
   if (shared) notes.push(`Coaches here share one recruiting inbox (${shared}). Start with "Coach [last name]," so it reaches the right person.`);
   if (coaches.length && !coaches.some((c) => c.email)) notes.push("The official site doesn't list coach emails. Use the recruiting questionnaire or X DMs, or ask your coordinator.");

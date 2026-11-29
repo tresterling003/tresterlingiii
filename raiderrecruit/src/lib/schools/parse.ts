@@ -195,7 +195,9 @@ export function isProgramTitle(title: string): boolean {
 
 const EMAIL = /^[^\s@<>()"',;:]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/i;
 const PHONE = /(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}/;
-const COACH_TITLE = /coach|coordinator|director|recruit|analyst|quality control|assistant|personnel|operations|strength|special teams|line|backs|receivers|ends|linebackers|safeties|corners|secondary|quarterbacks|graduate/i;
+// Staff titles. Position words only in the plural/unit form coaches use ("Defensive Line", "Cornerbacks"),
+// so player cards ("Defensive Lineman", "Wide Receiver") on roster pages are not read as staff.
+const COACH_TITLE = /coach|coordinator|director|recruit|analyst|quality control|assistant|personnel|operations|strength|special teams|graduate|chief of staff|general manager|\b(?:line|backs|receivers|ends|linebackers|safeties|corners|cornerbacks|secondary|quarterbacks|specialists|wrs|dbs|lbs|rbs|qbs|tes)\b/i;
 const NOT_A_NAME = /\b(coach(es|ing)?|staff|email|phone|name|title|position|directory|roster|football|view|bio|more|full|biography|contact|schedule|news|line|lines|coordinator|assistant|associate|special|teams?|offensive|defensive|offense|defense|director|backs|receivers|ends|safeties|quarterbacks|linebackers|cornerbacks|secondary|recruiting|operations|analyst|strength|conditioning|graduate|head|manager|video|equipment|personnel|player|development|sports|athletics|university|college|department|administration|support|trainer|nutrition|scouting|game|passing|run|kickers|specialists)\b/i;
 
 /** Decodes Cloudflare's "email protection" encoding (the address is on the page, just obfuscated). */
@@ -583,4 +585,13 @@ export function conferenceName(raw: string | undefined): string {
   if (!raw) return "";
   const link = raw.match(/\[\[(?:[^|\]]*\|)?([^\]]+)\]\]/)?.[1];
   return (link ?? cleanWiki(raw).split(/,|\(/)[0] ?? "").trim();
+}
+
+/** "SFA" ↔ "Stephen F. Austin Lumberjacks football", "UNT" ↔ "North Texas Mean Green football", "SHSU" ↔ "Sam Houston State University". */
+export function abbreviationMatch(abbr: string, title: string): boolean {
+  const a = abbr.toLowerCase().replace(/[^a-z]/g, "");
+  const words = norm(title).split(" ").filter((w) => w && w !== "football");
+  if (words.includes(a)) return true;
+  const initials = words.map((w) => w[0]).join("");
+  return [a, a.replace(/^u/, ""), a.replace(/u$/, ""), a.replace(/^u|u$/g, "")].some((v) => v.length >= 2 && initials.startsWith(v));
 }
