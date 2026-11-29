@@ -47,7 +47,7 @@ export default defineConfig({
   define: {
     "process.env.NODE_ENV": JSON.stringify("production"),
     // The static build has no server, so school lookups go to the Vercel deployment.
-    "process.env.NEXT_PUBLIC_LOOKUP_BASE": JSON.stringify(process.env.RR_LOOKUP_BASE ?? "https://raiderrecruit-tresterlingiii.vercel.app"),
+    "process.env.NEXT_PUBLIC_LOOKUP_BASE": JSON.stringify(process.env.RR_LOOKUP_BASE ?? "https://raiderrecruit.vercel.app"),
   },
   build: { outDir: path.join(here, APP ? "play" : "preview/dist"), emptyOutDir: true, chunkSizeWarningLimit: 4000, assetsInlineLimit: 100_000_000 },
 });

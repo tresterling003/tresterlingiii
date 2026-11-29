@@ -8,7 +8,7 @@
  */
 import {
   athleticsSiteFromLinks, cleanWiki, divisionFrom, extractCoaches, extractInfobox, infoboxType, isProgramTitle, linkTarget,
-  locationFrom, mergeContactInfo, rankCoaches, safeUrl, teamFromTitle, universityFromIntro, websiteFrom,
+  locationFrom, mergeContactInfo, rankCoaches, safeUrl, teamFromTitle, titleMatch, universityFromIntro, websiteFrom,
 } from "./parse";
 import type { FoundCoach, SchoolCandidate, SchoolLookupResponse } from "./types";
 
@@ -33,10 +33,17 @@ export const httpGet: Fetcher = async (url, accept = "text/html,application/xhtm
 };
 
 async function wiki(get: Fetcher, params: Record<string, string>): Promise<unknown> {
-  const qs = new URLSearchParams({ format: "json", formatversion: "2", ...params });
-  const res = await get(`${WIKI}?${qs}`, "application/json");
-  if (!res.ok) return null;
-  try { return JSON.parse(res.text); } catch { return null; }
+  const qs = new URLSearchParams({ format: "json", formatversion: "2", maxlag: "5", ...params });
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt) await new Promise((r) => setTimeout(r, 400 * attempt));
+    const res = await get(`${WIKI}?${qs}`, "application/json");
+    if (!res.ok) continue;
+    try {
+      const json = JSON.parse(res.text) as { error?: unknown };
+      if (!json.error) return json;
+    } catch { /* retry */ }
+  }
+  return null;
 }
 
 /** Program articles that match what the athlete typed. */
@@ -44,7 +51,11 @@ export async function searchPrograms(get: Fetcher, query: string, debug?: Lookup
   const data = (await wiki(get, { action: "query", list: "search", srsearch: `${query} football`, srlimit: "12", srnamespace: "0" })) as { query?: { search?: { title: string }[] } } | null;
   debug?.steps?.push(`search "${query} football": ${data ? (data.query?.search ?? []).map((r) => r.title).join(" ; ") : "FAILED"}`);
   const titles = (data?.query?.search ?? []).map((r) => r.title).filter(isProgramTitle);
-  return [...new Set(titles)].slice(0, 6).map((title) => ({ title, label: teamFromTitle(title) }));
+  // Keep programs whose name matches what was typed. A short abbreviation ("UNT", "SFA")
+  // can't be checked by words, so trust Wikipedia's top program result for those.
+  const abbreviation = /^[a-z&]{2,5}$/i.test(query.replace(/\s+/g, ""));
+  const relevant = titles.filter((t, i) => titleMatch(query, t) >= 0.5 || (abbreviation && i === 0));
+  return [...new Set(relevant)].slice(0, 6).map((title) => ({ title, label: teamFromTitle(title) }));
 }
 
 interface PageInfo { title: string; wikitext: string; intro: string; wikidata: string; links: string[]; box: Record<string, string>; type: string }
@@ -73,7 +84,8 @@ const SCHOOL_TYPE = /university|college|school|institute/;
 async function findSchoolPage(get: Fetcher, query: string, debug?: LookupDebug): Promise<PageInfo | null> {
   const data = (await wiki(get, { action: "query", list: "search", srsearch: query, srlimit: "8", srnamespace: "0" })) as { query?: { search?: { title: string }[] } } | null;
   debug?.steps?.push(`search "${query}": ${data ? (data.query?.search ?? []).map((r) => r.title).join(" ; ") : "FAILED"}`);
-  const titles = (data?.query?.search ?? []).map((r) => r.title).filter((t) => !/^\d{4}|list of|disambiguation|season|high school|ISD\b/i.test(t)).slice(0, 3);
+  const titles = (data?.query?.search ?? []).map((r) => r.title)
+    .filter((t) => !/^\d{4}|list of|disambiguation|season|high school|ISD\b/i.test(t) && titleMatch(query, t) >= 0.5).slice(0, 3);
   let fallback: PageInfo | null = null;
   for (const t of titles) {
     const info = await page(get, t);

@@ -185,7 +185,7 @@ export function isProgramTitle(title: string): boolean {
   return /\bfootball\b/i.test(title)
     && !/^\d{4}/.test(title)
     && !/\(/.test(title)
-    && !/\b(season|seasons|team|bowl|game|rivalry|list of|statistical|leaders|records|conference|league|high school|association|award|coaches|players|venues|history of|NFL|CFL|XFL|USFL|arena)\b/i.test(title.replace(/\s+football(\s+program)?$/i, ""));
+    && !/\b(season|seasons|team|bowl|game|rivalry|list of|statistical|leaders|records|conference|league|high school|association|award|coaches|players|venues|history of|NFL|CFL|XFL|USFL|arena|scandal|controversy|incident|riot|crash|strike)\b/i.test(title.replace(/\s+football(\s+program)?$/i, ""));
 }
 
 // ---------------------------------------------------------------------------
@@ -558,4 +558,21 @@ export function athleticsSiteFromLinks(links: string[], schoolSite = ""): string
 /** A wikilink target from an infobox field: "[[Mary Hardin–Baylor Crusaders|Crusaders]]" → "Mary Hardin–Baylor Crusaders" */
 export function linkTarget(raw: string | undefined): string {
   return raw?.match(/\[\[([^|\]#]+)/)?.[1]?.trim() ?? "";
+}
+
+const STOP = new Set(["university", "college", "of", "the", "at", "and", "state", "football", "community", "junior", "a", "in", "tx", "texas"]);
+const norm = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/&/g, " and ").replace(/[–—-]/g, " ").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+
+/**
+ * How well a Wikipedia title matches what the athlete typed (0 to 1). Stops
+ * "trinity valley" from matching an unrelated school that came up in search.
+ */
+export function titleMatch(query: string, title: string): number {
+  const q = norm(query).split(" ").filter(Boolean);
+  const t = new Set(norm(title).split(" "));
+  const key = q.filter((w) => !STOP.has(w));
+  const words = key.length ? key : q;
+  if (!words.length) return 0;
+  const hits = words.filter((w) => t.has(w) || [...t].some((x) => x.length > 3 && w.length > 3 && (x.startsWith(w) || w.startsWith(x)))).length;
+  return hits / words.length;
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { lookupSchool, staffPageCandidates, type Fetcher } from "@/lib/schools/lookup.server";
-import { athleticsSiteFromLinks, cleanName, decodeCfEmail, divisionFrom, extractCoaches, extractInfobox, isProgramTitle, locationFrom, rankCoaches, safeUrl, universityFromIntro, websiteFrom } from "@/lib/schools/parse";
+import { athleticsSiteFromLinks, titleMatch, cleanName, decodeCfEmail, divisionFrom, extractCoaches, extractInfobox, isProgramTitle, locationFrom, rankCoaches, safeUrl, universityFromIntro, websiteFrom } from "@/lib/schools/parse";
 
 // Fictional fixtures shaped like real pages. No real coaches.
 const WIKITEXT = `{{Short description|College football team}}
@@ -198,5 +198,16 @@ describe("real-world page quirks", () => {
     // News sites with a /sports section are not the school's site.
     expect(athleticsSiteFromLinks(["https://www.citypaper.example/sports/college/article1.html", "https://www.city-telegram.com/sports/a.html"])).toBe("");
     expect(athleticsSiteFromLinks(["https://www.sample.edu/athletics/football"], "https://www.sample.edu")).toBe("https://www.sample.edu");
+  });
+});
+
+describe("search relevance", () => {
+  it("rejects programs that don't match what was typed", () => {
+    expect(titleMatch("trinity valley", "Duke Blue Devils football")).toBe(0);
+    expect(titleMatch("trinity valley", "Trinity Valley Community College")).toBe(1);
+    expect(titleMatch("mary hardin-baylor", "Mary Hardin–Baylor Crusaders football")).toBe(1);
+    expect(titleMatch("Texas A&M", "Texas A&M Aggies football")).toBe(1);
+    expect(titleMatch("texas tech", "Texas Tech Red Raiders football")).toBe(1);
+    expect(titleMatch("Hardin Simmons", "Hardin–Simmons Cowboys football")).toBe(1);
   });
 });
