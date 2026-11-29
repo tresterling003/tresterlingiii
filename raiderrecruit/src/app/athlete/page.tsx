@@ -1,7 +1,7 @@
-import { AthleteDashboard } from "@/components/dashboard/athlete-dashboard";
+import { AthleteHome } from "@/components/athlete/home";
 
-export const metadata = { title: "Overview" };
+export const metadata = { title: "Home" };
 
 export default function Page() {
-  return <AthleteDashboard />;
+  return <AthleteHome />;
 }

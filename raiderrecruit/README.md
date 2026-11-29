@@ -50,6 +50,10 @@ Switch accounts from the user menu (top right) → **Switch demo account**. **Se
 
 ---
 
+## The student app
+
+Students get five tabs — **Home · Plan · Schools · Email · Me** — with one clear action per screen: a Next Up card on Home, a tap-to-check plan, school cards, a step-by-step email flow, and one-question-per-screen setup. The coordinator console keeps the full detail.
+
 ## What works in Phase 1
 
 - Login screen with clearly labeled demonstration access

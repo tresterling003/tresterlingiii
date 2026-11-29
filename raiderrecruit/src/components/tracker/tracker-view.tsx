@@ -4,6 +4,7 @@ import {
   ArrowDownUp, AtSign, CalendarClock, ChevronRight, ClipboardCheck, Kanban, LayoutList, Mail, MessageSquare, Phone,
   Plus, Search, Table2, Tent, UserRound, Users,
 } from "lucide-react";
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { Badge, SampleTag, StatusBadge } from "@/components/ui/badge";
@@ -275,20 +276,20 @@ function PipelineView({ items, today, onOpen }: { items: ContactRecord[]; today:
   );
 }
 
-function ContactSheet({ contact: c, today, onClose }: { contact: ContactRecord | null; today: string; onClose: () => void }) {
+/** School detail drawer. Athletes get a "Write email" action; others see it read-only. */
+export function ContactSheet({ contact: c, today, onClose, athleteActions = false }: { contact: ContactRecord | null; today: string; onClose: () => void; athleteActions?: boolean }) {
+  const emailHref = c ? `/athlete/email?template=${c.firstContactedOn ? "follow_up" : "intro"}&contact=${c.id}` : "/athlete/email";
   return (
     <Sheet
       open={!!c}
       onClose={onClose}
       title={c?.schoolName ?? ""}
       description={c ? <span className="inline-flex items-center gap-2">{DIVISIONS.find((d) => d.id === c.division)?.label} · {c.city}, {c.state} <SampleTag /></span> : null}
-      footer={
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="secondary" disabled title="Phase 3"><Plus aria-hidden />Log communication</Button>
-          <Button variant="secondary" disabled title="Phase 3"><CalendarClock aria-hidden />Schedule follow-up</Button>
-          <span className="text-[0.75rem] text-subtle">Editing arrives in Phase 3.</span>
-        </div>
-      }
+      footer={athleteActions && c && c.status !== "no_longer_pursuing" ? (
+        <Link href={emailHref} className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-primary text-base font-semibold text-primary-fg hover:bg-primary-hover" data-testid="write-email">
+          <Mail className="size-[18px]" aria-hidden />{c.firstContactedOn ? "Write a follow-up" : "Introduce yourself"}
+        </Link>
+      ) : undefined}
     >
       {c ? (
         <div className="space-y-5 px-5 py-4">

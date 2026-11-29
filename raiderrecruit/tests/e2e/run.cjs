@@ -1,5 +1,5 @@
 /**
- * End-to-end browser tests for RaiderRecruit Phase 1.
+ * End-to-end browser tests for RaiderRecruit.
  *
  *   npm run build && npx next start -p 3100   (in one terminal)
  *   npm run test:e2e                          (in another)
@@ -35,29 +35,31 @@ async function fresh(browser, opts = {}) {
   return { ctx, page };
 }
 
+/** Enter a demo account from the welcome screen. */
 async function signIn(page, account) {
   await page.goto(`${BASE}/`);
+  await page.getByTestId("start-demo").click();
   await page.getByTestId(`demo-${account}`).click();
   await page.waitForURL(/\/(athlete|coordinator|onboarding)/);
 }
 
-const ATHLETE_PAGES = ["/athlete", "/athlete/roadmap", "/athlete/profile", "/athlete/colleges", "/athlete/tracker", "/athlete/email", "/athlete/highlights", "/athlete/social", "/athlete/camps", "/athlete/calendar", "/athlete/eligibility", "/athlete/resources", "/athlete/notifications", "/athlete/settings"];
+const ATHLETE_PAGES = ["/athlete", "/athlete/roadmap", "/athlete/tracker", "/athlete/email", "/athlete/me", "/athlete/profile", "/athlete/notifications", "/athlete/settings", "/athlete/colleges", "/athlete/highlights", "/athlete/camps"];
 const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipeline", "/coordinator/assignments", "/coordinator/announcements", "/coordinator/notifications", "/coordinator/colleges", "/coordinator/email", "/coordinator/highlights", "/coordinator/camps", "/coordinator/resources", "/coordinator/reports", "/coordinator/settings"];
 
 (async () => {
   const browser = await chromium.launch();
 
-  await test("welcome screen shows log in, create account, and labeled demo access", async () => {
+  await test("welcome: create account, log in, and a demo link", async () => {
     const { ctx, page } = await fresh(browser);
     await page.goto(`${BASE}/`);
-    await page.getByTestId("login-form").waitFor();
-    assert(await page.getByText("Or explore the demo").isVisible(), "demo access label missing");
-    assert(await page.getByText(/Secure school-account sign-in/).isVisible(), "school sign-in status note missing");
+    assert(await page.getByTestId("start-create").isVisible(), "create account button");
+    assert(await page.getByTestId("start-login").isVisible(), "log in button");
+    await page.getByTestId("start-demo").click();
     assert((await page.getByTestId(/^demo-/).count()) === 3, "expected three demo accounts");
     await ctx.close();
   });
 
-  await test("signed-out visitors are sent to sign-in", async () => {
+  await test("signed-out visitors are sent to the welcome screen", async () => {
     const { ctx, page } = await fresh(browser);
     await page.goto(`${BASE}/athlete/profile`);
     await page.waitForURL(`${BASE}/`);
@@ -69,17 +71,15 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
     const { ctx, page } = await fresh(browser);
     await signIn(page, "athlete");
 
-    await test("student dashboard leads with What You Need To Do Next", async () => {
+    await test("home leads with one Next Up card", async () => {
       assert(page.url().endsWith("/athlete"), `landed on ${page.url()}`);
-      await page.getByText("What You Need To Do Next").waitFor();
-      const items = await page.getByTestId("next-actions").locator("li").count();
-      assert(items >= 3, `expected next actions, got ${items}`);
-      assert(await page.getByTestId("demo-strip").isVisible(), "demo mode strip missing");
-      const first = await page.getByTestId("next-actions").locator("li").first().innerText();
-      assert(/Prairie Ridge/.test(first) && /overdue/i.test(first), "overdue follow-up should be first");
+      const next = await page.getByTestId("next-up").innerText();
+      assert(/Prairie Ridge/i.test(next) && /overdue/i.test(next), "overdue follow-up should be Next Up");
+      assert((await page.getByTestId("next-actions").locator("li").count()) >= 2, "then list");
+      assert(await page.getByTestId("demo-strip").isVisible(), "demo label missing");
     });
 
-    await test("every athlete navigation destination renders", async () => {
+    await test("every athlete destination renders", async () => {
       for (const p of ATHLETE_PAGES) {
         const res = await page.goto(`${BASE}${p}`);
         assert(res && res.ok(), `${p} returned ${res && res.status()}`);
@@ -87,7 +87,7 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
       }
     });
 
-    await test("profile edit validates, saves, persists after reload and updates next actions", async () => {
+    await test("profile edit validates, saves, persists and updates Home", async () => {
       await page.goto(`${BASE}/athlete/profile`);
       await page.getByTestId("edit-recruiting").click();
       await page.locator("#r-hudlUrl").fill("https://example.com/not-hudl");
@@ -99,8 +99,8 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
       await page.reload();
       await page.getByText("hudl.com/profile/DEMO-7").waitFor();
       await page.goto(`${BASE}/athlete`);
-      await page.getByText("What You Need To Do Next").waitFor();
-      assert((await page.getByText("Add your Hudl profile link").count()) === 0, "Hudl action should disappear");
+      await page.getByTestId("next-up").waitFor();
+      assert((await page.getByText("Add your Hudl link").count()) === 0, "Hudl action should disappear");
     });
 
     await test("changing a verified measurement resets it to self-reported", async () => {
@@ -111,6 +111,22 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
       await page.getByText("Athletic information saved").waitFor();
       const row = page.locator("#athletic dd").filter({ hasText: "4.58 sec" });
       assert((await row.innerText()).includes("Self-reported"), "edited 40 should be self-reported");
+    });
+
+    await test("plan: checking off a milestone saves", async () => {
+      await page.goto(`${BASE}/athlete/roadmap`);
+      const item = page.getByTestId("milestone").filter({ hasText: "Attend appropriate prospect camps" });
+      assert((await item.getAttribute("aria-checked")) === "false", "starts unchecked");
+      await item.click();
+      await page.reload();
+      assert((await page.getByTestId("milestone").filter({ hasText: "Attend appropriate prospect camps" }).getAttribute("aria-checked")) === "true", "check persists");
+    });
+
+    await test("me: player card, profile progress and coming-soon list", async () => {
+      await page.goto(`${BASE}/athlete/me`);
+      await page.getByRole("heading", { name: "Marcus Reed" }).waitFor();
+      await page.getByText("Coming soon").waitFor();
+      await page.getByRole("link", { name: "Edit profile" }).waitFor();
     });
 
     await test("notification bell counts unread and mark-all-read persists", async () => {
@@ -125,20 +141,19 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
       assert((await page.getByTestId("unread-count").count()) === 0, "read state should persist");
     });
 
-    await test("tracker switches list, table and pipeline views and deep-links a contact", async () => {
+    await test("schools: list and board views, school detail with a write-email button", async () => {
       await page.goto(`${BASE}/athlete/tracker`);
       await page.getByTestId("tracker-list").waitFor();
-      await page.getByRole("radio", { name: "Table" }).click();
-      await page.getByTestId("tracker-table").waitFor();
-      await page.getByRole("radio", { name: "Pipeline" }).click();
+      await page.getByRole("radio", { name: "Board" }).click();
       await page.getByTestId("tracker-pipeline").waitFor();
       await page.getByRole("button", { name: /Cedar Plains College/ }).first().click();
       await page.getByText("Communication history").waitFor();
       assert(page.url().includes("contact="), "contact should be in the URL");
+      await page.getByTestId("write-email").waitFor();
       await page.keyboard.press("Escape");
     });
 
-    await test("theme toggle switches to dark and persists", async () => {
+    await test("theme switches to dark and persists", async () => {
       await page.goto(`${BASE}/athlete/settings`);
       await page.getByRole("radio", { name: "Dark" }).click();
       assert((await page.locator("html").getAttribute("data-theme")) === "dark", "dark not applied");
@@ -155,44 +170,48 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
     await ctx.close();
   }
 
-  // ---- New athlete onboarding → coordinator visibility --------------------------------
+  // ---- New athlete setup → coordinator visibility ----------------------------------
   {
     const { ctx, page } = await fresh(browser);
-    await test("new athlete onboarding validates, saves each step, and completes", async () => {
+    await test("setup: one question per screen, validates, resumes after reload, completes", async () => {
       await signIn(page, "new_athlete");
-      assert(page.url().endsWith("/onboarding"), "new athlete should start at onboarding");
-      await page.getByTestId("onboarding-continue").click();
-      await page.getByText("First name is required.").waitFor();
+      assert(page.url().endsWith("/onboarding"), "new athlete should start setup");
+      assert(await page.getByTestId("onboarding-continue").isDisabled(), "name required");
       await page.locator("#ob-b-firstName").fill("Jordan");
       await page.locator("#ob-b-lastName").fill("Testcase");
-      await page.locator("#ob-b-gradYear").selectOption({ index: 2 });
-      await page.locator("#ob-b-primaryPosition").selectOption("LB" === "LB" ? "ILB" : "ILB");
       await page.getByTestId("onboarding-continue").click();
-      await page.getByText("Athletic information", { exact: true }).waitFor();
+      await page.getByRole("heading", { name: "When do you graduate?" }).waitFor();
+      await page.getByTestId("year-options").getByRole("button").nth(1).click();
+      await page.getByRole("heading", { name: "What do you play?" }).waitFor();
+      await page.getByTestId("position-options").getByRole("button", { name: /^ILB/ }).click();
+      await page.getByRole("heading", { name: "How big are you?" }).waitFor();
+      await page.getByLabel("Height feet").fill("6");
+      await page.getByLabel("Height inches").fill("0");
+      await page.getByLabel("Weight").fill("abc");
+      await page.getByTestId("onboarding-continue").click();
+      await page.getByText("Weight must be a number.").waitFor();
+      await page.getByLabel("Weight").fill("205");
+      await page.getByTestId("onboarding-continue").click();
+      await page.getByRole("heading", { name: "Got film?" }).waitFor();
+      await page.reload();
+      await page.getByRole("heading", { name: "Got film?" }).waitFor();
       await page.getByTestId("onboarding-skip").click();
-      await page.getByRole("heading", { name: "Academic information" }).waitFor();
-      await page.locator("#ob-ac-gpa").fill("4.5");
+      await page.getByRole("heading", { name: "What's your GPA?" }).waitFor();
+      await page.getByLabel("GPA").fill("4.5");
       await page.getByTestId("onboarding-continue").click();
       await page.getByText(/can't be higher than 4/).waitFor();
-      await page.locator("#ob-ac-gpa").fill("3.4");
+      await page.getByLabel("GPA").fill("3.4");
       await page.getByTestId("onboarding-continue").click();
-      await page.getByRole("heading", { name: "Recruiting information" }).waitFor();
-      // Leave mid-step and come back: progress and draft survive a reload.
-      await page.locator("#ob-r-goals").fill("Play at a school with a strong engineering program.");
-      await page.reload();
-      await page.getByRole("heading", { name: "Recruiting information" }).waitFor();
-      assert((await page.locator("#ob-r-goals").inputValue()).includes("engineering"), "draft should persist");
+      await page.getByRole("heading", { name: "Where do you want to play?" }).waitFor();
+      await page.getByRole("button", { name: "D2" }).click();
       await page.getByTestId("onboarding-continue").click();
-      await page.getByRole("heading", { name: "Review and finish" }).waitFor();
       await page.getByTestId("onboarding-finish").click();
       await page.waitForURL(`${BASE}/athlete`);
       await page.getByRole("heading", { name: /Jordan/ }).waitFor();
     });
 
-    await test("coordinator sees the newly onboarded athlete and a roster notification", async () => {
-      await page.goto(`${BASE}/`);
-      await page.getByRole("button", { name: /Recruiting Coordinator/ }).click();
-      await page.waitForURL(/\/coordinator/);
+    await test("coordinator sees the new athlete and a roster notification", async () => {
+      await signIn(page, "coordinator");
       await page.goto(`${BASE}/coordinator/athletes`);
       await page.getByText("Jordan Testcase").first().waitFor();
       await page.goto(`${BASE}/coordinator/notifications`);
@@ -214,7 +233,7 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
       await page.getByRole("cell", { name: /Juniors/ }).waitFor();
     });
 
-    await test("every coordinator navigation destination renders", async () => {
+    await test("every coordinator destination renders", async () => {
       for (const p of COORD_PAGES) {
         const res = await page.goto(`${BASE}${p}`);
         assert(res && res.ok(), `${p} returned ${res && res.status()}`);
@@ -250,7 +269,7 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
       assert(await page.getByRole("button", { name: "Review and send" }).isDisabled(), "send must be disabled");
     });
 
-    await test("coordinators cannot open the athlete console", async () => {
+    await test("coordinators cannot open the athlete app", async () => {
       await page.goto(`${BASE}/athlete`);
       await page.getByTestId("access-denied").waitFor();
     });
@@ -261,7 +280,7 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
       await page.getByTestId("confirm-reset").click();
       await page.goto(`${BASE}/coordinator/athletes`);
       await page.getByTestId("athletes-table").waitFor();
-      assert((await page.getByText("Jordan Testcase").count()) === 0, "reset should remove onboarding changes");
+      assert((await page.getByText("Jordan Testcase").count()) === 0, "reset should remove setup changes");
     });
     await ctx.close();
   }
@@ -269,15 +288,9 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
   // ---- Accounts created on this device ----------------------------------------------
   {
     const { ctx, page } = await fresh(browser);
-    await test("accounts: first screen offers log in and create account", async () => {
+    await test("accounts: create an athlete account, validate, and land in setup", async () => {
       await page.goto(`${BASE}/`);
-      await page.getByTestId("auth-panel").waitFor();
-      assert(await page.getByRole("radio", { name: "Log in" }).isVisible(), "log in tab");
-      assert(await page.getByRole("radio", { name: "Create account" }).isVisible(), "create account tab");
-    });
-
-    await test("accounts: create an athlete account, validate, and land in onboarding", async () => {
-      await page.getByRole("radio", { name: "Create account" }).click();
+      await page.getByTestId("start-create").click();
       await page.getByTestId("create-account").click();
       await page.getByText("First name is required.").waitFor();
       await page.locator("#su-first").fill("Riley");
@@ -289,23 +302,22 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
       await page.getByText("Include at least one letter and one number.").waitFor();
       await page.locator("#su-password").fill("raiders2028");
       await page.locator("#su-confirm").fill("raiders2028");
-      await page.locator("#su-ack").check();
       await page.getByTestId("create-account").click();
       await page.waitForURL(/\/onboarding/);
-      assert((await page.locator("#ob-b-firstName").inputValue()) === "Riley", "name carried into onboarding");
+      await page.getByRole("heading", { name: "When do you graduate?" }).waitFor();
       const stored = await page.evaluate(() => localStorage.getItem("raiderrecruit.demo.state.v1"));
       assert(!stored.includes("raiders2028"), "password must never be stored");
     });
 
     await test("accounts: log out, wrong password is rejected, correct password logs in", async () => {
-      await page.locator("#ob-b-gradYear").selectOption({ index: 1 });
-      await page.getByTestId("onboarding-continue").click();
-      await page.getByRole("heading", { name: "Athletic information" }).waitFor();
+      await page.getByTestId("year-options").getByRole("button").first().click();
+      await page.getByRole("heading", { name: "What do you play?" }).waitFor();
       await page.getByRole("link", { name: "Finish later" }).click();
       await page.waitForURL(/\/athlete$/);
-      await page.getByTestId("user-menu").click();
-      await page.getByRole("menuitem", { name: "Log out" }).click();
+      await page.goto(`${BASE}/athlete/me`);
+      await page.getByRole("button", { name: "Log out" }).click();
       await page.waitForURL(`${BASE}/`);
+      await page.getByTestId("start-login").click();
       await page.locator("#login-email").fill("riley.device@example.com");
       await page.locator("#login-password").fill("wrongpass1");
       await page.getByRole("button", { name: "Log in", exact: true }).click();
@@ -317,14 +329,13 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
 
     await test("accounts: duplicate emails are rejected and coordinators see new athletes", async () => {
       await page.goto(`${BASE}/`);
-      await page.getByRole("radio", { name: "Create account" }).click();
-      await page.getByRole("radio", { name: /Coordinator/ }).click();
+      await page.getByTestId("start-create").click();
+      await page.getByRole("radio", { name: /Coach/ }).click();
       await page.locator("#su-first").fill("Casey");
       await page.locator("#su-last").fill("Coach");
       await page.locator("#su-email").fill("riley.device@example.com");
       await page.locator("#su-password").fill("coach2026x");
       await page.locator("#su-confirm").fill("coach2026x");
-      await page.locator("#su-ack").check();
       await page.getByTestId("create-account").click();
       await page.getByText(/already exists on this device/).waitFor();
       await page.locator("#su-email").fill("casey.coach@example.com");
@@ -344,6 +355,7 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
       await page.locator("#del-pw").fill("coach2027y");
       await page.getByRole("button", { name: "Delete permanently" }).click();
       await page.waitForURL(`${BASE}/`);
+      await page.getByTestId("start-login").click();
       await page.locator("#login-email").fill("casey.coach@example.com");
       await page.locator("#login-password").fill("coach2027y");
       await page.getByRole("button", { name: "Log in", exact: true }).click();
@@ -352,57 +364,56 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
     await ctx.close();
   }
 
-  // ---- Email Center workflow (one browser, both roles) -------------------------------
+  // ---- Email workflow (one browser, both roles) ------------------------------------
   {
     const { ctx, page } = await fresh(browser);
     await signIn(page, "athlete");
 
-    await test("email: overdue follow-up opens a pre-filled, personalized draft", async () => {
-      await page.getByRole("link", { name: /Write follow-up/ }).first().click();
-      await page.getByTestId("draft-card").first().waitFor();
-      const body = await page.getByTestId("draft-card").first().locator("textarea").inputValue();
+    await test("email: Next Up opens a pre-filled, personalized follow-up", async () => {
+      await page.getByTestId("next-up").getByRole("link").click();
+      await page.getByTestId("draft-card").waitFor();
+      const body = await page.getByTestId("draft-card").locator("textarea").inputValue();
       assert(body.startsWith("Coach Whitfield,"), "greeting should use the coach's last name");
       assert(body.includes("Prairie Ridge University"), "body should name the school");
       assert(!body.includes("{{"), "no unfilled placeholders");
     });
 
-    await test("email: reviewed follow-up is prepared, logged as sent, and clears the overdue action", async () => {
-      await page.getByTestId("approve-draft").first().check();
-      await page.getByTestId("prepare-emails").click();
-      await page.getByTestId("outbox").waitFor();
+    await test("email: looks good → ready → I sent it clears the overdue follow-up", async () => {
+      await page.getByTestId("approve-draft").click();
+      await page.getByTestId("email-done").waitFor();
+      await page.getByRole("button", { name: "Go to Email" }).click();
       const ready = page.getByTestId("ready-email").filter({ hasText: "Prairie Ridge University" });
       await ready.getByTestId("mark-sent").click();
-      await ready.getByTestId("confirm-sent").click();
-      await page.getByText(/Follow-up reminder set/).waitFor();
+      await page.getByText(/remind you to follow up/).waitFor();
       await page.goto(`${BASE}/athlete`);
-      await page.getByText("What You Need To Do Next").waitFor();
-      const first = await page.getByTestId("next-actions").locator("li").first().innerText();
-      assert(!/Prairie Ridge/.test(first), "Prairie Ridge follow-up should no longer be first");
-      await page.goto(`${BASE}/athlete/tracker?contact=`);
+      const next = await page.getByTestId("next-up").innerText();
+      assert(!/Prairie Ridge/i.test(next), "Prairie Ridge should no longer be Next Up");
+      await page.goto(`${BASE}/athlete/tracker`);
       await page.getByRole("button", { name: /Prairie Ridge University/ }).first().click();
       await page.getByText(/Follow-up email: "Following up/).waitFor();
       await page.keyboard.press("Escape");
     });
 
-    await test("email: duplicates are blocked and introductions need coordinator approval", async () => {
-      await page.goto(`${BASE}/athlete/email`);
-      await page.getByTestId("template-select").selectOption("intro");
+    await test("email: duplicates are blocked, one email per coach, intros need approval", async () => {
+      await page.goto(`${BASE}/athlete/email?compose=1`);
+      await page.getByRole("button", { name: /Introduce yourself/ }).click();
       const picker = page.getByTestId("school-picker");
       assert(await picker.getByRole("checkbox", { name: "Ironwood State University" }).isDisabled(), "recent intro should be blocked");
-      await picker.getByRole("checkbox", { name: "Harbor Point University" }).check();
-      await picker.getByRole("checkbox", { name: "Summit Valley University" }).check();
-      assert((await page.getByTestId("draft-card").count()) === 2, "one draft per school");
-      const bodies = await page.getByTestId("draft-card").locator("textarea").evaluateAll((els) => els.map((el) => el.value));
-      assert(bodies[0] !== bodies[1] && bodies.some((b) => b.includes("Harbor Point")) && bodies.some((b) => b.includes("Summit Valley")), "each email personalized");
-      await page.getByRole("button", { name: "Review all" }).click();
-      await page.getByTestId("prepare-emails").click();
-      await page.getByText("Waiting for coordinator approval").waitFor();
+      await picker.getByRole("checkbox", { name: "Harbor Point University" }).check({ force: true });
+      await picker.getByRole("checkbox", { name: "Summit Valley University" }).check({ force: true });
+      await page.getByTestId("schools-next").click();
+      const first = await page.getByTestId("draft-card").locator("textarea").inputValue();
+      assert(first.includes("Harbor Point"), "first email personalized");
+      await page.getByTestId("approve-draft").click();
+      const second = await page.getByTestId("draft-card").locator("textarea").inputValue();
+      assert(second.includes("Summit Valley") && second !== first, "second email personalized");
+      await page.getByTestId("approve-draft").click();
+      await page.getByTestId("email-done").waitFor();
+      await page.getByText(/coordinator will take a quick look/).waitFor();
     });
 
     await test("email: coordinator approves from the queue and edits a template", async () => {
-      await page.goto(`${BASE}/`);
-      await page.getByRole("button", { name: /Recruiting Coordinator/ }).click();
-      await page.waitForURL(/\/coordinator/);
+      await signIn(page, "coordinator");
       await page.getByTestId("approval-alert").click();
       await page.getByTestId("approval-queue").waitFor();
       const item = page.getByTestId("queue-item").filter({ hasText: "Harbor Point University" });
@@ -414,7 +425,7 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
       await summit.getByTestId("confirm-return").click();
       await page.getByRole("radio", { name: "Templates" }).click();
       await page.locator("#tpl").selectOption("thank_you");
-      await page.locator("#tpl-subject").fill("Thank you, Coach {{coachLastName}} — {{athleteName}}");
+      await page.locator("#tpl-subject").fill("Thank you, Coach {{coachLastName}} from {{athleteName}}");
       await page.getByTestId("save-template").click();
       await page.getByText("Template saved for the whole program").waitFor();
       await page.locator("#tpl-body").fill("Coach {{coachLastName}}, thanks {{notAVariable}}");
@@ -422,39 +433,46 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
       await page.getByText(/Unknown variable/).waitFor();
     });
 
-    await test("email: athlete sees approved, returned and customized results", async () => {
-      await page.goto(`${BASE}/`);
-      await page.getByTestId("demo-athlete").click();
-      await page.waitForURL(/\/athlete/);
-      await page.goto(`${BASE}/athlete/email?tab=outbox`);
+    await test("email: athlete sees approved, returned and the coordinator's template", async () => {
+      await signIn(page, "athlete");
+      await page.goto(`${BASE}/athlete/email`);
       await page.getByTestId("ready-email").filter({ hasText: "Harbor Point University" }).waitFor();
       await page.getByText("Add why Summit Valley's kinesiology program interests you.").waitFor();
-      await page.goto(`${BASE}/athlete/email?tab=templates`);
-      await page.getByText("Customized by your coordinator").waitFor();
+      await page.goto(`${BASE}/athlete/email?compose=1`);
+      await page.getByRole("button", { name: /Say thanks/ }).click();
+      await page.getByTestId("school-picker").getByRole("checkbox", { name: "Bluewater Community College" }).check({ force: true });
+      await page.getByTestId("schools-next").click();
+      await page.locator("#x-reason").fill("answering my questions about track");
+      await page.getByRole("button", { name: "Next", exact: true }).click();
+      const subject = await page.getByLabel("Subject").inputValue();
+      assert(subject === "Thank you, Coach Marsh from Marcus Reed", `override subject, got "${subject}"`);
     });
     await ctx.close();
   }
 
   // ---- Mobile --------------------------------------------------------------------------
-  await test("mobile: bottom navigation, More menu, and no horizontal overflow", async () => {
+  await test("mobile: five tabs and no horizontal overflow", async () => {
     const { ctx, page } = await fresh(browser, { viewport: { width: 375, height: 740 }, isMobile: true, hasTouch: true });
     await signIn(page, "athlete");
-    await page.getByTestId("mobile-nav").waitFor();
-    await page.getByTestId("mobile-nav").getByRole("button", { name: "More", exact: true }).click();
-    await page.getByRole("dialog", { name: "Menu" }).getByRole("link", { name: "Camp Finder" }).click();
-    await page.waitForURL(/\/athlete\/camps/);
-    for (const p of ["/athlete", "/athlete/profile", "/athlete/tracker", "/athlete/roadmap", "/onboarding"]) {
+    const tabs = page.getByTestId("mobile-nav").getByRole("link");
+    assert((await tabs.count()) === 5, "five tabs");
+    await tabs.filter({ hasText: "Schools" }).click();
+    await page.waitForURL(/\/athlete\/tracker/);
+    for (const p of ["/athlete", "/athlete/roadmap", "/athlete/tracker", "/athlete/email", "/athlete/email?compose=1", "/athlete/me", "/athlete/profile"]) {
       await page.goto(`${BASE}${p}`);
       await page.locator("main h1").first().waitFor();
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       assert(overflow <= 1, `${p} overflows horizontally by ${overflow}px`);
     }
+    await signIn(page, "new_athlete");
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    assert(overflow <= 1, `setup overflows by ${overflow}px`);
     await signIn(page, "coordinator");
     for (const p of ["/coordinator", "/coordinator/athletes", "/coordinator/athletes/a_demo_marcus"]) {
       await page.goto(`${BASE}${p}`);
       await page.locator("main h1").first().waitFor();
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-      assert(overflow <= 1, `${p} overflows horizontally by ${overflow}px`);
+      const o = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      assert(o <= 1, `${p} overflows horizontally by ${o}px`);
     }
     await ctx.close();
   });

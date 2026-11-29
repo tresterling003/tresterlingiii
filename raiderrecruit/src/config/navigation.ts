@@ -24,46 +24,32 @@ export interface NavGroup {
   items: NavItem[];
 }
 
+/**
+ * Student navigation: five tabs, nothing else. Planned modules are listed
+ * under Me ("Coming soon") instead of crowding the menu.
+ */
 export const ATHLETE_NAV: NavGroup[] = [
   {
     label: null,
     items: [
-      { href: "/athlete", label: "Overview", icon: LayoutDashboard, status: "live", phase: 1 },
-      { href: "/athlete/roadmap", label: "My Roadmap", icon: MapIcon, status: "preview", phase: 2, moduleId: "roadmap" },
-      { href: "/athlete/profile", label: "My Profile", icon: UserRound, status: "live", phase: 1 },
+      { href: "/athlete", label: "Home", icon: LayoutDashboard, status: "live", phase: 1 },
+      { href: "/athlete/roadmap", label: "Plan", icon: MapIcon, status: "live", phase: 2 },
+      { href: "/athlete/tracker", label: "Schools", icon: School, status: "live", phase: 3 },
+      { href: "/athlete/email", label: "Email", icon: Mail, status: "live", phase: 6 },
+      { href: "/athlete/me", label: "Me", icon: UserRound, status: "live", phase: 1 },
     ],
   },
-  {
-    label: "Recruiting",
-    items: [
-      { href: "/athlete/colleges", label: "College Finder", icon: School, status: "preview", phase: 5, moduleId: "college-finder" },
-      { href: "/athlete/tracker", label: "Recruiting Tracker", icon: Kanban, status: "partial", phase: 3, moduleId: "tracker" },
-      { href: "/athlete/email", label: "Email Center", icon: Mail, status: "live", phase: 6 },
-    ],
-  },
-  {
-    label: "Exposure",
-    items: [
-      { href: "/athlete/highlights", label: "Highlight Lab", icon: Film, status: "preview", phase: 7, moduleId: "highlight-lab" },
-      { href: "/athlete/social", label: "Social Media", icon: Share2, status: "preview", phase: 7, moduleId: "social" },
-      { href: "/athlete/camps", label: "Camp Finder", icon: Tent, status: "preview", phase: 8, moduleId: "camp-finder" },
-    ],
-  },
-  {
-    label: "Planning",
-    items: [
-      { href: "/athlete/calendar", label: "Calendar", icon: CalendarDays, status: "preview", phase: 8, moduleId: "calendar" },
-      { href: "/athlete/eligibility", label: "Eligibility", icon: ShieldCheck, status: "preview", phase: 9, moduleId: "eligibility" },
-      { href: "/athlete/resources", label: "Resources", icon: BookOpen, status: "preview", phase: 7, moduleId: "resources" },
-    ],
-  },
-  {
-    label: "Account",
-    items: [
-      { href: "/athlete/notifications", label: "Notifications", icon: Bell, status: "live", phase: 1 },
-      { href: "/athlete/settings", label: "Settings", icon: Settings, status: "live", phase: 1 },
-    ],
-  },
+];
+
+/** Planned student modules, shown under Me → Coming soon. */
+export const ATHLETE_COMING_SOON: { label: string; icon: LucideIcon; phase: number }[] = [
+  { label: "College Finder", icon: School, phase: 5 },
+  { label: "Highlight Lab", icon: Film, phase: 7 },
+  { label: "Social Media", icon: Share2, phase: 7 },
+  { label: "Camp Finder", icon: Tent, phase: 8 },
+  { label: "Calendar", icon: CalendarDays, phase: 8 },
+  { label: "Eligibility", icon: ShieldCheck, phase: 9 },
+  { label: "Resources", icon: BookOpen, phase: 7 },
 ];
 
 export const COORDINATOR_NAV: NavGroup[] = [
@@ -103,7 +89,7 @@ export const COORDINATOR_NAV: NavGroup[] = [
 ];
 
 /** Primary destinations shown in the mobile bottom bar (the rest live under "More"). */
-export const ATHLETE_MOBILE = ["/athlete", "/athlete/roadmap", "/athlete/tracker", "/athlete/profile"];
+export const ATHLETE_MOBILE = ["/athlete", "/athlete/roadmap", "/athlete/tracker", "/athlete/email", "/athlete/me"];
 export const COORDINATOR_MOBILE = ["/coordinator", "/coordinator/athletes", "/coordinator/pipeline", "/coordinator/notifications"];
 
 export function flatNav(groups: NavGroup[]): NavItem[] {

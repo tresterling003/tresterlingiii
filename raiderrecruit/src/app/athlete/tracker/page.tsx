@@ -1,13 +1,13 @@
 import { Suspense } from "react";
-import { AthleteTracker } from "@/components/tracker/athlete-tracker";
+import { SchoolsView } from "@/components/athlete/schools";
 import { LoadingScreen } from "@/components/ui/misc";
 
-export const metadata = { title: "Recruiting Tracker" };
+export const metadata = { title: "Schools" };
 
 export default function Page() {
   return (
     <Suspense fallback={<LoadingScreen />}>
-      <AthleteTracker />
+      <SchoolsView />
     </Suspense>
   );
 }

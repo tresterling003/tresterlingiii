@@ -455,3 +455,35 @@ export function saveTemplateOverride(actorId: string, templateId: EmailTemplateI
   });
   return { ok: true };
 }
+
+// --- Plan (roadmap checklist & assignments) -------------------------------------------
+
+/** Athlete checks or unchecks a roadmap milestone. */
+export function toggleMilestone(actorId: string, athleteId: string, milestoneId: string): ActionResult {
+  const s = getState();
+  const athlete = findAthlete(s, athleteId);
+  if (!athlete || !can(findUser(s, actorId), "athlete.update", athlete)) return DENIED;
+  updateState((st) => {
+    const done = st.roadmapProgress[athleteId] ?? [];
+    const next = done.includes(milestoneId) ? done.filter((m) => m !== milestoneId) : [...done, milestoneId];
+    return { ...st, roadmapProgress: { ...st.roadmapProgress, [athleteId]: next } };
+  });
+  return { ok: true };
+}
+
+/** Athlete marks a coordinator assignment done (or not done). */
+export function toggleAssignment(actorId: string, athleteId: string, assignmentId: string): ActionResult {
+  const s = getState();
+  const athlete = findAthlete(s, athleteId);
+  if (!athlete || !can(findUser(s, actorId), "athlete.update", athlete)) return DENIED;
+  const now = new Date().toISOString();
+  const a = s.assignments.find((x) => x.id === assignmentId);
+  if (!a) return { ok: false, error: "Assignment not found." };
+  const wasDone = a.completedBy.includes(athleteId);
+  updateState((st) => ({
+    ...st,
+    assignments: st.assignments.map((x) => (x.id === assignmentId ? { ...x, completedBy: wasDone ? x.completedBy.filter((id) => id !== athleteId) : [...x.completedBy, athleteId] } : x)),
+    activity: wasDone ? st.activity : [{ id: uid("ev"), athleteId, type: "assignment_complete" as const, summary: `${athlete.basic.firstName} ${athlete.basic.lastName} completed "${a.title}"`, at: now }, ...st.activity].slice(0, 200),
+  }));
+  return { ok: true };
+}

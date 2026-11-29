@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { normalizeEmail, parseSignUp, type SignUpForm } from "@/lib/auth/account-validation";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 
-const base: SignUpForm = { role: "athlete", firstName: "Jordan", lastName: "Lee", email: "  Jordan.Lee@Example.com ", password: "touchdown7", confirm: "touchdown7", acknowledge: true };
+const base: SignUpForm = { role: "athlete", firstName: "Jordan", lastName: "Lee", email: "  Jordan.Lee@Example.com ", password: "touchdown7", confirm: "touchdown7" };
 
 describe("password hashing", () => {
   it("stores a salted hash, never the password, and verifies correctly", async () => {
@@ -23,13 +23,12 @@ describe("sign-up validation", () => {
     if (r.ok) expect(r.value.email).toBe("jordan.lee@example.com");
     expect(normalizeEmail(" A@B.com ")).toBe("a@b.com");
   });
-  it("rejects weak passwords, mismatches, bad emails and missing acknowledgement", () => {
-    const r = parseSignUp({ ...base, email: "not-an-email", password: "short", confirm: "other", acknowledge: false });
+  it("rejects weak passwords, mismatches and bad emails", () => {
+    const r = parseSignUp({ ...base, email: "not-an-email", password: "short", confirm: "other" });
     expect(r.ok).toBe(false);
     if (!r.ok) {
       expect(r.errors.email).toBeDefined();
       expect(r.errors.password).toBeDefined();
-      expect(r.errors.acknowledge).toBeDefined();
     }
     const noNumber = parseSignUp({ ...base, password: "touchdowns", confirm: "touchdowns" });
     expect(!noNumber.ok && noNumber.errors.password).toMatch(/letter and one number/);

@@ -383,7 +383,7 @@ function ItemHeader({ e }: { e: EmailMessage }) {
   );
 }
 
-function ReadyItem({ e }: { e: EmailMessage }) {
+export function ReadyItem({ e }: { e: EmailMessage }) {
   const { user, state } = useAthleteConsole();
   const toast = useToast();
   const contact = state.contacts.find((c) => c.id === e.contactId);
@@ -420,13 +420,13 @@ function ReadyItem({ e }: { e: EmailMessage }) {
         }
       />
       <p className="mt-1.5 text-[0.75rem] text-muted">
-        Logging updates {contact ? contact.schoolName : "the school"} in your tracker and schedules a follow-up reminder. <span className="text-subtle">Send button: available once the district approves an email integration.</span>
+        Tap <span className="font-semibold">I sent it</span> after sending so {contact ? contact.schoolName : "the school"} gets a follow-up reminder.
       </p>
     </div>
   );
 }
 
-function PendingItem({ e }: { e: EmailMessage }) {
+export function PendingItem({ e }: { e: EmailMessage }) {
   const { user } = useAthleteConsole();
   const [open, setOpen] = useState(false);
   return (
@@ -442,7 +442,7 @@ function PendingItem({ e }: { e: EmailMessage }) {
   );
 }
 
-function ReturnedItem({ e }: { e: EmailMessage }) {
+export function ReturnedItem({ e }: { e: EmailMessage }) {
   const { user, state } = useAthleteConsole();
   const toast = useToast();
   const [subject, setSubject] = useState(e.subject);

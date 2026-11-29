@@ -86,3 +86,18 @@
 - Fixed: the installable-app folder was named `app/`, which Next.js reserves as its router directory, so the Next build found no routes. It is now `play/`, which changes the live address to `/raiderrecruit/play/`.
 - Tests: unit 41/41, e2e 31/31.
 - Next step: connect a district-approved sign-in service and database (for example Supabase) behind `src/lib/data/accounts.ts`, so accounts work on every device and coordinators see every athlete.
+
+## 2026-11-29 — Simpler student app
+
+Feedback: too much text and too many things to click for high school students. The student side was redesigned around one clear action per screen, with big bold type and few words, inspired by the simplicity of fitness apps like Nike Run Club but in RaiderRecruit's own navy and royal. Every feature was kept. The coordinator console is unchanged.
+
+- **Five tabs:** Home · Plan · Schools · Email · Me. Planned modules moved out of the menu into a short "Coming soon" list on Me.
+- **Welcome:** a big headline with Create account, Log in, and a small "Try the demo" link. The sign-up acknowledgement checkbox became one short line.
+- **Home:** one Next Up card with one button, a three-item "Then" list, three big numbers (Schools, Replies, Offers), Profile and Plan rings, and the latest note from Coach.
+- **Plan:** this year's checklist and the coordinator's assignments can now be ticked off, and the ticks are saved.
+- **Schools:** big school cards with simple filters (Needs you, To contact, Waiting, Talking), List/Board views, and a "Write email" button on every school.
+- **Email:** a step-by-step flow (what kind → who → details → review one at a time → done), with a simple outbox (Copy, Open email, I sent it).
+- **Setup:** one question per screen (name, grad year, position, size, film, GPA, levels), mostly answered with taps. Each answer saves, and setup resumes where you left off.
+- **Copy:** shorter action and warning text everywhere.
+- **Fix:** resuming setup could skip a screen because the step list changed length. The list is now fixed.
+- **Tests:** unit 41/41, e2e 32/32 (rewritten for the new screens, plus Plan and Me checks).

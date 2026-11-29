@@ -29,26 +29,26 @@ const ACTIVE: EmailMessage["status"][] = ["pending_approval", "returned", "ready
  */
 export function checkRecipient(contact: ContactRecord, templateId: EmailTemplateId, emails: EmailMessage[], today: string): RecipientCheck {
   if (contact.status === "no_longer_pursuing" && templateId !== "commitment" && templateId !== "thank_you") {
-    return { level: "block", message: "You marked this school \"No longer pursuing.\"" };
+    return { level: "block", message: "Marked no longer pursuing." };
   }
   const same = emails
     .filter((e) => e.contactId === contact.id && e.templateId === templateId && ACTIVE.includes(e.status))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
   if (same) {
-    if (same.status !== "sent_manual") return { level: "block", message: "This email is already in your outbox for this school." };
+    if (same.status !== "sent_manual") return { level: "block", message: "Already in your outbox." };
     const days = daysBetween((same.sentAt ?? same.createdAt).slice(0, 10), today);
-    if (days < DUPLICATE_WINDOW_DAYS) return { level: "block", message: `You sent this email to ${contact.schoolName} ${days === 0 ? "today" : `${days} day${days === 1 ? "" : "s"} ago`}.` };
+    if (days < DUPLICATE_WINDOW_DAYS) return { level: "block", message: `Sent ${days === 0 ? "today" : `${days} day${days === 1 ? "" : "s"} ago`}.` };
   }
   const t = getTemplate(templateId);
   const contacted = !!contact.firstContactedOn || emails.some((e) => e.contactId === contact.id && e.status === "sent_manual");
   if (t.audience === "new" && contacted) {
-    return { level: "warn", message: `You already contacted this program${contact.firstContactedOn ? ` on ${formatDate(contact.firstContactedOn)}` : ""}. A follow-up is usually better than a second introduction.` };
+    return { level: "warn", message: `Already contacted${contact.firstContactedOn ? ` ${formatDate(contact.firstContactedOn)}` : ""}. Try a follow-up.` };
   }
   if (t.audience === "contacted" && !contacted) {
-    return { level: "warn", message: "You haven't contacted this program yet. Consider an introduction first." };
+    return { level: "warn", message: "Not contacted yet. Introduce yourself first." };
   }
   if (contact.status === "committed" && templateId === "commitment") {
-    return { level: "warn", message: "This is the school you committed to. The commitment email is for the other programs." };
+    return { level: "warn", message: "This is your commitment school." };
   }
   return { level: "ok" };
 }

@@ -25,6 +25,7 @@ import AthleteEligibility from "@/app/athlete/eligibility/page";
 import AthleteResources from "@/app/athlete/resources/page";
 import AthleteNotifications from "@/app/athlete/notifications/page";
 import AthleteSettings from "@/app/athlete/settings/page";
+import AthleteMe from "@/app/athlete/me/page";
 import Onboarding from "@/app/onboarding/page";
 import CoordHome from "@/app/coordinator/page";
 import CoordAthletes from "@/app/coordinator/athletes/page";
@@ -46,7 +47,7 @@ const ATHLETE: Record<string, () => ReactNode> = {
   "/athlete/colleges": AthleteColleges, "/athlete/tracker": AthleteTracker, "/athlete/email": AthleteEmail,
   "/athlete/highlights": AthleteHighlights, "/athlete/social": AthleteSocial, "/athlete/camps": AthleteCamps,
   "/athlete/calendar": AthleteCalendar, "/athlete/eligibility": AthleteEligibility, "/athlete/resources": AthleteResources,
-  "/athlete/notifications": AthleteNotifications, "/athlete/settings": AthleteSettings,
+  "/athlete/notifications": AthleteNotifications, "/athlete/settings": AthleteSettings, "/athlete/me": AthleteMe,
 };
 const COORDINATOR: Record<string, () => ReactNode> = {
   "/coordinator": CoordHome, "/coordinator/athletes": CoordAthletes, "/coordinator/pipeline": CoordPipeline,

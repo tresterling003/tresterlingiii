@@ -4,7 +4,7 @@ import { ClipboardCheck, Eye, EyeOff, Info, LogIn, UserPlus, UserRound } from "l
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { Checkbox, Field, Input } from "@/components/ui/form";
+import { Field, Input } from "@/components/ui/form";
 import { Segmented } from "@/components/ui/segmented";
 import { useToast } from "@/components/ui/toast";
 import { parseSignUp, type SignUpForm } from "@/lib/auth/account-validation";
@@ -53,7 +53,7 @@ function PasswordInput({ id, value, onChange, invalid, autoComplete }: { id: str
   );
 }
 
-function LoginForm({ onCreate, hasAccounts }: { onCreate: () => void; hasAccounts: boolean }) {
+export function LoginForm({ onCreate, hasAccounts }: { onCreate: () => void; hasAccounts: boolean }) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -87,17 +87,17 @@ function LoginForm({ onCreate, hasAccounts }: { onCreate: () => void; hasAccount
       </div>
       {forgot ? (
         <Note>
-          Password reset by email arrives with secure school sign-in. For now, accounts are saved on the device where they were created and can&apos;t be recovered remotely. Create a new account if you can&apos;t get in.
+          Accounts are saved on this device for now, so passwords can&apos;t be reset by email yet. Make a new account if you&apos;re locked out.
         </Note>
       ) : null}
-      {!hasAccounts ? <Note>No accounts have been created on this device yet. Choose <span className="font-semibold">Create account</span> to get started.</Note> : null}
+      {!hasAccounts ? <Note>No accounts on this device yet. <button type="button" onClick={onCreate} className="font-semibold text-primary-text underline">Create one</button>.</Note> : null}
     </form>
   );
 }
 
-const EMPTY: SignUpForm = { role: "athlete", firstName: "", lastName: "", email: "", password: "", confirm: "", acknowledge: false };
+const EMPTY: SignUpForm = { role: "athlete", firstName: "", lastName: "", email: "", password: "", confirm: "" };
 
-function CreateForm({ onLogin }: { onLogin: () => void }) {
+export function CreateForm({ onLogin }: { onLogin: () => void }) {
   const router = useRouter();
   const toast = useToast();
   const [f, setF] = useState<SignUpForm>(EMPTY);
@@ -130,8 +130,8 @@ function CreateForm({ onLogin }: { onLogin: () => void }) {
       <fieldset>
         <legend className="mb-1.5 text-[0.8125rem] font-semibold text-ink">I am a…</legend>
         <div className="grid grid-cols-2 gap-2">
-          <RoleOption checked={f.role === "athlete"} onSelect={() => set("role", "athlete")} icon={<UserRound />} title="Student-athlete" body="Plan and track my recruiting" />
-          <RoleOption checked={f.role === "coordinator"} onSelect={() => set("role", "coordinator")} icon={<ClipboardCheck />} title="Coordinator" body="Oversee the program" />
+          <RoleOption checked={f.role === "athlete"} onSelect={() => set("role", "athlete")} icon={<UserRound />} title="Athlete" body="I play" />
+          <RoleOption checked={f.role === "coordinator"} onSelect={() => set("role", "coordinator")} icon={<ClipboardCheck />} title="Coach" body="I run recruiting" />
         </div>
       </fieldset>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -145,22 +145,13 @@ function CreateForm({ onLogin }: { onLogin: () => void }) {
       <Field label="Email" htmlFor="su-email" error={errors.email}>
         <Input id="su-email" type="email" inputMode="email" autoComplete="email" value={f.email} onChange={(e) => set("email", e.target.value)} invalid={!!errors.email} />
       </Field>
-      <Field label="Password" htmlFor="su-password" error={errors.password} hint="At least 8 characters with a letter and a number. Don't reuse your school password.">
+      <Field label="Password" htmlFor="su-password" error={errors.password} hint="8+ characters, with a letter and a number.">
         <PasswordInput id="su-password" value={f.password} onChange={(v) => set("password", v)} invalid={!!errors.password} autoComplete="new-password" />
       </Field>
       <Field label="Confirm password" htmlFor="su-confirm" error={errors.confirm}>
         <PasswordInput id="su-confirm" value={f.confirm} onChange={(v) => set("confirm", v)} invalid={!!errors.confirm} autoComplete="new-password" />
       </Field>
-      <div>
-        <Checkbox
-          id="su-ack"
-          checked={f.acknowledge}
-          onChange={(v) => set("acknowledge", v)}
-          label="I understand this account is saved on this device only"
-          description="Until the district connects secure school sign-in, accounts and data stay in this browser. Log in on the same device you sign up on."
-        />
-        {errors.acknowledge ? <p role="alert" className="mt-1.5 text-[0.8125rem] font-medium text-danger">{errors.acknowledge}</p> : null}
-      </div>
+      <p className="text-[0.8125rem] text-muted">Your account is saved on this device for now.</p>
       {errors._form ? <p role="alert" className="text-sm font-medium text-danger">{errors._form}</p> : null}
       <Button type="submit" size="lg" className="w-full" disabled={busy} data-testid="create-account">{busy ? "Creating account…" : "Create account"}</Button>
       <p className="text-center text-[0.8125rem] text-muted">Already have an account? <button type="button" onClick={onLogin} className="font-semibold text-primary-text hover:underline">Log in</button></p>
