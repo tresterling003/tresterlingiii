@@ -12,7 +12,8 @@ import {
 } from "./parse";
 import type { FoundCoach, SchoolCandidate, SchoolLookupResponse } from "./types";
 
-const UA = "Mozilla/5.0 (compatible; RecruitingStaffLookup/1.0; reads public staff directories)";
+// Wikimedia asks automated clients to identify themselves with a way to reach the operator.
+const UA = "RecruitingStaffLookup/1.0 (+https://raiderrecruit.vercel.app; reads public college staff directories)";
 const WIKI = "https://en.wikipedia.org/w/api.php";
 
 export interface FetchResult { ok: boolean; status: number; url: string; text: string }
@@ -32,12 +33,12 @@ export const httpGet: Fetcher = async (url, accept = "text/html,application/xhtm
   }
 };
 
-async function wiki(get: Fetcher, params: Record<string, string>): Promise<unknown> {
-  const qs = new URLSearchParams({ format: "json", formatversion: "2", maxlag: "5", ...params });
+async function wiki(get: Fetcher, params: Record<string, string>, debug?: LookupDebug): Promise<unknown> {
+  const qs = new URLSearchParams({ format: "json", formatversion: "2", ...params });
   for (let attempt = 0; attempt < 3; attempt++) {
-    if (attempt) await new Promise((r) => setTimeout(r, 400 * attempt));
+    if (attempt) await new Promise((r) => setTimeout(r, 500 * attempt));
     const res = await get(`${WIKI}?${qs}`, "application/json");
-    if (!res.ok) continue;
+    if (!res.ok) { debug?.steps?.push(`wikipedia ${params.list ?? params.prop ?? "?"}: HTTP ${res.status}`); continue; }
     try {
       const json = JSON.parse(res.text) as { error?: unknown };
       if (!json.error) return json;
@@ -46,9 +47,23 @@ async function wiki(get: Fetcher, params: Record<string, string>): Promise<unkno
   return null;
 }
 
+/** Wikipedia search, with the REST search endpoint as a backup when the action API is busy. */
+async function wikiSearch(get: Fetcher, q: string, limit: number, debug?: LookupDebug): Promise<{ query?: { search?: { title: string }[] } } | null> {
+  const data = (await wiki(get, { action: "query", list: "search", srsearch: q, srlimit: String(limit), srnamespace: "0" }, debug)) as { query?: { search?: { title: string }[] } } | null;
+  if (data) return data;
+  const res = await get(`https://en.wikipedia.org/w/rest.php/v1/search/page?${new URLSearchParams({ q, limit: String(limit) })}`, "application/json");
+  if (!res.ok) { debug?.steps?.push(`wikipedia rest search: HTTP ${res.status}`); return null; }
+  try {
+    const json = JSON.parse(res.text) as { pages?: { title: string }[] };
+    return { query: { search: (json.pages ?? []).map((p) => ({ title: p.title })) } };
+  } catch {
+    return null;
+  }
+}
+
 /** Program articles that match what the athlete typed. */
 export async function searchPrograms(get: Fetcher, query: string, debug?: LookupDebug): Promise<SchoolCandidate[]> {
-  const data = (await wiki(get, { action: "query", list: "search", srsearch: `${query} football`, srlimit: "12", srnamespace: "0" })) as { query?: { search?: { title: string }[] } } | null;
+  const data = await wikiSearch(get, `${query} football`, 12, debug);
   debug?.steps?.push(`search "${query} football": ${data ? (data.query?.search ?? []).map((r) => r.title).join(" ; ") : "FAILED"}`);
   const titles = (data?.query?.search ?? []).map((r) => r.title).filter(isProgramTitle);
   // Keep programs whose name matches what was typed. A short abbreviation ("UNT", "SFA")
@@ -75,14 +90,15 @@ async function page(get: Fetcher, title: string): Promise<PageInfo | null> {
 }
 
 const ATHLETICS_TYPE = /college athletics|ncaa football school|college sports team|sports team|athletic/;
-const SCHOOL_TYPE = /university|college|school|institute/;
+// Colleges only: "Infobox school" is for K-12 schools.
+const SCHOOL_TYPE = /university|college|institute/;
 
 /**
  * When there is no football article (common for D2, D3, NAIA and JUCO), find
  * the school's athletics or university article instead.
  */
 async function findSchoolPage(get: Fetcher, query: string, debug?: LookupDebug): Promise<PageInfo | null> {
-  const data = (await wiki(get, { action: "query", list: "search", srsearch: query, srlimit: "8", srnamespace: "0" })) as { query?: { search?: { title: string }[] } } | null;
+  const data = await wikiSearch(get, query, 8, debug);
   debug?.steps?.push(`search "${query}": ${data ? (data.query?.search ?? []).map((r) => r.title).join(" ; ") : "FAILED"}`);
   const titles = (data?.query?.search ?? []).map((r) => r.title)
     .filter((t) => !/^\d{4}|list of|disambiguation|season|high school|ISD\b/i.test(t) && titleMatch(query, t) >= 0.5).slice(0, 3);

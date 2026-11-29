@@ -104,7 +104,7 @@ export function safeUrl(raw: string): URL | null {
   }
 }
 
-const FBS_CONFERENCES = /\b(SEC|Southeastern Conference|Big Ten|Big 12|Atlantic Coast|ACC|Pac-12|American Athletic|American Conference|Mountain West|Mid-American|MAC|Sun Belt|Conference USA|C-USA|FBS independent)\b/i;
+const FBS_CONFERENCES = /\b(SEC|Southeastern Conference|Big Ten|Big 12|Atlantic Coast|ACC|Pac-12|American Athletic|American Conference|The American|Mountain West|Mid-American|MAC|Sun Belt|Conference USA|C-USA|FBS independent)\b/i;
 const D2_CONFERENCES = /\b(Lone Star Conference|LSC|Gulf South|GSC|Great American Conference|GAC|Rocky Mountain Athletic|RMAC|Mid-America Intercollegiate|MIAA|Northern Sun|NSIC|Great Lakes Intercollegiate|GLIAC|Great Lakes Valley|GLVC|Pennsylvania State Athletic|PSAC|South Atlantic Conference|Mountain East|MEC|Great Midwest|G-MAC|Central Intercollegiate|CIAA|Southern Intercollegiate|SIAC|Northeast-10|NE10|Lone Star)\b/i;
 const D3_CONFERENCES = /\b(American Southwest Conference|ASC|Southern Collegiate Athletic|SCAC|Southern Athletic Association|SAA|Ohio Athletic|OAC|Wisconsin Intercollegiate|WIAC|Centennial Conference|Commonwealth Coast|Empire 8|Liberty League|Middle Atlantic|MAC Commonwealth|MAC Freedom|Midwest Conference|Minnesota Intercollegiate|MIAC|New England Women's and Men's|NEWMAC|New Jersey Athletic|NJAC|North Coast Athletic|NCAC|Northern Athletics|NACC|Northwest Conference|Old Dominion Athletic|ODAC|Presidents' Athletic|PAC|Southern California Intercollegiate|SCIAC|Upper Midwest|UMAC|USA South|Heartland Collegiate|HCAC|Illinois and Wisconsin|CCIW|Iowa Intercollegiate|American Rivers|Michigan Intercollegiate)\b/;
 const NAIA_CONFERENCES = /\b(Sooner Athletic|Kansas Collegiate|KCAC|Mid-South Conference|Frontier Conference|Great Plains Athletic|GPAC|Heart of America|Mid-States Football|MSFA|Appalachian Athletic|Sun Conference)\b/i;
@@ -129,7 +129,8 @@ export function divisionFrom(box: Record<string, string>): Division | null {
   if (byConference) return byConference;
   const fields = Object.entries(box)
     .filter(([k]) => /^(ncaa_)?(sub)?division$|association|^league$|^level$|affiliation|^athletics$/.test(k) && !/past|former|previous/.test(k))
-    .map(([, v]) => cleanWiki(v).replace(/\([^)]*\)/g, ""))
+    // Raw text too: link targets and template names often carry the subdivision ("…Bowl Subdivision").
+    .map(([, v]) => `${cleanWiki(v)} ${v.replace(/<ref[\s\S]*?<\/ref>/gi, "")}`.replace(/\([^)]*\)/g, ""))
     .join(" | ");
   if (/\bFBS\b|Bowl Subdivision|Division I-A\b/i.test(fields)) return "FBS";
   if (/\bFCS\b|Championship Subdivision|Division I-AA\b/i.test(fields)) return "FCS";

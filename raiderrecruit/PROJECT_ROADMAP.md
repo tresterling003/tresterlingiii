@@ -6,9 +6,9 @@ RaiderRecruit is built in controlled phases. Each phase ends with a review befor
 |---|---|---|
 | **1. Application foundation** | Branding and design system, layouts, navigation, student and coordinator dashboards, onboarding, athlete profile, roles, demo accounts, schema foundation | **Complete — awaiting review** |
 | 2. Recruiting roadmap | Grade-specific checklists, task instructions and resources, individual assignments, deadlines, progress tracking, coordinator assignment management, approvals | Planned (next) |
-| 3. Recruiting contact tracker | Add schools and coaches, contact history, pipeline, all 12 statuses, manual communication logging, follow-up scheduling, duplicate prevention | Planned (read-only preview exists) |
+| 3. Recruiting contact tracker | Add schools and coaches, contact history, pipeline, all 12 statuses, manual communication logging, follow-up scheduling, duplicate prevention | **In development**: add school with live coach lookup, duplicate prevention, switch/remove, email logging with follow-ups. Status editing planned |
 | 4. Notification system | Notification center, announcements, targeted notifications, automatic reminders, scheduled delivery, approved email and web push, preferences and quiet hours | Planned (in-app demo exists) |
-| 5. College discovery | Verified college database, search and filters, explained recommendations, coach directory, questionnaires | Planned |
+| 5. College discovery | Verified college database, search and filters, explained recommendations, coach directory, questionnaires | **Started**: per-school lookup of the current staff from official athletics sites, with sources and dates |
 | 6. Email Center | Template library, personalized generation, batch preparation, approval workflow, approved sending, history | **In development** — everything except direct sending is built (sandbox mode); sending is blocked pending a district-approved integration |
 | 7. Exposure tools | Highlight Lab, Social Media Center, shareable athlete pages (after approval), recruiting education | Planned |
 | 8. Camps and calendar | Camp discovery and tracking, recruiting calendar, registration reminders | Planned |

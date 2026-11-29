@@ -101,3 +101,26 @@ Feedback: too much text and too many things to click for high school students. T
 - **Copy:** shorter action and warning text everywhere.
 - **Fix:** resuming setup could skip a screen because the step list changed length. The list is now fixed.
 - **Tests:** unit 41/41, e2e 32/32 (rewritten for the new screens, plus Plan and Me checks).
+
+## 2026-11-29 — Add a school, season stats, emails coaches actually open
+
+Feedback: the templates read like every other kid's email, there was no way to add a school, and no way to enter season stats.
+
+- **Templates rewritten (all 12)** to get film watched. The subject line reads like a recruiting card: "2028 WR | 6'1 178 | 4.62 verified 40 | Sunnyvale, TX". Emails open with the best play's timestamp ("Start my film at 0:42"), then one real reason for *that* school in the athlete's words. Introductions can't be approved without that reason. They're short and end with a specific ask ("what I need to work on to earn a spot at…"). The best play is remembered for next time.
+- **Season stats:** position-specific boxes (QB, RB, WR, TE, OL, DL, LB, CB, S, specialists) with a live preview line, saved to the profile and used by the stats templates. Next Up asks for them in season.
+- **Add a school:** a **+** on Schools opens "Add a school". The athlete types a name. A new server route, `/api/schools/lookup`, finds the program on Wikipedia (infobox, Wikidata, or the page's links), follows it to the official athletics site, and reads the staff from the coaches page (Sidearm, PrestoSports and similar layouts: tables, person cards, JSON-LD). Missing emails are filled from the department staff directory. It falls back to athletics or university articles for D2, D3, NAIA and JUCO schools without a football article. It ranks the staff for the athlete's position and pre-selects the best first contact. Only the school name and position are sent. Every coach keeps its source page and checked date. Nothing is guessed. A typed-in fallback, duplicate prevention, switch-coach and remove are included.
+- **Real vs sample:** contact records now carry `isSample`, so the "Sample" labels show only on the built-in fictional records.
+- **Hosting:** created the Vercel project **raiderrecruit** (root `raiderrecruit/`, production branch `main`), separate from the repository's other Vercel projects. Production at https://raiderrecruit.vercel.app is public and previews require Vercel sign-in. The GitHub Pages copy calls the Vercel API (CORS allows that origin only, plus localhost).
+- **Database:** `0003_school_lookup_and_stats.sql` adds coach phone, X handle, profile URL, conference and other staff. A source URL always needs a checked date, and coach emails are format-checked. It also adds `athlete_season_stats` with RLS (owner writes; coordinator, assigned coach and guardian read).
+
+### Tested
+- `npm test`: 69/69. New: stats, the email templates, and lookup parsers against fixture pages: Wikipedia infobox, Sidearm table, person cards, staff directory sections, Cloudflare-protected emails, position ranking, relevance and division mapping.
+- `npm run db:check`: 68/68 (9 new).
+- `npm run test:e2e`: 37/37. New: WR stats; add a school (lookup answered with a fictional school); duplicate refused; switch coach; add by hand with email validation; intro to a newly added school with a per-school reason; the lookup request contains only `q` and `position`.
+- Live lookups on Vercel preview deployments (the build container can't reach these sites): Texas Tech (WR → WRs coach), SMU (CB → Cornerbacks; shared recruiting inbox noted), Texas (S), Oklahoma (RB), Baylor (OT; interim head coach as listed by the official site), Duke, Tarleton State (staff directory), Angelo State (DE; D2), Mary Hardin-Baylor (WR; D3), Texas Wesleyan (OLB; NAIA).
+- Problems these live checks found and fixed: position labels read as names; "Special Assistant to the Head Coach" tagged as head coach; "Secondary" preferred over "Cornerbacks"; a NAIA mention outranking the current D2 conference; a newspaper's /sports pages taken for the athletics site; "Trinity Valley" matching Duke (formerly Trinity College) because it came up in search. Results must now match the name typed.
+
+### Known limits
+- Some big programs (Texas Tech, Texas, Oklahoma) don't publish coach emails. The app says so and suggests the questionnaire, X, or the coordinator.
+- Junior colleges often have no Wikipedia athletics link, so the athlete types the school in by hand.
+- Sites that block automated reads, or render staff only with JavaScript, return no staff. The app says so and links the official site.
