@@ -341,6 +341,7 @@ const CARD_SELECTORS = [
   ".s-person-card", ".sidearm-roster-coach", ".sidearm-coaches-coach", ".sidearm-staff-member",
   '[class*="person-card"]', '[class*="coach-card"]', '[class*="staff-card"]', '[class*="coaches-card"]',
   '[class*="roster-staff"]', '[class*="staff-member"]', '[class*="coach-item"]', '[class*="staff-item"]',
+  '[class*="coaches"] .card', // PrestoSports
 ];
 
 function fromCards(root: HTMLElement, base: URL): RawCoach[] {
@@ -361,17 +362,14 @@ function fromCards(root: HTMLElement, base: URL): RawCoach[] {
   });
   const out: RawCoach[] = [];
   for (const card of outer) {
-    const nameEl =
-      card.querySelector('[class*="personal-single-line"]') ??
-      card.querySelector('[class*="name"]:not([class*="username"])') ??
-      card.querySelector("h2, h3, h4, h5, strong");
-    const titleEl =
-      card.querySelector('[class*="position"]') ??
-      card.querySelector('[class*="title"]:not([class*="name"])') ??
-      card.querySelector('[class*="role"], [class*="job"]');
+    // The first element that reads as a name, then the first other element that reads as a staff title.
+    // (Class names vary: "card-title" holds the name on PrestoSports, "position-relative" is layout.)
+    const nameEl = card.querySelectorAll('[class*="personal-single-line"], [class*="name"]:not([class*="username"]), .card-title, h2, h3, h4, h5, strong, a')
+      .find((el) => !!cleanName(textOf(el)));
     const name = cleanName(textOf(nameEl));
-    let title = cleanTitle(textOf(titleEl));
-    if (title && name && title.includes(name)) title = cleanTitle(title.replace(name, ""));
+    const titleEl = card.querySelectorAll('[class*="position"]:not([class*="position-relative"]):not([class*="position-absolute"]), [class*="title"], [class*="role"], [class*="job"], .card-text, p, span, div')
+      .find((el) => el !== nameEl && !el.querySelector('[class*="personal-single-line"]') && COACH_TITLE.test(cleanTitle(textOf(el))) && !(name && textOf(el).includes(name)));
+    const title = cleanTitle(textOf(titleEl));
     if (!name || !title || !COACH_TITLE.test(title)) continue;
     out.push({ name, title, email: emailIn(card), phone: phoneIn(card), profileUrl: profileIn(card, base), x: xIn(card) });
   }

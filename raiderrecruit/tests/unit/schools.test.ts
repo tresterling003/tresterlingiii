@@ -218,6 +218,17 @@ describe("search relevance", () => {
     expect(abbreviationMatch("SHSU", "Sam Houston State University")).toBe(true);
     expect(abbreviationMatch("UMHB", "Mary Hardin–Baylor Crusaders football")).toBe(true);
   });
+  it("reads PrestoSports coach cards", () => {
+    const html = `<div class="page-content coaches-content"><div class="coaches-headshot-container"><div class="d-flex row g-3">
+      <div class="col-12"><div class="card d-flex position-relative p-3"><div class="coach-thumb position-relative"><a href="/sports/fball/coaches/Pat_Example" aria-hidden="true"><span></span></a></div>
+        <div class="card-body"><a href="/sports/fball/coaches/Pat_Example" class="card-title h5" aria-label="Pat Example, Head Coach, Full Bio"> Pat Example </a><p class="card-text small">Head Coach/Assistant Athletic Director</p></div></div></div>
+      <div class="col-12"><div class="card d-flex position-relative p-3"><div class="coach-thumb position-relative"></div>
+        <div class="card-body"><a href="/sports/fball/coaches/Jo_Sample" class="card-title h5"> Jo Sample </a><p class="card-text small">Wide Receivers Coach</p></div></div></div>
+    </div></div></div>`;
+    const coaches = extractCoaches(html, "https://jc.example/sports/fball/coaches/index");
+    expect(coaches.map((c) => [c.name, c.title])).toEqual([["Pat Example", "Head Coach/Assistant Athletic Director"], ["Jo Sample", "Wide Receivers Coach"]]);
+    expect(coaches[0]!.profileUrl).toBe("https://jc.example/sports/fball/coaches/Pat_Example");
+  });
   it("does not read player cards as staff", () => {
     const html = `<div class="s-person-card"><h3 class="s-person-details__personal-single-line">Kim Player</h3><div class="s-person-details__position">Defensive Lineman</div></div>
       <div class="s-person-card"><h3 class="s-person-details__personal-single-line">Ray Wideout</h3><div class="s-person-details__position">Wide Receiver</div></div>
