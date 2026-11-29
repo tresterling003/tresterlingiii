@@ -221,9 +221,10 @@ export async function lookupSchool(input: LookupInput, get: Fetcher = httpGet, d
       const found = res.ok && res.text ? extractCoaches(res.text, res.url, { footballOnly: c.footballOnly }) : [];
       debug?.tried.push({ url: c.url, status: res.status, coaches: found.length });
       if (debug?.snippets && res.ok && !found.length) {
-        const html = res.text.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<svg[\s\S]*?<\/svg>/gi, "");
+        const full = res.text.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<svg[\s\S]*?<\/svg>/gi, "");
+        const html = full.slice(Math.max(0, full.search(/<body/i)));
         const at = html.search(/head coach/i);
-        if (at >= 0) debug.snippets[c.url] = html.slice(Math.max(0, at - 1500), at + 1500);
+        if (at >= 0) debug.snippets[c.url] = html.slice(Math.max(0, at - 2500), at + 1500).replace(/\s+/g, " ");
       }
       return { url: res.url, found };
     }));
