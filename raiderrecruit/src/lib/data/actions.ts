@@ -487,3 +487,21 @@ export function toggleAssignment(actorId: string, athleteId: string, assignmentI
   }));
   return { ok: true };
 }
+
+// --- Season stats ------------------------------------------------------------------------
+
+/** Save position-specific season stats and refresh the stats line used in emails. */
+export function saveSeasonStats(actorId: string, athleteId: string, season: number, values: Record<string, number>, line: string): ActionResult {
+  const s = getState();
+  const athlete = findAthlete(s, athleteId);
+  if (!athlete || !can(findUser(s, actorId), "athlete.update", athlete)) return DENIED;
+  if (!Number.isInteger(season) || season < 2015 || season > 2040) return { ok: false, error: "Pick a season." };
+  const now = new Date().toISOString();
+  updateState((st) =>
+    touch({
+      ...replaceAthlete(st, { ...athlete, athletic: { ...athlete.athletic, seasonStats: { season, values, updatedAt: now }, stats: line || athlete.athletic.stats }, updatedAt: now }),
+      activity: [{ id: uid("ev"), athleteId, type: "profile_updated" as const, summary: `${athlete.basic.firstName} ${athlete.basic.lastName} updated ${season} season stats`, at: now }, ...st.activity].slice(0, 200),
+    }, actorId, now),
+  );
+  return { ok: true };
+}

@@ -66,6 +66,8 @@ export interface AthleteAthletic {
   awards: string;
   varsityYears: number | null;
   otherSports: string;
+  /** Structured season stats (position-specific boxes). */
+  seasonStats?: { season: number; values: Record<string, number>; updatedAt: string };
 }
 
 export type GpaScale = "4.0" | "5.0" | "6.0" | "100";

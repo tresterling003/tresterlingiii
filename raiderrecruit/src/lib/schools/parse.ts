@@ -1,0 +1,471 @@
+/**
+ * Pure parsing helpers for the school lookup (server side).
+ *
+ * Everything returned here was read from a page: a Wikipedia infobox or a
+ * school's official athletics staff page. Nothing is guessed. If a page does
+ * not list an email, the coach has no email.
+ */
+import { HTMLElement, type Node, parse } from "node-html-parser";
+import { statGroupFor } from "@/lib/stats";
+import type { Division, PositionGroup } from "@/lib/types";
+import type { CoachRole, FoundCoach } from "./types";
+
+// ---------------------------------------------------------------------------
+// Wikipedia
+// ---------------------------------------------------------------------------
+
+/** Pulls the first {{Infobox ...}} out of wikitext as lower_snake_case fields. */
+export function extractInfobox(wikitext: string): Record<string, string> {
+  const text = wikitext.replace(/<!--[\s\S]*?-->/g, "").replace(/<ref[^>]*\/>/gi, "").replace(/<ref[\s\S]*?<\/ref>/gi, "");
+  const start = text.search(/\{\{\s*Infobox/i);
+  if (start < 0) return {};
+  let depth = 0;
+  let end = text.length;
+  for (let i = start; i < text.length; i++) {
+    if (text.startsWith("{{", i)) { depth++; i++; continue; }
+    if (text.startsWith("}}", i)) { depth--; i++; if (depth === 0) { end = i - 1; break; } }
+  }
+  const body = text.slice(start + 2, end);
+  const parts: string[] = [];
+  let cur = "";
+  let braces = 0;
+  let squares = 0;
+  for (let j = 0; j < body.length; j++) {
+    const two = body.slice(j, j + 2);
+    if (two === "{{" || two === "}}" || two === "[[" || two === "]]") {
+      if (two === "{{") braces++;
+      else if (two === "}}") braces--;
+      else if (two === "[[") squares++;
+      else squares--;
+      cur += two;
+      j++;
+      continue;
+    }
+    if (body[j] === "|" && braces === 0 && squares === 0) { parts.push(cur); cur = ""; continue; }
+    cur += body[j];
+  }
+  parts.push(cur);
+  const out: Record<string, string> = {};
+  for (const p of parts.slice(1)) {
+    const eq = p.indexOf("=");
+    if (eq < 0) continue;
+    const key = p.slice(0, eq).trim().toLowerCase().replace(/\s+/g, "_");
+    const value = p.slice(eq + 1).trim();
+    if (key && value) out[key] = value;
+  }
+  return out;
+}
+
+/** Wiki markup → plain text. */
+export function cleanWiki(value: string): string {
+  let s = value.replace(/<!--[\s\S]*?-->/g, "").replace(/<ref[^>]*\/>/gi, "").replace(/<ref[\s\S]*?<\/ref>/gi, "");
+  s = s.replace(/<br\s*\/?>/gi, ", ").replace(/\n\s*\*+\s*/g, ", ");
+  for (let k = 0; k < 8 && s.includes("{{"); k++) {
+    s = s.replace(/\{\{([^{}]*)\}\}/g, (_, inner: string) => {
+      const [rawName, ...args] = inner.split("|");
+      const name = (rawName ?? "").trim().toLowerCase();
+      const positional = args.filter((a) => !/^\s*[\w-]+\s*=/.test(a)).map((a) => a.trim());
+      if (["url", "nowrap", "nobr", "small", "nobold", "big", "noitalic"].includes(name)) return positional[0] ?? "";
+      if (name === "lang") return positional[1] ?? "";
+      if (["plainlist", "plain list", "unbulleted list", "ubl", "hlist", "flatlist", "bulleted list"].includes(name)) return positional.join(", ");
+      return "";
+    });
+  }
+  s = s.replace(/\[\[(?:[^|\]]*\|)?([^\]]*)\]\]/g, "$1");
+  s = s.replace(/\[(https?:\/\/[^\s\]]+)(?:\s+([^\]]*))?\]/g, (_, url: string, label?: string) => label ?? url);
+  s = s.replace(/'{2,}/g, "").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&ndash;|&mdash;/g, "-");
+  return s.replace(/\s+/g, " ").replace(/(\s*,\s*)+/g, ", ").replace(/^[\s,]+|[\s,]+$/g, "").trim();
+}
+
+/** An http(s) URL from an infobox website field, or "". */
+export function websiteFrom(raw: string | undefined): string {
+  if (!raw) return "";
+  const m =
+    raw.match(/\{\{\s*URL\s*\|\s*([^|}\s]+)/i) ??
+    raw.match(/\[(https?:\/\/[^\s\]|]+)/i) ??
+    raw.match(/(https?:\/\/[^\s|}\]<]+)/i) ??
+    raw.match(/\b((?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|edu|net|org|us)(?:\/[^\s|}\]<]*)?)/i);
+  if (!m?.[1]) return "";
+  const url = /^https?:\/\//i.test(m[1]) ? m[1] : `https://${m[1]}`;
+  return safeUrl(url) ? url : "";
+}
+
+/** Only public http(s) hostnames. Blocks IP literals and internal names. */
+export function safeUrl(raw: string): URL | null {
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== "https:" && u.protocol !== "http:") return null;
+    const host = u.hostname.toLowerCase();
+    if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(host)) return null;
+    if (/^\d+(\.\d+){3}$/.test(host) || host.endsWith(".local") || host.endsWith(".internal") || host === "localhost") return null;
+    return u;
+  } catch {
+    return null;
+  }
+}
+
+const FBS_CONFERENCES = /\b(SEC|Southeastern Conference|Big Ten|Big 12|Atlantic Coast|ACC|Pac-12|American Athletic|American Conference|Mountain West|Mid-American|MAC|Sun Belt|Conference USA|C-USA|FBS independent)\b/i;
+const FCS_CONFERENCES = /\b(Southland|United Athletic|UAC|Big Sky|Coastal Athletic|CAA|Missouri Valley Football|MVFC|Southern Conference|SoCon|Ohio Valley|Big South|Patriot League|Ivy League|Northeast Conference|Pioneer Football|SWAC|Southwestern Athletic|MEAC|Mid-Eastern Athletic|FCS independent)\b/i;
+
+/** Division from infobox fields. Null when the page does not say. */
+export function divisionFrom(box: Record<string, string>): Division | null {
+  const fields = Object.entries(box)
+    .filter(([k]) => /division|subdivision|association|ncaa|naia|njcaa|level|league|conference/.test(k) && !/past|former|previous/.test(k))
+    .map(([, v]) => cleanWiki(v))
+    .join(" | ");
+  if (/\bFBS\b|Bowl Subdivision|Division I-A\b/i.test(fields)) return "FBS";
+  if (/\bFCS\b|Championship Subdivision|Division I-AA\b/i.test(fields)) return "FCS";
+  if (/Division III\b|\bD-?III\b/i.test(fields)) return "D3";
+  if (/Division II\b|\bD-?II\b/i.test(fields)) return "D2";
+  if (/\bNAIA\b/i.test(fields)) return "NAIA";
+  if (/NJCAA|junior college|\bJUCO\b|community college|CCCAA/i.test(fields)) return "JUCO";
+  const conference = cleanWiki(box.conference ?? "");
+  if (FBS_CONFERENCES.test(conference)) return "FBS";
+  if (FCS_CONFERENCES.test(conference)) return "FCS";
+  return null;
+}
+
+const STATES: Record<string, string> = {
+  alabama: "AL", alaska: "AK", arizona: "AZ", arkansas: "AR", california: "CA", colorado: "CO", connecticut: "CT", delaware: "DE",
+  "district of columbia": "DC", florida: "FL", georgia: "GA", hawaii: "HI", idaho: "ID", illinois: "IL", indiana: "IN", iowa: "IA",
+  kansas: "KS", kentucky: "KY", louisiana: "LA", maine: "ME", maryland: "MD", massachusetts: "MA", michigan: "MI", minnesota: "MN",
+  mississippi: "MS", missouri: "MO", montana: "MT", nebraska: "NE", nevada: "NV", "new hampshire": "NH", "new jersey": "NJ",
+  "new mexico": "NM", "new york": "NY", "north carolina": "NC", "north dakota": "ND", ohio: "OH", oklahoma: "OK", oregon: "OR",
+  pennsylvania: "PA", "rhode island": "RI", "south carolina": "SC", "south dakota": "SD", tennessee: "TN", texas: "TX", utah: "UT",
+  vermont: "VT", virginia: "VA", washington: "WA", "west virginia": "WV", wisconsin: "WI", wyoming: "WY",
+};
+
+/** "Lubbock, Texas, U.S." → { city: "Lubbock", state: "TX" } */
+export function locationFrom(raw: string | undefined): { city: string; state: string } {
+  const parts = cleanWiki(raw ?? "").split(",").map((p) => p.trim()).filter((p) => p && !/^(U\.?S\.?A?\.?|United States)$/i.test(p));
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i]!.toLowerCase().replace(/\./g, "");
+    const abbr = STATES[p] ?? (Object.values(STATES).includes(p.toUpperCase()) ? p.toUpperCase() : undefined);
+    if (abbr) return { city: parts.slice(0, i).join(", ") || "", state: abbr };
+  }
+  return { city: parts[0] ?? "", state: "" };
+}
+
+const CAP_WORD = "[A-Z][\\w&'’.–-]*";
+const CAP_WORDS = `${CAP_WORD}(?: ${CAP_WORD})*`;
+const UNIVERSITY = new RegExp(
+  "(?:represent(?:s|ed|ing)|team (?:of|for|at)|program (?:of|for|at))\\s+(?:the\\s+)?(" +
+    `(?:University|College) of (?:the )?${CAP_WORDS}(?: at ${CAP_WORDS})?` +
+    `|${CAP_WORDS} (?:University|College|Institute(?: of Technology)?)(?:[–-]${CAP_WORDS})?(?: of ${CAP_WORDS})?(?: at ${CAP_WORDS})?` +
+    ")",
+);
+
+/** "The Texas Tech Red Raiders football program represents Texas Tech University …" → "Texas Tech University" */
+export function universityFromIntro(intro: string): string {
+  return intro.match(UNIVERSITY)?.[1]?.replace(/[.,]+$/, "").trim() ?? "";
+}
+
+/** "Texas Tech Red Raiders football" → "Texas Tech Red Raiders" */
+export function teamFromTitle(title: string): string {
+  return title.replace(/\s+football(\s+program)?$/i, "").trim();
+}
+
+/** Keep likely college football program article titles. */
+export function isProgramTitle(title: string): boolean {
+  return /\bfootball\b/i.test(title)
+    && !/^\d{4}/.test(title)
+    && !/\b(season|seasons|team|bowl|game|rivalry|list of|statistical|leaders|records|conference|league|high school|association|award|coaches|players|venues|history of|NFL|CFL|XFL|USFL|arena)\b/i.test(title.replace(/\s+football(\s+program)?$/i, ""));
+}
+
+// ---------------------------------------------------------------------------
+// Official athletics staff pages
+// ---------------------------------------------------------------------------
+
+const EMAIL = /^[^\s@<>()"',;:]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/i;
+const PHONE = /(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}/;
+const COACH_TITLE = /coach|coordinator|director|recruit|analyst|quality control|assistant|personnel|operations|strength|special teams|line|backs|receivers|ends|linebackers|safeties|corners|secondary|quarterbacks|graduate/i;
+const NOT_A_NAME = /\b(coach(es)?|staff|email|phone|name|title|position|directory|roster|football|view|bio|more|full|biography|contact|schedule|news)\b/i;
+
+/** Decodes Cloudflare's "email protection" encoding (the address is on the page, just obfuscated). */
+export function decodeCfEmail(hex: string): string {
+  if (!/^[0-9a-f]+$/i.test(hex) || hex.length < 4) return "";
+  const key = parseInt(hex.slice(0, 2), 16);
+  let out = "";
+  for (let i = 2; i < hex.length; i += 2) out += String.fromCharCode(parseInt(hex.slice(i, i + 2), 16) ^ key);
+  return out;
+}
+
+function textOf(el: HTMLElement | null | undefined): string {
+  if (!el) return "";
+  return el.text.replace(/&nbsp;| /g, " ").replace(/&amp;/g, "&").replace(/&#39;|&rsquo;/g, "'").replace(/\s+/g, " ").trim();
+}
+
+/** Text with a space between every text node, so adjacent cells don't run together. */
+function spacedText(el: HTMLElement): string {
+  const parts: string[] = [];
+  const walk = (n: Node) => {
+    if (n instanceof HTMLElement) n.childNodes.forEach(walk);
+    else parts.push(n.rawText);
+  };
+  walk(el);
+  return parts.join(" ").replace(/\s+/g, " ");
+}
+
+function emailIn(el: HTMLElement): string {
+  for (const a of el.querySelectorAll("a[href]")) {
+    const href = a.getAttribute("href") ?? "";
+    if (/^mailto:/i.test(href)) {
+      const addr = decodeURIComponent(href.replace(/^mailto:/i, "").split("?")[0] ?? "").trim();
+      if (EMAIL.test(addr)) return addr.toLowerCase();
+    }
+    const cf = href.match(/email-protection#([0-9a-f]+)/i);
+    if (cf) {
+      const addr = decodeCfEmail(cf[1]!);
+      if (EMAIL.test(addr)) return addr.toLowerCase();
+    }
+  }
+  for (const n of el.querySelectorAll("[data-cfemail]")) {
+    const addr = decodeCfEmail(n.getAttribute("data-cfemail") ?? "");
+    if (EMAIL.test(addr)) return addr.toLowerCase();
+  }
+  const m = spacedText(el).match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/);
+  return m && EMAIL.test(m[0]) ? m[0].toLowerCase() : "";
+}
+
+function phoneIn(el: HTMLElement): string {
+  const tel = el.querySelector('a[href^="tel:"]')?.getAttribute("href")?.replace(/^tel:/i, "");
+  const m = (tel && PHONE.test(tel) ? tel : spacedText(el)).match(PHONE);
+  return m ? m[0].trim() : "";
+}
+
+function xIn(el: HTMLElement): string {
+  for (const a of el.querySelectorAll("a[href]")) {
+    const m = (a.getAttribute("href") ?? "").match(/^https?:\/\/(?:www\.|mobile\.)?(?:twitter|x)\.com\/(?:#!\/)?@?([A-Za-z0-9_]{1,15})\/?(?:\?.*)?$/i);
+    if (m && !/^(share|intent|home|search|hashtag|i)$/i.test(m[1]!)) return m[1]!;
+  }
+  return "";
+}
+
+function profileIn(el: HTMLElement, base: URL): string {
+  for (const a of el.querySelectorAll("a[href]")) {
+    const href = a.getAttribute("href") ?? "";
+    if (!href || /^(mailto|tel|javascript):|^#/i.test(href) || /email-protection/.test(href)) continue;
+    try {
+      const u = new URL(href, base);
+      if (u.hostname === base.hostname && /coach|staff|roster/i.test(u.pathname)) return u.toString();
+    } catch { /* ignore */ }
+  }
+  return "";
+}
+
+/** Tidy a person's name. Returns "" when it does not look like a name. */
+export function cleanName(raw: string): string {
+  let s = raw.replace(/\s+/g, " ").replace(/^(coach|dr\.?)\s+/i, "").replace(/\s*\(.*?\)\s*/g, " ").trim();
+  const comma = s.match(/^([A-Za-z'’.-]+(?: (?:Jr\.?|Sr\.?|II|III|IV))?), ([A-Za-z'’. -]+)$/);
+  if (comma && !/^(Jr|Sr|II|III|IV)\.?$/i.test(comma[2]!.trim())) s = `${comma[2]!.trim()} ${comma[1]!.trim()}`;
+  const words = s.split(" ");
+  if (words.length < 2 || words.length > 5 || s.length > 48) return "";
+  if (!/^[A-Za-zÀ-ÿ'’.\- ]+$/.test(s) || NOT_A_NAME.test(s)) return "";
+  if (!words.every((w) => /^[A-ZÀ-Ý'’]/.test(w) || /^(de|la|van|von|da|del|le|di|mc|jr\.?|sr\.?)$/i.test(w))) return "";
+  return s;
+}
+
+function cleanTitle(raw: string): string {
+  const s = raw.replace(/\s+/g, " ").replace(/^[\s,|•·-]+|[\s,|•·-]+$/g, "").trim();
+  return s.length >= 3 && s.length <= 140 && /[a-z]/i.test(s) ? s : "";
+}
+
+interface RawCoach { name: string; title: string; email: string; phone: string; profileUrl: string; x: string }
+
+function fromTables(root: HTMLElement, base: URL, footballOnly: boolean): RawCoach[] {
+  const out: RawCoach[] = [];
+  for (const table of root.querySelectorAll("table")) {
+    const headerCells = table.querySelectorAll("thead th, thead td");
+    const headers = headerCells.map((h) => textOf(h).toLowerCase());
+    const col = (re: RegExp) => headers.findIndex((h) => re.test(h));
+    let nameIdx = col(/name/);
+    let titleIdx = col(/title|position/);
+    const phoneIdx = col(/phone/);
+    if (nameIdx < 0) nameIdx = 0;
+    if (titleIdx < 0) titleIdx = nameIdx === 0 ? 1 : 0;
+    let inFootball = !footballOnly;
+    for (const tr of table.querySelectorAll("tr")) {
+      if (tr.parentNode && (tr.parentNode as HTMLElement).rawTagName?.toLowerCase() === "thead") continue;
+      const cells = tr.childNodes.filter((n): n is HTMLElement => n instanceof HTMLElement && /^(td|th)$/i.test(n.rawTagName ?? ""));
+      if (!cells.length) continue;
+      const rowText = textOf(tr);
+      if (cells.length === 1 || cells.some((c) => Number(c.getAttribute("colspan") ?? 1) >= 2)) {
+        if (footballOnly) inFootball = /football/i.test(rowText);
+        continue;
+      }
+      if (!inFootball) continue;
+      let name = cleanName(textOf(cells[nameIdx]));
+      let title = cleanTitle(textOf(cells[titleIdx]));
+      let nameCell = cells[nameIdx];
+      if (!name || !title || !COACH_TITLE.test(title)) {
+        // No usable header: take the first cell that reads as a name and the next that reads as a coaching title.
+        const ni = cells.findIndex((c) => !!cleanName(textOf(c)));
+        const ti = ni < 0 ? -1 : cells.findIndex((c, i) => i > ni && COACH_TITLE.test(cleanTitle(textOf(c))));
+        if (ni < 0 || ti < 0) continue;
+        name = cleanName(textOf(cells[ni]));
+        title = cleanTitle(textOf(cells[ti]));
+        nameCell = cells[ni];
+      }
+      out.push({
+        name, title,
+        email: emailIn(tr),
+        phone: phoneIdx >= 0 && cells[phoneIdx] ? (textOf(cells[phoneIdx]).match(PHONE)?.[0] ?? "") : phoneIn(tr),
+        profileUrl: profileIn(nameCell ?? tr, base),
+        x: xIn(tr),
+      });
+    }
+  }
+  return out;
+}
+
+const CARD_SELECTORS = [
+  ".s-person-card", ".sidearm-roster-coach", ".sidearm-coaches-coach", ".sidearm-staff-member",
+  '[class*="person-card"]', '[class*="coach-card"]', '[class*="staff-card"]', '[class*="coaches-card"]',
+  '[class*="roster-staff"]', '[class*="staff-member"]', '[class*="coach-item"]', '[class*="staff-item"]',
+];
+
+function fromCards(root: HTMLElement, base: URL): RawCoach[] {
+  const seen = new Set<HTMLElement>();
+  const cards: HTMLElement[] = [];
+  for (const sel of CARD_SELECTORS) {
+    for (const el of root.querySelectorAll(sel)) {
+      if (seen.has(el)) continue;
+      seen.add(el);
+      cards.push(el);
+    }
+  }
+  // Keep the outermost match only.
+  const outer = cards.filter((el) => {
+    let p = el.parentNode as HTMLElement | null;
+    while (p) { if (seen.has(p)) return false; p = p.parentNode as HTMLElement | null; }
+    return true;
+  });
+  const out: RawCoach[] = [];
+  for (const card of outer) {
+    const nameEl =
+      card.querySelector('[class*="personal-single-line"]') ??
+      card.querySelector('[class*="name"]:not([class*="username"])') ??
+      card.querySelector("h2, h3, h4, h5, strong");
+    const titleEl =
+      card.querySelector('[class*="position"]') ??
+      card.querySelector('[class*="title"]:not([class*="name"])') ??
+      card.querySelector('[class*="role"], [class*="job"]');
+    const name = cleanName(textOf(nameEl));
+    let title = cleanTitle(textOf(titleEl));
+    if (title && name && title.includes(name)) title = cleanTitle(title.replace(name, ""));
+    if (!name || !title || !COACH_TITLE.test(title)) continue;
+    out.push({ name, title, email: emailIn(card), phone: phoneIn(card), profileUrl: profileIn(card, base), x: xIn(card) });
+  }
+  return out;
+}
+
+function fromJsonLd(root: HTMLElement): RawCoach[] {
+  const out: RawCoach[] = [];
+  const visit = (node: unknown) => {
+    if (!node || typeof node !== "object") return;
+    if (Array.isArray(node)) { node.forEach(visit); return; }
+    const o = node as Record<string, unknown>;
+    const type = Array.isArray(o["@type"]) ? (o["@type"] as unknown[]).join(" ") : String(o["@type"] ?? "");
+    if (/Person/.test(type) && typeof o.name === "string") {
+      const name = cleanName(o.name);
+      const title = cleanTitle(String(o.jobTitle ?? ""));
+      const email = String(o.email ?? "").replace(/^mailto:/i, "").toLowerCase();
+      if (name && title && COACH_TITLE.test(title)) out.push({ name, title, email: EMAIL.test(email) ? email : "", phone: String(o.telephone ?? "").match(PHONE)?.[0] ?? "", profileUrl: typeof o.url === "string" ? o.url : "", x: "" });
+    }
+    for (const v of Object.values(o)) if (v && typeof v === "object") visit(v);
+  };
+  for (const s of root.querySelectorAll('script[type="application/ld+json"]')) {
+    try { visit(JSON.parse(s.text)); } catch { /* ignore bad JSON */ }
+  }
+  return out;
+}
+
+/**
+ * Reads coaches from an official staff page. `footballOnly` is for whole-
+ * department staff directories: only rows under a Football heading count.
+ */
+export function extractCoaches(html: string, pageUrl: string, opts: { footballOnly?: boolean } = {}): FoundCoach[] {
+  const base = new URL(pageUrl);
+  const root = parse(html, { comment: false, blockTextElements: { script: true, style: false, noscript: false, pre: true } });
+  const raw = [...fromTables(root, base, !!opts.footballOnly), ...(opts.footballOnly ? [] : fromCards(root, base)), ...fromJsonLd(root)];
+  const byName = new Map<string, RawCoach>();
+  for (const r of raw) {
+    const key = r.name.toLowerCase().replace(/[^a-z]/g, "");
+    const prev = byName.get(key);
+    if (!prev) { byName.set(key, { ...r }); continue; }
+    prev.email ||= r.email;
+    prev.phone ||= r.phone;
+    prev.profileUrl ||= r.profileUrl;
+    prev.x ||= r.x;
+    if (r.title.length > prev.title.length && r.title.length < 120) prev.title = r.title;
+  }
+  return [...byName.values()].slice(0, 80).map((r) => ({
+    name: r.name,
+    title: r.title,
+    ...(r.email ? { email: r.email } : {}),
+    ...(r.phone ? { phone: r.phone } : {}),
+    ...(r.profileUrl ? { profileUrl: r.profileUrl } : {}),
+    ...(r.x ? { x: r.x } : {}),
+    roles: [],
+  }));
+}
+
+// ---------------------------------------------------------------------------
+// Who should this athlete email?
+// ---------------------------------------------------------------------------
+
+const POSITION_WORDS: Record<PositionGroup, RegExp | null> = {
+  QB: /quarterback|\bqbs?\b/i,
+  RB: /running back|\brbs?\b|backfield/i,
+  WR: /wide receiver|receivers|\bwrs?\b/i,
+  TE: /tight end|\btes?\b/i,
+  OL: /offensive line|\bo-?line\b|\bol\b|offensive tackles|offensive guards/i,
+  DL: /defensive line|\bd-?line\b|\bdl\b|defensive tackles|defensive ends|defensive front|\bedge\b|interior/i,
+  LB: /linebacker|\blbs?\b/i,
+  CB: /cornerback|corners|defensive backs|\bdbs?\b|secondary|nickel/i,
+  S: /safet(?:y|ies)|defensive backs|\bdbs?\b|secondary/i,
+  SPEC: /special teams|kickers|punters|specialists|long snap/i,
+  ATH: null,
+};
+const OFFENSE: PositionGroup[] = ["QB", "RB", "WR", "TE", "OL"];
+const DEFENSE: PositionGroup[] = ["DL", "LB", "CB", "S"];
+const SUPPORT = /graduate assistant|\bg\.?a\.?\b|analyst|quality control|intern|student assistant|volunteer/i;
+const RECRUITING = /recruiting|player personnel|high school relations|personnel director|director of personnel/i;
+const HEAD = /\bhead (?:football )?coach\b/i;
+const NOT_HEAD = /(assistant|associate|deputy) head coach/i;
+
+/** Adds roles and orders coaches: head coach, position coach, recruiting, coordinator, everyone else. */
+export function rankCoaches(coaches: FoundCoach[], position: string): { coaches: FoundCoach[]; bestIndex: number | null } {
+  const group = position ? statGroupFor(position) : "ATH";
+  const words = POSITION_WORDS[group];
+  const side = OFFENSE.includes(group) ? /offensive coordinator/i : DEFENSE.includes(group) ? /defensive coordinator/i : group === "SPEC" ? /special teams coordinator/i : null;
+  const withRoles = coaches.map((c) => {
+    const roles: CoachRole[] = [];
+    if (HEAD.test(c.title) && !NOT_HEAD.test(c.title)) roles.push("head");
+    if (words && words.test(c.title) && !/strength|nutrition|equipment|video|operations/i.test(c.title)) roles.push("position");
+    if (side && side.test(c.title)) roles.push("coordinator");
+    if (RECRUITING.test(c.title)) roles.push("recruiting");
+    return { ...c, roles };
+  });
+  // Full-time position coaches beat graduate assistants and analysts.
+  if (withRoles.some((c) => c.roles.includes("position") && !SUPPORT.test(c.title))) {
+    for (const c of withRoles) if (SUPPORT.test(c.title)) c.roles = c.roles.filter((r) => r !== "position");
+  }
+  const weight = (c: FoundCoach) =>
+    c.roles.includes("head") ? 0 : c.roles.includes("position") ? 1 : c.roles.includes("recruiting") ? 2 : c.roles.includes("coordinator") ? 3 : SUPPORT.test(c.title) ? 5 : 4;
+  const ordered = withRoles.map((c, i) => ({ c, i })).sort((a, b) => weight(a.c) - weight(b.c) || a.i - b.i).map((x) => x.c);
+  // Best first email: position coach, then an on-field recruiting coordinator,
+  // then any recruiting staffer, then the side's coordinator, then the head coach.
+  const preferences: ((c: FoundCoach) => boolean)[] = [
+    (c) => c.roles.includes("position"),
+    (c) => c.roles.includes("recruiting") && /coach|coordinator/i.test(c.title),
+    (c) => c.roles.includes("recruiting"),
+    (c) => c.roles.includes("coordinator"),
+    (c) => c.roles.includes("head"),
+  ];
+  for (const test of preferences) {
+    const i = ordered.findIndex(test);
+    if (i >= 0) return { coaches: ordered, bestIndex: i };
+  }
+  return { coaches: ordered, bestIndex: null };
+}

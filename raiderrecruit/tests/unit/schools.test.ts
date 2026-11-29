@@ -1,0 +1,167 @@
+import { describe, expect, it } from "vitest";
+import { lookupSchool, staffPageCandidates, type Fetcher } from "@/lib/schools/lookup.server";
+import { cleanName, decodeCfEmail, divisionFrom, extractCoaches, extractInfobox, isProgramTitle, locationFrom, rankCoaches, safeUrl, universityFromIntro, websiteFrom } from "@/lib/schools/parse";
+
+// Fictional fixtures shaped like real pages. No real coaches.
+const WIKITEXT = `{{Short description|College football team}}
+{{Infobox NCAA football school
+| name = Sample State Mustangs football
+| logo = Sample logo.svg
+| current = 2026 Sample State Mustangs football team
+| head_coach = [[Pat Example]]<ref>{{cite web|url=https://x.example|title=Hire}}</ref>
+| hc_start = 2023
+| stadium = [[Example Field]]
+| location = [[Lubbock, Texas]], U.S.
+| ncaa_division = [[NCAA Division I|Division I]]
+| ncaa_subdivision = [[NCAA Division I Football Bowl Subdivision|FBS]]
+| conference = [[Big 12 Conference|Big 12]]
+| past_conferences = [[Southwest Conference|SWC]] (1956–1995)
+| website = {{URL|samplestate.example.com/sports/football}}
+}}
+The '''Sample State Mustangs football''' program represents Sample State University.`;
+
+const SIDEARM_TABLE = `<html><body>
+<table class="sidearm-table">
+ <thead><tr><th>Name</th><th>Title</th><th>Phone</th><th>Email</th></tr></thead>
+ <tbody>
+  <tr><th scope="row"><a href="/sports/football/roster/coaches/pat-example/1">Pat Example</a></th><td>Head Coach</td><td>806-555-0100</td><td><a href="mailto:pat.example@samplestate.example">Email</a></td></tr>
+  <tr><th scope="row"><a href="/sports/football/roster/coaches/jo-sample/2">Jo Sample</a></th><td>Wide Receivers</td><td></td><td><a href="mailto:jo.sample@samplestate.example">Email</a></td></tr>
+  <tr><th scope="row"><a href="/coaches/3">Chris Demo</a></th><td>Offensive Coordinator / Quarterbacks</td><td></td><td></td></tr>
+  <tr><th scope="row">Lee Placeholder</th><td>Assistant Head Coach / Recruiting Coordinator / Safeties</td><td></td><td><a href="/cdn-cgi/l/email-protection#${cfEncode("lee@samplestate.example")}">[email protected]</a></td></tr>
+  <tr><th scope="row">Sam Analyst</th><td>Offensive Analyst - Wide Receivers</td><td></td><td></td></tr>
+  <tr><th scope="row">Morgan Ops</th><td>Director of Recruiting Operations</td><td></td><td></td></tr>
+ </tbody>
+</table></body></html>`;
+
+const CARDS = `<div class="roster">
+ <div class="s-person-card"><a href="/sports/football/roster/coaches/alex-card/9"><h3 class="s-person-details__personal-single-line">Alex Card</h3></a>
+  <div class="s-person-details__position">Defensive Line</div><a href="https://x.com/CoachCardEx">X</a></div>
+ <div class="s-person-card"><h3 class="s-person-details__personal-single-line">Riley Example</h3><div class="s-person-details__position">Linebackers</div></div>
+</div>`;
+
+const DIRECTORY = `<table><tbody>
+ <tr><th colspan="4">Baseball</th></tr>
+ <tr><td>Bo Diamond</td><td>Head Coach</td><td>bo@x.example</td><td></td></tr>
+ <tr><th colspan="4">Football</th></tr>
+ <tr><td>Jamie Gridiron</td><td>Head Coach</td><td>jamie@x.example</td><td></td></tr>
+ <tr><td>Taylor Endzone</td><td>Defensive Backs</td><td>taylor@x.example</td><td></td></tr>
+ <tr><th colspan="4">Golf</th></tr>
+ <tr><td>Par Putter</td><td>Head Coach</td><td></td><td></td></tr>
+</tbody></table>`;
+
+function cfEncode(email: string): string {
+  const key = 0x2a;
+  return key.toString(16) + [...email].map((ch) => (ch.charCodeAt(0) ^ key).toString(16).padStart(2, "0")).join("");
+}
+
+describe("wikipedia parsing", () => {
+  const box = extractInfobox(WIKITEXT);
+  it("reads infobox fields", () => {
+    expect(box.head_coach).toContain("Pat Example");
+    expect(websiteFrom(box.website)).toBe("https://samplestate.example.com/sports/football");
+    expect(divisionFrom(box)).toBe("FBS");
+    expect(locationFrom(box.location)).toEqual({ city: "Lubbock", state: "TX" });
+  });
+  it("finds the university in the intro", () => {
+    expect(universityFromIntro("The Sample State Mustangs football program represents Sample State University. They play in the Big 12.")).toBe("Sample State University");
+    expect(universityFromIntro("The Example Longhorns football program represents the University of Example at Austin in college football.")).toBe("University of Example at Austin");
+  });
+  it("maps divisions", () => {
+    expect(divisionFrom({ ncaa_division: "[[NCAA Division III|Division III]]" })).toBe("D3");
+    expect(divisionFrom({ ncaa_division: "Division II" })).toBe("D2");
+    expect(divisionFrom({ association: "[[National Association of Intercollegiate Athletics|NAIA]]" })).toBe("NAIA");
+    expect(divisionFrom({ conference: "[[Southwest Junior College Football Conference|SWJCFC]]", association: "NJCAA" })).toBe("JUCO");
+    expect(divisionFrom({ ncaa_division: "Division I", conference: "[[Southland Conference]]" })).toBe("FCS");
+    expect(divisionFrom({})).toBeNull();
+  });
+  it("keeps program articles only", () => {
+    expect(isProgramTitle("Sample State Mustangs football")).toBe(true);
+    expect(isProgramTitle("2025 Sample State Mustangs football team")).toBe(false);
+    expect(isProgramTitle("List of Sample State Mustangs football seasons")).toBe(false);
+    expect(isProgramTitle("Sample Bowl")).toBe(false);
+  });
+  it("only allows public web addresses", () => {
+    expect(safeUrl("https://samplestate.example.com")).not.toBeNull();
+    expect(safeUrl("http://127.0.0.1/admin")).toBeNull();
+    expect(safeUrl("http://localhost:3000")).toBeNull();
+    expect(safeUrl("file:///etc/passwd")).toBeNull();
+  });
+});
+
+describe("staff page parsing", () => {
+  it("reads a Sidearm-style coaches table", () => {
+    const coaches = extractCoaches(SIDEARM_TABLE, "https://samplestate.example.com/sports/football/coaches");
+    expect(coaches.map((c) => c.name)).toEqual(["Pat Example", "Jo Sample", "Chris Demo", "Lee Placeholder", "Sam Analyst", "Morgan Ops"]);
+    expect(coaches[0]).toMatchObject({ title: "Head Coach", email: "pat.example@samplestate.example", phone: "806-555-0100", profileUrl: "https://samplestate.example.com/sports/football/roster/coaches/pat-example/1" });
+    expect(coaches[2]!.email).toBeUndefined(); // never guessed
+    expect(coaches[3]!.email).toBe("lee@samplestate.example"); // decoded, it was on the page
+  });
+  it("reads person cards", () => {
+    const coaches = extractCoaches(CARDS, "https://samplestate.example.com/sports/football/roster");
+    expect(coaches).toHaveLength(2);
+    expect(coaches[0]).toMatchObject({ name: "Alex Card", title: "Defensive Line", x: "CoachCardEx" });
+  });
+  it("keeps only the football section of a staff directory", () => {
+    const coaches = extractCoaches(DIRECTORY, "https://x.example/staff-directory", { footballOnly: true });
+    expect(coaches.map((c) => c.name)).toEqual(["Jamie Gridiron", "Taylor Endzone"]);
+    expect(coaches[1]!.email).toBe("taylor@x.example");
+  });
+  it("cleans names", () => {
+    expect(cleanName("Coach Pat Example")).toBe("Pat Example");
+    expect(cleanName("Example, Pat")).toBe("Pat Example");
+    expect(cleanName("Full Bio")).toBe("");
+    expect(cleanName("Name")).toBe("");
+    expect(decodeCfEmail(cfEncode("a@b.example"))).toBe("a@b.example");
+  });
+});
+
+describe("who to email", () => {
+  const coaches = extractCoaches(SIDEARM_TABLE, "https://samplestate.example.com/sports/football/coaches");
+  it("picks the full-time position coach for a WR", () => {
+    const r = rankCoaches(coaches, "WR");
+    expect(r.coaches[r.bestIndex!]!.name).toBe("Jo Sample");
+    expect(r.coaches[0]!.roles).toContain("head");
+    expect(r.coaches.find((c) => c.name === "Sam Analyst")!.roles).not.toContain("position");
+  });
+  it("uses the safeties coach for a S and flags the recruiting coordinator", () => {
+    const r = rankCoaches(coaches, "S");
+    expect(r.coaches[r.bestIndex!]!.name).toBe("Lee Placeholder");
+    expect(r.coaches.find((c) => c.name === "Lee Placeholder")!.roles).toEqual(expect.arrayContaining(["position", "recruiting"]));
+    expect(r.coaches.find((c) => c.name === "Lee Placeholder")!.roles).not.toContain("head");
+  });
+  it("falls back to the recruiting coordinator when no position coach is listed", () => {
+    const r = rankCoaches(coaches, "K");
+    expect(r.coaches[r.bestIndex!]!.name).toBe("Lee Placeholder");
+  });
+});
+
+describe("lookupSchool", () => {
+  const fake: Fetcher = async (url) => {
+    const json = (v: unknown) => ({ ok: true, status: 200, url, text: JSON.stringify(v) });
+    if (url.includes("list=search")) return json({ query: { search: [{ title: "2026 Sample State Mustangs football team" }, { title: "Sample State Mustangs football" }, { title: "Other Sample Owls football" }] } });
+    if (url.includes("prop=revisions")) return json({ query: { pages: [{ title: "Sample State Mustangs football", extract: "The Sample State Mustangs football program represents Sample State University.", pageprops: { wikibase_item: "Q1" }, revisions: [{ slots: { main: { content: WIKITEXT } } }] }] } });
+    if (url === "https://samplestate.example.com/sports/football/coaches") return { ok: true, status: 200, url, text: SIDEARM_TABLE };
+    return { ok: false, status: 404, url, text: "" };
+  };
+  it("finds the program, the official staff page and the best coach", async () => {
+    const r = await lookupSchool({ query: "sample state", position: "WR", today: "2026-11-29" }, fake);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.school).toMatchObject({ name: "Sample State University", division: "FBS", conference: "Big 12", city: "Lubbock", state: "TX" });
+    expect(r.coaches[r.bestIndex!]!.name).toBe("Jo Sample");
+    expect(r.sources.map((s) => s.label)).toEqual(["Wikipedia", "Official staff page"]);
+    expect(r.candidates.map((c) => c.title)).toEqual(["Other Sample Owls football"]);
+    expect(r.notes).toEqual([]);
+  });
+  it("says so when the staff page can't be read, and never invents contacts", async () => {
+    const noStaff: Fetcher = async (url) => (url.includes("samplestate") ? { ok: false, status: 403, url, text: "" } : fake(url));
+    const r = await lookupSchool({ query: "sample state", position: "WR", today: "2026-11-29" }, noStaff);
+    if (!r.ok) throw new Error("expected ok");
+    expect(r.coaches).toEqual([{ name: "Pat Example", title: "Head Coach (from Wikipedia)", roles: ["head"] }]);
+    expect(r.notes[0]).toMatch(/couldn't read the coaching staff/);
+  });
+  it("tries the common staff page addresses", () => {
+    expect(staffPageCandidates("https://samplestate.example.com/sports/football").map((c) => c.url)[0]).toBe("https://samplestate.example.com/sports/football/coaches");
+    expect(staffPageCandidates("ftp://nope")).toEqual([]);
+  });
+});

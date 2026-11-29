@@ -142,10 +142,28 @@ function EmailWizard({ initialTemplate, initialContact, onExit }: { initialTempl
   const [templateId, setTemplateId] = useState<EmailTemplateId>(initialTemplate ?? "intro");
   const template = getTemplate(templateId, state.templateOverrides);
   const preselected = initialContact && contacts.some((c) => c.id === initialContact && checkRecipient(c, templateId, state.emails, today).level !== "block") ? [initialContact] : [];
-  const needsDetails = (id: EmailTemplateId) => getTemplate(id).extras.length > 0;
-  const [step, setStep] = useState<Step>(initialTemplate ? (preselected.length ? (needsDetails(initialTemplate) ? "details" : "review") : "schools") : "type");
+  const needsDetails = (id: EmailTemplateId) => getTemplate(id).extras.some((f) => !f.perSchool);
+  const needsRequiredDetails = (id: EmailTemplateId) => getTemplate(id).extras.some((f) => !f.perSchool && f.required);
+  // Links from Home go straight to review unless the email needs a required detail.
+  const [step, setStep] = useState<Step>(initialTemplate ? (preselected.length ? (needsRequiredDetails(initialTemplate) ? "details" : "review") : "schools") : "type");
   const [selected, setSelected] = useState<string[]>(preselected);
-  const [extras, setExtras] = useState<Record<string, string>>({});
+  const rememberKey = `raiderrecruit.emailDetails.${athlete.id}`;
+  const [extras, setExtras] = useState<Record<string, string>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(rememberKey) ?? "{}") as Record<string, string>;
+    } catch {
+      return {};
+    }
+  });
+  const [perSchool, setPerSchool] = useState<Record<string, Record<string, string>>>({});
+  const remember = () => {
+    const keep = Object.fromEntries(TEMPLATES.flatMap((t) => t.extras).filter((f) => f.remember && extras[f.key]).map((f) => [f.key, extras[f.key]!]));
+    try {
+      localStorage.setItem(rememberKey, JSON.stringify(keep));
+    } catch {
+      // ignore
+    }
+  };
   const [academics, setAcademics] = useState(!!template.academicDefault);
   const [edits, setEdits] = useState<Record<string, { subject: string; body: string }>>({});
   const [index, setIndex] = useState(0);
@@ -159,10 +177,14 @@ function EmailWizard({ initialTemplate, initialContact, onExit }: { initialTempl
 
   const draftFor = (cid: string) => {
     const contact = contacts.find((c) => c.id === cid)!;
-    const r = renderTemplate(template, { athlete, contact, athleteEmail: user.email, coordinatorName: "Demo Coordinator", includeAcademics: academics, extras });
+    const r = renderTemplate(template, { athlete, contact, athleteEmail: user.email, coordinatorName: "Demo Coordinator", includeAcademics: academics, extras: { ...extras, ...(perSchool[cid] ?? {}) } });
     const subject = edits[cid]?.subject ?? r.subject;
     const body = edits[cid]?.body ?? r.body;
-    const blocking = r.missingRequired.length ? `Add: ${r.missingRequired.map(variableLabel).join(", ")}` : validateDraft(subject, body);
+    const blocking = r.missingRequired.length
+      ? r.missingRequired.includes("why")
+        ? `Tell ${contact.schoolName} why them. One real reason is what makes a coach keep reading.`
+        : `Add: ${r.missingRequired.map(variableLabel).join(", ")}`
+      : validateDraft(subject, body);
     return { contact, r, subject, body, blocking };
   };
 
@@ -282,7 +304,7 @@ function EmailWizard({ initialTemplate, initialContact, onExit }: { initialTempl
         <>
           <h1 className="display-lg mb-6 text-ink">A few details</h1>
           <div className="space-y-4">
-            {template.extras.map((f) => (
+            {template.extras.filter((f) => !f.perSchool).map((f) => (
               <label key={f.key} className="block">
                 <span className="mb-1.5 block font-semibold text-ink">{f.label}{f.required ? "" : <span className="font-normal text-subtle"> (optional)</span>}</span>
                 {f.multiline ? (
@@ -293,7 +315,7 @@ function EmailWizard({ initialTemplate, initialContact, onExit }: { initialTempl
               </label>
             ))}
           </div>
-          <Pill className="mt-6 w-full" disabled={template.extras.some((f) => f.required && !(extras[f.key] ?? "").trim())} onClick={() => setStep("review")}>Next</Pill>
+          <Pill className="mt-6 w-full" disabled={template.extras.some((f) => !f.perSchool && f.required && !(extras[f.key] ?? "").trim())} onClick={() => { remember(); setStep("review"); }}>Next</Pill>
         </>
       ) : null}
 
@@ -317,15 +339,47 @@ function EmailWizard({ initialTemplate, initialContact, onExit }: { initialTempl
           <div data-testid="draft-card">
             <p className="text-sm font-semibold text-muted">{index + 1} of {selected.length}{needsApproval(settings, templateId) ? " · Coach will check it" : ""}</p>
             <h1 className="display-lg mb-4 text-ink">{d.contact.schoolName}</h1>
+            {template.extras.filter((f) => f.perSchool).map((f) => (
+              <label key={f.key} className="mb-4 block rounded-2xl bg-primary-soft p-4">
+                <span className="block font-display text-lg font-bold uppercase text-primary-soft-fg">Why {d.contact.schoolName}?{f.required ? "" : <span className="font-sans text-sm font-semibold normal-case opacity-70"> (optional)</span>}</span>
+                <span className="mb-2 block text-sm text-primary-soft-fg/80">One real reason, in your words. This is what makes your email different from everyone else&apos;s.</span>
+                <textarea
+                  id={`why-${cid}`}
+                  rows={2}
+                  value={perSchool[cid]?.[f.key] ?? ""}
+                  placeholder={f.placeholder}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setPerSchool((x) => ({ ...x, [cid]: { ...(x[cid] ?? {}), [f.key]: v } }));
+                    setEdits((x) => { const n = { ...x }; delete n[cid]; return n; });
+                  }}
+                  className="w-full rounded-xl bg-surface p-3 text-base text-ink placeholder:text-subtle focus:outline-none focus:ring-2 focus:ring-ring"
+                />
+              </label>
+            ))}
             <div className="overflow-hidden rounded-2xl bg-surface-2">
               <p className="border-b border-line px-4 py-3 text-sm text-muted">To <span className="font-semibold text-ink">{d.contact.coachName}</span> <span className="text-[0.75rem]">(sample)</span></p>
               <input aria-label="Subject" value={d.subject} onChange={(e) => setEdits((x) => ({ ...x, [cid]: { subject: e.target.value, body: d.body } }))} className="w-full border-b border-line bg-transparent px-4 py-3 font-semibold text-ink focus:outline-none" />
               <textarea aria-label="Message" value={d.body} rows={Math.min(18, d.body.split("\n").length + 1)} onChange={(e) => setEdits((x) => ({ ...x, [cid]: { subject: d.subject, body: e.target.value } }))} className="w-full resize-y bg-transparent px-4 py-3 text-[0.9375rem] leading-relaxed text-ink focus:outline-none" />
             </div>
+            {template.extras.some((f) => f.remember) ? (
+              <details className="mt-3 rounded-2xl bg-surface-2 px-4 py-3" open={!extras.clipTime && !extras.clipPlay}>
+                <summary className="cursor-pointer font-semibold text-ink">Your best play</summary>
+                <div className="mt-3 grid gap-2 sm:grid-cols-[120px_1fr]">
+                  {template.extras.filter((f) => f.remember).map((f) => (
+                    <input key={f.key} aria-label={f.label} value={extras[f.key] ?? ""} placeholder={f.placeholder}
+                      onChange={(e) => { const v = e.target.value; setExtras((x) => ({ ...x, [f.key]: v })); setEdits({}); }}
+                      onBlur={remember}
+                      className="h-12 rounded-xl bg-surface px-3 text-base text-ink placeholder:text-subtle focus:outline-none focus:ring-2 focus:ring-ring" />
+                  ))}
+                </div>
+              </details>
+            ) : null}
             <div className="mt-3">
               <Switch label="Add my GPA & test scores" description={<span className="inline-flex items-center gap-1"><Lock className="size-3" aria-hidden />Private unless you turn this on</span>} checked={academics} onChange={setAcademics} />
             </div>
-            {d.r.missingRecommended.includes("filmUrl") ? <p className="mt-3 text-sm text-warning">Tip: add your Hudl link in <Link href="/athlete/profile#recruiting" className="font-semibold underline">your profile</Link>.</p> : null}
+            {d.r.missingRecommended.includes("filmUrl") ? <p className="mt-3 text-sm text-warning">Coaches open film first. Add your Hudl link in <Link href="/athlete/profile#recruiting" className="font-semibold underline">your profile</Link>.</p> : null}
+            {!d.r.missingRecommended.includes("filmUrl") && d.r.missingRecommended.includes("hook") ? <p className="mt-3 text-sm text-warning">Tip: tell them your best play&apos;s time so they start there.</p> : null}
             {d.blocking ? <p className="mt-3 text-sm font-semibold text-danger">{d.blocking}</p> : null}
             {error ? <p role="alert" className="mt-3 text-sm font-semibold text-danger">{error}</p> : null}
             <div className="mt-6 flex flex-col gap-3">
