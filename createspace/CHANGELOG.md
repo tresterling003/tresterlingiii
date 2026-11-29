@@ -2,6 +2,11 @@
 
 All notable changes to CreateSpace. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.6.0] Color Studio (2026-11-29)
+
+### Added
+- **Color Studio** (Beta): harmony palettes with locks, tints & shades, color names, format copying, color-blindness preview, code/PNG export; Gradient Maker; WCAG contrast checker with fixes; palette from image; saved palettes; save images to My Projects.
+
 ## [0.5.0] Content Calendar (2026-11-28)
 
 ### Added

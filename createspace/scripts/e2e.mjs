@@ -62,8 +62,8 @@ async function run({ label, ...ctxOptions }) {
 
   // ---- Every unbuilt tool is clearly labelled; the one working tool says Beta
   const badges = await page.locator('main ul[aria-label="All tools"] > li[data-tool]', { hasText: /Coming soon|In development/ }).count();
-  assert.equal(badges, 12, 'every unbuilt tool shows Coming soon / In development');
-  for (const id of ['business-dashboard', 'background-remover', 'content-calendar']) assert.match(await page.locator(`li[data-tool="${id}"]`).innerText(), /Beta/);
+  assert.equal(badges, 11, 'every unbuilt tool shows Coming soon / In development');
+  for (const id of ['business-dashboard', 'color-studio', 'background-remover', 'content-calendar']) assert.match(await page.locator(`li[data-tool="${id}"]`).innerText(), /Beta/);
   await expectCount(page.getByText(/^Available$/), 0);
   check('unfinished tools labelled Coming soon; working tools labelled Beta');
 
@@ -207,12 +207,12 @@ async function run({ label, ...ctxOptions }) {
   check('category search, tool page, breadcrumb and tool-page bookmark work');
 
   // ---- Every registered tool page renders (and says it isn't available)
-  for (const id of ['color-studio', 'canvas-resizer', 'storyboard-studio', 'character-vault', 'pose-challenge', 'creative-challenge',
+  for (const id of ['canvas-resizer', 'storyboard-studio', 'character-vault', 'pose-challenge', 'creative-challenge',
     'teleprompter', 'focus-room', 'brain-dump', 'deadline-tracker', 'rate-calculator', 'invoice-maker']) {
     await page.goto(`${URL}/tools/${id}`);
     await page.getByText(/isn’t available yet/).waitFor();
   }
-  check('all 12 unbuilt tool pages render with a clear "not available yet" notice');
+  check('all 11 unbuilt tool pages render with a clear "not available yet" notice');
 
   // ---- Suggest a tool / Projects without cloud storage: explain instead of pretending to work
   await page.goto(URL + '/');

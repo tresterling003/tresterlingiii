@@ -9,9 +9,20 @@ export interface Update {
   highlights: string[];
 }
 
-export const APP_VERSION = '0.5.0';
+export const APP_VERSION = '0.6.0';
 
 export const UPDATES: Update[] = [
+  {
+    version: '0.6.0',
+    title: 'Color Studio',
+    date: '2026-11-29',
+    highlights: [
+      'Color Studio: palettes from color harmonies, with locks and tints & shades',
+      'Gradient Maker with CSS and PNG export at social-media sizes',
+      'Contrast checker (WCAG) with one-click readable fixes',
+      'Pull a palette from any image; save palettes to your account',
+    ],
+  },
   {
     version: '0.5.0',
     title: 'Content Calendar',

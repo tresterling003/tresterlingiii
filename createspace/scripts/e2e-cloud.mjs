@@ -373,6 +373,63 @@ async function run(label, viewport) {
   await stranger2.close();
   check('month navigation, CSV export, delete; calendars are private to each person');
 
+  // ---------------- Color Studio ----------------
+  await page.goto(URL + '/tools/color-studio');
+  const swatches = page.locator('ul[aria-label="Palette colors"] > li');
+  await expectCount(swatches, 5);
+  const hexes = () => page.locator('ul[aria-label="Palette colors"] > li > button:first-child').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label').match(/#[0-9A-F]{6}/)[0]));
+  const before = await hexes();
+  await page.getByRole('button', { name: 'Lock color 1' }).click();
+  await page.getByRole('button', { name: 'Generate' }).click();
+  const after = await hexes();
+  assert.equal(after[0], before[0], 'locked color kept');
+  assert.notDeepEqual(after.slice(1), before.slice(1), 'others regenerate');
+  await page.getByLabel('Hex for color 1').fill('#3778E0');
+  assert.equal((await hexes())[0], '#3778E0');
+  await page.getByRole('button', { name: /^Copy 500/ }).click();
+  await page.getByText(/^Copied #/).waitFor();
+  await page.getByRole('button', { name: 'Add a color' }).click();
+  await expectCount(swatches, 6);
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByLabel('Palette name').fill('Ocean brand');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByText('Saved to your account').waitFor();
+  await page.getByRole('button', { name: 'PNG' }).click();
+  await page.getByText('Downloaded palette.png').waitFor();
+  await shot(page, '10-color-palette');
+  check('Color Studio: generate with locks, edit hex, copy shades, add color, save palette, PNG');
+
+  await page.getByRole('tab', { name: 'Contrast' }).click();
+  await page.getByLabel('Text hex').fill('#777777');
+  await page.getByLabel('Background hex').fill('#FFFFFF');
+  assert.equal(await page.getByTestId('contrast-ratio').innerText(), '4.48');
+  await page.getByRole('button', { name: /^Use #[0-9A-F]{6}$/ }).click();
+  const fixed = Number(await page.getByTestId('contrast-ratio').innerText());
+  assert.ok(fixed >= 4.5, `fixed contrast ${fixed}`);
+  check('contrast checker computes WCAG ratio and fixes failing text color');
+
+  await page.getByRole('tab', { name: 'Gradient' }).click();
+  await page.getByRole('radio', { name: 'conic' }).click();
+  await page.getByRole('button', { name: 'Add a stop' }).click();
+  await expectCount(page.locator('ul[aria-label="Stops"] > li'), 3);
+  assert.match(await page.getByLabel('Gradient CSS').innerText(), /conic-gradient\(from 135deg at center, #[0-9a-f]{6} 0%, #[0-9a-f]{6} 50%, #[0-9a-f]{6} 100%\)/);
+  await page.getByRole('button', { name: 'Download PNG' }).click();
+  await page.getByText('Downloaded gradient-1920x1080.png').waitFor();
+  assert.ok((await page.evaluate(() => window.__downloads.at(-1))).size > 1000);
+  check('gradient maker: type, stops, CSS and PNG export');
+
+  await page.getByRole('tab', { name: 'From image' }).click();
+  const img = Buffer.from((await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 60; c.height = 40; const x = c.getContext('2d'); x.fillStyle = '#1f4fd8'; x.fillRect(0, 0, 60, 30); x.fillStyle = '#ffd700'; x.fillRect(0, 30, 60, 10); return c.toDataURL('image/png'); })).split(',')[1], 'base64');
+  await page.getByTestId('palette-image-input').setInputFiles({ name: 'flag.png', mimeType: 'image/png', buffer: img });
+  await page.locator('ul[aria-label="Colors found"] > li', { hasText: '#1F4FD8' }).waitFor();
+  await page.getByRole('button', { name: 'Use as palette' }).click();
+  await page.locator('ul[aria-label="Palette colors"] > li', { hasText: '#1F4FD8' }).waitFor();
+  await page.getByRole('tab', { name: /Saved/ }).click();
+  await page.getByRole('button', { name: 'Open Ocean brand' }).waitFor();
+  await page.getByRole('button', { name: 'Delete Ocean brand' }).click();
+  await page.getByText('No saved palettes yet').waitFor();
+  check('palette from image; saved palettes open and delete');
+
   // ---------------- Background Remover ----------------
   await page.goto(URL + '/tools/background-remover');
   await page.getByRole('heading', { name: 'Drop an image here' }).waitFor();

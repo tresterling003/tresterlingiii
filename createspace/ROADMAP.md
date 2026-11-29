@@ -41,7 +41,7 @@ Each task is built, tested and approved before the next starts.
 
 | # | Tool | Category | Status |
 |---|---|---|---|
-| 1 | Color Studio (includes Gradient Maker) | Creative | Coming soon |
+| 1 | Color Studio (includes Gradient Maker) | Creative | **Beta (working)** |
 | 2 | Canvas Resizer | Creative | Coming soon |
 | 3 | Storyboard Studio | Creative | Coming soon |
 | 4 | Character Vault *(tentative)* | Creative | Coming soon |

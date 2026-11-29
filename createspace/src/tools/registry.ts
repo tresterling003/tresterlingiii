@@ -48,8 +48,9 @@ const tools = [
     category: 'creative',
     icon: Palette,
     accent: '#E4572E',
-    keywords: ['palette', 'gradient', 'gradient maker', 'hex', 'rgb', 'hsl', 'swatch', 'contrast', 'color picker', 'colour'],
-    status: 'coming-soon',
+    keywords: ['palette', 'gradient', 'gradient maker', 'hex', 'rgb', 'hsl', 'oklch', 'swatch', 'contrast', 'wcag', 'color picker', 'colour', 'harmony', 'color blind', 'extract'],
+    status: 'beta',
+    workspace: lazy(() => import('./color-studio/ColorStudio')),
     plannedFeatures: [
       'Generate and lock palettes',
       'Gradient Maker with CSS export',

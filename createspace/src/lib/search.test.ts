@@ -68,7 +68,7 @@ describe('registry', () => {
   it('only tools that are actually built are marked usable', () => {
     expect(TOOLS).toHaveLength(15);
     const usable = TOOLS.filter((t) => t.status === 'beta' || t.status === 'available');
-    const built = ['business-dashboard', 'background-remover', 'content-calendar'];
+    const built = ['business-dashboard', 'color-studio', 'background-remover', 'content-calendar'];
     expect(usable.map((t) => t.id)).toEqual(built);
     expect(TOOLS.filter((t) => t.workspace).map((t) => t.id)).toEqual(built);
   });
