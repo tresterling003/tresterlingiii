@@ -197,7 +197,9 @@ const EMAIL = /^[^\s@<>()"',;:]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/i;
 const PHONE = /(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}/;
 // Staff titles. Position words only in the plural/unit form coaches use ("Defensive Line", "Cornerbacks"),
 // so player cards ("Defensive Lineman", "Wide Receiver") on roster pages are not read as staff.
-const COACH_TITLE = /coach|coordinator|director|recruit|analyst|quality control|assistant|personnel|operations|strength|special teams|graduate|chief of staff|general manager|\b(?:line|backs|receivers|ends|linebackers|safeties|corners|cornerbacks|secondary|quarterbacks|specialists|wrs|dbs|lbs|rbs|qbs|tes)\b/i;
+const COACH_TITLE = /coach|coordinator|director|recruit|analyst|quality control|assistant|personnel|operations|strength|special teams|graduate|chief of staff|general manager|\b(?:line|backs|receivers|ends|linebackers|safeties|corners|cornerbacks|secondary|quarterbacks|specialists)\b/i;
+/** Player bio details: a card with these is a player, not staff. */
+const PLAYER_CARD = /\b(height|weight|hometown|academic year|last school)\b|\d+'\s*\d+(?:"|'')|\d+\s*lbs\b/i;
 const NOT_A_NAME = /\b(coach(es|ing)?|staff|email|phone|name|title|position|directory|roster|football|view|bio|more|full|biography|contact|schedule|news|line|lines|coordinator|assistant|associate|special|teams?|offensive|defensive|offense|defense|director|backs|receivers|ends|safeties|quarterbacks|linebackers|cornerbacks|secondary|recruiting|operations|analyst|strength|conditioning|graduate|head|manager|video|equipment|personnel|player|development|sports|athletics|university|college|department|administration|support|trainer|nutrition|scouting|game|passing|run|kickers|specialists)\b/i;
 
 /** Decodes Cloudflare's "email protection" encoding (the address is on the page, just obfuscated). */
@@ -285,8 +287,8 @@ export function cleanName(raw: string): string {
 }
 
 function cleanTitle(raw: string): string {
-  const s = raw.replace(/\s+/g, " ").replace(/^[\s,|•·-]+|[\s,|•·-]+$/g, "").trim();
-  return s.length >= 3 && s.length <= 140 && /[a-z]/i.test(s) && !s.includes("@") ? s : "";
+  const s = raw.replace(/\s+/g, " ").replace(/\s*[/|,–-]\s*football$/i, "").replace(/^[\s,|•·-]+|[\s,|•·-]+$/g, "").trim();
+  return s.length >= 3 && s.length <= 100 && /[a-z]/i.test(s) && !s.includes("@") && !PLAYER_CARD.test(s) ? s : "";
 }
 
 interface RawCoach { name: string; title: string; email: string; phone: string; profileUrl: string; x: string }
@@ -367,7 +369,8 @@ function fromCards(root: HTMLElement, base: URL): RawCoach[] {
     const nameEl = card.querySelectorAll('[class*="personal-single-line"], [class*="name"]:not([class*="username"]), .card-title, h2, h3, h4, h5, strong, a')
       .find((el) => !!cleanName(textOf(el)));
     const name = cleanName(textOf(nameEl));
-    const titleEl = card.querySelectorAll('[class*="position"]:not([class*="position-relative"]):not([class*="position-absolute"]), [class*="title"], [class*="role"], [class*="job"], .card-text, p, span, div')
+    if (PLAYER_CARD.test(textOf(card))) continue;
+    const titleEl = card.querySelectorAll('[class*="position"]:not([class*="position-relative"]):not([class*="position-absolute"]), [class*="title"], [class*="role"], [class*="job"], .card-text')
       .find((el) => el !== nameEl && !el.querySelector('[class*="personal-single-line"]') && COACH_TITLE.test(cleanTitle(textOf(el))) && !(name && textOf(el).includes(name)));
     const title = cleanTitle(textOf(titleEl));
     if (!name || !title || !COACH_TITLE.test(title)) continue;
@@ -493,7 +496,8 @@ export function rankCoaches(coaches: FoundCoach[], position: string): { coaches:
   }
   // Among position coaches, the most specific title wins ("Cornerbacks" over "Secondary"); assistants come after.
   const best = Math.max(0, ...withRoles.map((c) => score.get(c) ?? 0));
-  const isAssistant = (t: string) => /\bassistant\b/i.test(t.replace(/(?:assistant|associate) head coach/gi, ""));
+  // "Assistant Secondary Coach" is a helper; "Assistant Coach: Safeties" is the NCAA title for a full-time coach.
+  const isAssistant = (t: string) => /\bassistant\b(?!\s*coach\b)/i.test(t.replace(/(?:assistant|associate) head coach/gi, ""));
   const rank = (c: FoundCoach) => (score.get(c) === best && best > 0 ? (isAssistant(c.title) ? 1 : 0) : 2);
   const weight = (c: FoundCoach) =>
     c.roles.includes("head") ? 0 : c.roles.includes("position") ? 1 + rank(c) / 10 : c.roles.includes("recruiting") ? 2 : c.roles.includes("coordinator") ? 3 : SUPPORT.test(c.title) ? 5 : 4;

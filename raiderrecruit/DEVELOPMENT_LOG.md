@@ -114,11 +114,17 @@ Feedback: the templates read like every other kid's email, there was no way to a
 - **Database:** `0003_school_lookup_and_stats.sql` adds coach phone, X handle, profile URL, conference and other staff. A source URL always needs a checked date, and coach emails are format-checked. It also adds `athlete_season_stats` with RLS (owner writes; coordinator, assigned coach and guardian read).
 
 ### Tested
-- `npm test`: 69/69. New: stats, the email templates, and lookup parsers against fixture pages: Wikipedia infobox, Sidearm table, person cards, staff directory sections, Cloudflare-protected emails, position ranking, relevance and division mapping.
+- `npm test`: 72/72. New: stats, the email templates, and lookup parsers against fixture pages: Wikipedia infobox, Sidearm table, person cards, staff directory sections, Cloudflare-protected emails, position ranking, relevance and division mapping.
 - `npm run db:check`: 68/68 (9 new).
 - `npm run test:e2e`: 37/37. New: WR stats; add a school (lookup answered with a fictional school); duplicate refused; switch coach; add by hand with email validation; intro to a newly added school with a per-school reason; the lookup request contains only `q` and `position`.
-- Live lookups on Vercel preview deployments (the build container can't reach these sites): Texas Tech (WR → WRs coach), SMU (CB → Cornerbacks; shared recruiting inbox noted), Texas (S), Oklahoma (RB), Baylor (OT; interim head coach as listed by the official site), Duke, Tarleton State (staff directory), Angelo State (DE; D2), Mary Hardin-Baylor (WR; D3), Texas Wesleyan (OLB; NAIA).
-- Problems these live checks found and fixed: position labels read as names; "Special Assistant to the Head Coach" tagged as head coach; "Secondary" preferred over "Cornerbacks"; a NAIA mention outranking the current D2 conference; a newspaper's /sports pages taken for the athletics site; "Trinity Valley" matching Duke (formerly Trinity College) because it came up in search. Results must now match the name typed.
+- Live lookups on Vercel preview deployments (the build container can't reach these sites):
+  - FBS: Texas Tech (WR → WRs coach), SMU (CB → Cornerbacks; shared recruiting inbox noted), Texas (S), Oklahoma (RB), Baylor (OT; interim head coach as the official site lists it), TCU (ILB → linebackers coach; flagged that Wikipedia still lists the previous head coach), Texas A&M (DT → defensive tackles coach), North Texas / "UNT" (TE)
+  - FCS: Tarleton State (from the staff directory), Stephen F. Austin / "SFA"
+  - D2: Angelo State (DE)
+  - D3: Mary Hardin-Baylor (WR), Hardin-Simmons (QB)
+  - NAIA: Texas Wesleyan (OLB)
+  - JUCO: Blinn College (staff directory), Trinity Valley (PrestoSports cards)
+- Problems these live checks found and fixed: position labels read as names; "Special Assistant to the Head Coach" tagged as head coach; "Secondary" preferred over "Cornerbacks"; a NAIA mention outranking the current D2 conference; a newspaper's /sports pages taken for the athletics site; "Trinity Valley" matching Duke (formerly Trinity College) and then a K-12 school. Results must now match the name typed, and only colleges count. "SFA" matching Northwestern State; abbreviations are now checked against initials. An equipment-staff email shown as a "shared recruiting inbox". Players on roster pages read as staff. PrestoSports coach cards not being read. Wikipedia occasionally refusing requests from shared cloud servers; lookups now identify themselves, retry, and fall back to Wikipedia's REST search.
 
 ### Known limits
 - Some big programs (Texas Tech, Texas, Oklahoma) don't publish coach emails. The app says so and suggests the questionnaire, X, or the coordinator.

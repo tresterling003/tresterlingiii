@@ -175,6 +175,9 @@ describe("real-world page quirks", () => {
   it("prefers the exact position coach over a broader one", () => {
     const r = rankCoaches(staff([["Pat Example", "Head Coach"], ["Alex Broad", "Co-Defensive Coordinator / Secondary"], ["Kim Corner", "Cornerbacks"], ["Jo Helper", "Assistant Secondary Coach"]]), "CB");
     expect(r.coaches[r.bestIndex!]!.name).toBe("Kim Corner");
+    // "Assistant Coach: X" is a full-time coach; "Assistant X Coach" is a helper.
+    const s = rankCoaches(staff([["Hal Helper", "Assistant Safeties Coach"], ["Sam Safe", "Assistant Coach: Safeties"]]), "S");
+    expect(s.coaches[s.bestIndex!]!.name).toBe("Sam Safe");
     const ilb = rankCoaches(staff([["Lee Outside", "Outside Linebackers Coach"], ["Ray Inside", "Defensive Coordinator / Inside Linebackers"]]), "ILB");
     expect(ilb.coaches[ilb.bestIndex!]!.name).toBe("Ray Inside");
   });
@@ -232,7 +235,9 @@ describe("search relevance", () => {
   it("does not read player cards as staff", () => {
     const html = `<div class="s-person-card"><h3 class="s-person-details__personal-single-line">Kim Player</h3><div class="s-person-details__position">Defensive Lineman</div></div>
       <div class="s-person-card"><h3 class="s-person-details__personal-single-line">Ray Wideout</h3><div class="s-person-details__position">Wide Receiver</div></div>
-      <div class="s-person-card"><h3 class="s-person-details__personal-single-line">Ann Rivers</h3><div class="s-person-details__position">Defensive Line</div></div>`;
-    expect(extractCoaches(html, "https://x.example/sports/football/roster").map((c) => c.name)).toEqual(["Ann Rivers"]);
+      <div class="s-person-card"><h3 class="s-person-details__personal-single-line">Max Roster</h3><div class="s-person-details__bio"><span>Position</span> WR <span>Academic Year</span> Jr. <span>Height</span> 6' 0'' <span>Weight</span> 205 lbs</div></div>
+      <div class="s-person-card"><h3 class="s-person-details__personal-single-line">Ann Rivers</h3><div class="s-person-details__position">Defensive Line /Football</div></div>
+      <div class="s-person-card"><h3 class="s-person-details__personal-single-line">Rob Relations</h3><div class="s-person-details__position">Director of High School Relations</div></div>`;
+    expect(extractCoaches(html, "https://x.example/sports/football/roster").map((c) => [c.name, c.title])).toEqual([["Ann Rivers", "Defensive Line"], ["Rob Relations", "Director of High School Relations"]]);
   });
 });
