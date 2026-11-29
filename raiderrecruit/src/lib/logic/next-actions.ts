@@ -160,6 +160,20 @@ export function nextActions({ athlete, contacts, assignments, deadlines, camps, 
         sort: RANK.normal + 30,
       });
     }
+    if (!athlete.athletic.seasonStats && grade && grade >= 10) {
+      const m = Number(today.split("-")[1]);
+      const inSeason = m >= 8 || m === 1;
+      out.push({
+        id: "stats",
+        title: "Add your season stats",
+        detail: "Coaches want numbers.",
+        priority: inSeason ? "high" : "normal",
+        href: "/athlete/stats",
+        cta: "Add stats",
+        category: "profile",
+        sort: (inSeason ? RANK.high : RANK.normal) + 4,
+      });
+    }
     if (completion.percent < 100 && completion.missing.length) {
       const first = completion.missing.slice(0, 3).map((m) => m.label.toLowerCase());
       out.push({
@@ -220,8 +234,8 @@ export function nextActions({ athlete, contacts, assignments, deadlines, camps, 
       title: "Add more schools",
       detail: `You're tracking ${active.length}. Aim for 10 or more.`,
       priority: "normal",
-      href: "/athlete/tracker",
-      cta: "Add",
+      href: "/athlete/tracker?add=1",
+      cta: "Add a school",
       category: "outreach",
       sort: RANK.normal + 50,
     });

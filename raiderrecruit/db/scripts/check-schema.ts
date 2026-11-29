@@ -183,6 +183,19 @@ async function main() {
   await expectCount("email: another program's coordinator sees none of our emails", "select * from email_messages", 0);
   await expectCount("email: another program's coordinator sees none of our template edits", "select * from email_template_overrides", 0);
 
+  // --- School lookup and season stats (migration 0003) ---------------------------------
+  await as(ids.athleteA);
+  await expectAffected("athlete adds a looked-up school with its source page and date", `insert into recruiting_contacts (athlete_id, school_name, coach_name, coach_title, coach_email, coach_source_url, coach_checked_on, other_coaches) values ('${ids.aRec}', 'Example Tech University', 'Jo Sample', 'Wide Receivers', 'jo@exampletech.example', 'https://exampletech.example/sports/football/coaches', '2026-11-29', '[{"name":"Pat Example","title":"Head Coach"}]')`, 1);
+  await expectFail("a coach source without a checked date is rejected", `insert into recruiting_contacts (athlete_id, school_name, coach_source_url) values ('${ids.aRec}', 'Undated College', 'https://undated.example/staff')`);
+  await expectFail("a malformed coach email is rejected", `insert into recruiting_contacts (athlete_id, school_name, coach_email) values ('${ids.aRec}', 'Bad Email College', 'not-an-email')`);
+  await expectAffected("athlete saves their season stats", `insert into athlete_season_stats (athlete_id, season, position_group, stats, summary) values ('${ids.aRec}', 2026, 'WR', '{"rec":41,"recYds":688}', '2026: 41 rec · 688 yds')`, 1);
+  await expectFail("athlete cannot write another athlete's stats", `insert into athlete_season_stats (athlete_id, season, position_group, stats) values ('${ids.bRec}', 2026, 'QB', '{}')`);
+  await as(ids.coordinator);
+  await expectCount("coordinator reads season stats in their program", "select * from athlete_season_stats", 1);
+  await expectAffected("coordinator cannot edit an athlete's stats", `update athlete_season_stats set stats = '{}' where athlete_id = '${ids.aRec}'`, 0);
+  await as(ids.athleteB);
+  await expectCount("another athlete cannot read someone else's stats", "select * from athlete_season_stats", 0);
+
   // --- Coordinator from another program --------------------------------------------
   await as(ids.otherCoordinator);
   await expectCount("another program's coordinator sees none of our athletes", "select * from athletes", 0);
@@ -192,7 +205,7 @@ async function main() {
   await as(ids.coach);
   await expectCount("assistant coach sees only assigned athletes", "select * from athletes", 1);
   await expectCount("assistant coach cannot read academics", "select * from athlete_academics", 0);
-  await expectCount("assistant coach reads assigned athlete's tracker", "select * from recruiting_contacts", 1);
+  await expectCount("assistant coach reads only the assigned athlete's tracker", "select distinct athlete_id from recruiting_contacts", 1);
 
   // --- Parent (future role) -------------------------------------------------------------
   await as(ids.parent);

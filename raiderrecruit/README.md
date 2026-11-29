@@ -5,11 +5,13 @@
 RaiderRecruit is a free recruiting management platform for Sunnyvale High School football (Sunnyvale, Texas). It guides every athlete through the college recruiting process from freshman year through signing day, and gives the recruiting coordinator one place to oversee the whole program.
 
 > **Current status: Phase 1 complete, plus the Phase 6 Email Center in sandbox mode, all in demonstration mode.**
-> Every athlete, coach, school, camp and statistic in the app is fictional. Data is saved only in your browser. No emails or notifications are sent, and no real student data should be entered.
+> The built-in demo athletes, schools, coaches and camps are fictional and marked **Sample**. Schools you add yourself are real: their coaches come from each school's official athletics site, with the source and date shown. Data is saved only in your browser. No emails or notifications are sent, and no real student data should be entered until the district approves.
 
 Free for every athlete and family — no subscriptions, ads, premium tiers or paid AI services.
 
-**Live demo app:** https://tresterling003.github.io/tresterlingiii/raiderrecruit/play/ (served by GitHub Pages from `main`). On a phone, open it and choose **Add to Home Screen** to install it like an app.
+**Live app:** https://raiderrecruit.vercel.app (Vercel, deployed from `main`; includes the school lookup).
+**Also on GitHub Pages:** https://tresterling003.github.io/tresterlingiii/raiderrecruit/play/ (static copy; its school lookups call the Vercel deployment).
+On a phone, open either one and choose **Add to Home Screen** to install it like an app.
 
 ---
 
@@ -53,6 +55,10 @@ Switch accounts from the user menu (top right) → **Switch demo account**. **Se
 ## The student app
 
 Students get five tabs — **Home · Plan · Schools · Email · Me** — with one clear action per screen: a Next Up card on Home, a tap-to-check plan, school cards, a step-by-step email flow, and one-question-per-screen setup. The coordinator console keeps the full detail.
+
+- **Add a school:** tap **+** on Schools and type a name ("Texas Tech", "Tarleton State", "Trinity Valley"). RaiderRecruit finds the program on Wikipedia, follows it to the school's **official athletics site**, reads the **current coaching staff**, and picks the athlete's **position coach** (a CB gets the cornerbacks coach, not just "secondary"). If there's no position coach listed, it picks the recruiting coordinator. Emails and phones appear only when the official site lists them. Nothing is guessed. Every coach shows where it came from and when it was checked. Other staff are saved so the athlete can switch coaches. If the lookup can't read a site, the athlete can type the school in by hand.
+- **Season stats:** Me → Season stats. The boxes match the athlete's position (receptions/yards/TDs for a WR, tackles/sacks for a DL, and so on). The stats line feeds the email templates.
+- **Emails coaches want to open:** the subject reads like a recruiting card ("2028 WR | 6'1 178 | 4.62 verified 40 | Sunnyvale, TX"). The first line points to the athlete's best play ("Start my film at 0:42"). Every introduction has to include one real reason for *that* school, in the athlete's own words.
 
 ## What works in Phase 1
 
@@ -149,11 +155,11 @@ The RaiderRecruit wordmark is a **temporary placeholder, not an official school 
 
 ## Environment variables
 
-None are required for Phase 1. See [`.env.example`](.env.example) for the planned variables. Never commit `.env` files. Only variables prefixed `NEXT_PUBLIC_` reach the browser; the Supabase service-role key and any email or push secrets must stay server-side.
+None are required. `NEXT_PUBLIC_LOOKUP_BASE` (optional) points the school lookup at another deployment; it's empty on Vercel (same site). The GitHub Pages build sets it to `https://raiderrecruit.vercel.app` (override with `RR_LOOKUP_BASE` when running `npm run build:app`). See [`.env.example`](.env.example) for the planned variables. Never commit `.env` files. Only variables prefixed `NEXT_PUBLIC_` reach the browser; the Supabase service-role key and any email or push secrets must stay server-side.
 
 ## Deployment
 
-Phase 1 is fully static apart from one dynamic route, so it runs on any Node host or on Vercel's free tier with no configuration (`framework: nextjs`, root directory `raiderrecruit`). Don't deploy publicly with real student data until district approval and the connected-mode security work (Phase 10) are done.
+Deployed on Vercel as the **raiderrecruit** project (framework Next.js, root directory `raiderrecruit`, production branch `main`). Production (https://raiderrecruit.vercel.app) is public. Preview deployments require Vercel sign-in. The only server code is `GET /api/schools/lookup?q=&position=`. It reads public pages (Wikipedia, Wikidata and the school's official athletics site), receives only the school name and position, never athlete data, and caches results at the CDN for 6 hours. Browser calls are allowed from the Vercel site itself and from the GitHub Pages copy. Don't deploy publicly with real student data until district approval and the connected-mode security work (Phase 10) are done.
 
 ### Free-tier notes (planned services)
 

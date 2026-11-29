@@ -372,7 +372,7 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
     await test("email: Next Up opens a pre-filled, personalized follow-up", async () => {
       await page.getByTestId("next-up").getByRole("link").click();
       await page.getByTestId("draft-card").waitFor();
-      const body = await page.getByTestId("draft-card").locator("textarea").inputValue();
+      const body = await page.getByLabel("Message").inputValue();
       assert(body.startsWith("Coach Whitfield,"), "greeting should use the coach's last name");
       assert(body.includes("Prairie Ridge University"), "body should name the school");
       assert(!body.includes("{{"), "no unfilled placeholders");
@@ -390,7 +390,7 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
       assert(!/Prairie Ridge/i.test(next), "Prairie Ridge should no longer be Next Up");
       await page.goto(`${BASE}/athlete/tracker`);
       await page.getByRole("button", { name: /Prairie Ridge University/ }).first().click();
-      await page.getByText(/Follow-up email: "Following up/).waitFor();
+      await page.getByText(/Follow-up email: "\d{4} WR Marcus Reed \| following up/).waitFor();
       await page.keyboard.press("Escape");
     });
 
@@ -402,10 +402,22 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
       await picker.getByRole("checkbox", { name: "Harbor Point University" }).check({ force: true });
       await picker.getByRole("checkbox", { name: "Summit Valley University" }).check({ force: true });
       await page.getByTestId("schools-next").click();
-      const first = await page.getByTestId("draft-card").locator("textarea").inputValue();
+      // Best play (remembered for next time), then one real reason per school.
+      await page.locator("#x-clipTime").fill("0:42");
+      await page.locator("#x-clipPlay").fill("I beat press coverage and take it 74 yards");
+      await page.getByRole("button", { name: "Next", exact: true }).click();
+      const why = page.locator('textarea[id^="why-"]');
+      assert(await page.getByTestId("approve-draft").isDisabled(), "intro needs a reason for this school");
+      await why.fill("Your receivers run the same choice routes we run, and I want to play in that offense.");
+      const first = await page.getByLabel("Message").inputValue();
       assert(first.includes("Harbor Point"), "first email personalized");
+      assert(first.includes("Start my film at 0:42"), "film hook comes first");
+      assert(first.includes("choice routes"), "the athlete's own reason is in the email");
+      const subject1 = await page.getByLabel("Subject").inputValue();
+      assert(/^\d{4} WR \| /.test(subject1), `scannable subject, got "${subject1}"`);
       await page.getByTestId("approve-draft").click();
-      const second = await page.getByTestId("draft-card").locator("textarea").inputValue();
+      await why.fill("I watched you beat Harbor Point on film and your corners play press like we do.");
+      const second = await page.getByLabel("Message").inputValue();
       assert(second.includes("Summit Valley") && second !== first, "second email personalized");
       await page.getByTestId("approve-draft").click();
       await page.getByTestId("email-done").waitFor();
@@ -446,6 +458,108 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
       await page.getByRole("button", { name: "Next", exact: true }).click();
       const subject = await page.getByLabel("Subject").inputValue();
       assert(subject === "Thank you, Coach Marsh from Marcus Reed", `override subject, got "${subject}"`);
+    });
+    await ctx.close();
+  }
+
+  // ---- Season stats and adding schools ---------------------------------------------------
+  {
+    const { ctx, page } = await fresh(browser);
+    await signIn(page, "athlete");
+
+    await test("stats: enter WR season stats and see them on Me", async () => {
+      await page.goto(`${BASE}/athlete/me`);
+      await page.getByTestId("season-stats-card").getByRole("link").click();
+      await page.getByTestId("stats-form").waitFor();
+      await page.locator("#stat-rec").fill("41");
+      await page.locator("#stat-recYds").fill("688");
+      await page.locator("#stat-recTd").fill("7");
+      const preview = await page.getByTestId("stats-preview").innerText();
+      assert(/41 rec/.test(preview) && /688 yds/.test(preview) && /16\.8 avg/.test(preview), `preview line, got "${preview}"`);
+      await page.getByTestId("save-stats").click();
+      await page.waitForURL(/\/athlete\/me/);
+      const card = await page.getByTestId("season-stats-card").innerText();
+      assert(/688/.test(card), "saved stats show on Me");
+    });
+
+    // The live lookup reads real athletics sites, so the browser test answers it with a fictional school.
+    const FAKE = {
+      ok: true, query: "sample tech",
+      school: { name: "Sample Tech University", program: "Sample Tech Owls football", division: "FCS", conference: "Example Conference", city: "Sampleton", state: "TX", website: "https://sampletech.example" },
+      coaches: [
+        { name: "Pat Example", title: "Head Coach", email: "pat@sampletech.example", roles: ["head"] },
+        { name: "Jo Sample", title: "Wide Receivers", email: "jo@sampletech.example", roles: ["position"] },
+        { name: "Lee Placeholder", title: "Recruiting Coordinator / Safeties", roles: ["recruiting"] },
+        { name: "Sam Tester", title: "Offensive Analyst", roles: [] },
+      ],
+      bestIndex: 1,
+      sources: [{ label: "Wikipedia", url: "https://en.wikipedia.org/wiki/Example" }, { label: "Official staff page", url: "https://sampletech.example/sports/football/coaches" }],
+      notes: [], candidates: [{ title: "Sample Tech Rams football", label: "Sample Tech Rams" }], checkedAt: "2026-11-29",
+    };
+    let lookups = [];
+    await page.route("**/api/schools/lookup**", (route) => {
+      lookups.push(route.request().url());
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(FAKE) });
+    });
+
+    await test("schools: type a school, get the WR coach, add it", async () => {
+      await page.goto(`${BASE}/athlete/tracker`);
+      await page.getByTestId("add-school").click();
+      await page.locator("#school-query").fill("sample tech");
+      await page.getByTestId("find-school").click();
+      await page.getByTestId("school-result").waitFor();
+      const url = new URL(lookups[0]);
+      assert(url.searchParams.get("q") === "sample tech" && url.searchParams.get("position") === "WR", `sends only school + position, got ${url.search}`);
+      assert([...url.searchParams.keys()].sort().join() === "position,q", "no athlete data in the lookup request");
+      const picked = page.getByTestId("coach-option").and(page.locator('[aria-checked="true"]'));
+      assert((await picked.innerText()).includes("Jo Sample"), "the WR coach is picked by default");
+      assert((await page.getByTestId("coach-option").count()) === 3, "staff without a role stay hidden until Show all");
+      await page.getByTestId("add-school-confirm").click();
+      const coach = page.getByTestId("coach-card");
+      await coach.waitFor();
+      const text = await coach.innerText();
+      assert(text.includes("Jo Sample") && text.includes("jo@sampletech.example") && text.includes("sampletech.example"), "coach + source shown");
+      assert(!/Sample contact/.test(text), "real records are not labeled as samples");
+      await page.keyboard.press("Escape");
+      await page.getByTestId("tracker-list").getByText("Sample Tech University").waitFor();
+    });
+
+    await test("schools: duplicates are refused and you can switch coaches", async () => {
+      await page.getByTestId("add-school").click();
+      await page.locator("#school-query").fill("sample tech");
+      await page.getByTestId("find-school").click();
+      await page.getByText("Already on your list · open it").click();
+      await page.getByText("Other coaches at Sample Tech University").click();
+      await page.getByRole("button", { name: "Email them" }).first().click();
+      await page.getByText(/Emails will go to/).waitFor();
+      await page.keyboard.press("Escape");
+    });
+
+    await test("schools: add a school by hand when the lookup can't", async () => {
+      await page.getByTestId("add-school").click();
+      await page.getByTestId("manual-school").click();
+      await page.locator("#ms-school").fill("Example Valley College");
+      await page.getByRole("radio", { name: "D3" }).click();
+      await page.locator("#ms-coach").fill("Riley Example");
+      await page.locator("#ms-title").fill("Wide Receivers Coach");
+      await page.locator("#ms-email").fill("not-an-email");
+      await page.getByTestId("manual-save").click();
+      await page.getByText("That email doesn't look right.").waitFor();
+      await page.locator("#ms-email").fill("riley@examplevalley.example");
+      await page.getByTestId("manual-save").click();
+      const text = await page.getByTestId("coach-card").innerText();
+      assert(text.includes("Riley Example") && /Added by hand/.test(text), "manual record saved and labeled");
+    });
+
+    await test("email: introduce yourself to a school you just added", async () => {
+      await page.getByTestId("write-email").click();
+      await page.getByTestId("draft-card").waitFor();
+      await page.locator('textarea[id^="why-"]').fill("Your D3 offense throws it 40 times a game and I want to be part of it.");
+      const body = await page.getByLabel("Message").inputValue();
+      assert(body.startsWith("Coach Example,"), `greeting, got "${body.slice(0, 30)}"`);
+      assert(body.includes("Example Valley College") && body.includes("40 times a game"), "school + reason in the email");
+      await page.getByTestId("approve-draft").click();
+      await page.getByTestId("email-done").waitFor();
     });
     await ctx.close();
   }

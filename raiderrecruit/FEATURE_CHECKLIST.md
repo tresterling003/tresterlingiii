@@ -68,6 +68,23 @@ Statuses: **Planned** · **In Development** · **Implemented** · **Tested** · 
 | Setup: one question per screen, resumes after reload | Tested | e2e |
 | Me: player card, profile progress, coming-soon list | Tested | e2e |
 
+## Schools, stats and emails coaches open (2026-11-29)
+
+| Feature | Status | Evidence |
+|---|---|---|
+| Add a school by name or abbreviation: Wikipedia → official athletics site → current coaching staff | Tested | unit (parsers, fixtures) + live checks on Vercel across FBS, FCS, D2, D3, NAIA and JUCO (see DEVELOPMENT_LOG) |
+| Picks the athlete's position coach (position-specific: CB → cornerbacks, ILB → inside linebackers), then the recruiting coordinator | Tested | unit + live (SMU CB, Oklahoma RB, Baylor OT, Angelo State DE, Texas Wesleyan OLB, UMHB WR) |
+| Emails and phones only when the official site lists them (incl. staff-directory merge and Cloudflare-protected addresses); never guessed | Tested | unit + live (Baylor, UMHB, Texas Wesleyan) |
+| Source page and checked date on every looked-up coach; "added by hand" label otherwise | Tested | e2e |
+| Notes for shared recruiting inboxes, sites without emails, and Wikipedia/official-site head-coach mismatches | Tested | live (SMU, Duke shared inbox; Texas Tech no emails) |
+| "Not it?" alternatives, division picker when unknown, duplicate prevention, switch coach, remove school | Tested | e2e (duplicate, switch); alternatives covered by unit |
+| Type a school in by hand (with email check) | Tested | e2e |
+| Lookup sends only the school name and position | Tested | e2e (request inspected) |
+| Junior colleges and small schools without a Wikipedia football article | Tested | live: Blinn, Trinity Valley (college article → athletics site from its links → staff directory or PrestoSports cards) |
+| Season stats by position (Me → Season stats), used in emails and Next Up | Tested | unit + e2e |
+| Film-first templates: recruiting-card subject, best-play timestamp, required per-school reason | Tested | unit + e2e |
+| Database: coach source/date columns, `athlete_season_stats` with RLS | Tested | db: 9 new checks (68/68) |
+
 ## Accounts (on-device, until secure school sign-in is connected)
 
 | Feature | Status | Evidence |
@@ -111,14 +128,14 @@ Statuses: **Planned** · **In Development** · **Implemented** · **Tested** · 
 | Database connection (Supabase or equivalent) | 2 | Blocked — needs hosting and data-governance approval |
 | Interactive roadmap tasks, submissions, approvals | 2 | Planned |
 | Coordinator assignment management | 2 | Planned |
-| Tracker editing, logging, follow-up scheduling, duplicate prevention UI | 3 | In Development (read-only preview; duplicate rule enforced in schema) |
+| Tracker editing, logging, follow-up scheduling, duplicate prevention UI | 3 | In Development (athletes add/remove schools and switch coaches; emails log contacts and schedule follow-ups; status editing planned) |
 | Program pipeline with drill-down and alerts | 3 | In Development (live aggregate preview) |
 | Announcements publishing and scheduling | 4 | Planned |
 | Targeted notifications and automatic reminders (scheduled jobs) | 4 | Planned |
 | Email notifications | 4 | Blocked — needs district-approved provider |
 | Web push notifications + PWA install | 4 / 10 | Planned |
 | Notification preferences and quiet hours | 4 | Planned (shown disabled in Settings) |
-| College database, search, recommendations, coach directory | 5 | Blocked — needs a verified data source |
+| College database, search, recommendations, coach directory | 5 | In Development: per-school coach lookup from official athletics sites works. A stored, verified college database and recommendations are Planned |
 | Direct sending from RaiderRecruit (delivery status, response tracking) | 6 | Blocked — needs a district-approved email integration with delegated sign-in |
 | Highlight Lab | 7 | Planned |
 | Social Media Center | 7 | Planned |

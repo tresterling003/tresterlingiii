@@ -20,35 +20,36 @@ describe("email templates", () => {
   });
 
   it("personalizes each email for its school and coach", () => {
-    const a = renderTemplate(getTemplate("intro"), { ...base, contact: contact("Harbor Point University") });
-    const b = renderTemplate(getTemplate("intro"), { ...base, contact: contact("Summit Valley University") });
+    const a = renderTemplate(getTemplate("intro"), { ...base, extras: { why: "Your WRs run the routes I run." }, contact: contact("Harbor Point University") });
+    const b = renderTemplate(getTemplate("intro"), { ...base, extras: { why: "I want to study kinesiology there." }, contact: contact("Summit Valley University") });
     expect(a.body).toContain("Coach Dunham,");
-    expect(a.body).toContain("interested in Harbor Point University");
+    expect(a.body).toContain("earn a spot at Harbor Point University");
+    expect(a.body).toContain("Your WRs run the routes I run.");
     expect(b.body).toContain("Coach Lowery,");
-    expect(a.subject).toBe("2028 WR | Marcus Reed | Sunnyvale High School, TX");
+    expect(a.subject).toBe("2028 WR | 6'1 178 | 4.62 verified 40 | Sunnyvale, TX");
     expect(a.body).not.toMatch(/\{\{/);
   });
 
   it("drops lines for missing details and reports them", () => {
     const r = renderTemplate(getTemplate("intro"), { ...base, contact: contact("Harbor Point University") });
-    expect(r.body).not.toContain("Film:");
-    expect(r.missingRecommended).toContain("filmUrl");
+    expect(r.body).not.toContain("hudl");
+    expect(r.body).not.toContain("Start my film");
+    expect(r.missingRecommended).toEqual(expect.arrayContaining(["filmUrl", "hook"]));
     const withFilm = { ...marcus, recruiting: { ...marcus.recruiting, hudlUrl: "https://www.hudl.com/profile/1" } };
-    expect(renderTemplate(getTemplate("intro"), { ...base, athlete: withFilm, contact: contact("Harbor Point University") }).body).toContain("Film: https://www.hudl.com/profile/1");
+    expect(renderTemplate(getTemplate("intro"), { ...base, athlete: withFilm, contact: contact("Harbor Point University") }).body).toContain("https://www.hudl.com/profile/1");
   });
 
   it("keeps academic details private unless the athlete opts in", () => {
     const off = renderTemplate(getTemplate("intro"), { ...base, contact: contact("Harbor Point University") });
     const on = renderTemplate(getTemplate("intro"), { ...base, includeAcademics: true, contact: contact("Harbor Point University") });
     expect(off.body).not.toContain("GPA");
-    expect(on.body).toContain("GPA: 3.6 (4.0 scale)");
-    expect(on.body).toContain("Intended major: Kinesiology");
+    expect(on.body).toContain("GPA 3.6 (4.0 scale)");
   });
 
   it("includes only verified measurements", () => {
     const r = renderTemplate(getTemplate("intro"), { ...base, contact: contact("Harbor Point University") });
-    expect(r.body).toContain("Verified: 40-yard dash 4.62s · Vertical jump 31.5 in");
-    expect(r.body).not.toContain("Shuttle");
+    expect(r.body).toContain("6'1, 178 lb · 4.62 40 (verified)");
+    expect(r.body).not.toContain("shuttle");
   });
 
   it("requires template-specific details", () => {
@@ -56,7 +57,26 @@ describe("email templates", () => {
     expect(missing.missingRequired).toContain("campName");
     const ok = renderTemplate(getTemplate("camp_intro"), { ...base, extras: { campName: "Winter Prospect Camp" }, contact: contact("Northgate State University") });
     expect(ok.missingRequired).toEqual([]);
-    expect(ok.subject).toContain("Attending Winter Prospect Camp");
+    expect(ok.subject).toBe("See you at Winter Prospect Camp | 2028 WR Marcus Reed");
+  });
+
+  it("requires a school-specific reason for introductions", () => {
+    const r = renderTemplate(getTemplate("intro"), { ...base, contact: contact("Harbor Point University") });
+    expect(r.missingRequired).toContain("why");
+  });
+
+  it("leads with the best play when the athlete gives one", () => {
+    const r = renderTemplate(getTemplate("intro"), { ...base, extras: { why: "x", clipTime: "0:42", clipPlay: "I beat press and take it 74 yards." }, contact: contact("Harbor Point University") });
+    expect(r.body).toContain("Start my film at 0:42: I beat press and take it 74 yards.");
+    const f = renderTemplate(getTemplate("follow_up"), { ...base, extras: { clipTime: "1:15" }, contact: contact("Prairie Ridge University") });
+    expect(f.body).toContain("start at 1:15.");
+    expect(f.body).toContain("Prairie Ridge University board");
+  });
+
+  it("drops empty subject segments instead of leaving stray pipes", () => {
+    const bare = { ...marcus, athletic: { ...marcus.athletic, heightIn: null, weightLb: null, forty: { value: null, source: "self_reported" as const }, vertical: { value: null, source: "self_reported" as const } } };
+    const r = renderTemplate(getTemplate("intro"), { ...base, athlete: bare, contact: contact("Harbor Point University") });
+    expect(r.subject).toBe("2028 WR | Sunnyvale, TX");
   });
 
   it("uses coordinator overrides when present", () => {

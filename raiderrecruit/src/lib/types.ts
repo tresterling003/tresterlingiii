@@ -66,6 +66,8 @@ export interface AthleteAthletic {
   awards: string;
   varsityYears: number | null;
   otherSports: string;
+  /** Structured season stats (position-specific boxes). */
+  seasonStats?: { season: number; values: Record<string, number>; updatedAt: string };
 }
 
 export type GpaScale = "4.0" | "5.0" | "6.0" | "100";
@@ -150,12 +152,21 @@ export interface ContactRecord {
   division: Division;
   city: string;
   state: string;
-  /** Demo records reference fictional schools and coaches only. */
-  isSample: true;
+  /** True for built-in demo records (fictional schools and coaches). */
+  isSample: boolean;
   coachName: string;
   coachPosition: string;
   coachEmail: string;
+  coachPhone?: string;
+  /** X / Twitter handle without "@". */
+  coachX?: string;
+  coachProfileUrl?: string;
   contactVerified: boolean;
+  conference?: string;
+  /** Other coaches found on the official staff page when the school was added. */
+  otherCoaches?: StaffContact[];
+  /** Where the coach details came from and when they were checked. Never guessed. */
+  source?: { label: string; url: string; checkedOn: string };
   status: RecruitingStatus;
   firstContactedOn: string | null;
   lastContactedOn: string | null;
@@ -169,6 +180,15 @@ export interface ContactRecord {
   notes: string;
   nextAction: string;
   interactions: Interaction[];
+}
+
+export interface StaffContact {
+  name: string;
+  title: string;
+  email?: string;
+  phone?: string;
+  x?: string;
+  profileUrl?: string;
 }
 
 export type NotificationCategory =

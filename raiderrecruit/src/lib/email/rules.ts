@@ -31,6 +31,7 @@ export function checkRecipient(contact: ContactRecord, templateId: EmailTemplate
   if (contact.status === "no_longer_pursuing" && templateId !== "commitment" && templateId !== "thank_you") {
     return { level: "block", message: "Marked no longer pursuing." };
   }
+  if (!contact.coachName.trim()) return { level: "block", message: "Pick a coach first. Open the school on your Schools tab." };
   const same = emails
     .filter((e) => e.contactId === contact.id && e.templateId === templateId && ACTIVE.includes(e.status))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
@@ -50,6 +51,7 @@ export function checkRecipient(contact: ContactRecord, templateId: EmailTemplate
   if (contact.status === "committed" && templateId === "commitment") {
     return { level: "warn", message: "This is your commitment school." };
   }
+  if (!contact.coachEmail.trim()) return { level: "warn", message: "No email listed. Send it as an X DM or add the email on the Schools tab." };
   return { level: "ok" };
 }
 

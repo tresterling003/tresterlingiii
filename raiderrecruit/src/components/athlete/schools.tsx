@@ -1,17 +1,20 @@
 "use client";
 
-import { ChevronRight, Kanban, List, Search } from "lucide-react";
+import { ChevronRight, Kanban, List, Plus, Search } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { ContactSheet } from "@/components/tracker/tracker-view";
 import { useAthleteConsole } from "@/components/shell/console";
+import { useToast } from "@/components/ui/toast";
+import { removeSchool, setPrimaryCoach } from "@/lib/data/actions";
 import { useToday } from "@/lib/data/hooks";
 import { daysBetween, dueLabel, formatDate } from "@/lib/dates";
 import { divisionShort, statusMeta } from "@/lib/domain";
 import { isFollowUpDue } from "@/lib/logic/tracker";
 import type { ContactRecord } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { PillLink, ScreenTitle } from "./ui";
+import { AddSchoolSheet } from "./add-school";
+import { Pill, ScreenTitle } from "./ui";
 
 type Group = "needs" | "todo" | "waiting" | "talking" | "closed";
 
@@ -33,8 +36,9 @@ const GROUPS: { id: Group; label: string }[] = [
 ];
 
 export function SchoolsView() {
-  const { state, athlete } = useAthleteConsole();
+  const { state, athlete, user } = useAthleteConsole();
   const today = useToday();
+  const toast = useToast();
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -44,6 +48,8 @@ export function SchoolsView() {
   const contacts = useMemo(() => state.contacts.filter((c) => c.athleteId === athlete.id), [state.contacts, athlete.id]);
   const open = contacts.find((c) => c.id === params.get("contact")) ?? null;
   const setOpen = (id: string | null) => router.replace(id ? `${pathname}?contact=${id}` : pathname, { scroll: false });
+  const adding = params.get("add") === "1";
+  const setAdding = (on: boolean) => router.replace(on ? `${pathname}?add=1` : pathname, { scroll: false });
 
   const order: Record<Group, number> = { needs: 0, talking: 1, waiting: 2, todo: 3, closed: 4 };
   const shown = contacts
@@ -57,12 +63,17 @@ export function SchoolsView() {
         title="Schools"
         sub={`${contacts.length} on your list`}
         action={
-          <div className="flex rounded-full bg-surface-2 p-1" role="radiogroup" aria-label="View">
-            {([["list", List, "List"], ["board", Kanban, "Board"]] as const).map(([id, Icon, label]) => (
-              <button key={id} type="button" role="radio" aria-checked={view === id} aria-label={label} title={label} onClick={() => setView(id)} className={cn("grid size-10 place-items-center rounded-full", view === id ? "bg-surface text-ink shadow-1" : "text-subtle")}>
-                <Icon className="size-5" aria-hidden />
-              </button>
-            ))}
+          <div className="flex items-center gap-2">
+            <div className="flex rounded-full bg-surface-2 p-1" role="radiogroup" aria-label="View">
+              {([["list", List, "List"], ["board", Kanban, "Board"]] as const).map(([id, Icon, label]) => (
+                <button key={id} type="button" role="radio" aria-checked={view === id} aria-label={label} title={label} onClick={() => setView(id)} className={cn("grid size-10 place-items-center rounded-full", view === id ? "bg-surface text-ink shadow-1" : "text-subtle")}>
+                  <Icon className="size-5" aria-hidden />
+                </button>
+              ))}
+            </div>
+            <button type="button" onClick={() => setAdding(true)} aria-label="Add a school" title="Add a school" className="grid size-12 place-items-center rounded-full bg-primary text-primary-fg shadow-1 hover:bg-primary-hover" data-testid="add-school">
+              <Plus className="size-6" aria-hidden />
+            </button>
           </div>
         }
       />
@@ -84,8 +95,8 @@ export function SchoolsView() {
       {contacts.length === 0 ? (
         <div className="rounded-3xl bg-surface-2 p-8 text-center">
           <p className="font-display text-2xl font-bold uppercase text-ink">No schools yet</p>
-          <p className="mt-1 text-muted">Introduce yourself to a program to get started.</p>
-          <PillLink href="/athlete/email" className="mt-5">Write to a coach</PillLink>
+          <p className="mt-1 text-muted">Type a school. We&apos;ll find your position coach.</p>
+          <Pill className="mt-5" onClick={() => setAdding(true)}><Plus aria-hidden />Add a school</Pill>
         </div>
       ) : view === "list" ? (
         <ul className="space-y-2" data-testid="tracker-list">
@@ -113,8 +124,13 @@ export function SchoolsView() {
         </div>
       )}
 
-      <p className="mt-6 text-center text-[0.75rem] text-subtle">Schools and coaches shown are fictional samples.</p>
-      <ContactSheet contact={open} today={today} onClose={() => setOpen(null)} athleteActions />
+      {contacts.some((c) => c.isSample) ? <p className="mt-6 text-center text-[0.75rem] text-subtle">Schools marked Sample are fictional demo records.</p> : null}
+      <ContactSheet
+        contact={open} today={today} onClose={() => setOpen(null)} athleteActions
+        onMakePrimary={(name) => { const r = setPrimaryCoach(user.id, open!.id, name); toast(r.ok ? `Emails will go to ${name}` : r.error); }}
+        onRemove={() => { const name = open!.schoolName; const r = removeSchool(user.id, open!.id); if (r.ok) { setOpen(null); toast(`Removed ${name}`); } else toast(r.error); }}
+      />
+      <AddSchoolSheet open={adding} onClose={() => setAdding(false)} onAdded={(id) => setOpen(id)} />
     </div>
   );
 }

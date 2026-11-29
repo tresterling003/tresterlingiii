@@ -9,6 +9,7 @@ import { ATHLETE_COMING_SOON } from "@/config/navigation";
 import { signOut } from "@/lib/data/actions";
 import { formatHeight, positionLabel } from "@/lib/domain";
 import { profileCompletion } from "@/lib/logic/completion";
+import { headlineStats, statGroupFor } from "@/lib/stats";
 import { PillLink, Row, SectionTitle } from "./ui";
 
 export function MeView() {
@@ -40,6 +41,8 @@ export function MeView() {
           ))}
         </div>
       </section>
+
+      <SeasonStatsCard />
 
       <section className="flex items-center gap-5 rounded-2xl bg-surface-2 p-5">
         <ProgressRing value={completion.percent} label="Profile complete" size={72} stroke={7}>
@@ -74,5 +77,32 @@ export function MeView() {
         </div>
       </section>
     </div>
+  );
+}
+
+function SeasonStatsCard() {
+  const { athlete } = useAthleteConsole();
+  const saved = athlete.athletic.seasonStats;
+  const group = statGroupFor(athlete.basic.primaryPosition);
+  const top = saved ? headlineStats(group, saved.values) : [];
+  return (
+    <section className="rounded-2xl bg-surface-2 p-5" data-testid="season-stats-card">
+      <div className="flex items-center justify-between gap-3">
+        <p className="font-display text-xl font-bold uppercase text-ink">{saved ? `${saved.season} season` : "Season stats"}</p>
+        <PillLink href="/athlete/stats" size="md" tone={saved ? "outline" : "primary"}>{saved ? "Update" : "Add stats"}</PillLink>
+      </div>
+      {top.length ? (
+        <div className="mt-4 grid grid-cols-3 gap-2">
+          {top.map((t) => (
+            <div key={t.label}>
+              <p className="stat-number text-ink">{t.value}</p>
+              <p className="mt-1 text-[0.75rem] font-bold uppercase tracking-wider text-muted">{t.label}</p>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="mt-1 text-sm text-muted">Coaches want numbers. Add yours in a minute.</p>
+      )}
+    </section>
   );
 }

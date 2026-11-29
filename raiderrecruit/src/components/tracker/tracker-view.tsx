@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  ArrowDownUp, AtSign, CalendarClock, ChevronRight, ClipboardCheck, Kanban, LayoutList, Mail, MessageSquare, Phone,
+  ArrowDownUp, AtSign, CalendarClock, ChevronRight, ClipboardCheck, ExternalLink, Kanban, LayoutList, Mail, MessageSquare, Phone,
   Plus, Search, Table2, Tent, UserRound, Users,
 } from "lucide-react";
 import Link from "next/link";
@@ -144,7 +144,7 @@ export function TrackerBoard({ contacts, today, readOnlyNote }: { contacts: Cont
         <PipelineView items={filtered} today={today} onOpen={setOpen} />
       )}
 
-      <p className="mt-4 text-[0.75rem] text-subtle">All schools, coaches and contact details shown are fictional samples. Real coach contact information will come only from verified sources.</p>
+      {contacts.some((c) => c.isSample) ? <p className="mt-4 text-[0.75rem] text-subtle">Records marked Sample are fictional demo schools and coaches. Real coach details come only from official athletics sites.</p> : null}
 
       <ContactSheet contact={open} today={today} onClose={() => setOpen(null)} />
     </div>
@@ -172,7 +172,7 @@ function ListView({ items, today, onOpen }: { items: ContactRecord[]; today: str
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <p className="truncate font-semibold text-ink">{c.schoolName}</p>
-                <SampleTag />
+                {c.isSample ? <SampleTag /> : null}
               </div>
               <p className="text-[0.8125rem] text-muted">{divisionShort(c.division)} · {c.city}, {c.state}</p>
               <p className="mt-1 truncate text-[0.8125rem] text-muted">{c.coachName} · {c.coachPosition}</p>
@@ -277,15 +277,21 @@ function PipelineView({ items, today, onOpen }: { items: ContactRecord[]; today:
 }
 
 /** School detail drawer. Athletes get a "Write email" action; others see it read-only. */
-export function ContactSheet({ contact: c, today, onClose, athleteActions = false }: { contact: ContactRecord | null; today: string; onClose: () => void; athleteActions?: boolean }) {
+export function ContactSheet({ contact: c, today, onClose, athleteActions = false, onMakePrimary, onRemove }: {
+  contact: ContactRecord | null; today: string; onClose: () => void; athleteActions?: boolean;
+  /** Athlete only: switch which coach at this school gets their emails. */
+  onMakePrimary?: (coachName: string) => void;
+  /** Athlete only: remove a school added by mistake. */
+  onRemove?: () => void;
+}) {
   const emailHref = c ? `/athlete/email?template=${c.firstContactedOn ? "follow_up" : "intro"}&contact=${c.id}` : "/athlete/email";
   return (
     <Sheet
       open={!!c}
       onClose={onClose}
       title={c?.schoolName ?? ""}
-      description={c ? <span className="inline-flex items-center gap-2">{DIVISIONS.find((d) => d.id === c.division)?.label} · {c.city}, {c.state} <SampleTag /></span> : null}
-      footer={athleteActions && c && c.status !== "no_longer_pursuing" ? (
+      description={c ? <span className="inline-flex items-center gap-2">{[DIVISIONS.find((d) => d.id === c.division)?.label, c.conference, [c.city, c.state].filter(Boolean).join(", ")].filter(Boolean).join(" · ")} {c.isSample ? <SampleTag /> : null}</span> : null}
+      footer={athleteActions && c && c.status !== "no_longer_pursuing" && c.coachName ? (
         <Link href={emailHref} className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-primary text-base font-semibold text-primary-fg hover:bg-primary-hover" data-testid="write-email">
           <Mail className="size-[18px]" aria-hidden />{c.firstContactedOn ? "Write a follow-up" : "Introduce yourself"}
         </Link>
@@ -298,18 +304,49 @@ export function ContactSheet({ contact: c, today, onClose, athleteActions = fals
             {isFollowUpDue(c, today) && c.followUpOn ? <Badge tone="warning">{dueLabel(c.followUpOn, today)}</Badge> : null}
           </div>
 
-          <section className="rounded-md border border-line p-3.5">
-            <p className="eyebrow mb-2 text-muted">Coach</p>
-            <div className="flex items-start gap-3">
-              <span className="grid size-9 place-items-center rounded-md bg-surface-3 text-muted"><UserRound className="size-4" aria-hidden /></span>
-              <div className="min-w-0 text-sm">
-                <p className="font-semibold text-ink">{c.coachName}</p>
-                <p className="text-muted">{c.coachPosition}</p>
-                <p className="mt-1 break-all text-muted">{c.coachEmail}</p>
-                <p className="mt-1 text-[0.75rem] font-semibold text-warning">Sample contact — not a real coach or address</p>
+          <section className="rounded-md border border-line p-3.5" data-testid="coach-card">
+            <p className="eyebrow mb-2 text-muted">{athleteActions ? "Your emails go to" : "Coach"}</p>
+            {c.coachName ? (
+              <div className="flex items-start gap-3">
+                <span className="grid size-9 place-items-center rounded-md bg-surface-3 text-muted"><UserRound className="size-4" aria-hidden /></span>
+                <div className="min-w-0 text-sm">
+                  <p className="font-semibold text-ink">{c.coachName}</p>
+                  <p className="text-muted">{c.coachPosition}</p>
+                  {c.coachEmail ? <p className="mt-1 break-all text-muted">{c.coachEmail}</p> : <p className="mt-1 text-muted">No email listed on the official site</p>}
+                  {c.coachPhone ? <p className="text-muted">{c.coachPhone}</p> : null}
+                  {c.coachX ? <a href={`https://x.com/${c.coachX}`} target="_blank" rel="noopener noreferrer" className="text-primary-text hover:underline">@{c.coachX} on X</a> : null}
+                  {c.isSample ? <p className="mt-1 text-[0.75rem] font-semibold text-warning">Sample contact — not a real coach or address</p> : null}
+                </div>
               </div>
-            </div>
+            ) : (
+              <p className="text-sm text-muted">No coach picked yet.{c.otherCoaches?.length ? " Pick one below." : ""}</p>
+            )}
+            {c.source ? (
+              <a href={c.source.url} target="_blank" rel="noopener noreferrer" className="mt-3 flex items-center gap-1.5 text-[0.75rem] text-muted hover:text-ink">
+                <ExternalLink className="size-3.5" aria-hidden />From {c.source.label} · checked {formatDate(c.source.checkedOn, { month: "short", day: "numeric", year: "numeric" })}
+              </a>
+            ) : !c.isSample ? <p className="mt-3 text-[0.75rem] text-muted">Added by hand. Double-check it on the official staff page.</p> : null}
           </section>
+
+          {c.otherCoaches?.length ? (
+            <details className="rounded-md border border-line p-3.5" open={!c.coachName}>
+              <summary className="cursor-pointer text-sm font-semibold text-ink">Other coaches at {c.schoolName} ({c.otherCoaches.length})</summary>
+              <ul className="mt-3 space-y-2.5">
+                {c.otherCoaches.map((o) => (
+                  <li key={o.name} className="flex items-start justify-between gap-3 text-sm">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-ink">{o.name}</p>
+                      <p className="text-muted">{o.title}</p>
+                      {o.email ? <p className="break-all text-[0.75rem] text-subtle">{o.email}</p> : null}
+                    </div>
+                    {onMakePrimary ? (
+                      <button type="button" onClick={() => onMakePrimary(o.name)} className="shrink-0 rounded-full bg-surface-2 px-3 py-1.5 text-[0.8125rem] font-semibold text-ink hover:bg-surface-3">Email them</button>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ) : null}
 
           <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
             <Item label="First contacted">{formatDate(c.firstContactedOn, { month: "short", day: "numeric", year: "numeric" })}</Item>
@@ -352,6 +389,9 @@ export function ContactSheet({ contact: c, today, onClose, athleteActions = fals
               <p className="text-sm text-muted">No communication logged yet.</p>
             )}
           </section>
+          {onRemove && !c.isSample && !c.interactions.length ? (
+            <button type="button" onClick={onRemove} className="text-sm font-semibold text-danger hover:underline">Remove {c.schoolName}</button>
+          ) : null}
         </div>
       ) : null}
     </Sheet>
