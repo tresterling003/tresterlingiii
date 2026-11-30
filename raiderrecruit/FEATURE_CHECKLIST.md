@@ -2,7 +2,7 @@
 
 Statuses: **Planned** · **In Development** · **Implemented** · **Tested** · **Blocked**
 
-**Tested** means verified by an automated test that passed (most recently 2026-11-30: 108 unit, 44 demo e2e, 11 live e2e) — earliest rows on 2026-11-28 (Email Center rows: same day, later build) (unit = Vitest, e2e = Playwright browser test, db = PGlite RLS check). Visual review against screenshots is noted separately and doesn't count as Tested by itself. Everything runs in demo mode with fictional data.
+**Tested** means verified by an automated test that passed (most recently 2026-11-30: 114 unit, 45 demo e2e, 11 live e2e) — earliest rows on 2026-11-28 (Email Center rows: same day, later build) (unit = Vitest, e2e = Playwright browser test, db = PGlite RLS check). Visual review against screenshots is noted separately and doesn't count as Tested by itself. Everything runs in demo mode with fictional data.
 
 ## Phase 1 — Application foundation
 
@@ -148,6 +148,15 @@ Statuses: **Planned** · **In Development** · **Implemented** · **Tested** · 
 | Eligibility page (status + official links) | Implemented | Renders in e2e |
 | Reports table + spreadsheet export; Pipeline by class, stage and player | Tested | e2e (renders player rows); export download not covered |
 
+## No-typing reasons and social posts (2026-11-30)
+
+| Feature | Status | Evidence |
+|---|---|---|
+| "Why this school?" is picked, not typed: ready-made reasons that fit any school (position, level, major, Texas), one or two per email | Tested | unit + e2e (no text box, default pick, max two, picked text in the email) |
+| School names from the lookup stop at the end of a sentence ("University of Houston. The" → "University of Houston"), including names already saved | Tested | unit |
+| Checklist: "Post your highlights on social media" (required 10th–12th, optional 9th) with the caption right in the dropdown | Tested | e2e (caption filled in and copied) |
+| Social page: highlight post, recruiting bio (GPA only if chosen), season stats, camp, offer and commitment posts; copy or open X with it filled in | Tested | unit + e2e |
+
 ## Guided recruiting: required vs optional, steps, and reminders (2026-11-30)
 
 | Feature | Status | Evidence |
@@ -199,7 +208,6 @@ Statuses: **Planned** · **In Development** · **Implemented** · **Tested** · 
 | Notification preferences and quiet hours | 4 | Planned |
 | Recommendations in College Finder | 5 | Planned |
 | Direct sending from RaiderRecruit | 6 | Blocked — needs a district-approved email integration with delegated sign-in |
-| Social Media Center | 7 | Planned |
 | Shareable athlete recruiting pages | 7 | Blocked — needs district approval and privacy review |
 | Scholarships, visits, offers tracking beyond the tracker | 9 | Planned |
 | Parent / guardian portal | 9 | Planned |

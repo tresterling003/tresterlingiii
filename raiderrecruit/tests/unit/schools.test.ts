@@ -65,6 +65,8 @@ describe("wikipedia parsing", () => {
   it("finds the university in the intro", () => {
     expect(universityFromIntro("The Sample State Mustangs football program represents Sample State University. They play in the Big 12.")).toBe("Sample State University");
     expect(universityFromIntro("The Example Longhorns football program represents the University of Example at Austin in college football.")).toBe("University of Example at Austin");
+    expect(universityFromIntro("The Houston Cougars football team represents the University of Houston. The Cougars compete in the Big 12.")).toBe("University of Houston");
+    expect(universityFromIntro("The Sample Bears football team represents Saint Sample University in St. Louis. The Bears play in D3.")).toBe("Saint Sample University");
   });
   it("maps divisions", () => {
     expect(divisionFrom({ ncaa_division: "[[NCAA Division III|Division III]]" })).toBe("D3");

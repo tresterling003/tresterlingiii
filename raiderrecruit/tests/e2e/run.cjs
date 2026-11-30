@@ -43,7 +43,7 @@ async function signIn(page, account) {
   await page.waitForURL(/\/(athlete|coordinator|onboarding)/);
 }
 
-const ATHLETE_PAGES = ["/athlete", "/athlete/roadmap", "/athlete/tracker", "/athlete/email", "/athlete/me", "/athlete/profile", "/athlete/notifications", "/athlete/settings", "/athlete/colleges", "/athlete/highlights", "/athlete/camps", "/athlete/calendar", "/athlete/eligibility", "/athlete/resources"];
+const ATHLETE_PAGES = ["/athlete", "/athlete/roadmap", "/athlete/tracker", "/athlete/email", "/athlete/me", "/athlete/profile", "/athlete/notifications", "/athlete/settings", "/athlete/colleges", "/athlete/highlights", "/athlete/camps", "/athlete/calendar", "/athlete/eligibility", "/athlete/resources", "/athlete/social"];
 const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipeline", "/coordinator/assignments", "/coordinator/announcements", "/coordinator/notifications", "/coordinator/colleges", "/coordinator/email", "/coordinator/highlights", "/coordinator/camps", "/coordinator/resources", "/coordinator/reports", "/coordinator/settings"];
 
 (async () => {
@@ -156,6 +156,24 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
       await page.getByText("100%").first().waitFor();
       await page.getByTestId("recruit-step-email").click();
       await page.waitForURL(/\/athlete\/(email|tracker|colleges)/);
+    });
+
+    await test("social: checklist item shows a ready-made highlight caption; Social page has posts to copy", async () => {
+      await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: new URL(BASE).origin });
+      await page.goto(`${BASE}/athlete/roadmap`);
+      const row = page.getByTestId("milestone").filter({ hasText: "Post your highlights on social media" });
+      await row.getByTestId("milestone-open").click();
+      const caption = row.getByTestId("caption-highlight");
+      await caption.waitFor();
+      const text = await caption.getByTestId("caption-text").innerText();
+      assert(text.includes("Marcus Reed") && /Class of \d{4}/.test(text) && text.includes("Sunnyvale HS (TX)"), `caption filled in: ${text}`);
+      await caption.getByTestId("copy-caption").click();
+      const clip = await page.evaluate(() => navigator.clipboard.readText());
+      assert(clip === text, "caption copied");
+      await page.goto(`${BASE}/athlete/social`);
+      await page.getByTestId("caption-highlight").waitFor();
+      await page.getByTestId("caption-bio").waitFor();
+      assert(!(await page.getByTestId("caption-bio").innerText()).includes("GPA"), "GPA stays private by default");
     });
 
     await test("profile: required fields first, optional ones folded, height is a dropdown", async () => {
@@ -477,17 +495,25 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
       await page.locator("#x-clipTime").fill("0:42");
       await page.locator("#x-clipPlay").fill("I beat press coverage and take it 74 yards");
       await page.getByRole("button", { name: "Next", exact: true }).click();
-      const why = page.locator('textarea[id^="why-"]');
-      assert(await page.getByTestId("approve-draft").isDisabled(), "intro needs a reason for this school");
-      await why.fill("Your receivers run the same choice routes we run, and I want to play in that offense.");
+      // No typing: reasons are picked. One is picked for them; unpicking it blocks the email.
+      const why = page.getByTestId("why-picker");
+      assert(!(await page.locator('textarea[id^="why-"]').count()), "no free-text reason box");
+      assert((await why.getByTestId("why-develop").getAttribute("aria-pressed")) === "true", "a reason is picked to start");
+      await why.getByTestId("why-develop").click();
+      assert(await page.getByTestId("approve-draft").isDisabled(), "intro needs at least one reason");
+      await why.getByTestId("why-compete").click();
+      await why.getByTestId("why-watched").click();
       const first = await page.getByLabel("Message").inputValue();
       assert(first.includes("earn a spot at Harbor Point University"), "first email personalized");
-      assert(first.includes("choice routes"), "the athlete's own reason is in the email");
+      assert(first.includes("compete for championships") && first.includes("I've watched Harbor Point University play"), "the picked reasons are in the email");
+      // Picking a third drops the oldest: at most two reasons.
+      await why.getByTestId("why-culture").click();
+      assert((await why.getByTestId("why-compete").getAttribute("aria-pressed")) === "false", "max two reasons");
       assert(first.split("\n\n").length >= 4, "greeting, two paragraphs and a sign-off");
       const subject1 = await page.getByLabel("Subject").inputValue();
       assert(/^Marcus Reed \| \d{4} WR \| /.test(subject1), `scannable subject, got "${subject1}"`);
       await page.getByTestId("approve-draft").click();
-      await why.fill("I watched you beat Harbor Point on film and your corners play press like we do.");
+      await page.getByTestId("why-picker").getByTestId("why-academics").click();
       const second = await page.getByLabel("Message").inputValue();
       assert(second.includes("Summit Valley") && second !== first, "second email personalized");
       await page.getByTestId("approve-draft").click();
@@ -628,10 +654,10 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
     await test("email: introduce yourself to a school you just added", async () => {
       await page.getByTestId("write-email").click();
       await page.getByTestId("draft-card").waitFor();
-      await page.locator('textarea[id^="why-"]').fill("Your D3 offense throws it 40 times a game and I want to be part of it.");
+      await page.getByTestId("why-picker").getByTestId("why-fit").click();
       const body = await page.getByLabel("Message").inputValue();
       assert(body.startsWith("Coach Example,"), `greeting, got "${body.slice(0, 30)}"`);
-      assert(body.includes("Example Valley College") && body.includes("40 times a game"), "school + reason in the email");
+      assert(body.includes("Example Valley College") && /my game fits NCAA Division III football/.test(body), "school + picked reason in the email");
       await page.getByTestId("approve-draft").click();
       await page.getByTestId("email-done").waitFor();
     });

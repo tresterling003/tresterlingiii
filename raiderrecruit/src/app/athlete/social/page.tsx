@@ -1,12 +1,7 @@
-import { ModulePreview } from "@/components/modules/module-preview";
-import { SocialPreview } from "@/components/modules/athlete-previews";
+import { SocialView } from "@/components/athlete/social";
 
 export const metadata = { title: "Social Media" };
 
 export default function Page() {
-  return (
-    <ModulePreview moduleId="social" previewTitle="Generators">
-      <SocialPreview />
-    </ModulePreview>
-  );
+  return <SocialView />;
 }

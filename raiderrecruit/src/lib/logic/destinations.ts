@@ -14,6 +14,7 @@ export interface Destination {
 }
 
 const RULES: [RegExp, Destination][] = [
+  [/social media|post (?:your )?(?:\w+ )?highlights?/i, { href: "/athlete/social", cta: "Social page" }],
   [/season stat|statistics|\bstats\b/i, { href: "/athlete/stats", cta: "Add stats" }],
   [/target list|school list|research (?:college )?programs|add (?:more |a )?schools?|outreach/i, { href: "/athlete/tracker?add=1", cta: "Add a school" }],
   [/follow[- ]?up/i, { href: "/athlete/email?template=follow_up", cta: "Write follow-up" }],

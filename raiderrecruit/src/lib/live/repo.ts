@@ -13,6 +13,7 @@
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import { DEFAULT_EMAIL_SETTINGS } from "@/lib/email/rules";
+import { cleanSchoolName } from "@/lib/logic/tracker";
 import type { DemoState, DemoUser, ProgramInfo } from "@/lib/types";
 import { bumpRev, getDb, type Statement } from "./db";
 
@@ -106,6 +107,9 @@ export async function loadState(actor: Actor): Promise<DemoState> {
     else if (r.kind === "progress") state.roadmapProgress[r.id] = r.data;
     else if ((ARRAY_KEYS as string[]).includes(r.kind)) (state[r.kind as ArrayKey] as Rec[]).push(r.data);
   }
+  // Tidy school names saved before the lookup stopped at sentence ends ("University of Houston. The").
+  for (const c of state.contacts) c.schoolName = cleanSchoolName(c.schoolName);
+  for (const c of state.colleges) c.name = cleanSchoolName(c.name);
   // Athletes see coordinators' names and emails, never their invite codes.
   if (!isCoordinator) state.users = state.users.map((u) => (u.id === user.id ? u : { id: u.id, role: u.role, displayName: u.displayName, email: u.email, title: u.title, createdAt: u.createdAt, lastActiveAt: u.lastActiveAt }));
   // Newest first, capped, so long-running programs stay fast.

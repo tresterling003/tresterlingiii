@@ -50,3 +50,8 @@ export function findDuplicateSchool(contacts: ContactRecord[], athleteId: string
   const key = schoolKey(schoolName);
   return contacts.find((c) => c.athleteId === athleteId && schoolKey(c.schoolName) === key);
 }
+
+/** "University of Houston. The" → "University of Houston" (a lookup that ran past the end of a sentence). */
+export function cleanSchoolName(name: string): string {
+  return name.replace(/\s+/g, " ").split(/(?<!\bSt)\.\s/)[0]!.replace(/[.,]+$/, "").trim();
+}
