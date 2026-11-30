@@ -28,8 +28,10 @@ import { athleteGrade, GRADE_LABELS } from "@/lib/logic/stage";
 import { trackerSummary } from "@/lib/logic/tracker";
 import type { Athlete } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { EmailStatusBadge } from "@/components/email/shared";
+import { InviteLinkFor, RemovePlayer } from "./roster-tools";
 
-type Tab = "overview" | "profile" | "tracker";
+type Tab = "overview" | "profile" | "tracker" | "emails" | "film";
 
 export function AthleteDetail({ athleteId }: { athleteId: string }) {
   const { state, user } = useConsole();
@@ -84,6 +86,11 @@ export function AthleteDetail({ athleteId }: { athleteId: string }) {
         </div>
       </div>
 
+      <div className="mb-5 space-y-3">
+        <InviteLinkFor u={state.users.find((u) => u.id === athlete.userId)} />
+        {can(user, "roster.manage") ? <RemovePlayer athleteId={athlete.id} name={name} /> : null}
+      </div>
+
       <div className="mb-5 flex items-start gap-2.5 rounded-md border border-line bg-surface px-3.5 py-3 text-[0.8125rem] text-muted shadow-1">
         <Eye className="mt-0.5 size-4 shrink-0 text-primary-text" aria-hidden />
         <p><span className="font-semibold text-ink">Authorized coordinator view.</span> You can see this athlete&apos;s full record, including private academic information, because you are their recruiting coordinator. Record views and verifications are written to the administrative activity log. Editing stays with the athlete.</p>
@@ -94,7 +101,13 @@ export function AthleteDetail({ athleteId }: { athleteId: string }) {
           label="Athlete record sections"
           value={tab}
           onChange={setTab}
-          options={[{ id: "overview", label: "Overview" }, { id: "profile", label: "Profile" }, { id: "tracker", label: `Tracker (${contacts.length})` }]}
+          options={[
+            { id: "overview", label: "Overview" },
+            { id: "profile", label: "Profile" },
+            { id: "tracker", label: `Schools (${contacts.length})` },
+            { id: "emails", label: `Emails (${state.emails.filter((e) => e.athleteId === athlete.id).length})` },
+            { id: "film", label: "Film & camps" },
+          ]}
         />
       </div>
 
@@ -150,6 +163,8 @@ export function AthleteDetail({ athleteId }: { athleteId: string }) {
       ) : null}
 
       {tab === "profile" ? <ProfileReadOnly athlete={athlete} /> : null}
+      {tab === "emails" ? <AthleteEmails athleteId={athlete.id} /> : null}
+      {tab === "film" ? <AthleteFilmAndCamps athlete={athlete} /> : null}
       {tab === "tracker" ? (
         contacts.length ? <TrackerBoard contacts={contacts} today={today} readOnlyNote="" /> : <Panel><EmptyState title="No schools tracked yet">This athlete hasn&apos;t added any schools to their tracker.</EmptyState></Panel>
       ) : null}
@@ -249,6 +264,82 @@ function ProfileReadOnly({ athlete }: { athlete: Athlete }) {
             })}
           </ul>
           <p className="mt-2 text-[0.75rem] text-subtle">Profile last updated {formatDate(athlete.updatedAt, { month: "short", day: "numeric", year: "numeric" })}.</p>
+        </PanelBody>
+      </Panel>
+    </div>
+  );
+}
+
+function AthleteEmails({ athleteId }: { athleteId: string }) {
+  const { state } = useConsole();
+  const emails = state.emails.filter((e) => e.athleteId === athleteId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const [open, setOpen] = useState<string | null>(null);
+  if (!emails.length) return <Panel><EmptyState title="No emails yet">Emails this athlete prepares show here with their status.</EmptyState></Panel>;
+  return (
+    <Panel>
+      <ul className="divide-y divide-line" data-testid="athlete-emails">
+        {emails.map((e) => (
+          <li key={e.id} className="px-4 py-3">
+            <button type="button" onClick={() => setOpen(open === e.id ? null : e.id)} className="flex w-full items-start gap-3 text-left">
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold text-ink">{e.to.school}</span>
+                <span className="block truncate text-sm text-muted">{e.subject}</span>
+                <span className="block text-[0.75rem] text-subtle">To {e.to.name} · {formatDate(e.sentAt ?? e.createdAt, { month: "short", day: "numeric", year: "numeric" })}</span>
+              </span>
+              <EmailStatusBadge status={e.status} />
+            </button>
+            {open === e.id ? <pre className="mt-3 whitespace-pre-wrap rounded-md bg-surface-2 p-3 font-sans text-sm leading-relaxed text-ink">{e.body}</pre> : null}
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+}
+
+function AthleteFilmAndCamps({ athlete }: { athlete: Athlete }) {
+  const { state } = useConsole();
+  const reviews = state.filmReviews.filter((r) => r.athleteId === athlete.id);
+  const rsvps = state.campRsvps.filter((r) => r.athleteId === athlete.id);
+  const label = { interested: "Interested", registered: "Registered", attended: "Attended", not_going: "Not going" } as const;
+  return (
+    <div className="grid gap-5 lg:grid-cols-2">
+      <Panel>
+        <PanelHeader title="Film" description={athlete.recruiting.highlightUrl || athlete.recruiting.hudlUrl || "No film link yet"} />
+        <PanelBody>
+          {reviews.length ? (
+            <ul className="space-y-3">
+              {reviews.map((r) => (
+                <li key={r.id} className="rounded-md border border-line p-3 text-sm">
+                  <div className="flex items-center justify-between gap-2">
+                    <a href={r.filmUrl} target="_blank" rel="noopener noreferrer" className="truncate font-semibold text-primary-text hover:underline">{r.filmUrl}</a>
+                    <Badge tone={r.status === "reviewed" ? "success" : "warning"}>{r.status === "reviewed" ? "Reviewed" : "Waiting"}</Badge>
+                  </div>
+                  {r.note ? <p className="mt-1 text-muted">&ldquo;{r.note}&rdquo;</p> : null}
+                  {r.working ? <p className="mt-2 text-ink"><span className="font-semibold">Working: </span>{r.working}</p> : null}
+                  {r.fixNext ? <p className="mt-1 text-ink"><span className="font-semibold">Fix next: </span>{r.fixNext}</p> : null}
+                </li>
+              ))}
+            </ul>
+          ) : <p className="text-sm text-muted">No film review requests yet.</p>}
+          <ButtonLink href="/coordinator/highlights" variant="secondary" size="sm" className="mt-3">Open Highlight Reviews</ButtonLink>
+        </PanelBody>
+      </Panel>
+      <Panel>
+        <PanelHeader title="Camps" />
+        <PanelBody>
+          {rsvps.length ? (
+            <ul className="divide-y divide-line text-sm">
+              {rsvps.map((r) => {
+                const camp = state.camps.find((c) => c.id === r.campId);
+                return camp ? (
+                  <li key={r.id} className="flex items-center justify-between gap-2 py-2">
+                    <span className="min-w-0"><span className="block truncate font-semibold text-ink">{camp.name}</span><span className="text-[0.75rem] text-muted">{formatDate(camp.startsOn, { month: "short", day: "numeric" })}</span></span>
+                    <Badge tone={r.status === "registered" || r.status === "attended" ? "success" : "neutral"}>{label[r.status]}</Badge>
+                  </li>
+                ) : null;
+              })}
+            </ul>
+          ) : <p className="text-sm text-muted">Hasn&apos;t marked any camps yet.</p>}
         </PanelBody>
       </Panel>
     </div>

@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 // Importing the actions registers them by name.
 import "@/lib/data/actions";
+import "@/lib/data/program-actions";
 import { GuardError, loadState, persist, runInContext, scopeFor } from "@/lib/live/repo";
 import { actorFrom, fail, readBody, reply, sameOrigin } from "@/lib/live/server";
 import { ACTION_REGISTRY } from "@/lib/live/sync";
