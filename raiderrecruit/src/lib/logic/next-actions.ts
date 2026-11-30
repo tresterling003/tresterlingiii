@@ -1,6 +1,7 @@
 import { daysBetween, dueLabel, formatDate } from "@/lib/dates";
 import type { Assignment, Athlete, Camp, ContactRecord, Deadline, EmailMessage } from "@/lib/types";
 import { profileCompletion } from "./completion";
+import { destinationFor } from "./destinations";
 import { athleteGrade } from "./stage";
 import { isFollowUpDue } from "./tracker";
 
@@ -100,6 +101,8 @@ export function nextActions({ athlete, contacts, assignments, deadlines, camps, 
     });
   }
 
+  const myContacts = contacts.filter((c) => c.athleteId === athlete.id);
+
   // Coordinator assignments not yet complete.
   for (const a of assignments) {
     if (a.completedBy.includes(athlete.id)) continue;
@@ -112,8 +115,7 @@ export function nextActions({ athlete, contacts, assignments, deadlines, camps, 
       detail: a.description,
       priority: d < 0 ? "urgent" : d <= 3 ? "high" : "normal",
       timing: dueLabel(a.dueOn, today),
-      href: "/athlete/roadmap",
-      cta: "Open",
+      ...destinationFor(a.title, a.href, myContacts),
       category: "assignment",
       sort: (d < 0 ? RANK.urgent : d <= 3 ? RANK.high : RANK.normal) + d,
     });
@@ -127,7 +129,7 @@ export function nextActions({ athlete, contacts, assignments, deadlines, camps, 
         title: "Add your Hudl link",
         detail: "Coaches watch film first.",
         priority: grade && grade >= 11 ? "high" : "normal",
-        href: "/athlete/profile#recruiting",
+        href: "/athlete/profile?edit=recruiting",
         cta: "Add link",
         category: "film",
         sort: (grade && grade >= 11 ? RANK.high : RANK.normal) + 5,
@@ -139,7 +141,7 @@ export function nextActions({ athlete, contacts, assignments, deadlines, camps, 
         title: "Add your highlight film",
         detail: "It's the first thing coaches watch.",
         priority: grade >= 11 ? "high" : "normal",
-        href: "/athlete/profile#recruiting",
+        href: "/athlete/profile?edit=recruiting",
         cta: "Add film link",
         category: "film",
         sort: (grade >= 11 ? RANK.high : RANK.normal) + 6,
@@ -154,7 +156,7 @@ export function nextActions({ athlete, contacts, assignments, deadlines, camps, 
         title: "Get your numbers verified",
         detail: `${unverified.length} ${unverified.length === 1 ? "is" : "are"} self-reported. Verified numbers count more.`,
         priority: "normal",
-        href: "/athlete/profile#athletic",
+        href: "/athlete/profile?section=athletic",
         cta: "View",
         category: "measurement",
         sort: RANK.normal + 30,
@@ -181,8 +183,8 @@ export function nextActions({ athlete, contacts, assignments, deadlines, camps, 
         title: "Finish your profile",
         detail: `Missing: ${first.join(", ")}${completion.missing.length > 3 ? ` +${completion.missing.length - 3}` : ""}`,
         priority: "normal",
-        href: "/athlete/profile",
-        cta: "Edit",
+        href: `/athlete/profile?edit=${completion.missing[0]!.section}`,
+        cta: "Finish it",
         category: "profile",
         sort: RANK.normal + 40,
       });
@@ -202,8 +204,7 @@ export function nextActions({ athlete, contacts, assignments, deadlines, camps, 
       detail: formatDate(d.dueOn),
       priority: days <= 3 ? "high" : "normal",
       timing: dueLabel(d.dueOn, today),
-      href: d.href ?? "/athlete/calendar",
-      cta: "View",
+      ...destinationFor(d.title, d.href, myContacts),
       category: "deadline",
       sort: (days <= 3 ? RANK.high : RANK.normal) + days,
     });

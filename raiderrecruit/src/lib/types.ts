@@ -233,6 +233,8 @@ export interface Assignment {
   id: string;
   title: string;
   description: string;
+  /** Where the athlete completes it (e.g. "/athlete/stats"). Inferred from the title when absent. */
+  href?: string;
   dueOn: string;
   gradeLevels: GradeLevel[] | null;
   completedBy: string[];

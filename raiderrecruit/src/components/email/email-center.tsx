@@ -388,7 +388,7 @@ export function ReadyItem({ e }: { e: EmailMessage }) {
   const toast = useToast();
   const contact = state.contacts.find((c) => c.id === e.contactId);
   const [confirm, setConfirm] = useState(false);
-  const copy = async () => toast((await copyText(emailAsText(e))) ? "Email copied — paste it into your school email" : "Couldn't copy automatically. Select the text and copy it.", "info");
+  const copy = async () => toast((await copyText(emailAsText(e))) ? "Message copied. Paste it into the message box of your school email." : "Couldn't copy automatically. Select the text and copy it.", "info");
   const logSent = () => {
     const r = markEmailSent(user.id, e.id);
     toast(r.ok ? `Logged. Follow-up reminder set for ${state.emailSettings.followUpDays} days from today.` : r.error, r.ok ? "success" : "error");

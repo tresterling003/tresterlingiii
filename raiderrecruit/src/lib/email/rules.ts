@@ -75,7 +75,14 @@ export function validateDraft(subject: string, body: string): string | null {
   return null;
 }
 
-/** mailto: link for one recipient (never multiple coaches on one message). */
+/**
+ * mailto: link for one recipient (never multiple coaches on one message).
+ * Per RFC 6068 the address is not percent-encoded ("@" stays "@"), and line
+ * breaks are sent as CRLF (%0D%0A). Mail apps that see "%40" in the address
+ * can fail to read the link and dump it, encoded, into the message body.
+ */
 export function mailtoHref(e: Pick<EmailMessage, "to" | "subject" | "body">): string {
-  return `mailto:${encodeURIComponent(e.to.email)}?subject=${encodeURIComponent(e.subject)}&body=${encodeURIComponent(e.body)}`;
+  const enc = (t: string) => encodeURIComponent(t.replace(/\r?\n/g, "\r\n"));
+  const to = /^[^\s@?&#]+@[^\s@?&#]+$/.test(e.to.email.trim()) ? e.to.email.trim() : "";
+  return `mailto:${to}?subject=${enc(e.subject)}&body=${enc(e.body)}`;
 }

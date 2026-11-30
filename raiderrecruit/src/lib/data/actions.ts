@@ -15,6 +15,7 @@ import { DEMO_IDS } from "@/lib/demo/seed";
 import { addDays, todayISO } from "@/lib/dates";
 import { checkRecipient, needsApproval, preparedToday, validateDraft } from "@/lib/email/rules";
 import { getTemplate, TEMPLATES, unknownVariables } from "@/lib/email/templates";
+import { destinationFor } from "@/lib/logic/destinations";
 import { findDuplicateSchool } from "@/lib/logic/tracker";
 import { uid } from "@/lib/utils";
 import type { AthleticPatch } from "@/lib/validation";
@@ -498,9 +499,12 @@ export function saveSeasonStats(actorId: string, athleteId: string, season: numb
   if (!athlete || !can(findUser(s, actorId), "athlete.update", athlete)) return DENIED;
   if (!Number.isInteger(season) || season < 2015 || season > 2040) return { ok: false, error: "Pick a season." };
   const now = new Date().toISOString();
+  // Saving stats finishes any "update your stats" assignment.
+  const isStatsTask = (a: { title: string; href?: string }) => destinationFor(a.title, a.href).href === "/athlete/stats";
   updateState((st) =>
     touch({
       ...replaceAthlete(st, { ...athlete, athletic: { ...athlete.athletic, seasonStats: { season, values, updatedAt: now }, stats: line || athlete.athletic.stats }, updatedAt: now }),
+      assignments: st.assignments.map((a) => (isStatsTask(a) && !a.completedBy.includes(athleteId) ? { ...a, completedBy: [...a.completedBy, athleteId] } : a)),
       activity: [{ id: uid("ev"), athleteId, type: "profile_updated" as const, summary: `${athlete.basic.firstName} ${athlete.basic.lastName} updated ${season} season stats`, at: now }, ...st.activity].slice(0, 200),
     }, actorId, now),
   );

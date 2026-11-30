@@ -80,6 +80,7 @@ export async function copyText(text: string): Promise<boolean> {
   }
 }
 
+/** The message itself, ready to paste into an email's body (the subject is copied separately). */
 export function emailAsText(e: Pick<EmailMessage, "subject" | "body">): string {
-  return `Subject: ${e.subject}\n\n${e.body}`;
+  return e.body.replace(/\r\n/g, "\n").trim();
 }

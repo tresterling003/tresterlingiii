@@ -2,6 +2,7 @@
 
 import { ArrowLeft, Check, ExternalLink, Eye, Lock, Pencil, ShieldCheck } from "lucide-react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -40,11 +41,15 @@ export function ProfileView() {
   const completion = profileCompletion(athlete);
   const name = `${athlete.basic.firstName} ${athlete.basic.lastName}`.trim() || "Your profile";
 
-  // Scroll to a section when arriving with a #hash (e.g. from a dashboard action).
+  // Arriving from a to-do: "?edit=recruiting" opens that section ready to fill in;
+  // "?section=athletic" (or an old-style #hash) just scrolls to it.
+  const params = useSearchParams();
+  const edit = (params.get("edit") ?? "") as ProfileSection | "";
+  const target = edit || params.get("section") || "";
   useEffect(() => {
-    const hash = window.location.hash.slice(1);
-    if (hash) window.setTimeout(() => document.getElementById(hash)?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
-  }, []);
+    const id = target || window.location.hash.slice(1);
+    if (id) window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }), 120);
+  }, [target]);
 
   return (
     <div className="animate-fade-up">
@@ -52,10 +57,10 @@ export function ProfileView() {
       <h1 className="display-xl mb-6 text-ink">{name}</h1>
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0 space-y-5">
-          <BasicSection athlete={athlete} />
-          <AthleticSection athlete={athlete} />
-          <AcademicSection athlete={athlete} />
-          <RecruitingSection athlete={athlete} />
+          <BasicSection athlete={athlete} autoEdit={edit === "basic"} />
+          <AthleticSection athlete={athlete} autoEdit={edit === "athletic"} />
+          <AcademicSection athlete={athlete} autoEdit={edit === "academic"} />
+          <RecruitingSection athlete={athlete} autoEdit={edit === "recruiting"} />
           <VisibilitySection athlete={athlete} />
         </div>
         <aside className="hidden space-y-5 lg:sticky lg:top-20 lg:block lg:self-start">
@@ -140,9 +145,14 @@ function FormActions({ onCancel, saving }: { onCancel: () => void; saving?: bool
   );
 }
 
-function useSection<F>(init: () => F) {
-  const [editing, setEditing] = useState(false);
+function useSection<F>(init: () => F, autoEdit = false) {
+  const [editing, setEditing] = useState(autoEdit);
   const [form, setForm] = useState<F>(init);
+  useEffect(() => {
+    if (autoEdit) { setForm(init()); setEditing(true); }
+    // Open once when arriving with ?edit=; later edits are the athlete's choice.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoEdit]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const start = () => { setForm(init()); setErrors({}); setEditing(true); };
   const cancel = () => { setEditing(false); setErrors({}); };
@@ -179,10 +189,10 @@ function useSaved() {
 
 // --- Sections ---------------------------------------------------------------------------
 
-function BasicSection({ athlete }: { athlete: Athlete }) {
+function BasicSection({ athlete, autoEdit = false }: { athlete: Athlete; autoEdit?: boolean }) {
   const { user } = useAthleteConsole();
   const today = useToday();
-  const s = useSection<BasicForm>(() => basicToForm(athlete.basic));
+  const s = useSection<BasicForm>(() => basicToForm(athlete.basic), autoEdit);
   const saved = useSaved();
   const c = profileCompletion(athlete).bySection.basic;
   const grade = athleteGrade(athlete, today);
@@ -230,9 +240,9 @@ export function MeasurementValue({ athlete, k }: { athlete: Athlete; k: (typeof 
   );
 }
 
-function AthleticSection({ athlete }: { athlete: Athlete }) {
+function AthleticSection({ athlete, autoEdit = false }: { athlete: Athlete; autoEdit?: boolean }) {
   const { user } = useAthleteConsole();
-  const s = useSection<AthleticForm>(() => athleticToForm(athlete.athletic));
+  const s = useSection<AthleticForm>(() => athleticToForm(athlete.athletic), autoEdit);
   const saved = useSaved();
   const c = profileCompletion(athlete).bySection.athletic;
   const submit = (e: React.FormEvent) => {
@@ -267,9 +277,9 @@ function AthleticSection({ athlete }: { athlete: Athlete }) {
   );
 }
 
-function AcademicSection({ athlete }: { athlete: Athlete }) {
+function AcademicSection({ athlete, autoEdit = false }: { athlete: Athlete; autoEdit?: boolean }) {
   const { user } = useAthleteConsole();
-  const s = useSection<AcademicForm>(() => academicToForm(athlete.academic));
+  const s = useSection<AcademicForm>(() => academicToForm(athlete.academic), autoEdit);
   const saved = useSaved();
   const c = profileCompletion(athlete).bySection.academic;
   const submit = (e: React.FormEvent) => {
@@ -329,9 +339,9 @@ function ExternalUrl({ url }: { url: string }) {
   );
 }
 
-function RecruitingSection({ athlete }: { athlete: Athlete }) {
+function RecruitingSection({ athlete, autoEdit = false }: { athlete: Athlete; autoEdit?: boolean }) {
   const { user } = useAthleteConsole();
-  const s = useSection<RecruitingForm>(() => recruitingToForm(athlete.recruiting));
+  const s = useSection<RecruitingForm>(() => recruitingToForm(athlete.recruiting), autoEdit);
   const saved = useSaved();
   const c = profileCompletion(athlete).bySection.recruiting;
   const submit = (e: React.FormEvent) => {

@@ -58,6 +58,8 @@ Students get five tabs — **Home · Plan · Schools · Email · Me** — with o
 
 - **Add a school:** tap **+** on Schools and type a name ("Texas Tech", "Tarleton State", "Trinity Valley"). RaiderRecruit finds the program on Wikipedia, follows it to the school's **official athletics site**, reads the **current coaching staff**, and picks the athlete's **position coach** (a CB gets the cornerbacks coach, not just "secondary"). If there's no position coach listed, it picks the recruiting coordinator. Emails and phones appear only when the official site lists them. Nothing is guessed. Every coach shows where it came from and when it was checked. Other staff are saved so the athlete can switch coaches. If the lookup can't read a site, the athlete can type the school in by hand.
 - **Season stats:** Me → Season stats. The boxes match the athlete's position (receptions/yards/TDs for a WR, tackles/sacks for a DL, and so on). The stats line feeds the email templates.
+- **Every task opens where it's done:** Next Up, Plan rows (tap the dot to check off, the arrow to go), deadlines and notifications go straight to the stats form, Add a school, the right profile section, or a pre-filled email.
+- **Sending:** copy the coach's email, the subject and the message one at a time into your school email, or open it in your mail app. Then tap "I sent it".
 - **Emails coaches want to open:** the subject reads like a recruiting card ("2028 WR | 6'1 178 | 4.62 verified 40 | Sunnyvale, TX"). The first line points to the athlete's best play ("Start my film at 0:42"). Every introduction has to include one real reason for *that* school, in the athlete's own words.
 
 ## What works in Phase 1
