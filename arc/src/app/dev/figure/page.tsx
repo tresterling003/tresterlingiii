@@ -11,7 +11,7 @@ export default function Figure({ searchParams }: { searchParams: { mock?: string
     const ex = searchParams.ex ?? "reformer-footwork";
     return (
       <main style={{ background: "#3AA0FF", minHeight: "100vh", position: "relative", padding: "24px 22px", fontFamily: "system-ui" }}>
-        <div style={{ position: "absolute", inset: "150px 0 230px 0", display: "flex", alignItems: "center", justifyContent: "center", opacity: 0.17, filter: "blur(0.6px)", color: "#000" }}>
+        <div style={{ position: "absolute", inset: "150px 0 230px 0", display: "flex", alignItems: "center", justifyContent: "center", opacity: 0.11, filter: "blur(0.8px)", color: "#000" }}>
           <Mannequin exerciseId={ex} at={MOTIONS[EXERCISE_MOTION[ex]].dur * 0.5} className="w-full h-full" />
         </div>
         <div style={{ position: "relative", color: "#000" }}>

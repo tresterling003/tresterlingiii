@@ -118,23 +118,25 @@ function Body({ j, pose }: { j: Joints; pose: { ft1?: number; ft2?: number } }) 
   const P = (d: string, o = 1) => <path d={d} fill="currentColor" stroke="none" opacity={o} />;
   const d = unit(sub(j.sh, j.hip)), f = front(d), T = len(sub(j.sh, j.hip));
   // Torso side profile from hip to shoulder: [t, chest/belly side, back side]
-  const torsoProf: [number, number, number][] = [[-0.12, 0.15, 0.16], [0.04, 0.18, 0.22], [0.32, 0.165, 0.155], [0.62, 0.235, 0.18], [0.84, 0.215, 0.2], [1.03, 0.12, 0.15]];
+  const torsoProf: [number, number, number][] = [[-0.13, 0.15, 0.17], [0.03, 0.19, 0.245], [0.28, 0.175, 0.17], [0.52, 0.235, 0.19], [0.72, 0.27, 0.235], [0.9, 0.235, 0.245], [1.04, 0.13, 0.17]];
   const torso = smooth([...torsoProf.map(([t, wf]) => along(j.hip, d, t * T, f, wf)), ...torsoProf.map(([t, , wb]) => along(j.hip, d, t * T, f, -wb)).reverse()]);
   const hd = unit(sub(j.head, j.sh)), hf = front(hd);
   const neckTop = along(j.sh, hd, 0.17, hf, 0);
+  const H = 1.2;
+  const hc = along(j.head, hd, 0.03, hf, 0);
   const head = smooth([
-    along(j.head, hd, -0.13, hf, 0.07), along(j.head, hd, -0.02, hf, 0.12), along(j.head, hd, 0.02, hf, 0.155), // chin, jaw, nose
-    along(j.head, hd, 0.08, hf, 0.125), along(j.head, hd, 0.17, hf, 0.02), along(j.head, hd, 0.12, hf, -0.11),
-    along(j.head, hd, 0.0, hf, -0.125), along(j.head, hd, -0.1, hf, -0.07),
+    along(hc, hd, -0.15 * H, hf, 0.075 * H), along(hc, hd, -0.05 * H, hf, 0.115 * H), along(hc, hd, 0.02 * H, hf, 0.15 * H), // chin, jaw, nose
+    along(hc, hd, 0.09 * H, hf, 0.125 * H), along(hc, hd, 0.17 * H, hf, 0.03 * H), along(hc, hd, 0.13 * H, hf, -0.11 * H),
+    along(hc, hd, 0.0, hf, -0.13 * H), along(hc, hd, -0.11 * H, hf, -0.08 * H),
   ]);
   const arm = (s: Pt, e: Pt, w: Pt) => [
-    limb(s, e, [[-0.14, 0.105, 0.105], [0.18, 0.1, 0.095], [0.52, 0.085, 0.085], [1.06, 0.06, 0.062]]),
-    limb(e, w, [[-0.05, 0.062, 0.062], [0.28, 0.075, 0.068], [1.02, 0.042, 0.04]]),
+    limb(s, e, [[-0.16, 0.13, 0.13], [0.12, 0.125, 0.12], [0.45, 0.112, 0.115], [0.8, 0.085, 0.088], [1.06, 0.068, 0.068]]),
+    limb(e, w, [[-0.06, 0.075, 0.075], [0.25, 0.095, 0.085], [0.6, 0.068, 0.062], [1.02, 0.046, 0.046]]),
   ];
   const hand = (e: Pt, w: Pt) => { const u = unit(sub(w, e)), q = front(u); return smooth([along(w, u, -0.02, q, 0.045), along(w, u, 0.1, q, 0.05), along(w, u, 0.17, q, 0), along(w, u, 0.1, q, -0.045), along(w, u, -0.02, q, -0.04)]); };
   const leg = (h: Pt, k: Pt, a: Pt) => [
-    limb(h, k, [[-0.1, 0.15, 0.16], [0.28, 0.14, 0.13], [0.75, 0.1, 0.095], [1.05, 0.078, 0.078]]),
-    limb(k, a, [[-0.04, 0.072, 0.072], [0.3, 0.105, 0.07], [0.72, 0.06, 0.052], [1.0, 0.045, 0.042]]),
+    limb(h, k, [[-0.1, 0.18, 0.2], [0.22, 0.175, 0.16], [0.6, 0.14, 0.125], [0.9, 0.105, 0.1], [1.05, 0.088, 0.088]]),
+    limb(k, a, [[-0.05, 0.088, 0.088], [0.25, 0.135, 0.082], [0.5, 0.105, 0.068], [0.8, 0.062, 0.052], [1.0, 0.05, 0.046]]),
   ];
   const shoe = (a: Pt, deg = 90) => {
     const u: Pt = [Math.sin((deg * Math.PI) / 180), Math.cos((deg * Math.PI) / 180)], s = front(u); // s = sole side
@@ -145,9 +147,10 @@ function Body({ j, pose }: { j: Joints; pose: { ft1?: number; ft2?: number } }) 
   return (
     <g>
       <g opacity={0.5}>{far.map((x, i) => <path key={i} d={x} fill="currentColor" stroke="none" />)}</g>
-      {P(limb(along(j.sh, d, -0.04, f, 0.01), neckTop, [[0, 0.055, 0.06], [1, 0.05, 0.05]]))}
+      {P(limb(along(j.sh, d, -0.06, f, 0.0), neckTop, [[0, 0.085, 0.1], [1, 0.07, 0.07]]))}
       {P(torso)}
       {P(head)}
+      <ellipse cx={(j.sh[0] * 0.8 + j.e1[0] * 0.2).toFixed(3)} cy={(j.sh[1] * 0.8 + j.e1[1] * 0.2).toFixed(3)} rx={0.15} ry={0.15} fill="currentColor" stroke="none" />
       {near.map((x, i) => <path key={i} d={x} fill="currentColor" stroke="currentColor" strokeOpacity={0.0} />)}
       {/* thin outline on near limbs so they read over the torso */}
       {near.map((x, i) => <path key={"o" + i} d={x} fill="none" stroke="var(--arc-figure-edge, transparent)" strokeWidth={0.015} />)}
