@@ -173,7 +173,9 @@ const UNIVERSITY = new RegExp(
 
 /** "The Texas Tech Red Raiders football program represents Texas Tech University …" → "Texas Tech University" */
 export function universityFromIntro(intro: string): string {
-  return intro.match(UNIVERSITY)?.[1]?.replace(/[.,]+$/, "").trim() ?? "";
+  const raw = intro.match(UNIVERSITY)?.[1] ?? "";
+  // Stop at the end of the sentence ("University of Houston. The Cougars…"), but keep "St. Louis".
+  return raw.split(/(?<!\bSt)\.\s/)[0]!.replace(/[.,]+$/, "").trim();
 }
 
 /** "Texas Tech Red Raiders football" → "Texas Tech Red Raiders" */

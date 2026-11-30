@@ -203,3 +203,14 @@ Feedback from the first real use: players finished their checklist and didn't kn
 - `npm run test:e2e:live`: 11/11.
 - Visual review on a phone in dark mode: Plan (open row, finished checklist), Home for a new player, profile editor.
 
+## 2026-11-30 — Pick, don't type; post your highlights
+
+### Built
+- **"Why this school?" without typing.** The email wizard shows ready-made reasons that are true for any program, filled in with the school, its level, the athlete's position and major ("How they coach safeties", "My game fits D1 FCS", "Tough, disciplined culture", "Competing for championships", "Earning a role early", "Studying Kinesiology", "I've watched them play", and "Close to home" for Texas schools). One is picked to start; athletes tap up to two. Nothing claims a fact about the school the athlete would have to know.
+- **School names fixed.** The lookup could run past the end of a sentence ("University of Houston. The"). Names now stop at the sentence end (keeping "St. Louis"), and names already saved are tidied when they load.
+- **Post your highlights.** New checklist item for sophomores, juniors and seniors (optional for freshmen). Opening it shows a ready-made caption with the athlete's name, class, position, size, school, stats and film link, with Copy and "Post on X".
+- **Social page** (Me → More): highlight post, recruiting bio (GPA only if they choose), season stats post, and camp, offer and commitment posts once those are real. Tips on what coaches look for. RaiderRecruit never posts for them.
+
+### Tested
+- `npm test`: 114/114 (6 new). `npm run test:e2e`: 45/45 (email reasons rewritten for chips; new social caption test). `npm run test:e2e:live`: 11/11.
+

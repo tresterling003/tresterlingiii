@@ -17,6 +17,7 @@ import { useToday } from "@/lib/data/hooks";
 import { formatDate } from "@/lib/dates";
 import { checkRecipient, mailtoHref, needsApproval, preparedToday, validateDraft } from "@/lib/email/rules";
 import { getTemplate, renderTemplate, TEMPLATES, variableLabel } from "@/lib/email/templates";
+import { MAX_WHY, toggleWhy, whyOptions, whyText } from "@/lib/email/why";
 import type { EmailMessage, EmailTemplateId } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Pill, PillLink, ScreenTitle, SectionTitle } from "./ui";
@@ -193,7 +194,10 @@ function EmailWizard({ initialTemplate, initialContact, onExit }: { initialTempl
       return {};
     }
   });
-  const [perSchool, setPerSchool] = useState<Record<string, Record<string, string>>>({});
+  // "Why this school?" is picked, not typed: one or two ready-made reasons per school.
+  const [whyPicks, setWhyPicks] = useState<Record<string, string[]>>({});
+  const whyField = template.extras.find((f) => f.perSchool && f.key === "why");
+  const picksFor = (cid: string) => whyPicks[cid] ?? (whyField?.required ? ["develop"] : []);
   const remember = () => {
     const keep = Object.fromEntries(TEMPLATES.flatMap((t) => t.extras).filter((f) => f.remember && extras[f.key]).map((f) => [f.key, extras[f.key]!]));
     try {
@@ -215,12 +219,13 @@ function EmailWizard({ initialTemplate, initialContact, onExit }: { initialTempl
 
   const draftFor = (cid: string) => {
     const contact = contacts.find((c) => c.id === cid)!;
-    const r = renderTemplate(template, { athlete, contact, athleteEmail: user.email, coordinatorName: coordinator?.displayName ?? "", coordinatorEmail: coordinator?.email, includeAcademics: academics, extras: { ...extras, ...(perSchool[cid] ?? {}) }, today });
+    const why: Record<string, string> = whyField ? { why: whyText(picksFor(cid), whyOptions(athlete, contact)) } : {};
+    const r = renderTemplate(template, { athlete, contact, athleteEmail: user.email, coordinatorName: coordinator?.displayName ?? "", coordinatorEmail: coordinator?.email, includeAcademics: academics, extras: { ...extras, ...why }, today });
     const subject = edits[cid]?.subject ?? r.subject;
     const body = edits[cid]?.body ?? r.body;
     const blocking = r.missingRequired.length
       ? r.missingRequired.includes("why")
-        ? `Tell ${contact.schoolName} why them. One real reason is what makes a coach keep reading.`
+        ? `Pick at least one reason for ${contact.schoolName}.`
         : `Add: ${r.missingRequired.map(variableLabel).join(", ")}`
       : validateDraft(subject, body);
     return { contact, r, subject, body, blocking };
@@ -377,24 +382,32 @@ function EmailWizard({ initialTemplate, initialContact, onExit }: { initialTempl
           <div data-testid="draft-card">
             <p className="text-sm font-semibold text-muted">{index + 1} of {selected.length}{needsApproval(settings, templateId) ? " · Coach will check it" : ""}</p>
             <h1 className="display-lg mb-4 text-ink">{d.contact.schoolName}</h1>
-            {template.extras.filter((f) => f.perSchool).map((f) => (
-              <label key={f.key} className="mb-4 block rounded-2xl bg-primary-soft p-4">
-                <span className="block font-display text-lg font-bold uppercase text-primary-soft-fg">Why {d.contact.schoolName}?{f.required ? "" : <span className="font-sans text-sm font-semibold normal-case opacity-70"> (optional)</span>}</span>
-                <span className="mb-2 block text-sm text-primary-soft-fg/80">One real reason, in your words. This is what makes your email different from everyone else&apos;s.</span>
-                <textarea
-                  id={`why-${cid}`}
-                  rows={2}
-                  value={perSchool[cid]?.[f.key] ?? ""}
-                  placeholder={f.placeholder}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    setPerSchool((x) => ({ ...x, [cid]: { ...(x[cid] ?? {}), [f.key]: v } }));
-                    setEdits((x) => { const n = { ...x }; delete n[cid]; return n; });
-                  }}
-                  className="w-full rounded-xl bg-surface p-3 text-base text-ink placeholder:text-subtle focus:outline-none focus:ring-2 focus:ring-ring"
-                />
-              </label>
-            ))}
+            {whyField ? (
+              <div className="mb-4 rounded-2xl bg-primary-soft p-4" data-testid="why-picker">
+                <p className="font-display text-lg font-bold uppercase text-primary-soft-fg">Why {d.contact.schoolName}?{whyField.required ? "" : <span className="font-sans text-sm font-semibold normal-case opacity-70"> (optional)</span>}</p>
+                <p className="mb-3 text-sm text-primary-soft-fg/80">Tap the {MAX_WHY === 2 ? "one or two" : "reasons"} that are true for you. They&apos;re written into your email.</p>
+                <div className="flex flex-wrap gap-2" role="group" aria-label={`Why ${d.contact.schoolName}`}>
+                  {whyOptions(athlete, d.contact).map((o) => {
+                    const on = picksFor(cid).includes(o.id);
+                    return (
+                      <button
+                        key={o.id}
+                        type="button"
+                        aria-pressed={on}
+                        data-testid={`why-${o.id}`}
+                        onClick={() => {
+                          setWhyPicks((x) => ({ ...x, [cid]: toggleWhy(picksFor(cid), o.id) }));
+                          setEdits((x) => { const n = { ...x }; delete n[cid]; return n; });
+                        }}
+                        className={cn("inline-flex min-h-10 items-center gap-1.5 rounded-full px-4 py-2 text-left text-sm font-semibold transition-colors", on ? "bg-primary text-primary-fg" : "bg-surface text-ink hover:bg-surface-3")}
+                      >
+                        {on ? <Check className="size-4 shrink-0" aria-hidden /> : null}{o.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
             <div className="overflow-hidden rounded-2xl bg-surface-2">
               <p className="border-b border-line px-4 py-3 text-sm text-muted">To <span className="font-semibold text-ink">{d.contact.coachName}</span>{d.contact.isSample ? <span className="text-[0.75rem]"> (sample)</span> : d.contact.coachEmail ? <span className="text-[0.75rem]"> · {d.contact.coachEmail}</span> : null}</p>
               <input aria-label="Subject" value={d.subject} onChange={(e) => setEdits((x) => ({ ...x, [cid]: { subject: e.target.value, body: d.body } }))} className="w-full border-b border-line bg-transparent px-4 py-3 font-semibold text-ink focus:outline-none" />

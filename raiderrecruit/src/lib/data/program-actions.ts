@@ -11,6 +11,7 @@ import { todayISO } from "@/lib/dates";
 import { emptyAthlete } from "@/lib/demo/seed";
 import { getState, updateState } from "@/lib/demo/store";
 import { athleteGrade } from "@/lib/logic/stage";
+import { cleanSchoolName } from "@/lib/logic/tracker";
 import { liveAction } from "@/lib/live/sync";
 import type {
   AppNotification, Assignment, Athlete, Camp, CampRsvp, CollegeEntry, DemoState, DemoUser, Division, FilmReview, GradeLevel,
@@ -254,7 +255,7 @@ const cleanStaff = (c: StaffContact): StaffContact => ({
 function addCollegeImpl(actorId: string, input: CollegeInput): { ok: true; id: string } | { ok: false; error: string } {
   const s = getState();
   if (!can(user(s, actorId), "program.publish")) return DENIED;
-  const name = clean(input.name, 120);
+  const name = cleanSchoolName(clean(input.name, 120));
   if (!name) return { ok: false, error: "Add the school's name." };
   const key = (n: string) => n.toLowerCase().replace(/[^a-z0-9]/g, "");
   if (s.colleges.some((c) => key(c.name) === key(name))) return { ok: false, error: `${name} is already on the list.` };

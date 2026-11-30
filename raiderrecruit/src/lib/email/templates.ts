@@ -467,6 +467,11 @@ const POSITION_WORDS: Record<string, [lower: string, plural: string, room: strin
   ATH: ["athlete", "athletes", "skill"],
 };
 
+/** [lower, plural, room] for a position code, e.g. S → ["safety", "safeties", "defensive back"]. */
+export function positionWords(code: string): [string, string, string] {
+  return (code && POSITION_WORDS[code]) || ["", "", ""];
+}
+
 function measurementProse(k: (typeof MEASUREMENTS)[number]["key"], v: number): string {
   if (k === "forty") return `a ${v} 40-yard dash`;
   if (k === "shuttle") return `a ${v} pro shuttle`;

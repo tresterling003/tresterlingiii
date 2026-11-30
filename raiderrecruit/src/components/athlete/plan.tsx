@@ -14,6 +14,7 @@ import type { MilestoneState } from "@/lib/logic/outreach";
 import { athleteGrade, GRADE_LABELS } from "@/lib/logic/stage";
 import { cn } from "@/lib/utils";
 import { GetRecruitedCard, usePlanProgress } from "./outreach";
+import { HighlightCaption } from "./social";
 import { Card, Pill, PillLink, ScreenTitle, SectionTitle } from "./ui";
 
 /**
@@ -22,8 +23,8 @@ import { Card, Pill, PillLink, ScreenTitle, SectionTitle } from "./ui";
  * see are done (film added, schools on the list, first email sent) check
  * themselves off.
  */
-function TaskRow({ done, auto, title, sub, steps, detail, onToggle, href, cta, testId, optional }: {
-  done: boolean; auto?: boolean; title: string; sub?: string; steps?: string[]; detail?: string; onToggle: () => void; href: string; cta: string; testId: string; optional?: boolean;
+function TaskRow({ done, auto, title, sub, steps, detail, extra, onToggle, href, cta, testId, optional }: {
+  done: boolean; auto?: boolean; title: string; sub?: string; steps?: string[]; detail?: string; extra?: React.ReactNode; onToggle: () => void; href: string; cta: string; testId: string; optional?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const hasMore = !!(steps?.length || detail);
@@ -77,6 +78,7 @@ function TaskRow({ done, auto, title, sub, steps, detail, onToggle, href, cta, t
               ))}
             </ol>
           ) : null}
+          {extra}
           <div className="mt-3 flex flex-wrap gap-2">
             <PillLink href={href} size="md">{cta}<ChevronRight aria-hidden /></PillLink>
             {!auto ? <Pill tone="outline" size="md" onClick={onToggle}>{done ? "Not done yet" : "Mark done"}</Pill> : null}
@@ -121,6 +123,7 @@ export function PlanView() {
       title={m.milestone.title}
       steps={m.milestone.steps}
       optional={m.milestone.optional}
+      extra={m.milestone.caption ? <HighlightCaption /> : undefined}
       onToggle={() => toggleMilestone(user.id, athlete.id, m.milestone.id)}
       testId="milestone"
       {...destinationFor(m.milestone.title, null, contacts)}

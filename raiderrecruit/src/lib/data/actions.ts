@@ -16,7 +16,7 @@ import { getTemplate, TEMPLATES, unknownVariables } from "@/lib/email/templates"
 import { destinationFor } from "@/lib/logic/destinations";
 import { outreachReminder } from "@/lib/logic/outreach";
 import { athleteGrade } from "@/lib/logic/stage";
-import { findDuplicateSchool } from "@/lib/logic/tracker";
+import { cleanSchoolName, findDuplicateSchool } from "@/lib/logic/tracker";
 import { liveAction } from "@/lib/live/sync";
 import { uid } from "@/lib/utils";
 import type { AthleticPatch } from "@/lib/validation";
@@ -549,7 +549,7 @@ function addSchoolImpl(actorId: string, athleteId: string, input: AddSchoolInput
   const s = getState();
   const athlete = findAthlete(s, athleteId);
   if (!athlete || !can(findUser(s, actorId), "tracker.write", athlete)) return { ok: false, error: DENIED_MSG };
-  const schoolName = input.schoolName.replace(/\s+/g, " ").trim();
+  const schoolName = cleanSchoolName(input.schoolName);
   if (schoolName.length < 2 || schoolName.length > 120) return { ok: false, error: "Type the school's name." };
   if (!DIVISION_IDS.includes(input.division)) return { ok: false, error: "Pick a division." };
   const dupe = findDuplicateSchool(s.contacts, athleteId, schoolName);

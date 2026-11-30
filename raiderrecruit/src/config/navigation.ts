@@ -49,7 +49,7 @@ export const ATHLETE_MORE: { label: string; icon: LucideIcon; href?: string }[] 
   { label: "Calendar", icon: CalendarDays, href: "/athlete/calendar" },
   { label: "Eligibility", icon: ShieldCheck, href: "/athlete/eligibility" },
   { label: "Resources", icon: BookOpen, href: "/athlete/resources" },
-  { label: "Social Media", icon: Share2 },
+  { label: "Social Media", icon: Share2, href: "/athlete/social" },
 ];
 
 export const COORDINATOR_NAV: NavGroup[] = [
