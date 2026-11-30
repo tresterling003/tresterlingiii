@@ -85,6 +85,20 @@ Statuses: **Planned** · **In Development** · **Implemented** · **Tested** · 
 | Film-first templates: recruiting-card subject, best-play timestamp, required per-school reason | Tested | unit + e2e |
 | Database: coach source/date columns, `athlete_season_stats` with RLS | Tested | db: 9 new checks (68/68) |
 
+## Straight to the task, better emails, clean sending (2026-11-30)
+
+| Feature | Status | Evidence |
+|---|---|---|
+| Next Up, Then, Plan rows, deadlines and notifications open the screen where the task is done | Tested | unit (every milestone and seed task) + e2e (stats form, film editor) |
+| Plan: dot checks off, arrow (and row) goes to the task | Tested | e2e |
+| Profile sections open ready to edit from a task (`?edit=`) | Tested | e2e |
+| Saving season stats checks off the stats assignment | Tested | e2e |
+| Two-paragraph emails with stats, measurables, film, reason, coachability and a grade-fitted ask | Tested | unit + e2e |
+| Optional `[[ ]]` parts in templates; no stray markup when details are missing | Tested | unit (all 12 templates, with and without details) |
+| Homepage film links rejected (profile) and ignored (emails) | Tested | unit |
+| Copy To / Subject / Message separately; message is plain text | Tested | e2e (clipboard) |
+| Mail link readable by every app (RFC 6068: raw address, CRLF) | Tested | unit + e2e |
+
 ## Accounts (on-device, until secure school sign-in is connected)
 
 | Feature | Status | Evidence |

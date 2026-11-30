@@ -12,6 +12,7 @@ import { markAllNotificationsRead, markNotificationRead } from "@/lib/data/actio
 import { timeAgo } from "@/lib/dates";
 import { NOTIFICATION_CATEGORIES } from "@/lib/domain";
 import type { AppNotification, NotificationCategory } from "@/lib/types";
+import { destinationFor } from "@/lib/logic/destinations";
 import { cn } from "@/lib/utils";
 import { useConsole } from "./console";
 
@@ -30,8 +31,12 @@ export function useMyNotifications() {
   const { state, user } = useConsole();
   return useMemo(() => {
     const mine = state.notifications.filter((n) => n.recipientUserId === user.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-    return { all: mine, unread: mine.filter((n) => !n.readAt).length, userId: user.id };
-  }, [state.notifications, user.id]);
+    const contacts = state.contacts.filter((c) => c.athleteId === user.athleteId);
+    /** Where tapping a notification goes: straight to the screen where its task gets done. */
+    const hrefFor = (n: AppNotification) =>
+      n.href?.startsWith("/athlete") ? destinationFor(n.title.replace(/^(new assignment|announcement):\s*/i, ""), n.href, contacts).href : n.href;
+    return { all: mine, unread: mine.filter((n) => !n.readAt).length, userId: user.id, hrefFor };
+  }, [state.notifications, state.contacts, user.id, user.athleteId]);
 }
 
 export function NotificationRow({ n, onOpen, compact = false }: { n: AppNotification; onOpen: (n: AppNotification) => void; compact?: boolean }) {
@@ -67,7 +72,7 @@ export function NotificationRow({ n, onOpen, compact = false }: { n: AppNotifica
 }
 
 export function NotificationBell({ allHref }: { allHref: string }) {
-  const { all, unread, userId } = useMyNotifications();
+  const { all, unread, userId, hrefFor } = useMyNotifications();
   const [open, setOpen] = useState(false);
   const [isDesktop, setIsDesktop] = useState(false);
   const router = useRouter();
@@ -98,7 +103,8 @@ export function NotificationBell({ allHref }: { allHref: string }) {
   const openItem = (n: AppNotification) => {
     if (!n.readAt) markNotificationRead(userId, n.id);
     setOpen(false);
-    if (n.href) router.push(n.href);
+    const to = hrefFor(n);
+    if (to) router.push(to);
   };
 
   const renderList = (showTitle: boolean) => (

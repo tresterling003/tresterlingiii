@@ -88,3 +88,50 @@ export function headlineStats(group: PositionGroup, values: Record<string, numbe
     .slice(0, 3)
     .map((f) => ({ label: f.short.toUpperCase(), value: n(values[f.key]!, f.decimals) }));
 }
+
+/** How each stat reads in a sentence. */
+const NOUN: Record<string, [singular: string, plural: string]> = {
+  carries: ["carry", "carries"], rushYds: ["rushing yard", "rushing yards"], rushTd: ["rushing touchdown", "rushing touchdowns"],
+  rec: ["catch", "catches"], recYds: ["receiving yard", "receiving yards"], recTd: ["touchdown", "touchdowns"],
+  pancakes: ["pancake block", "pancake blocks"], starts: ["start", "starts"], sacksAllowed: ["sack allowed", "sacks allowed"],
+  tackles: ["tackle", "tackles"], tfl: ["tackle for loss", "tackles for loss"], sacks: ["sack", "sacks"], hurries: ["quarterback hurry", "quarterback hurries"],
+  ff: ["forced fumble", "forced fumbles"], int: ["interception", "interceptions"], pbu: ["pass breakup", "pass breakups"], defTd: ["defensive touchdown", "defensive touchdowns"],
+  patMade: ["extra point", "extra points"], totalTd: ["total touchdown", "total touchdowns"],
+};
+
+const list = (parts: string[]) => (parts.length <= 1 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`);
+
+/**
+ * Season stats as words for an email: "41 catches for 688 yards and 7 touchdowns",
+ * "142 of 231 passes (61%) for 2,104 yards and 21 touchdowns". Empty if none.
+ */
+export function statsProse(group: PositionGroup, values: Record<string, number>): string {
+  const v = (k: string) => values[k];
+  const has = (k: string) => v(k) !== undefined;
+  const count = (k: string) => `${n(v(k)!, k === "sacks" ? 1 : 0)} ${NOUN[k]![v(k) === 1 ? 0 : 1]}`;
+  if (group === "QB") {
+    const yards = [has("passYds") ? `${n(v("passYds")!)} yards` : "", has("passTd") ? `${n(v("passTd")!)} touchdown${v("passTd") === 1 ? "" : "s"}` : ""].filter(Boolean);
+    const passing = has("comp") && has("att")
+      ? `completed ${n(v("comp")!)} of ${n(v("att")!)} passes${v("att")! > 0 ? ` (${Math.round((v("comp")! / v("att")!) * 100)}%)` : ""}${yards.length ? ` for ${list(yards)}` : ""}`
+      : yards.length ? `threw for ${list(yards)}` : "";
+    const picks = has("int") ? ` with ${n(v("int")!)} interception${v("int") === 1 ? "" : "s"}` : "";
+    const rush = [has("rushYds") ? `${n(v("rushYds")!)} yards` : "", has("rushTd") ? `${n(v("rushTd")!)} touchdown${v("rushTd") === 1 ? "" : "s"}` : ""].filter(Boolean);
+    return [passing ? passing + picks : "", rush.length ? `ran for ${list(rush)}` : ""].filter(Boolean).join(", and ");
+  }
+  if (group === "SPEC") {
+    return list([
+      has("fgMade") ? (has("fgAtt") ? `made ${n(v("fgMade")!)} of ${n(v("fgAtt")!)} field goals` : `made ${n(v("fgMade")!)} field goals`) : "",
+      has("fgLong") ? `hit a long of ${n(v("fgLong")!)} yards` : "",
+      has("patMade") ? `made ${count("patMade")}` : "",
+      has("puntAvg") ? `averaged ${n(v("puntAvg")!, 1)} yards per punt` : "",
+    ].filter(Boolean));
+  }
+  if ((group === "WR" || group === "TE" || group === "RB") && (has("rec") || has("carries"))) {
+    const td = (k: string) => `${n(v(k)!)} touchdown${v(k) === 1 ? "" : "s"}`;
+    const run = has("carries") ? `${count("carries")}${has("rushYds") ? ` for ${n(v("rushYds")!)} yards` : ""}${has("rushTd") ? ` and ${td("rushTd")}` : ""}` : "";
+    const catches = has("rec") ? `${count("rec")}${has("recYds") ? ` for ${n(v("recYds")!)} yards` : ""}${group !== "RB" && has("recTd") ? ` and ${td("recTd")}` : ""}` : "";
+    const extras = [group === "WR" && has("long") ? `a long of ${n(v("long")!)}` : "", has("pancakes") ? count("pancakes") : ""].filter(Boolean);
+    return [run, catches].filter(Boolean).join(", plus ") + (extras.length ? `, with ${list(extras)}` : "");
+  }
+  return list(STAT_FIELDS[group].filter((f) => has(f.key) && NOUN[f.key]).map((f) => count(f.key)));
+}

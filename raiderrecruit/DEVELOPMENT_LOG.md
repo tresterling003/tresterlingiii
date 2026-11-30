@@ -130,3 +130,32 @@ Feedback: the templates read like every other kid's email, there was no way to a
 - Some big programs (Texas Tech, Texas, Oklahoma) don't publish coach emails. The app says so and suggests the questionnaire, X, or the coordinator.
 - Junior colleges often have no Wikipedia athletics link, so the athlete types the school in by hand.
 - Sites that block automated reads, or render staff only with JavaScript, return no staff. The app says so and links the official site.
+
+## 2026-11-30 — Every task opens where it's done; emails rewritten; clean copy and paste
+
+Feedback: "Open" took you to a list instead of the task; Plan rows needed a way to go do the task; emails were too short; pasting an email into Gmail showed `%20` codes.
+
+- **Straight to the task.** A new resolver (`src/lib/logic/destinations.ts`) sends every Next Up card, Then item, Plan row, deadline and notification to the screen where the work happens. "Update your season statistics" goes to the stats form. "Build a target list" opens Add a school. Film, academic and athletic tasks open that profile section ready to edit (`/athlete/profile?edit=recruiting`). Follow-ups open a pre-filled follow-up to that coach. A task that names a school opens that school. Saving season stats checks off the stats assignment.
+- **Plan rows:** tap the dot to check a task off, or tap the row or the new arrow on the right to go do it. Coming-up deadlines are links too.
+- **Emails rewritten (all 12):** two real paragraphs that sound like a sharp, coachable player wrote them, packed with what coaches look for:
+  - who he is, size, season stats and verified numbers, all written as sentences;
+  - film link plus the best-play timestamp;
+  - one reason for *that* school, and that he'd love to earn a spot there;
+  - that he competes and takes coaching, and what he's improving;
+  - academics only if he opts in;
+  - a closing ask that fits his grade and whether he has film.
+  Subjects now lead with his name: "Marcus Reed | 2028 WR | 6'1 178 | 4.62 verified 40 | Sunnyvale HS (TX)". The signature has class, position, school, size, film, email and the HS recruiting coordinator's contact.
+- **Template engine:** optional parts sit in `[[ … ]]` and are left out cleanly when a detail is missing. New sentence variables (`statsSentence`, `sizeSentence`, `measurablesSentence`, `academicSentence`, `askSentence`, …). A film link that's just a site's homepage (e.g. `https://hudl.com/`) is ignored in emails and rejected in the profile.
+- **Copy and paste fixed:** the ready card has three numbered steps (To, Subject, Message), each with its own Copy button. The message copies as plain text, with no "Subject:" line. "Open it in your mail app" builds the link per RFC 6068: the address isn't percent-encoded (`@`, not `%40`) and line breaks are `%0D%0A`, so mail apps read it correctly.
+- Emails prepared before this update keep their original wording.
+
+### Tested
+- `npm test`: 82/82. New: destinations for every roadmap milestone and seed task; stats as sentences; grade-fitted asks; every template rendered with and without optional details leaves no stray markup, spaces or pipes; homepage film links; mailto encoding.
+- `npm run test:e2e`: 38/38. New:
+  - the Plan dot checks off without leaving the page;
+  - the arrow opens the stats form and the film editor;
+  - saving stats checks off the stats assignment;
+  - the copied message is plain text starting with the greeting;
+  - the mail link keeps `@` and uses CRLF;
+  - intros name the school and have two paragraphs.
+- Phone-width screenshots of the Plan list and the send card.

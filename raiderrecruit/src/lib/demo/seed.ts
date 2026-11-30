@@ -375,24 +375,24 @@ export function createSeedState(now: Date = new Date()): DemoState {
   const rosterIds = grades.map((_, i) => `a_demo_roster_${i}`);
   const assignments: Assignment[] = [
     {
-      id: "as_stats", title: "Update your season statistics", description: "Add your final regular-season stats to your profile so coaches see current numbers.",
+      id: "as_stats", title: "Update your season statistics", href: "/athlete/stats", description: "Add your final regular-season stats to your profile so coaches see current numbers.",
       dueOn: day(6), gradeLevels: null, createdAt: ts(4),
       completedBy: rosterIds.filter((_, i) => i % 5 === 0 || i % 7 === 1),
     },
     {
-      id: "as_profile", title: "Complete your recruiting profile", description: "Fill in every key field on your profile. Skip anything you don't have yet and add it later.",
+      id: "as_profile", title: "Complete your recruiting profile", href: "/athlete/profile", description: "Fill in every key field on your profile. Skip anything you don't have yet and add it later.",
       dueOn: day(13), gradeLevels: null, createdAt: ts(10),
       completedBy: [DEMO_IDS.athlete, ...rosterIds.filter((_, i) => ![4, 10, 16, 20].includes(i) && i % 3 !== 2)],
     },
     {
-      id: "as_targets", title: "Juniors: build a 15-school target list", description: "List 15 programs across at least three divisions in your recruiting tracker. Balance reach, target and likely schools.",
+      id: "as_targets", title: "Juniors: build a 15-school target list", href: "/athlete/tracker?add=1", description: "List 15 programs across at least three divisions in your recruiting tracker. Balance reach, target and likely schools.",
       dueOn: day(20), gradeLevels: [11], createdAt: ts(2),
       completedBy: rosterIds.filter((_, i) => grades[i] === 11 && i % 2 === 0),
     },
   ];
 
   const deadlines: Deadline[] = [
-    { id: "dl_stats", athleteId: null, gradeLevels: null, title: "Update your season statistics", dueOn: day(6), category: "assignment", href: "/athlete/roadmap" },
+    { id: "dl_stats", athleteId: null, gradeLevels: null, title: "Update your season statistics", dueOn: day(6), category: "assignment", href: "/athlete/stats" },
     { id: "dl_camp", athleteId: null, gradeLevels: [10, 11, 12], title: "Northgate State Winter Prospect Camp registration (sample)", dueOn: day(10), category: "camp", href: "/athlete/camps" },
     { id: "dl_questionnaire", athleteId: DEMO_IDS.athlete, gradeLevels: null, title: "Submit questionnaire: Summit Valley University (sample)", dueOn: day(14), category: "questionnaire", href: "/athlete/tracker" },
     { id: "dl_testing", athleteId: null, gradeLevels: null, title: "Winter testing day — 40, shuttle, vertical, broad", dueOn: day(20), category: "testing", href: "/athlete/calendar" },
@@ -423,7 +423,7 @@ export function createSeedState(now: Date = new Date()): DemoState {
   });
   const notifications: AppNotification[] = [
     n(DEMO_IDS.athleteUser, 0, 3, false, { title: "Follow-up overdue: Prairie Ridge University", body: "Your follow-up with Coach Lena Whitfield was due 2 days ago.", category: "follow_up", priority: "high", href: "/athlete/tracker" }),
-    n(DEMO_IDS.athleteUser, 0, 6, false, { title: "New assignment: Update your season statistics", body: "Due in 6 days. Assigned by Demo Coordinator.", category: "assignment", priority: "normal", href: "/athlete/roadmap" }),
+    n(DEMO_IDS.athleteUser, 0, 6, false, { title: "New assignment: Update your season statistics", body: "Due in 6 days. Assigned by Demo Coordinator.", category: "assignment", priority: "normal", href: "/athlete/stats" }),
     n(DEMO_IDS.athleteUser, 1, 2, false, { title: "Camp registration closes soon", body: "Northgate State Winter Prospect Camp (sample) registration closes in 10 days. $60 external expense.", category: "camp", priority: "normal", href: "/athlete/camps" }),
     n(DEMO_IDS.athleteUser, 1, 4, false, { title: "Announcement: Junior recruiting meeting", body: "Meet in the field house after practice on Tuesday.", category: "announcement", priority: "high", href: "/athlete" }),
     n(DEMO_IDS.athleteUser, 2, 1, true, { title: "Add your Hudl profile link", body: "Coaches look for film first. Add your Hudl link to your profile.", category: "profile", priority: "normal", href: "/athlete/profile#recruiting" }),

@@ -101,6 +101,36 @@ function EmailHome() {
   );
 }
 
+/** One piece of the email with its own Copy button, so each pastes cleanly into the right box. */
+function CopyRow({ n, label, value, preview, empty, testId }: { n: number; label: string; value: string; preview?: string; empty?: string; testId: string }) {
+  const toast = useToast();
+  const [copied, setCopied] = useState(false);
+  return (
+    <li className="flex items-center gap-3 rounded-xl bg-surface px-3 py-2.5">
+      <span className="grid size-7 shrink-0 place-items-center rounded-full bg-surface-3 text-sm font-bold text-ink">{n}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[0.75rem] font-bold uppercase tracking-wide text-muted">{label}</span>
+        <span className={cn("block truncate text-sm", value ? "text-ink" : "text-muted")}>{value ? preview ?? value : empty}</span>
+      </span>
+      {value ? (
+        <button
+          type="button"
+          data-testid={testId}
+          onClick={async () => {
+            const ok = await copyText(value);
+            setCopied(ok);
+            toast(ok ? `${label} copied. Paste it into the ${label === "Message" ? "message box" : `${label} box`}.` : "Couldn't copy. Tap View email and copy it.", "info");
+            if (ok) window.setTimeout(() => setCopied(false), 2500);
+          }}
+          className={cn("inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-4 text-sm font-semibold", copied ? "bg-success text-white dark:text-navy-950" : "bg-primary text-primary-fg hover:bg-primary-hover")}
+        >
+          {copied ? <Check className="size-4" aria-hidden /> : <Copy className="size-4" aria-hidden />}{copied ? "Copied" : "Copy"}
+        </button>
+      ) : null}
+    </li>
+  );
+}
+
 function ReadyCard({ e }: { e: EmailMessage }) {
   const { user, state } = useAthleteConsole();
   const toast = useToast();
@@ -111,14 +141,17 @@ function ReadyCard({ e }: { e: EmailMessage }) {
       <p className="truncate text-sm text-muted">{e.subject}</p>
       <button type="button" onClick={() => setShow((v) => !v)} className="mt-2 text-sm font-semibold text-primary-text">{show ? "Hide email" : "View email"}</button>
       {show ? <pre className="mt-2 whitespace-pre-wrap rounded-xl bg-surface p-3 font-sans text-sm leading-relaxed text-ink">{e.body}</pre> : null}
-      <div className="mt-4 grid grid-cols-2 gap-2">
-        <Pill size="md" tone="outline" onClick={async () => toast((await copyText(emailAsText(e))) ? "Copied. Paste it into your school email." : "Couldn't copy. Use View email.", "info")}><Copy aria-hidden />Copy</Pill>
-        {e.to.email ? (
-          <a href={mailtoHref(e)} className="inline-flex h-11 items-center justify-center gap-2 rounded-full border-2 border-current px-5 text-[0.9375rem] font-semibold text-ink hover:bg-surface-3"><ExternalLink className="size-[18px]" aria-hidden />Open email</a>
-        ) : (
-          <span className="inline-flex h-11 items-center justify-center rounded-full bg-surface px-3 text-center text-[0.8125rem] font-semibold text-muted">No email listed. Send as an X DM.</span>
-        )}
-      </div>
+      {/* Copy each piece into the matching box in your school email: To, Subject, then the message. */}
+      <ol className="mt-4 space-y-2" data-testid="send-steps">
+        <CopyRow n={1} label="To" value={e.to.email} empty="No email listed. Send it as an X DM." testId="copy-to" />
+        <CopyRow n={2} label="Subject" value={e.subject} testId="copy-subject" />
+        <CopyRow n={3} label="Message" value={emailAsText(e)} preview={`${e.body.split("\n").find((l) => l.trim()) ?? ""}…`} testId="copy-message" />
+      </ol>
+      {e.to.email ? (
+        <a href={mailtoHref(e)} className="mt-3 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border-2 border-current px-5 text-[0.9375rem] font-semibold text-ink hover:bg-surface-3" data-testid="open-mail">
+          <ExternalLink className="size-[18px]" aria-hidden />Or open it in your mail app
+        </a>
+      ) : null}
       <Pill
         className="mt-2 w-full"
         size="md"
@@ -141,6 +174,7 @@ function EmailWizard({ initialTemplate, initialContact, onExit }: { initialTempl
   const { state, athlete, user } = useAthleteConsole();
   const today = useToday();
   const settings = state.emailSettings;
+  const coordinator = state.users.find((u) => u.role === "coordinator");
   const contacts = useMemo(() => state.contacts.filter((c) => c.athleteId === athlete.id).sort((a, b) => a.schoolName.localeCompare(b.schoolName)), [state.contacts, athlete.id]);
 
   const [templateId, setTemplateId] = useState<EmailTemplateId>(initialTemplate ?? "intro");
@@ -181,7 +215,7 @@ function EmailWizard({ initialTemplate, initialContact, onExit }: { initialTempl
 
   const draftFor = (cid: string) => {
     const contact = contacts.find((c) => c.id === cid)!;
-    const r = renderTemplate(template, { athlete, contact, athleteEmail: user.email, coordinatorName: "Demo Coordinator", includeAcademics: academics, extras: { ...extras, ...(perSchool[cid] ?? {}) } });
+    const r = renderTemplate(template, { athlete, contact, athleteEmail: user.email, coordinatorName: coordinator?.displayName ?? "", coordinatorEmail: coordinator?.email, includeAcademics: academics, extras: { ...extras, ...(perSchool[cid] ?? {}) }, today });
     const subject = edits[cid]?.subject ?? r.subject;
     const body = edits[cid]?.body ?? r.body;
     const blocking = r.missingRequired.length
@@ -368,13 +402,13 @@ function EmailWizard({ initialTemplate, initialContact, onExit }: { initialTempl
             </div>
             {template.extras.some((f) => f.remember) ? (
               <details className="mt-3 rounded-2xl bg-surface-2 px-4 py-3" open={!extras.clipTime && !extras.clipPlay}>
-                <summary className="cursor-pointer font-semibold text-ink">Your best play</summary>
+                <summary className="cursor-pointer font-semibold text-ink">Your best play{template.extras.some((f) => f.key === "improving") ? " & what you're improving" : ""}</summary>
                 <div className="mt-3 grid gap-2 sm:grid-cols-[120px_1fr]">
                   {template.extras.filter((f) => f.remember).map((f) => (
-                    <input key={f.key} aria-label={f.label} value={extras[f.key] ?? ""} placeholder={f.placeholder}
+                    <input key={f.key} aria-label={f.label} value={extras[f.key] ?? ""} placeholder={f.key === "improving" ? `Working on: ${f.placeholder}` : f.placeholder}
                       onChange={(e) => { const v = e.target.value; setExtras((x) => ({ ...x, [f.key]: v })); setEdits({}); }}
                       onBlur={remember}
-                      className="h-12 rounded-xl bg-surface px-3 text-base text-ink placeholder:text-subtle focus:outline-none focus:ring-2 focus:ring-ring" />
+                      className={cn("h-12 rounded-xl bg-surface px-3 text-base text-ink placeholder:text-subtle focus:outline-none focus:ring-2 focus:ring-ring", f.key === "improving" && "sm:col-span-2")} />
                   ))}
                 </div>
               </details>

@@ -66,6 +66,10 @@ function urlField(label: string, opts: { host?: string } = {}) {
       ctx.addIssue({ code: "custom", message: `${label} should be a ${opts.host} link.` });
       return z.NEVER;
     }
+    if ((u.pathname === "/" || u.pathname === "") && !u.search) {
+      ctx.addIssue({ code: "custom", message: `That's the ${u.hostname.replace(/^www\./, "")} homepage. Paste the link to your own profile or video.` });
+      return z.NEVER;
+    }
     return u.toString();
   });
 }

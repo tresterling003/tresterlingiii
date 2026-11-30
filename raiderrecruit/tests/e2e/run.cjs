@@ -113,13 +113,25 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
       assert((await row.innerText()).includes("Self-reported"), "edited 40 should be self-reported");
     });
 
-    await test("plan: checking off a milestone saves", async () => {
+    await test("plan: the dot checks off a milestone and it saves", async () => {
       await page.goto(`${BASE}/athlete/roadmap`);
-      const item = page.getByTestId("milestone").filter({ hasText: "Attend appropriate prospect camps" });
-      assert((await item.getAttribute("aria-checked")) === "false", "starts unchecked");
-      await item.click();
+      const check = () => page.getByTestId("milestone").filter({ hasText: "Attend appropriate prospect camps" }).getByTestId("milestone-check");
+      assert((await check().getAttribute("aria-checked")) === "false", "starts unchecked");
+      await check().click();
       await page.reload();
-      assert((await page.getByTestId("milestone").filter({ hasText: "Attend appropriate prospect camps" }).getAttribute("aria-checked")) === "true", "check persists");
+      assert((await check().getAttribute("aria-checked")) === "true", "check persists");
+      assert(/\/athlete\/roadmap/.test(page.url()), "checking off stays on the plan");
+    });
+
+    await test("plan: the arrow goes straight to where the task gets done", async () => {
+      await page.goto(`${BASE}/athlete/roadmap`);
+      await page.getByTestId("assignment").filter({ hasText: "Update your season statistics" }).getByTestId("assignment-go").click();
+      await page.waitForURL(/\/athlete\/stats/);
+      await page.getByTestId("stats-form").waitFor();
+      await page.goto(`${BASE}/athlete/roadmap`);
+      await page.getByTestId("milestone").filter({ hasText: "Update highlight films" }).getByTestId("milestone-go").click();
+      await page.waitForURL(/\/athlete\/profile\?edit=recruiting/);
+      await page.locator('input[id$="hudlUrl"]').waitFor();
     });
 
     await test("me: player card, profile progress and coming-soon list", async () => {
@@ -367,6 +379,7 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
   // ---- Email workflow (one browser, both roles) ------------------------------------
   {
     const { ctx, page } = await fresh(browser);
+    await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: new URL(BASE).origin });
     await signIn(page, "athlete");
 
     await test("email: Next Up opens a pre-filled, personalized follow-up", async () => {
@@ -383,6 +396,16 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
       await page.getByTestId("email-done").waitFor();
       await page.getByRole("button", { name: "Go to Email" }).click();
       const ready = page.getByTestId("ready-email").filter({ hasText: "Prairie Ridge University" });
+      // Each piece copies cleanly on its own: no "Subject:" line and no %20 codes in the message.
+      await ready.getByTestId("copy-message").click();
+      const message = await page.evaluate(() => navigator.clipboard.readText());
+      assert(message.startsWith("Coach Whitfield,"), `message starts with the greeting, got "${message.slice(0, 30)}"`);
+      assert(!/Subject:|%20|%0A/.test(message), "copied message is plain text");
+      await ready.getByTestId("copy-subject").click();
+      const subject = await page.evaluate(() => navigator.clipboard.readText());
+      assert(/^Marcus Reed \| 2028 WR/.test(subject), `subject copied, got "${subject}"`);
+      const mailto = await ready.getByTestId("open-mail").getAttribute("href");
+      assert(/^mailto:[^%?]+@[^%?]+\?subject=/.test(mailto) && mailto.includes("%0D%0A"), `mail link keeps the address readable, got ${mailto.slice(0, 60)}`);
       await ready.getByTestId("mark-sent").click();
       await page.getByText(/remind you to follow up/).waitFor();
       await page.goto(`${BASE}/athlete`);
@@ -390,7 +413,7 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
       assert(!/Prairie Ridge/i.test(next), "Prairie Ridge should no longer be Next Up");
       await page.goto(`${BASE}/athlete/tracker`);
       await page.getByRole("button", { name: /Prairie Ridge University/ }).first().click();
-      await page.getByText(/Follow-up email: "\d{4} WR Marcus Reed \| following up/).waitFor();
+      await page.getByText(/Follow-up email: "Marcus Reed \| 2028 WR \| Following up/).waitFor();
       await page.keyboard.press("Escape");
     });
 
@@ -410,11 +433,11 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
       assert(await page.getByTestId("approve-draft").isDisabled(), "intro needs a reason for this school");
       await why.fill("Your receivers run the same choice routes we run, and I want to play in that offense.");
       const first = await page.getByLabel("Message").inputValue();
-      assert(first.includes("Harbor Point"), "first email personalized");
-      assert(first.includes("Start my film at 0:42"), "film hook comes first");
+      assert(first.includes("earn a spot at Harbor Point University"), "first email personalized");
       assert(first.includes("choice routes"), "the athlete's own reason is in the email");
+      assert(first.split("\n\n").length >= 4, "greeting, two paragraphs and a sign-off");
       const subject1 = await page.getByLabel("Subject").inputValue();
-      assert(/^\d{4} WR \| /.test(subject1), `scannable subject, got "${subject1}"`);
+      assert(/^Marcus Reed \| \d{4} WR \| /.test(subject1), `scannable subject, got "${subject1}"`);
       await page.getByTestId("approve-draft").click();
       await why.fill("I watched you beat Harbor Point on film and your corners play press like we do.");
       const second = await page.getByLabel("Message").inputValue();
@@ -480,6 +503,9 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
       await page.waitForURL(/\/athlete\/me/);
       const card = await page.getByTestId("season-stats-card").innerText();
       assert(/688/.test(card), "saved stats show on Me");
+      await page.goto(`${BASE}/athlete/roadmap`);
+      const done = await page.getByTestId("assignment").filter({ hasText: "Update your season statistics" }).getByTestId("assignment-check").getAttribute("aria-checked");
+      assert(done === "true", "saving stats checks off the stats assignment");
     });
 
     // The live lookup reads real athletics sites, so the browser test answers it with a fictional school.

@@ -15,7 +15,7 @@ import { NotificationRow, useMyNotifications } from "./notifications";
 
 /** The signed-in user's notification inbox (in-app, demonstration content). */
 export function NotificationInbox() {
-  const { all, unread, userId } = useMyNotifications();
+  const { all, unread, userId, hrefFor } = useMyNotifications();
   const router = useRouter();
   const [filter, setFilter] = useState<"all" | "unread">("all");
   const [category, setCategory] = useState<NotificationCategory | "any">("any");
@@ -25,7 +25,8 @@ export function NotificationInbox() {
 
   const open = (n: AppNotification) => {
     if (!n.readAt) markNotificationRead(userId, n.id);
-    if (n.href) router.push(n.href);
+    const to = hrefFor(n);
+    if (to) router.push(to);
   };
 
   return (
