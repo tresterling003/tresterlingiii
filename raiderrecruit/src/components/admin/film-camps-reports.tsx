@@ -16,6 +16,7 @@ import { addCamp, removeCamp, reviewFilm, updateCamp, type CampInput } from "@/l
 import { useToday } from "@/lib/data/hooks";
 import { addDays, daysBetween, formatDate, timeAgo } from "@/lib/dates";
 import { DIVISIONS, divisionShort } from "@/lib/domain";
+import { outreachStatus } from "@/lib/logic/outreach";
 import { athleteRows } from "@/lib/logic/program-stats";
 import { GRADE_LABELS } from "@/lib/logic/stage";
 import type { Camp, FilmReview } from "@/lib/types";
@@ -263,7 +264,7 @@ export function ReportsAdmin() {
       {!rows.length ? <Panel><EmptyState icon={<BarChart3 />} title="No players yet">Reports fill in as your team joins.</EmptyState></Panel> : (
         <Panel className="overflow-hidden">
           <div className="scrollbar-thin overflow-x-auto">
-            <table className="w-full min-w-[760px] text-left text-sm" data-testid="report-table">
+            <table className="w-full min-w-[880px] text-left text-sm" data-testid="report-table">
               <thead className="border-b border-line bg-surface-2 text-[0.75rem] uppercase tracking-wide text-muted">
                 <tr>
                   <th className="px-3 py-2.5"><button type="button" onClick={() => setSort("name")} className="font-semibold uppercase tracking-wide hover:text-ink">Player</button></th>
@@ -273,6 +274,7 @@ export function ReportsAdmin() {
                   <th className="px-3 py-2.5 text-right"><button type="button" onClick={() => setSort("emails")} className="font-semibold uppercase tracking-wide hover:text-ink">Emails sent</button></th>
                   <th className="px-3 py-2.5 text-right">Replies</th>
                   <th className="px-3 py-2.5 text-right">Offers</th>
+                  <th className="px-3 py-2.5">Last reached out</th>
                   <th className="px-3 py-2.5">Film</th>
                   <th className="px-3 py-2.5">Stats</th>
                 </tr>
@@ -289,6 +291,10 @@ export function ReportsAdmin() {
                       <td className="px-3 py-2.5 text-right text-ink">{sent(r.athlete.id)}</td>
                       <td className="px-3 py-2.5 text-right text-ink">{r.summary.responses}</td>
                       <td className="px-3 py-2.5 text-right text-ink">{r.summary.offers}</td>
+                      <td className="px-3 py-2.5">{(() => {
+                        const d = outreachStatus(r.athlete, r.grade, state.contacts, state.emails, today).daysSinceOutreach;
+                        return d === null ? <Badge tone="warning">Never</Badge> : d >= 14 ? <Badge tone="warning">{d} days ago</Badge> : <span className="text-ink">{d === 0 ? "Today" : `${d} days ago`}</span>;
+                      })()}</td>
                       <td className="px-3 py-2.5">{film ? <Badge tone="success">Added</Badge> : <Badge tone="warning">Missing</Badge>}</td>
                       <td className="px-3 py-2.5">{r.athlete.athletic.seasonStats ? <Badge tone="success">{r.athlete.athletic.seasonStats.season}</Badge> : <Badge tone="warning">Missing</Badge>}</td>
                     </tr>

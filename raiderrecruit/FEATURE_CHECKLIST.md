@@ -2,7 +2,7 @@
 
 Statuses: **Planned** · **In Development** · **Implemented** · **Tested** · **Blocked**
 
-**Tested** means verified by an automated test that passed (most recently 2026-11-30: 96 unit, 41 demo e2e, 11 live e2e) — earliest rows on 2026-11-28 (Email Center rows: same day, later build) (unit = Vitest, e2e = Playwright browser test, db = PGlite RLS check). Visual review against screenshots is noted separately and doesn't count as Tested by itself. Everything runs in demo mode with fictional data.
+**Tested** means verified by an automated test that passed (most recently 2026-11-30: 108 unit, 44 demo e2e, 11 live e2e) — earliest rows on 2026-11-28 (Email Center rows: same day, later build) (unit = Vitest, e2e = Playwright browser test, db = PGlite RLS check). Visual review against screenshots is noted separately and doesn't count as Tested by itself. Everything runs in demo mode with fictional data.
 
 ## Phase 1 — Application foundation
 
@@ -147,6 +147,22 @@ Statuses: **Planned** · **In Development** · **Implemented** · **Tested** · 
 | Calendar agenda (assignments, deadlines, camps, follow-ups) | Tested | e2e |
 | Eligibility page (status + official links) | Implemented | Renders in e2e |
 | Reports table + spreadsheet export; Pipeline by class, stage and player | Tested | e2e (renders player rows); export download not covered |
+
+## Guided recruiting: required vs optional, steps, and reminders (2026-11-30)
+
+| Feature | Status | Evidence |
+|---|---|---|
+| Profile % counts only required items (name, class, position, height, weight, GPA, levels, film from 10th grade); optional items listed separately | Tested | unit (100% with optionals empty; freshman film rule) + e2e |
+| Plan % counts only required milestones; optional ones under "Extra credit" | Tested | unit + e2e (unchecking an optional item keeps 100%) |
+| Plan rows open like a dropdown with 2–3 steps, a Go button and Mark done | Tested | e2e |
+| Milestones check themselves off from the player's data (film, schools, first email, divisions…) | Tested | unit |
+| Profile editors: required fields first, optional ones folded under "More details"; dropdowns for height, varsity seasons, major; goal chips | Tested | e2e (fold, height dropdown) |
+| "Get recruited" steps (build the list, email every coach, weekly emails) after the checklist and on Plan/Home | Tested | unit + e2e (finishing shows it; step opens the right screen) |
+| Next Up always pushes the next move: add schools → email un-contacted schools → send an update when it's been a while | Tested | unit + e2e (new player sees "Add your first schools") |
+| Weekly goals on Home (emails this week, schools on the list) | Tested | e2e |
+| Reach-out reminder in the bell when a player goes quiet (grade-based: 30/21/10/7 days), at most once a week | Tested | unit (timing, dedupe, destination) |
+| Coach: pick players with no outreach in 14+ days; "Last reached out" in Reports and on each player | Tested | e2e |
+| Phone push notifications | Planned | Needs push setup; reminders are in-app for now |
 
 ## Phase 6 (early) — Email Center, sandbox mode
 

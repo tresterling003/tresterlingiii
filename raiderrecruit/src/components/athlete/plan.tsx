@@ -2,6 +2,7 @@
 
 import { Check, ChevronDown, ChevronRight } from "lucide-react";
 import Link from "next/link";
+import { useState } from "react";
 import { ProgressRing } from "@/components/ui/progress";
 import { useAthleteConsole } from "@/components/shell/console";
 import { ROADMAP, stageForGrade } from "@/config/roadmap";
@@ -9,39 +10,79 @@ import { toggleAssignment, toggleMilestone } from "@/lib/data/actions";
 import { useToday } from "@/lib/data/hooks";
 import { daysBetween, dueLabel, formatDate } from "@/lib/dates";
 import { destinationFor } from "@/lib/logic/destinations";
+import type { MilestoneState } from "@/lib/logic/outreach";
 import { athleteGrade, GRADE_LABELS } from "@/lib/logic/stage";
 import { cn } from "@/lib/utils";
-import { Card, ScreenTitle, SectionTitle } from "./ui";
+import { GetRecruitedCard, usePlanProgress } from "./outreach";
+import { Card, Pill, PillLink, ScreenTitle, SectionTitle } from "./ui";
 
 /**
- * A to-do: tap the dot to check it off, tap the row or the arrow to go
- * straight to the screen where it gets done.
+ * A to-do. Tap the dot to check it off, tap the row to open the steps, or tap
+ * the arrow to go straight to the screen where it gets done. Items the app can
+ * see are done (film added, schools on the list, first email sent) check
+ * themselves off.
  */
-function TaskRow({ done, title, sub, onToggle, href, cta, testId }: { done: boolean; title: string; sub?: string; onToggle: () => void; href: string; cta: string; testId: string }) {
+function TaskRow({ done, auto, title, sub, steps, detail, onToggle, href, cta, testId, optional }: {
+  done: boolean; auto?: boolean; title: string; sub?: string; steps?: string[]; detail?: string; onToggle: () => void; href: string; cta: string; testId: string; optional?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const hasMore = !!(steps?.length || detail);
   return (
-    <div className="flex min-h-16 items-center rounded-2xl bg-surface-2 pl-1.5 pr-1.5" data-testid={testId}>
-      <button
-        type="button"
-        role="checkbox"
-        aria-checked={done}
-        aria-label={`${done ? "Mark not done" : "Mark done"}: ${title}`}
-        onClick={onToggle}
-        data-testid={`${testId}-check`}
-        className="grid size-12 shrink-0 place-items-center rounded-full hover:bg-surface-3"
-      >
-        <span className={cn("grid size-8 place-items-center rounded-full border-2 transition-colors", done ? "border-success bg-success text-white dark:text-navy-950" : "border-line-strong")}>
-          {done ? <Check className="size-4" strokeWidth={3} aria-hidden /> : null}
-        </span>
-      </button>
-      <Link href={href} data-testid={`${testId}-go`} aria-label={`${cta}: ${title}`} className="flex min-w-0 flex-1 items-center gap-3 self-stretch rounded-xl py-3 pl-1 pr-1 hover:bg-surface-3">
-        <span className="min-w-0 flex-1">
-          <span className={cn("block font-semibold", done ? "text-muted line-through decoration-2" : "text-ink")}>{title}</span>
-          {sub ? <span className="block text-sm text-muted">{sub}</span> : null}
-        </span>
-        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-surface text-primary-text shadow-1">
+    <div className="rounded-2xl bg-surface-2" data-testid={testId} data-done={done ? "true" : "false"}>
+      <div className="flex min-h-16 items-center pl-1.5 pr-1.5">
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={done}
+          aria-disabled={auto || undefined}
+          aria-label={`${done ? "Mark not done" : "Mark done"}: ${title}`}
+          onClick={() => { if (!auto) onToggle(); }}
+          data-testid={`${testId}-check`}
+          className={cn("grid size-12 shrink-0 place-items-center rounded-full", auto ? "cursor-default" : "hover:bg-surface-3")}
+        >
+          <span className={cn("grid size-8 place-items-center rounded-full border-2 transition-colors", done ? "border-success bg-success text-white dark:text-navy-950" : "border-line-strong")}>
+            {done ? <Check className="size-4" strokeWidth={3} aria-hidden /> : null}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={hasMore ? open : undefined}
+          disabled={!hasMore}
+          data-testid={`${testId}-open`}
+          className="flex min-w-0 flex-1 items-center gap-2 self-stretch rounded-xl py-3 pl-1 pr-2 text-left hover:bg-surface-3 disabled:hover:bg-transparent"
+        >
+          <span className="min-w-0 flex-1">
+            <span className={cn("block font-semibold", done ? "text-muted line-through decoration-2" : "text-ink")}>{title}</span>
+            {sub || optional || auto ? (
+              <span className="block text-sm text-muted">{[auto && done ? "Done automatically" : null, sub, optional ? "Optional" : null].filter(Boolean).join(" · ")}</span>
+            ) : null}
+          </span>
+          {hasMore ? <ChevronDown className={cn("size-5 shrink-0 text-subtle transition-transform", open && "rotate-180")} aria-hidden /> : null}
+        </button>
+        <Link href={href} data-testid={`${testId}-go`} aria-label={`${cta}: ${title}`} className="grid size-11 shrink-0 place-items-center rounded-full bg-surface text-primary-text shadow-1 hover:bg-surface-3">
           <ChevronRight className="size-5" aria-hidden />
-        </span>
-      </Link>
+        </Link>
+      </div>
+      {open && hasMore ? (
+        <div className="pb-4 pl-[3.75rem] pr-4" data-testid={`${testId}-steps`}>
+          {detail ? <p className="mb-2 text-ink">{detail}</p> : null}
+          {steps?.length ? (
+            <ol className="space-y-1.5">
+              {steps.map((st, i) => (
+                <li key={st} className="flex gap-2.5 text-ink">
+                  <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-surface text-[0.6875rem] font-bold text-muted">{i + 1}</span>
+                  <span>{st}</span>
+                </li>
+              ))}
+            </ol>
+          ) : null}
+          <div className="mt-3 flex flex-wrap gap-2">
+            <PillLink href={href} size="md">{cta}<ChevronRight aria-hidden /></PillLink>
+            {!auto ? <Pill tone="outline" size="md" onClick={onToggle}>{done ? "Not done yet" : "Mark done"}</Pill> : null}
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -51,10 +92,11 @@ export function PlanView() {
   const today = useToday();
   const grade = athleteGrade(athlete, today);
   const stage = stageForGrade(grade);
+  const progress = usePlanProgress();
   const done = state.roadmapProgress[athlete.id] ?? [];
   const contacts = state.contacts.filter((c) => c.athleteId === athlete.id);
 
-  if (!stage) {
+  if (!stage || !progress) {
     return (
       <div className="animate-fade-up">
         <ScreenTitle title="Your plan" />
@@ -63,8 +105,7 @@ export function PlanView() {
     );
   }
 
-  const n = stage.milestones.filter((m) => done.includes(m.id)).length;
-  const pct = Math.round((n / stage.milestones.length) * 100);
+  const pct = progress.percent;
   const assignments = state.assignments.filter((a) => !a.gradeLevels || (grade && a.gradeLevels.includes(grade)));
   const deadlines = state.deadlines
     .filter((d) => d.category !== "assignment" && (!d.athleteId || d.athleteId === athlete.id) && (!d.gradeLevels || (grade && d.gradeLevels.includes(grade))))
@@ -72,6 +113,20 @@ export function PlanView() {
     .sort((a, b) => a.dueOn.localeCompare(b.dueOn))
     .slice(0, 3);
   const others = ROADMAP.filter((s) => s.grade !== stage.grade);
+  const row = (m: MilestoneState) => (
+    <TaskRow
+      key={m.milestone.id}
+      done={m.done}
+      auto={m.auto}
+      title={m.milestone.title}
+      steps={m.milestone.steps}
+      optional={m.milestone.optional}
+      onToggle={() => toggleMilestone(user.id, athlete.id, m.milestone.id)}
+      testId="milestone"
+      {...destinationFor(m.milestone.title, null, contacts)}
+    />
+  );
+  const finished = progress.complete;
 
   return (
     <div className="animate-fade-up space-y-8">
@@ -85,13 +140,11 @@ export function PlanView() {
         </ProgressRing>
       </div>
 
+      {finished ? <GetRecruitedCard heading="Checklist done. Now get recruited." sub="Coaches can't recruit you if they don't know you. Do these every week." /> : null}
+
       <section>
-        <SectionTitle>To do this year</SectionTitle>
-        <div className="space-y-2">
-          {stage.milestones.map((m) => (
-            <TaskRow key={m.id} done={done.includes(m.id)} title={m.title} onToggle={() => toggleMilestone(user.id, athlete.id, m.id)} testId="milestone" {...destinationFor(m.title, null, contacts)} />
-          ))}
-        </div>
+        <SectionTitle>To do this year <span className="ml-1 text-base font-semibold normal-case tracking-normal text-muted">{progress.doneCount} of {progress.total}</span></SectionTitle>
+        <div className="space-y-2" data-testid="required-milestones">{progress.required.map(row)}</div>
       </section>
 
       {assignments.length ? (
@@ -100,9 +153,18 @@ export function PlanView() {
           <div className="space-y-2">
             {assignments.map((a) => {
               const isDone = a.completedBy.includes(athlete.id);
-              return <TaskRow key={a.id} done={isDone} title={a.title} sub={isDone ? "Done" : dueLabel(a.dueOn, today)} onToggle={() => toggleAssignment(user.id, athlete.id, a.id)} testId="assignment" {...destinationFor(a.title, a.href, contacts)} />;
+              return <TaskRow key={a.id} done={isDone} title={a.title} sub={isDone ? "Done" : dueLabel(a.dueOn, today)} detail={a.description || undefined} onToggle={() => toggleAssignment(user.id, athlete.id, a.id)} testId="assignment" {...destinationFor(a.title, a.href, contacts)} />;
             })}
           </div>
+        </section>
+      ) : null}
+
+      {!finished ? <GetRecruitedCard heading="Every week: get on coaches' radar" /> : null}
+
+      {progress.optional.length ? (
+        <section>
+          <SectionTitle>Extra credit <span className="ml-1 text-base font-semibold normal-case tracking-normal text-muted">optional, doesn&apos;t count toward your %</span></SectionTitle>
+          <div className="space-y-2" data-testid="optional-milestones">{progress.optional.map(row)}</div>
         </section>
       ) : null}
 
@@ -133,10 +195,11 @@ export function PlanView() {
         </summary>
         <ul className="mt-3 space-y-3">
           {others.map((s) => {
-            const c = s.milestones.filter((m) => done.includes(m.id)).length;
+            const req = s.milestones.filter((m) => !m.optional);
+            const c = req.filter((m) => done.includes(m.id)).length;
             return (
               <li key={s.grade}>
-                <p className="text-sm font-bold text-ink">{s.classLabel} · {s.name} <span className="font-normal text-muted">({c}/{s.milestones.length})</span></p>
+                <p className="text-sm font-bold text-ink">{s.classLabel} · {s.name} <span className="font-normal text-muted">({c}/{req.length})</span></p>
                 <p className="text-sm text-muted">{s.milestones.map((m) => m.title).join(" · ")}</p>
               </li>
             );

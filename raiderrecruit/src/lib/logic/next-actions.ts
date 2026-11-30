@@ -3,6 +3,7 @@ import type { Assignment, Athlete, Camp, ContactRecord, Deadline, EmailMessage }
 import { profileCompletion } from "./completion";
 import { destinationFor } from "./destinations";
 import { athleteGrade } from "./stage";
+import { outreachStatus } from "./outreach";
 import { isFollowUpDue } from "./tracker";
 
 export type ActionPriority = "urgent" | "high" | "normal";
@@ -29,6 +30,8 @@ export interface NextActionInput {
   camps: Camp[];
   today: string;
   emails?: EmailMessage[];
+  /** Schools on the coach's College Finder list (sends "add schools" there). */
+  collegeListSize?: number;
 }
 
 const RANK: Record<ActionPriority, number> = { urgent: 0, high: 100, normal: 200 };
@@ -38,10 +41,10 @@ const RANK: Record<ActionPriority, number> = { urgent: 0, high: 100, normal: 200
  * profile gaps, overdue follow-ups, assignments, deadlines and camps. Every
  * item explains why it is there and links to where the work happens.
  */
-export function nextActions({ athlete, contacts, assignments, deadlines, camps, today, emails = [] }: NextActionInput): NextAction[] {
+export function nextActions({ athlete, contacts, assignments, deadlines, camps, today, emails = [], collegeListSize = 0 }: NextActionInput): NextAction[] {
   const out: NextAction[] = [];
   const grade = athleteGrade(athlete, today);
-  const completion = profileCompletion(athlete);
+  const completion = profileCompletion(athlete, today);
 
   if (athlete.onboarding.status !== "complete") {
     out.push({
@@ -176,17 +179,19 @@ export function nextActions({ athlete, contacts, assignments, deadlines, camps, 
         sort: (inSeason ? RANK.high : RANK.normal) + 4,
       });
     }
-    if (completion.percent < 100 && completion.missing.length) {
-      const first = completion.missing.slice(0, 3).map((m) => m.label.toLowerCase());
+    // Required profile items (film has its own items above). Coaches need these before an email lands.
+    const gaps = completion.missing.filter((m) => m.key !== "film");
+    if (gaps.length) {
+      const first = gaps.slice(0, 3).map((m) => m.label.toLowerCase());
       out.push({
         id: "profile-gaps",
         title: "Finish your profile",
-        detail: `Missing: ${first.join(", ")}${completion.missing.length > 3 ? ` +${completion.missing.length - 3}` : ""}`,
-        priority: "normal",
-        href: `/athlete/profile?edit=${completion.missing[0]!.section}`,
+        detail: `Still needed: ${first.join(", ")}${gaps.length > 3 ? ` +${gaps.length - 3}` : ""}`,
+        priority: "high",
+        href: `/athlete/profile?edit=${gaps[0]!.section}`,
         cta: "Finish it",
         category: "profile",
-        sort: RANK.normal + 40,
+        sort: RANK.high + 8,
       });
     }
   }
@@ -227,19 +232,51 @@ export function nextActions({ athlete, contacts, assignments, deadlines, camps, 
     });
   }
 
-  // Juniors and seniors with a thin target list.
-  const active = contacts.filter((c) => c.athleteId === athlete.id && c.status !== "no_longer_pursuing");
-  if (athlete.onboarding.status === "complete" && grade && grade >= 11 && active.length < 10) {
-    out.push({
-      id: "target-list",
-      title: "Add more schools",
-      detail: `You're tracking ${active.length}. Aim for 10 or more.`,
-      priority: "normal",
-      href: "/athlete/tracker?add=1",
-      cta: "Add a school",
-      category: "outreach",
-      sort: RANK.normal + 50,
-    });
+  // The recruiting loop: build the list, email every coach on it, keep in touch.
+  if (athlete.onboarding.status === "complete" && grade) {
+    const o = outreachStatus(athlete, grade, contacts, emails, today);
+    const t = o.targets;
+    const n = o.active.length;
+    const addHref = collegeListSize ? "/athlete/colleges" : "/athlete/tracker?add=1";
+    // With almost nothing on the list, adding schools is the most important thing to do.
+    if (n < t.schools) {
+      const few = n < 3;
+      out.push({
+        id: "target-list",
+        title: n === 0 ? "Add your first schools" : `Add ${t.schools - n} more school${t.schools - n === 1 ? "" : "s"}`,
+        detail: n === 0 ? `Pick ${Math.min(3, t.schools)} schools you'd love to play for. The app finds their coaches.` : `You have ${n}. Aim for ${t.schools}.`,
+        priority: few ? "high" : "normal",
+        href: addHref,
+        cta: n === 0 ? "Find schools" : "Add schools",
+        category: "outreach",
+        sort: (few ? RANK.high : RANK.normal) + 10,
+      });
+    }
+    if (o.notEmailed.length) {
+      const one = o.notEmailed.length === 1 ? o.notEmailed[0]! : null;
+      out.push({
+        id: "email-new",
+        title: one ? `Email ${one.schoolName}` : `Email ${o.notEmailed.length} coaches`,
+        detail: one ? `Introduce yourself to ${one.coachName || "their coach"}. The app writes it with you.` : "They're on your list but haven't heard from you yet.",
+        priority: "high",
+        href: one ? `/athlete/email?template=intro&contact=${one.id}` : "/athlete/email?template=intro",
+        cta: "Write emails",
+        category: "outreach",
+        sort: RANK.high + 11,
+      });
+    } else if (n > 0 && !o.inProgress && (o.daysSinceOutreach === null || o.daysSinceOutreach >= t.nudgeAfterDays)) {
+      // Everyone has heard from them, but not lately.
+      out.push({
+        id: "keep-in-touch",
+        title: "Send coaches an update",
+        detail: o.daysSinceOutreach === null ? "Keep your name in front of them." : `It's been ${o.daysSinceOutreach} days. New film, stats or grades are all good reasons.`,
+        priority: "high",
+        href: "/athlete/email?compose=1",
+        cta: "Write an update",
+        category: "outreach",
+        sort: RANK.high + 12,
+      });
+    }
   }
 
   return out.sort((a, b) => a.sort - b.sort);

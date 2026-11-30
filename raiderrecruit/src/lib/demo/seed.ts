@@ -414,7 +414,7 @@ export function createSeedState(now: Date = new Date()): DemoState {
   ];
 
   const announcements: Announcement[] = [
-    { id: "an_1", title: "Junior recruiting meeting", body: "All juniors: meet in the field house after practice on Tuesday. Bring a list of 10 programs you're interested in.", author: "Demo Coordinator", audienceLabel: "Juniors", createdAt: ts(1, 4), priority: "high" },
+    { id: "an_1", title: "Junior recruiting meeting", body: "All juniors: meet in the field house after practice on Tuesday. Bring a list of 10 programs you're interested in.", author: "Demo Coordinator", audienceLabel: "Juniors", gradeLevels: [11], createdAt: ts(1, 4), priority: "high" },
     { id: "an_2", title: "Season stats due next week", body: "Update your final regular-season stats in your profile. Accurate numbers make every recruiting email stronger.", author: "Demo Coordinator", audienceLabel: "All athletes", createdAt: ts(4, 2), priority: "normal" },
     { id: "an_3", title: "Winter testing day is on the calendar", body: "We'll record verified 40, shuttle, vertical and broad jump numbers. Verified numbers replace self-reported ones on your profile.", author: "Demo Coordinator", audienceLabel: "All athletes", createdAt: ts(8, 6), priority: "normal" },
   ];

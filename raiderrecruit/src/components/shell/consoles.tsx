@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { COORDINATOR_MOBILE, COORDINATOR_NAV } from "@/config/navigation";
+import { OutreachNudge } from "@/components/athlete/outreach";
 import { AthleteShell } from "@/components/athlete/shell";
 import { AppShell } from "./app-shell";
 import { ConsoleGate } from "./console";
@@ -11,7 +12,7 @@ export function AthleteConsoleLayout({ children }: { children: ReactNode }) {
     <ConsoleGate
       kind="athlete"
       chrome={(v, content) => (
-        <AthleteShell user={v.user}>{content}</AthleteShell>
+        <AthleteShell user={v.user}><OutreachNudge />{content}</AthleteShell>
       )}
     >
       {children}

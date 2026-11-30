@@ -38,7 +38,8 @@ const SECTION_TITLES: Record<ProfileSection, string> = {
 
 export function ProfileView() {
   const { athlete } = useAthleteConsole();
-  const completion = profileCompletion(athlete);
+  const today = useToday();
+  const completion = profileCompletion(athlete, today);
   const name = `${athlete.basic.firstName} ${athlete.basic.lastName}`.trim() || "Your profile";
 
   // Arriving from a to-do: "?edit=recruiting" opens that section ready to fill in;
@@ -55,6 +56,24 @@ export function ProfileView() {
     <div className="animate-fade-up">
       <Link href="/athlete/me" className="mb-3 inline-flex items-center gap-1.5 text-sm font-semibold text-muted hover:text-ink"><ArrowLeft className="size-4" aria-hidden />Me</Link>
       <h1 className="display-xl mb-6 text-ink">{name}</h1>
+      <div className="mb-5 rounded-2xl bg-surface-2 p-4 lg:hidden" data-testid="profile-needed">
+        <div className="flex items-center gap-3">
+          <ProgressRing value={completion.percent} label="Profile completion" size={52} stroke={5}>
+            <span className="text-xs font-bold text-ink">{completion.percent}%</span>
+          </ProgressRing>
+          <p className="text-sm text-ink">
+            {completion.missing.length ? <><span className="font-semibold">Still needed:</span> {completion.missing.map((m) => m.label.toLowerCase()).join(", ")}</> : <span className="font-semibold">Everything required is done.</span>}
+            <span className="block text-muted">Only required items count. Optional ones never lower it.</span>
+          </p>
+        </div>
+        {completion.missing.length ? (
+          <div className="mt-3 flex flex-wrap gap-2">
+            {[...new Set(completion.missing.map((m) => m.section))].map((sec) => (
+              <Link key={sec} href={`/athlete/profile?edit=${sec}`} className="inline-flex h-9 items-center rounded-full bg-primary px-4 text-sm font-semibold text-primary-fg hover:bg-primary-hover">Fill in {SECTION_TITLES[sec].replace(" information", "").toLowerCase()}</Link>
+            ))}
+          </div>
+        ) : null}
+      </div>
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0 space-y-5">
           <BasicSection athlete={athlete} autoEdit={edit === "basic"} />
@@ -71,7 +90,7 @@ export function ProfileView() {
                 <ProgressRing value={completion.percent} label="Profile completion" size={76} stroke={7}>
                   <span className="text-lg font-semibold text-ink" data-testid="profile-completion">{completion.percent}%</span>
                 </ProgressRing>
-                <p className="text-sm text-muted">{completion.filled} of {completion.total} key fields complete.</p>
+                <p className="text-sm text-muted">{completion.filled} of {completion.total} required items done. Optional items never lower this.</p>
               </div>
               <ul className="mt-4 space-y-3">
                 {(Object.keys(SECTION_TITLES) as ProfileSection[]).map((s) => (
@@ -86,12 +105,18 @@ export function ProfileView() {
               </ul>
               {completion.missing.length ? (
                 <div className="mt-4 border-t border-line pt-3">
-                  <p className="text-[0.8125rem] font-semibold text-ink">Still missing</p>
+                  <p className="text-[0.8125rem] font-semibold text-ink">Still needed</p>
                   <ul className="mt-1.5 flex flex-wrap gap-1.5">
                     {completion.missing.map((m) => (
                       <li key={m.key}><a href={`#${m.section}`} className="inline-block rounded-[4px] border border-line px-1.5 py-0.5 text-[0.75rem] text-muted hover:border-primary/50 hover:text-ink">{m.label}</a></li>
                     ))}
                   </ul>
+                </div>
+              ) : null}
+              {completion.optionalMissing.length ? (
+                <div className="mt-4 border-t border-line pt-3">
+                  <p className="text-[0.8125rem] font-semibold text-ink">Nice to have <span className="font-normal text-subtle">· optional</span></p>
+                  <p className="mt-1 text-[0.75rem] text-muted">{completion.optionalMissing.map((m) => m.label).join(", ")}</p>
                 </div>
               ) : null}
             </PanelBody>

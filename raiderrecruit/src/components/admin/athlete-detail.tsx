@@ -24,6 +24,7 @@ import {
 } from "@/lib/domain";
 import { profileCompletion } from "@/lib/logic/completion";
 import { nextActions } from "@/lib/logic/next-actions";
+import { outreachStatus, planProgress } from "@/lib/logic/outreach";
 import { athleteGrade, GRADE_LABELS } from "@/lib/logic/stage";
 import { trackerSummary } from "@/lib/logic/tracker";
 import type { Athlete } from "@/lib/types";
@@ -59,11 +60,12 @@ export function AthleteDetail({ athleteId }: { athleteId: string }) {
   const name = `${athlete.basic.firstName} ${athlete.basic.lastName}`.trim() || "Unnamed athlete";
   const grade = athleteGrade(athlete, today);
   const stage = stageForGrade(grade);
-  const completion = profileCompletion(athlete);
+  const completion = profileCompletion(athlete, today);
   const summary = trackerSummary(contacts, today);
   const done = state.roadmapProgress[athlete.id] ?? [];
-  const stageDone = stage ? stage.milestones.filter((m) => done.includes(m.id)).length : 0;
-  const actions = nextActions({ athlete, contacts, assignments: state.assignments, deadlines: state.deadlines, camps: state.camps, today, emails: state.emails });
+  const plan = stage ? planProgress(stage, done, { athlete, contacts: state.contacts, emails: state.emails, campRsvps: state.campRsvps, today }) : null;
+  const outreach = outreachStatus(athlete, grade, state.contacts, state.emails, today);
+  const actions = nextActions({ athlete, contacts, assignments: state.assignments, deadlines: state.deadlines, camps: state.camps, today, emails: state.emails, collegeListSize: state.colleges.length });
   const activity = state.activity.filter((e) => e.athleteId === athlete.id).slice(0, 6);
   const inactiveDays = daysBetween(athlete.lastActiveAt.slice(0, 10), today);
 
@@ -130,12 +132,13 @@ export function AthleteDetail({ athleteId }: { athleteId: string }) {
                 <PanelHeader title="Progress" />
                 <PanelBody className="space-y-4">
                   <div className="flex items-center gap-4">
-                    <ProgressRing value={stage ? Math.round((stageDone / stage.milestones.length) * 100) : 0} label="Stage checklist" size={72} stroke={7}>
-                      <span className="text-sm font-semibold text-ink">{stage ? `${stageDone}/${stage.milestones.length}` : "—"}</span>
+                    <ProgressRing value={plan?.percent ?? 0} label="Stage checklist" size={72} stroke={7}>
+                      <span className="text-sm font-semibold text-ink">{plan ? `${plan.doneCount}/${plan.total}` : "—"}</span>
                     </ProgressRing>
                     <div>
                       <p className="eyebrow text-primary-text">{stage?.classLabel ?? "No stage"}</p>
                       <p className="font-display text-lg uppercase text-ink">{stage?.name ?? "Graduation year missing"}</p>
+                      <p className="text-[0.8125rem] text-muted" data-testid="outreach-line">{outreach.active.length} schools · {outreach.sent} emails sent · {outreach.daysSinceOutreach === null ? "hasn't reached out yet" : `last reached out ${outreach.daysSinceOutreach === 0 ? "today" : `${outreach.daysSinceOutreach}d ago`}`}</p>
                     </div>
                   </div>
                   <div>
