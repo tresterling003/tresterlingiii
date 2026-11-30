@@ -59,6 +59,8 @@ export interface AthleteBasic {
   primaryPosition: PositionCode | "";
   secondaryPosition: PositionCode | "";
   jerseyNumber: string;
+  /** Cell number, shown in the athlete's own recruiting emails if they add it. */
+  phone?: string;
 }
 
 export interface AthleteAthletic {

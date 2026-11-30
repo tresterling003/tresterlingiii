@@ -186,6 +186,13 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
       await page.goto(`${BASE}/athlete/profile?edit=athletic`);
       await page.locator("#a-heightFt").selectOption("6");
       await page.locator("#a-heightIn").selectOption("2");
+      // Jersey number and cell are right there, no digging.
+      await page.goto(`${BASE}/athlete/profile?edit=basic`);
+      await page.locator("#b-jerseyNumber").fill("4");
+      await page.locator("#b-phone").fill("469 555 0123");
+      await page.locator("#basic").getByRole("button", { name: /^Save/ }).click();
+      await page.locator("#basic").getByText("(469) 555-0123").waitFor();
+      await page.locator("#basic").getByText("#4").waitFor();
     });
 
     await test("me: player card, profile progress and more tools", async () => {
@@ -462,6 +469,15 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
       await page.getByTestId("email-done").waitFor();
       await page.getByRole("button", { name: "Go to Email" }).click();
       const ready = page.getByTestId("ready-email").filter({ hasText: "Prairie Ridge University" });
+      // Gmail first: on a computer it opens a filled-in Gmail draft in a new tab (gmail.com is stubbed here).
+      await page.context().route("https://mail.google.com/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<title>Gmail</title>" }));
+      const [gmail] = await Promise.all([page.waitForEvent("popup"), ready.getByTestId("open-gmail").click()]);
+      await gmail.waitForLoadState();
+      const draftUrl = gmail.url();
+      assert(draftUrl.startsWith("https://mail.google.com/mail/?view=cm") && draftUrl.includes("to=") && draftUrl.includes("su=Marcus%20Reed"), `Gmail draft, got ${draftUrl.slice(0, 80)}`);
+      await gmail.close();
+      // Copy and paste is still there for anyone who wants it.
+      await ready.getByTestId("copy-instead").locator("summary").click();
       // Each piece copies cleanly on its own: no "Subject:" line and no %20 codes in the message.
       await ready.getByTestId("copy-message").click();
       const message = await page.evaluate(() => navigator.clipboard.readText());

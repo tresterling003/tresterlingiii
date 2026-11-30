@@ -19,7 +19,8 @@ import { discardEmail, markEmailSent, prepareEmails, resubmitEmail } from "@/lib
 import { useToday } from "@/lib/data/hooks";
 import { formatDate, timeAgo } from "@/lib/dates";
 import { divisionShort } from "@/lib/domain";
-import { checkRecipient, mailtoHref, needsApproval, preparedToday, validateDraft } from "@/lib/email/rules";
+import { checkRecipient, needsApproval, preparedToday, validateDraft } from "@/lib/email/rules";
+import { GmailButton, OtherEmailAppLink } from "./gmail-button";
 import { getTemplate, renderTemplate, TEMPLATE_CATEGORIES, TEMPLATES, variableLabel } from "@/lib/email/templates";
 import type { ContactRecord, EmailMessage, EmailTemplateId } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -403,9 +404,8 @@ export function ReadyItem({ e }: { e: EmailMessage }) {
         footer={
           <div className="flex flex-wrap items-center gap-2">
             <Button size="sm" variant="secondary" onClick={copy}><Copy aria-hidden />Copy email</Button>
-            <a href={mailtoHref(e)} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line-strong px-2.5 text-[0.8125rem] font-semibold text-ink hover:bg-surface-3">
-              <ExternalLink className="size-4" aria-hidden />Open in email app
-            </a>
+            <GmailButton compose={{ to: e.to.email, subject: e.subject, body: e.body }} className="h-8 rounded-md bg-primary px-2.5 text-[0.8125rem] text-primary-fg hover:bg-primary-hover" />
+            <OtherEmailAppLink compose={{ to: e.to.email, subject: e.subject, body: e.body }} className="text-[0.8125rem]" />
             {confirm ? (
               <span className="flex flex-wrap items-center gap-2 rounded-md bg-success-soft px-2 py-1">
                 <span className="text-[0.8125rem] text-ink">Did you send it to {e.to.name}?</span>

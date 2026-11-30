@@ -16,7 +16,7 @@ import { resetDemo } from "@/lib/data/actions";
 import { changePassword, deleteAccount } from "@/lib/data/accounts";
 import { useAppMode, useDemoSession } from "@/lib/demo/use-store";
 import { openInstallHelp } from "./install-prompt";
-import { liveChangePassword, liveDeleteAccount } from "@/lib/live/client";
+import { liveChangeEmail, liveChangePassword, liveDeleteAccount } from "@/lib/live/client";
 import { logOutEverywhere } from "@/lib/live/session-actions";
 import { Field, Input } from "@/components/ui/form";
 import { formatDate, timeAgo } from "@/lib/dates";
@@ -187,6 +187,16 @@ function AccountPanel() {
   const device = session?.mode === "device" || live;
   const [pw, setPw] = useState({ current: "", next: "" });
   const [pwError, setPwError] = useState<string | null>(null);
+  const [em, setEm] = useState({ email: "", password: "" });
+  const [emError, setEmError] = useState<string | null>(null);
+  const submitEmail = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const r = await liveChangeEmail(em.email, em.password);
+    if (!r.ok) return setEmError(r.error);
+    setEm({ email: "", password: "" });
+    setEmError(null);
+    toast("Email changed. Use it next time you log in.");
+  };
   const [del, setDel] = useState<string | null>(null);
   const [delError, setDelError] = useState<string | null>(null);
 
@@ -206,7 +216,7 @@ function AccountPanel() {
   };
 
   return (
-    <Panel>
+    <Panel id="account" className="scroll-mt-24">
       <PanelHeader title="Account" icon={<ShieldCheck />} action={live ? <Badge tone="success">Signed in</Badge> : device ? <Badge tone="primary">Saved on this device</Badge> : <DemoTag label="Demo account" />} />
       <PanelBody className="space-y-4 text-sm">
         <dl className="grid grid-cols-[120px_1fr] gap-y-2">
@@ -222,6 +232,19 @@ function AccountPanel() {
               : "Secure school-account sign-in will replace demo accounts after district approval."}
         </p>
         <Button variant="secondary" onClick={async () => { await logOutEverywhere(); router.push("/"); }}><LogOut aria-hidden />Log out</Button>
+
+        {live ? (
+          <form onSubmit={submitEmail} noValidate className="space-y-3 border-t border-line pt-4" data-testid="change-email">
+            <p className="font-semibold text-ink">Change email</p>
+            <p className="text-[0.8125rem] text-muted">You log in with it{user.role === "athlete" ? ", and it's the email at the bottom of your recruiting emails" : ""}.</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="New email" htmlFor="em-email"><Input id="em-email" type="email" inputMode="email" autoComplete="email" value={em.email} onChange={(e) => setEm((x) => ({ ...x, email: e.target.value }))} /></Field>
+              <Field label="Your password" htmlFor="em-password"><Input id="em-password" type="password" autoComplete="current-password" value={em.password} onChange={(e) => setEm((x) => ({ ...x, password: e.target.value }))} /></Field>
+            </div>
+            {emError ? <p role="alert" className="text-[0.8125rem] font-medium text-danger">{emError}</p> : null}
+            <Button type="submit" variant="secondary" size="sm" disabled={!em.email || !em.password}>Update email</Button>
+          </form>
+        ) : null}
 
         {device ? (
           <>

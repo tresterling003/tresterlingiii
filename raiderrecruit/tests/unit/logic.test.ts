@@ -43,7 +43,7 @@ describe("stage", () => {
 
 describe("validation", () => {
   it("requires name and graduation year", () => {
-    const r = parseBasic({ firstName: "", lastName: "Reed", gradYear: "", gradeLevel: "", primaryPosition: "", secondaryPosition: "", jerseyNumber: "" });
+    const r = parseBasic({ firstName: "", lastName: "Reed", gradYear: "", gradeLevel: "", primaryPosition: "", secondaryPosition: "", jerseyNumber: "", phone: "" });
     expect(r.ok).toBe(false);
     if (!r.ok) {
       expect(r.errors.firstName).toMatch(/required/);
@@ -51,7 +51,7 @@ describe("validation", () => {
     }
   });
   it("rejects matching primary and secondary positions", () => {
-    const r = parseBasic({ firstName: "Sam", lastName: "Lee", gradYear: "2028", gradeLevel: "", primaryPosition: "WR", secondaryPosition: "WR", jerseyNumber: "7" });
+    const r = parseBasic({ firstName: "Sam", lastName: "Lee", gradYear: "2028", gradeLevel: "", primaryPosition: "WR", secondaryPosition: "WR", jerseyNumber: "7", phone: "" });
     expect(r.ok).toBe(false);
   });
   it("converts athletic inputs and enforces ranges", () => {

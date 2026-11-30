@@ -181,6 +181,21 @@ async function onboard(page) {
     assert(!forged.result || forged.result.ok === false, "athlete must not publish announcements");
   });
 
+  await test("a player changes their sign-in email in Settings and logs in with it", async () => {
+    const p = athlete.page;
+    await p.goto(`${BASE}/athlete/settings#account`);
+    await p.locator("#em-email").fill("marcus.hill@school.example");
+    await p.locator("#em-password").fill("Football2026");
+    await p.getByTestId("change-email").getByRole("button", { name: "Update email" }).click();
+    await p.getByText("Email changed").waitFor();
+    const other = await fresh(browser);
+    const r = await other.page.request.post(`${BASE}/api/live/login`, { data: { email: "marcus.hill@school.example", password: "Football2026" }, headers: { origin: BASE } });
+    assert((await r.json()).ok, "new email logs in");
+    const old = await other.page.request.post(`${BASE}/api/live/login`, { data: { email: "marcus@school.example", password: "Football2026" }, headers: { origin: BASE } });
+    assert(!(await old.json()).ok, "old email no longer works");
+    await other.ctx.close();
+  });
+
   await test("coach posts an assignment and a camp; the player gets them and RSVPs", async () => {
     await c.goto(`${BASE}/coordinator/assignments`);
     await c.getByTestId("new-assignment").click();

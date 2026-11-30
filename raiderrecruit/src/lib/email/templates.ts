@@ -558,7 +558,7 @@ export function buildVariables(i: RenderInput): Record<string, string> {
     [[a.basic.gradYear, position].filter(Boolean).join(" "), `${branding.schoolName} (Sunnyvale, TX)`].filter(Boolean).join(" | "),
     [sizeParts.join(" | "), i.includeAcademics && a.academic.gpa !== null ? `${a.academic.gpa} GPA` : ""].filter(Boolean).join(" | "),
     filmUrl ? `Film: ${filmUrl}` : "",
-    i.athleteEmail,
+    [i.athleteEmail, a.basic.phone ? `Cell: ${a.basic.phone}` : ""].filter(Boolean).join(" | "),
     i.coordinatorName ? `Sunnyvale HS recruiting coordinator: ${i.coordinatorName}${i.coordinatorEmail ? ` (${i.coordinatorEmail})` : ""}` : "",
   ].filter(Boolean).join("\n");
   return {

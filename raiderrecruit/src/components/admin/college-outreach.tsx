@@ -4,6 +4,7 @@ import { Check, Copy, Download, ExternalLink, FileSpreadsheet, Mail, School, Sen
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
+import { GmailButton } from "@/components/email/gmail-button";
 import { copyText } from "@/components/email/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -93,6 +94,8 @@ export function CollegeOutreachAdmin() {
   const preview = draftFor(selected.find((r) => r.key === previewKey) ?? selected[0] ?? null);
   const group = kind === "prospects" ? draftFor(null) : null;
   const ready = team.length > 0 && selected.length > 0;
+  // One email to everyone (BCC) can't use each coach's name.
+  const groupBody = kind === "recommend" ? (player ? recommendEmail(player, { coachName: "", email: "", school: "" }, sender, { traits, note, includeGpa }).body : "") : group?.body ?? "";
 
   const switchKind = (k: Kind) => { setKind(k); setChosen([]); setSent([]); setCoachPick({}); };
   const copy = async (text: string, what: string) => toast((await copyText(text)) ? `${what} copied` : "Couldn't copy. Select it and copy.", "success");
@@ -255,9 +258,10 @@ export function CollegeOutreachAdmin() {
               <p className="mb-2 font-semibold text-ink">Fastest: one email to all {selected.length} coaches</p>
               <p className="mb-3 text-sm text-muted">Each coach is BCC&apos;d, so nobody sees the others. It starts &ldquo;{kind === "recommend" ? "Coach," : "Coaches,"}&rdquo; instead of each coach&apos;s name.</p>
               <div className="flex flex-wrap gap-2">
-                <a href={mailtoBcc(selected.map((r) => r.email), (group ?? preview!).subject, kind === "recommend" ? recommendEmail(player!, { coachName: "", email: "", school: "" }, sender, { traits, note, includeGpa }).body : group!.body)} className="inline-flex h-10 items-center gap-1.5 rounded-md bg-primary px-4 text-sm font-semibold text-primary-fg hover:bg-primary-hover" data-testid="open-bcc"><Mail className="size-4" aria-hidden />Open in my email</a>
+                <GmailButton compose={{ bcc: selected.map((r) => r.email), subject: (group ?? preview!).subject, body: groupBody }} testId="open-bcc-gmail" className="h-10 rounded-md bg-primary px-4 text-sm text-primary-fg hover:bg-primary-hover" />
+                <a href={mailtoBcc(selected.map((r) => r.email), (group ?? preview!).subject, groupBody)} className="inline-flex h-10 items-center gap-1.5 rounded-md bg-surface-3 px-4 text-sm font-semibold text-ink hover:bg-line" data-testid="open-bcc"><Mail className="size-4" aria-hidden />Other email app</a>
                 <Button variant="secondary" onClick={() => copy(selected.map((r) => r.email).join(", "), "Addresses")} data-testid="copy-addresses"><Copy aria-hidden />Copy all addresses</Button>
-                <Button variant="secondary" onClick={() => copy(kind === "recommend" ? recommendEmail(player!, { coachName: "", email: "", school: "" }, sender, { traits, note, includeGpa }).body : group!.body, "Message")}><Copy aria-hidden />Copy message</Button>
+                <Button variant="secondary" onClick={() => copy(groupBody, "Message")}><Copy aria-hidden />Copy message</Button>
               </div>
             </div>
 
@@ -273,7 +277,10 @@ export function CollegeOutreachAdmin() {
                         <span className="block text-ink">{r.school}</span>
                         <span className="block text-muted">{r.coachName} · {r.email}</span>
                       </button>
-                      <a href={mailto(d)} onClick={() => setSent((x) => [...new Set([...x, r.key])])} className="inline-flex h-9 items-center gap-1.5 rounded-md bg-surface-3 px-3 font-semibold text-ink hover:bg-line"><ExternalLink className="size-4" aria-hidden />Open</a>
+                      <GmailButton compose={{ to: d.to, subject: d.subject, body: d.body }} onOpen={() => setSent((x) => [...new Set([...x, r.key])])} testId="open-one-gmail" className="h-9 rounded-md bg-surface-3 px-3 text-ink hover:bg-line">
+                        <Mail aria-hidden />Gmail
+                      </GmailButton>
+                      <a href={mailto(d)} onClick={() => setSent((x) => [...new Set([...x, r.key])])} className="inline-flex h-9 items-center gap-1.5 rounded-md px-2 text-sm font-semibold text-muted hover:text-ink" title="Open in another email app"><ExternalLink className="size-4" aria-hidden />Other</a>
                       <Button size="sm" variant="ghost" onClick={() => copy(`To: ${d.to}\nSubject: ${d.subject}\n\n${d.body}`, "Email")}><Copy aria-hidden />Copy</Button>
                       <Button size="sm" variant={done ? "primary" : "secondary"} aria-pressed={done} onClick={() => setSent(done ? sent.filter((x) => x !== r.key) : [...sent, r.key])}>{done ? <><Check aria-hidden />Sent</> : "Mark sent"}</Button>
                     </li>
