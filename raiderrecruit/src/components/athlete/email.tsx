@@ -8,6 +8,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
 import { ReturnedItem } from "@/components/email/email-center";
+import { GmailButton, OtherEmailAppLink } from "@/components/email/gmail-button";
 import { copyText, emailAsText } from "@/components/email/shared";
 import { useToast } from "@/components/ui/toast";
 import { Switch } from "@/components/ui/form";
@@ -15,7 +16,7 @@ import { useAthleteConsole } from "@/components/shell/console";
 import { discardEmail, markEmailSent, prepareEmails } from "@/lib/data/actions";
 import { useToday } from "@/lib/data/hooks";
 import { formatDate } from "@/lib/dates";
-import { checkRecipient, mailtoHref, needsApproval, preparedToday, validateDraft } from "@/lib/email/rules";
+import { checkRecipient, needsApproval, preparedToday, validateDraft } from "@/lib/email/rules";
 import { getTemplate, renderTemplate, TEMPLATES, variableLabel } from "@/lib/email/templates";
 import { MAX_WHY, toggleWhy, whyOptions, whyText } from "@/lib/email/why";
 import type { EmailMessage, EmailTemplateId } from "@/lib/types";
@@ -142,20 +143,16 @@ function ReadyCard({ e }: { e: EmailMessage }) {
       <p className="truncate text-sm text-muted">{e.subject}</p>
       <button type="button" onClick={() => setShow((v) => !v)} className="mt-2 text-sm font-semibold text-primary-text">{show ? "Hide email" : "View email"}</button>
       {show ? <pre className="mt-2 whitespace-pre-wrap rounded-xl bg-surface p-3 font-sans text-sm leading-relaxed text-ink">{e.body}</pre> : null}
-      {/* Copy each piece into the matching box in your school email: To, Subject, then the message. */}
-      <ol className="mt-4 space-y-2" data-testid="send-steps">
-        <CopyRow n={1} label="To" value={e.to.email} empty="No email listed. Send it as an X DM." testId="copy-to" />
-        <CopyRow n={2} label="Subject" value={e.subject} testId="copy-subject" />
-        <CopyRow n={3} label="Message" value={emailAsText(e)} preview={`${e.body.split("\n").find((l) => l.trim()) ?? ""}…`} testId="copy-message" />
-      </ol>
       {e.to.email ? (
-        <a href={mailtoHref(e)} className="mt-3 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border-2 border-current px-5 text-[0.9375rem] font-semibold text-ink hover:bg-surface-3" data-testid="open-mail">
-          <ExternalLink className="size-[18px]" aria-hidden />Or open it in your mail app
-        </a>
+        <>
+          <GmailButton compose={{ to: e.to.email, subject: e.subject, body: e.body }} className="mt-4 h-14 w-full rounded-full bg-primary text-base text-primary-fg hover:bg-primary-hover" />
+          <p className="mt-2 text-center text-sm text-muted">Your email opens in Gmail, ready to go. Tap Send there, then come back.</p>
+        </>
       ) : null}
       <Pill
-        className="mt-2 w-full"
+        className="mt-3 w-full"
         size="md"
+        tone={e.to.email ? "outline" : "primary"}
         data-testid="mark-sent"
         onClick={() => {
           const r = markEmailSent(user.id, e.id);
@@ -164,6 +161,19 @@ function ReadyCard({ e }: { e: EmailMessage }) {
       >
         <Check aria-hidden />I sent it
       </Pill>
+      {/* Copy each piece into the matching box in your email: To, Subject, then the message. */}
+      <details className="group mt-3 rounded-xl bg-surface px-3 py-2" open={!e.to.email} data-testid="copy-instead">
+        <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-semibold text-ink">
+          Copy and paste instead
+          <ChevronDown className="size-4 text-subtle transition-transform group-open:rotate-180" aria-hidden />
+        </summary>
+        <ol className="mt-3 space-y-2" data-testid="send-steps">
+          <CopyRow n={1} label="To" value={e.to.email} empty="No email listed. Send it as an X DM." testId="copy-to" />
+          <CopyRow n={2} label="Subject" value={e.subject} testId="copy-subject" />
+          <CopyRow n={3} label="Message" value={emailAsText(e)} preview={`${e.body.split("\n").find((l) => l.trim()) ?? ""}…`} testId="copy-message" />
+        </ol>
+        {e.to.email ? <OtherEmailAppLink compose={{ to: e.to.email, subject: e.subject, body: e.body }} className="mt-3 block text-center" /> : null}
+      </details>
       <button type="button" onClick={() => discardEmail(user.id, e.id)} className="mt-2 w-full py-1 text-sm font-semibold text-muted hover:text-danger">Discard</button>
     </div>
   );

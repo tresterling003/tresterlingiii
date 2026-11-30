@@ -187,6 +187,12 @@ export async function liveChangePassword(current: string, next: string): Promise
   return r.body.ok ? { ok: true } : { ok: false, error: r.body.error ?? "Couldn't change it.", field: r.body.field };
 }
 
+export async function liveChangeEmail(email: string, password: string): Promise<{ ok: true } | { ok: false; error: string; field?: string }> {
+  const r = await post<{ ok?: boolean; error?: string; field?: string }>("/api/live/account", { op: "email", email, password });
+  if (r.body.ok) await refresh();
+  return r.body.ok ? { ok: true } : { ok: false, error: r.body.error ?? "Couldn't change it.", field: r.body.field };
+}
+
 export async function liveDeleteAccount(password: string): Promise<{ ok: true } | { ok: false; error: string }> {
   const r = await post<{ ok?: boolean; error?: string }>("/api/live/account", { op: "delete", password });
   if (r.body.ok) setLiveData(emptySignedOut(), null);

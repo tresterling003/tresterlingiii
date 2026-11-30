@@ -91,7 +91,13 @@ const positionCodes = POSITIONS.map((p) => p.code) as [PositionCode, ...Position
 // Basic
 export interface BasicForm {
   firstName: string; lastName: string; gradYear: string; gradeLevel: string;
-  primaryPosition: string; secondaryPosition: string; jerseyNumber: string;
+  primaryPosition: string; secondaryPosition: string; jerseyNumber: string; phone: string;
+}
+
+/** "(469) 555-0123" from any 10-digit US number; blank stays blank. */
+export function formatPhone(raw: string): string {
+  const d = raw.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
+  return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : raw.trim();
 }
 
 const basicSchema = z.object({
@@ -117,6 +123,14 @@ const basicSchema = z.object({
   primaryPosition: z.union([z.enum(positionCodes), z.literal("")]),
   secondaryPosition: z.union([z.enum(positionCodes), z.literal("")]),
   jerseyNumber: z.string().trim().regex(/^(\d{1,2})?$/, "Jersey number must be 0–99."),
+  phone: z.string().trim().max(20).transform((v, ctx) => {
+    if (!v) return "";
+    if (v.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "").length !== 10) {
+      ctx.addIssue({ code: "custom", message: "Enter a 10-digit cell number." });
+      return z.NEVER;
+    }
+    return formatPhone(v);
+  }),
 }).refine((v) => !v.secondaryPosition || v.secondaryPosition !== v.primaryPosition, {
   path: ["secondaryPosition"], message: "Secondary position should differ from your primary position.",
 });
@@ -125,7 +139,7 @@ export function basicToForm(b: AthleteBasic): BasicForm {
   return {
     firstName: b.firstName, lastName: b.lastName,
     gradYear: b.gradYear ? String(b.gradYear) : "", gradeLevel: b.gradeLevel ? String(b.gradeLevel) : "",
-    primaryPosition: b.primaryPosition, secondaryPosition: b.secondaryPosition, jerseyNumber: b.jerseyNumber,
+    primaryPosition: b.primaryPosition, secondaryPosition: b.secondaryPosition, jerseyNumber: b.jerseyNumber, phone: b.phone ?? "",
   };
 }
 

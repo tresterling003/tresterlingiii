@@ -232,3 +232,16 @@ Feedback from the first real use: players finished their checklist and didn't kn
 - `npm run test:e2e`: 49/49 (new: recommend flow, prospect list with a real .xlsx download, player notified, home screen walkthrough on iPhone and Android). `npm run test:e2e:live`: 11/11.
 - Visual review: walkthrough on iPhone (dark), header logo, Send to Colleges on desktop.
 
+## 2026-11-30 — Send from Gmail; edit email, number and cell
+
+### Built
+- **Open in Gmail** is now the main send button for players (and on the coach email page and Send to Colleges). iPhone opens the Gmail app with the draft filled in (`googlegmail:///co?…`), falling back to gmail.com if Gmail isn't installed; Android opens the Gmail app through a Chrome intent with gmail.com as the fallback; computers open a gmail.com draft. "Use another email app" (mailto) and copy-and-paste stay available. RaiderRecruit still never sends anything itself.
+- **Change email** in Settings → Account (live): needs the password, refuses an email someone else uses, updates the login and the email at the bottom of recruiting emails.
+- **Cell number** on the profile (optional), tidied to (469) 555-0123 and added to the email signature next to the email.
+- Jersey number is visible again in Basic information. Me lists Edit profile, Season stats, and Email & password.
+
+### Tested
+- `npm test`: 129/129 (new: Gmail links for iPhone, Android, computer and BCC; device detection; cell number formats and signature; changing email on the live server).
+- `npm run test:e2e`: 49/49 (send card opens a filled-in gmail.com draft on a computer, with gmail.com stubbed in the test; jersey and cell saved). `npm run test:e2e:live`: 12/12 (change email, then log in with it).
+- Phone Gmail apps can't be opened in this test environment; the link formats are unit-tested.
+

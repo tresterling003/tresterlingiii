@@ -243,6 +243,7 @@ function BasicSection({ athlete, autoEdit = false }: { athlete: Athlete; autoEdi
           <Datum label="Primary position">{athlete.basic.primaryPosition ? positionLabel(athlete.basic.primaryPosition) : null}</Datum>
           <Datum label="Secondary position">{athlete.basic.secondaryPosition ? positionLabel(athlete.basic.secondaryPosition) : null}</Datum>
           <Datum label="Jersey number">{athlete.basic.jerseyNumber ? `#${athlete.basic.jerseyNumber}` : null}</Datum>
+          <Datum label="Cell number">{athlete.basic.phone}</Datum>
         </DataGrid>
       )}
     </SectionPanel>

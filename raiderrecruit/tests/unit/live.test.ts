@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import "@/lib/data/actions";
 import "@/lib/data/program-actions";
-import { joinWithCode, logIn, setupProgram } from "@/lib/live/accounts";
+import { changeEmail, joinWithCode, logIn, setupProgram } from "@/lib/live/accounts";
 import { getDb } from "@/lib/live/db";
 import { GuardError, loadState, loadUser, persist, programRev, pruneStatements, runInContext, type Actor } from "@/lib/live/repo";
 import { ACTION_REGISTRY } from "@/lib/live/sync";
@@ -56,6 +56,16 @@ describe("live mode", () => {
   it("logs in with the right password only", async () => {
     expect((await logIn("marcus@school.example", "wrong-pass1")).ok).toBe(false);
     expect((await logIn("marcus@school.example", "Football2026")).ok).toBe(true);
+  });
+
+  it("changes the sign-in email with the password, and refuses one that's taken", async () => {
+    expect((await changeEmail(programId, player.user.id, "wrong-pass1", "marcus.new@school.example")).ok).toBe(false);
+    expect((await changeEmail(programId, player.user.id, "Football2026", "other@school.example")).ok).toBe(false);
+    expect((await changeEmail(programId, player.user.id, "Football2026", "marcus.new@school.example")).ok).toBe(true);
+    expect((await logIn("marcus.new@school.example", "Football2026")).ok).toBe(true);
+    expect((await logIn("marcus@school.example", "Football2026")).ok).toBe(false);
+    expect((await loadUser(programId, player.user.id))!.email).toBe("marcus.new@school.example");
+    expect((await changeEmail(programId, player.user.id, "Football2026", "marcus@school.example")).ok).toBe(true);
   });
 
   it("athletes see only their own data; coordinators see everyone", async () => {

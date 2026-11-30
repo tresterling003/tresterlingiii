@@ -169,6 +169,23 @@ export async function changePassword(userId: string, current: string, next: stri
   return { ok: true };
 }
 
+/** Change the sign-in email (also the email shown in your recruiting emails). Needs your password. */
+export async function changeEmail(programId: string, userId: string, password: string, nextEmail: string): Promise<{ ok: true } | { ok: false; error: string; field?: string }> {
+  const db = await getDb();
+  const rows = await db.query<{ salt: string; hash: string; iterations: number; email: string }>("select salt, hash, iterations, email from rr_credentials where user_id = $1", [userId]);
+  const c = rows[0];
+  if (!c || !(await verifyPassword(password, c.salt, c.hash, c.iterations))) return { ok: false, error: "Password is incorrect.", field: "password" };
+  if (c.email === nextEmail) return { ok: true };
+  const taken = await db.query("select 1 from rr_credentials where email = $1 and user_id <> $2", [nextEmail, userId]);
+  if (taken.length) return { ok: false, error: "Someone already uses that email.", field: "email" };
+  await db.batch([
+    { text: "update rr_credentials set email = $2 where user_id = $1", params: [userId, nextEmail] },
+    { text: "update rr_records set data = jsonb_set(data, '{email}', to_jsonb($3::text)), updated_at = now() where program_id = $1 and kind = 'users' and id = $2", params: [programId, userId, nextEmail] },
+    bumpRev(programId),
+  ]);
+  return { ok: true };
+}
+
 /** Deletes the account and everything that belongs to it. The program owner can't delete themselves. */
 export async function deleteAccount(programId: string, user: DemoUser, password: string): Promise<{ ok: true } | { ok: false; error: string }> {
   if (user.isOwner) return { ok: false, error: "You set up this program, so your account can't be deleted here." };

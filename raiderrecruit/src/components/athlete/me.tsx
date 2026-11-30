@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, ChevronRight, LogOut, Settings, Smartphone, UserRound } from "lucide-react";
+import { AtSign, BarChart3, Bell, ChevronRight, LogOut, Settings, Smartphone, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ProgressRing } from "@/components/ui/progress";
@@ -58,7 +58,9 @@ export function MeView() {
       </section>
 
       <div className="space-y-2">
-        <Row href="/athlete/profile" icon={<UserRound />} title="Edit profile" right={<ChevronRight className="size-5 text-subtle" aria-hidden />} />
+        <Row href="/athlete/profile" icon={<UserRound />} title="Edit profile" sub="Number, position, size, cell, film, GPA" right={<ChevronRight className="size-5 text-subtle" aria-hidden />} />
+        <Row href="/athlete/stats" icon={<BarChart3 />} title="Season stats" sub="Update your numbers anytime" right={<ChevronRight className="size-5 text-subtle" aria-hidden />} />
+        <Row href="/athlete/settings#account" icon={<AtSign />} title="Email & password" sub={user.email} right={<ChevronRight className="size-5 text-subtle" aria-hidden />} />
         <Row href="/athlete/notifications" icon={<Bell />} title="Notifications" right={unread ? <span className="rounded-full bg-danger px-2 text-sm font-bold text-white">{unread}</span> : <ChevronRight className="size-5 text-subtle" aria-hidden />} />
         <Row href="/athlete/settings" icon={<Settings />} title="Settings" right={<ChevronRight className="size-5 text-subtle" aria-hidden />} />
         <Row onClick={openInstallHelp} icon={<Smartphone />} title="Add to Home Screen" right={<ChevronRight className="size-5 text-subtle" aria-hidden />} />

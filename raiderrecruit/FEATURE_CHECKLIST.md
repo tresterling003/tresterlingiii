@@ -2,7 +2,7 @@
 
 Statuses: **Planned** · **In Development** · **Implemented** · **Tested** · **Blocked**
 
-**Tested** means verified by an automated test that passed (most recently 2026-11-30: 121 unit, 49 demo e2e, 11 live e2e) — earliest rows on 2026-11-28 (Email Center rows: same day, later build) (unit = Vitest, e2e = Playwright browser test, db = PGlite RLS check). Visual review against screenshots is noted separately and doesn't count as Tested by itself. Everything runs in demo mode with fictional data.
+**Tested** means verified by an automated test that passed (most recently 2026-11-30: 129 unit, 49 demo e2e, 12 live e2e) — earliest rows on 2026-11-28 (Email Center rows: same day, later build) (unit = Vitest, e2e = Playwright browser test, db = PGlite RLS check). Visual review against screenshots is noted separately and doesn't count as Tested by itself. Everything runs in demo mode with fictional data.
 
 ## Phase 1 — Application foundation
 
@@ -147,6 +147,16 @@ Statuses: **Planned** · **In Development** · **Implemented** · **Tested** · 
 | Calendar agenda (assignments, deadlines, camps, follow-ups) | Tested | e2e |
 | Eligibility page (status + official links) | Implemented | Renders in e2e |
 | Reports table + spreadsheet export; Pipeline by class, stage and player | Tested | e2e (renders player rows); export download not covered |
+
+## Gmail and easier profile edits (2026-11-30)
+
+| Feature | Status | Evidence |
+|---|---|---|
+| "Open in Gmail" for players' emails, the coach email page and Send to Colleges: Gmail app on iPhone (falls back to gmail.com), Gmail app on Android (falls back to gmail.com), gmail.com on computers | Tested | unit (all link formats) + e2e (computer opens a filled-in gmail.com draft); phone apps not testable here |
+| "Use another email app" and copy-and-paste still available | Tested | e2e |
+| Change sign-in email in Settings (password required; taken emails refused); used in recruiting emails | Tested | unit (live server) + e2e (live: new email logs in, old doesn't) |
+| Cell number on the profile, tidied to (469) 555-0123, added to the email signature | Tested | unit + e2e |
+| Jersey number back in plain sight; Me has Edit profile, Season stats, Email & password | Tested | e2e |
 
 ## Coaches send to colleges; Raiders logo; home screen walkthrough (2026-11-30)
 

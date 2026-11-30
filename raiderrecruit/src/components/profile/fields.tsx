@@ -100,16 +100,19 @@ export function BasicFields({ form, set, errors, idPrefix = "b", today }: Props<
           <PositionOptions />
         </Select>
       </Field>
+      <Field label="Jersey number" htmlFor={id("jerseyNumber")} error={errors.jerseyNumber} optional>
+        <Input id={id("jerseyNumber")} value={form.jerseyNumber} onChange={(e) => set("jerseyNumber", e.target.value.replace(/[^\d]/g, "").slice(0, 2))} inputMode="numeric" className="max-w-[120px]" invalid={!!errors.jerseyNumber} />
+      </Field>
+      <Field label="Cell number" htmlFor={id("phone")} error={errors.phone} optional hint="Goes at the bottom of your recruiting emails so coaches can call or text you.">
+        <Input id={id("phone")} type="tel" inputMode="tel" autoComplete="tel" value={form.phone} onChange={(e) => set("phone", e.target.value.slice(0, 20))} placeholder="(469) 555-0123" invalid={!!errors.phone} />
+      </Field>
       <div className="sm:col-span-2">
-        <MoreOptional label="Second position, jersey, grade">
+        <MoreOptional label="Second position, grade">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Secondary position" htmlFor={id("secondaryPosition")} error={errors.secondaryPosition} optional>
               <Select id={id("secondaryPosition")} value={form.secondaryPosition} onChange={(e) => set("secondaryPosition", e.target.value)} invalid={!!errors.secondaryPosition}>
                 <PositionOptions />
               </Select>
-            </Field>
-            <Field label="Jersey number" htmlFor={id("jerseyNumber")} error={errors.jerseyNumber} optional>
-              <Input id={id("jerseyNumber")} value={form.jerseyNumber} onChange={(e) => set("jerseyNumber", e.target.value.replace(/[^\d]/g, "").slice(0, 2))} inputMode="numeric" className="max-w-[120px]" invalid={!!errors.jerseyNumber} />
             </Field>
             <Field label="Current grade" htmlFor={id("gradeLevel")} error={errors.gradeLevel} optional hint={derived ? `Leave on Automatic to use ${GRADE_LABELS[derived].toLowerCase()} (from your graduation year).` : "Leave on Automatic to calculate from your graduation year."}>
               <Select id={id("gradeLevel")} value={form.gradeLevel} onChange={(e) => set("gradeLevel", e.target.value)} invalid={!!errors.gradeLevel}>
