@@ -86,6 +86,20 @@ async function run(label, viewport) {
   await guest.close();
   check('withdrawing a suggestion removes it from the inbox');
 
+  // Contact: report a problem; owner sees it labelled in the inbox, and on Home as a new message
+  const reporter = await newPage({ userId: 'u_guest', isOwner: false });
+  await reporter.goto(URL + '/settings');
+  await reporter.getByRole('link', { name: /Report a problem/ }).click();
+  await reporter.getByLabel('What went wrong?').fill('Export button does nothing');
+  await reporter.getByRole('button', { name: 'Send report' }).click();
+  await reporter.getByText('Thanks! Your message was sent.').waitFor();
+  await reporter.close();
+  await owner.goto(URL + '/');
+  await owner.getByRole('link', { name: /1 new message/ }).click();
+  await owner.locator('ul[aria-label="All suggestions"] > li', { hasText: 'Problem report' }).waitFor();
+  await owner.getByLabel('Status for Export button does nothing').selectOption('considering');
+  check('Contact: problem reports reach the owner’s inbox; Home shows new messages');
+
   // ---------------- Projects ----------------
   const page = owner;
   await page.goto(URL + '/projects');

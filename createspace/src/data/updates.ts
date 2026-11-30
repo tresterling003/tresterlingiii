@@ -9,9 +9,19 @@ export interface Update {
   highlights: string[];
 }
 
-export const APP_VERSION = '0.6.0';
+export const APP_VERSION = '0.7.0';
 
 export const UPDATES: Update[] = [
+  {
+    version: '0.7.0',
+    title: 'Your snapshot',
+    date: '2026-11-30',
+    highlights: [
+      'Home is now a snapshot of everything you’ve filled in. Tap any card to open it',
+      'Settings tab with Contact, What’s New and About',
+      'Contact: suggest a tool, send feedback or report a problem',
+    ],
+  },
   {
     version: '0.6.0',
     title: 'Color Studio',

@@ -1,5 +1,6 @@
 import { ArrowLeftRight, Copy, Download, FolderUp, ImagePlus, Lock, Minus, Plus, Save, Shuffle, Trash2, Unlock, Wand2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useSearchParams } from 'react-router';
 import { useCloud } from '@/cloud/CloudProvider';
 import { newId } from '@/cloud/projectModel';
 import { SaveToProjectDialog } from '@/components/cloud/SaveToProjectDialog';
@@ -65,7 +66,8 @@ async function copyText(text: string) {
 
 export default function ColorStudio() {
   const { status, downloads } = useCloud();
-  const [tab, setTab] = useState<Tab>('palette');
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState<Tab>(() => (TABS.some((t) => t.id === params.get('tab')) ? (params.get('tab') as Tab) : 'palette'));
   const [palette, setPalette] = useState<Swatch[]>(() => readJSON('color-current', START, isSwatches));
   const [selected, setSelected] = useState(0);
   const [mode, setMode] = useState<Harmony>('analogous');

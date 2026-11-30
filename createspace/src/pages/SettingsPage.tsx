@@ -1,9 +1,9 @@
-import { Monitor, Moon, Sun } from 'lucide-react';
+import { Bug, ChevronRight, Lightbulb, MessageSquare, Monitor, Moon, Sparkles, Sun } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/PageHeader';
-import { APP_VERSION } from '@/data/updates';
+import { APP_VERSION, UPDATES, formatDate } from '@/data/updates';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { cn } from '@/lib/cn';
 import { clearAll } from '@/lib/storage';
@@ -20,6 +20,19 @@ function Row({ title, description, children }: { title: string; description: Rea
       </div>
       <div className="shrink-0">{children}</div>
     </div>
+  );
+}
+
+function LinkRow({ to, title, text, icon }: { to: string; title: string; text: string; icon: ReactNode }) {
+  return (
+    <Link to={to} className="flex items-center gap-4 px-5 py-4 transition-colors first:rounded-t-[28px] last:rounded-b-[28px] hover:bg-surface-2/60">
+      <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-surface text-muted shadow-card">{icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-extrabold">{title}</span>
+        <span className="block truncate text-sm text-muted">{text}</span>
+      </span>
+      <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden="true" />
+    </Link>
   );
 }
 
@@ -76,7 +89,7 @@ export function SettingsPage() {
 
   return (
     <div className="animate-fade-up">
-      <PageHeader title="Settings" description="Preferences are saved in this browser only." />
+      <PageHeader title="Settings" description="Appearance, your data, contact and what’s new." />
 
       <div className="mt-8 space-y-8">
         <Panel title="Appearance">
@@ -154,16 +167,43 @@ export function SettingsPage() {
           </Row>
         </Panel>
 
+        <Panel title="Contact">
+          {(
+            [
+              ['', 'Suggest a tool', 'Tell us what you’d like CreateSpace to add.', Lightbulb],
+              ['feedback', 'Send feedback', 'What’s working, what isn’t, what you’d change.', MessageSquare],
+              ['problem', 'Report a problem', 'Something broken or confusing? Let us know.', Bug],
+            ] as const
+          ).map(([kind, title, text, Icon]) => (
+            <LinkRow key={title} to={kind ? `/suggest?kind=${kind}` : '/suggest'} title={title} text={text} icon={<Icon className="size-5" aria-hidden="true" />} />
+          ))}
+        </Panel>
+
+        <Panel title="What’s New">
+          <LinkRow
+            to="/whats-new"
+            title={`v${UPDATES[0].version} · ${UPDATES[0].title}`}
+            text={`${formatDate(UPDATES[0].date)} · ${UPDATES[0].highlights[0]}`}
+            icon={<Sparkles className="size-5" aria-hidden="true" />}
+          />
+        </Panel>
+
+        <Panel title="About">
+          <div className="px-5 py-5 text-sm leading-relaxed text-muted">
+            <p>
+              <strong className="text-fg">CreateSpace v{APP_VERSION}</strong>, an all-in-one toolbox for creatives. Make space for creativity.
+            </p>
+            <p className="mt-2">
+              Built with open-source software, including ONNX Runtime Web (MIT), the U²-Net and ISNet background models (Apache-2.0), Lucide icons (ISC) and the
+              Nunito font (OFL).
+            </p>
+          </div>
+        </Panel>
+
         <p role="status" aria-live="polite" className={cn('text-sm font-medium', !notice && 'sr-only')}>
           {notice}
         </p>
 
-        <p className="px-1 text-sm text-muted">
-          CreateSpace v{APP_VERSION} ·{' '}
-          <Link to="/whats-new" className="underline decoration-line-strong underline-offset-2 hover:text-fg">
-            What’s New
-          </Link>
-        </p>
       </div>
     </div>
   );

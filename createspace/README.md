@@ -6,7 +6,8 @@ CreateSpace is an all-in-one toolbox for graphic designers, animators, filmmaker
 content creators, artists and freelancers. It's a single place with practical tools that solve
 everyday creative problems.
 
-> **Current version: 0.6.0 (Color Studio).** The dashboard (with **Coming up**), navigation,
+> **Current version: 0.7.0 (Your snapshot).** A snapshot Home (business, coming up, projects,
+> palettes, messages; every card opens its tool), Settings with Contact, navigation,
 > search, favorites and themes, **My Projects**, **Suggest a Tool**, and four working tools (Beta):
 > **Business Dashboard**, **Color Studio**, **Background Remover** and **Content Calendar**. The other
 > 11 tools are clearly labelled *Coming soon*.

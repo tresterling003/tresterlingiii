@@ -1,4 +1,4 @@
-import { ArrowRight, Settings } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, Outlet, ScrollRestoration, useLocation } from 'react-router';
 import { LogoMark } from '@/components/brand/Logo';
@@ -10,7 +10,7 @@ import { CATEGORY_LINKS, TABS } from './navigation';
 const roundButton =
   'grid size-11 shrink-0 place-items-center rounded-full bg-surface text-fg shadow-card transition-[transform,background-color] duration-150 hover:bg-surface-2 active:scale-95';
 
-/** Pill-shaped top bar: logo, latest-update pill, theme and settings buttons. */
+/** Pill-shaped top bar: logo, latest-update pill and theme button. */
 function TopBar() {
   const latest = UPDATES[0];
   return (
@@ -39,9 +39,6 @@ function TopBar() {
 
       <div className="ml-auto flex shrink-0 items-center gap-2 md:ml-0">
         <ThemeToggle className={roundButton} />
-        <Link to="/settings" aria-label="Settings" title="Settings" className={roundButton}>
-          <Settings className="size-[18px]" aria-hidden="true" />
-        </Link>
       </div>
     </header>
   );

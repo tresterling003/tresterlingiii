@@ -9,8 +9,14 @@ export const STATUS_LABELS: Record<SuggestionStatus, string> = {
   'not-now': 'Not right now',
 };
 
+/** What kind of message it is. Everything arrives in the owner's inbox. */
+export type MessageKind = 'tool' | 'feedback' | 'problem';
+export const KIND_LABELS: Record<MessageKind, string> = { tool: 'Tool idea', feedback: 'Feedback', problem: 'Problem report' };
+const isKind = (k: unknown): k is MessageKind => k === 'tool' || k === 'feedback' || k === 'problem';
+
 export interface Suggestion {
   id: string;
+  kind: MessageKind;
   title: string;
   details: string;
   category: string;
@@ -31,6 +37,7 @@ export function readSuggestions(data: Record<string, unknown> | undefined): Sugg
     .filter((s): s is Record<string, unknown> => !!s && typeof s === 'object' && typeof (s as { title?: unknown }).title === 'string')
     .map((s) => ({
       id: String(s.id ?? ''),
+      kind: isKind(s.kind) ? s.kind : 'tool',
       title: String(s.title).slice(0, TITLE_MAX),
       details: typeof s.details === 'string' ? s.details.slice(0, DETAILS_MAX) : '',
       category: typeof s.category === 'string' ? s.category : '',

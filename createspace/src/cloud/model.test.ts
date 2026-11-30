@@ -132,7 +132,7 @@ describe('suggestions', () => {
   });
   it('reads stored data defensively', () => {
     const items = readSuggestions({ items: [{ id: '1', title: 'A', status: 'planned' }, { title: 5 }, null, { id: '2', title: 'B', status: 'weird' }] });
-    expect(items.map((s) => [s.title, s.status])).toEqual([['A', 'planned'], ['B', 'new']]);
+    expect(items.map((s) => [s.title, s.status, s.kind])).toEqual([['A', 'planned', 'tool'], ['B', 'new', 'tool']]);
     expect(readSuggestions(undefined)).toEqual([]);
   });
 });

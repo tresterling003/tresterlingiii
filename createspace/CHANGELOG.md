@@ -2,6 +2,15 @@
 
 All notable changes to CreateSpace. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.7.0] Your snapshot (2026-11-30)
+
+### Changed
+- Home is a snapshot of what you've filled in: Coming up, Business numbers, saved palettes, new messages (owner), recent projects and favorites. Every card opens the place it comes from. With nothing filled in, it shows "get started" shortcuts. Tool search stays; the full grid moved to All Tools (with the Suggest tile).
+- Bottom bar: the What's New tab is now **Settings**, which holds Appearance, Favorites, Your data, **Contact**, What's New and About. The top-bar settings button was removed.
+
+### Added
+- Contact page message types: suggest a tool, feedback, report a problem; shown with labels in the owner's inbox.
+
 ## [0.6.0] Color Studio (2026-11-29)
 
 ### Added

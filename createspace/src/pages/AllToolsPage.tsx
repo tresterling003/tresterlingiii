@@ -22,7 +22,7 @@ export function AllToolsPage() {
           Showing {results.length} of {TOOLS.length} tools
         </p>
         {results.length > 0 ? (
-          <ToolGrid tools={results} label="Tools" />
+          <ToolGrid tools={results} label="Tools" withRequest={!query.trim() && !category} />
         ) : (
           <NoResults query={query} category={category} onClearQuery={() => setQuery('')} onClearCategory={() => setCategory(null)} />
         )}

@@ -50,18 +50,27 @@ async function run({ label, ...ctxOptions }) {
     assert.ok(over <= 1, `horizontal overflow of ${over}px on ${where}`);
   };
   // Tool tiles only (the "Suggest a tool" tile has no data-tool).
-  const cards = () => page.locator('main ul[aria-label="All tools"] > li[data-tool], main ul[aria-label="Search results"] > li[data-tool]');
+  const cards = () => page.locator('main ul[aria-label="Tools"] > li[data-tool], main ul[aria-label="Search results"] > li[data-tool]');
 
-  // ---- App starts, dashboard renders
+  // ---- Home is a snapshot; with nothing filled in it offers ways to start (no made-up numbers)
   await page.goto(URL + '/');
   await page.getByRole('heading', { level: 1, name: 'What are you making today?' }).waitFor();
+  await page.getByRole('heading', { name: 'Your snapshot' }).waitFor();
+  await expectCount(page.locator('ul[aria-label="Tools"]'), 0);
+  const homeSearch = page.getByRole('searchbox', { name: 'Search tools' });
+  await homeSearch.fill('telep');
+  await expectCount(cards(), 1);
+  await homeSearch.fill('');
+  await noOverflow('home');
+  await shot('01-home');
+  await page.getByRole('link', { name: /Browse all 15 tools/ }).click();
+  await page.waitForURL(URL + '/tools');
   await expectCount(cards(), 15);
-  await noOverflow('dashboard');
-  await shot('01-dashboard');
-  check('dashboard loads with all 15 tools');
+  await shot('01b-all-tools');
+  check('Home shows a snapshot (empty state here) with search; All Tools lists all 15 tools');
 
-  // ---- Every unbuilt tool is clearly labelled; the one working tool says Beta
-  const badges = await page.locator('main ul[aria-label="All tools"] > li[data-tool]', { hasText: /Coming soon|In development/ }).count();
+  // ---- Every unbuilt tool is clearly labelled; the working tools say Beta
+  const badges = await page.locator('main ul[aria-label="Tools"] > li[data-tool]', { hasText: /Coming soon|In development/ }).count();
   assert.equal(badges, 11, 'every unbuilt tool shows Coming soon / In development');
   for (const id of ['business-dashboard', 'color-studio', 'background-remover', 'content-calendar']) assert.match(await page.locator(`li[data-tool="${id}"]`).innerText(), /Beta/);
   await expectCount(page.getByText(/^Available$/), 0);
@@ -112,10 +121,10 @@ async function run({ label, ...ctxOptions }) {
   await expectCount(cards(), 15);
   check('category filters (and combined with search) work');
 
-  // ---- Favorites: add, persist across reload, remove
-  await page.getByText('Bookmark the tools you use most').waitFor();
+  // ---- Favorites: add on All Tools, they appear on Home, persist across reload
   await page.getByRole('button', { name: 'Add Color Studio to favorites' }).click();
   await page.getByRole('button', { name: 'Add Invoice Maker to favorites' }).click();
+  await page.goto(URL + '/');
   const favGrid = page.locator('ul[aria-label="Favorite tools"]');
   await expectCount(favGrid.locator('> li'), 2);
   assert.match(await favGrid.locator('> li').first().innerText(), /Invoice Maker/, 'newest favorite first');
@@ -145,7 +154,7 @@ async function run({ label, ...ctxOptions }) {
     ['Content Tools', '/category/content', 'Content Tools'],
     ['Productivity Tools', '/category/productivity', 'Productivity Tools'],
     ['Business Tools', '/category/business', 'Business Tools'],
-    ['What’s New', '/whats-new', 'What’s New'],
+    ['Settings', '/settings', 'Settings'],
     ['Projects', '/projects', 'My Projects'],
     ['Home', '/', 'What are you making today?'],
   ];
@@ -168,12 +177,21 @@ async function run({ label, ...ctxOptions }) {
   check('all 8 navigation destinations reach the right page and highlight');
   check('categories sheet opens and closes with Escape');
 
-  // Top-bar shortcuts
-  await page.getByRole('link', { name: 'Settings', exact: true }).first().click();
-  await page.getByRole('heading', { level: 1, name: 'Settings' }).waitFor();
+  // Settings holds Contact, What's New and About; the What's New tab is gone
+  assert.equal(await tabs.getByRole('link', { name: /What’s New/ }).count(), 0, 'no What’s New tab');
+  await nav('Settings');
+  await page.getByRole('link', { name: /Send feedback/ }).click();
+  await page.getByRole('heading', { level: 1, name: 'Contact' }).waitFor();
+  assert.ok(page.url().endsWith('/suggest?kind=feedback'), page.url());
+  assert.match(await tabs.locator('[aria-current="page"]').innerText(), /Settings/, 'Settings tab stays highlighted');
+  await nav('Settings');
+  await page.getByRole('link', { name: /^v\d+\.\d+\.\d+/ }).click();
+  await page.getByRole('heading', { level: 1, name: 'What’s New' }).waitFor();
+  await nav('Settings');
+  await page.getByRole('heading', { name: 'About' }).waitFor();
   await page.getByRole('link', { name: 'CreateSpace home' }).click();
   await page.getByRole('heading', { level: 1, name: 'What are you making today?' }).waitFor();
-  check('top-bar logo and settings buttons work');
+  check('Settings tab: Contact (with message type), What’s New and About; logo goes Home');
 
   // ---- Favorites (top of Home): remove bookmarks, empty hint; no Favorites tab
   await page.goto(URL + '/');
@@ -215,15 +233,15 @@ async function run({ label, ...ctxOptions }) {
   check('all 11 unbuilt tool pages render with a clear "not available yet" notice');
 
   // ---- Suggest a tool / Projects without cloud storage: explain instead of pretending to work
-  await page.goto(URL + '/');
+  await page.goto(URL + '/tools');
   await page.getByRole('link', { name: /Suggest a tool/ }).click();
-  await page.getByRole('heading', { level: 1, name: 'Suggest a Tool' }).waitFor();
+  await page.getByRole('heading', { level: 1, name: 'Contact' }).waitFor();
   await page.getByText('Cloud storage isn’t available here').waitFor();
   await expectCount(page.locator('main form, main textarea'), 0, 'no form that cannot save');
   await page.goto(URL + '/projects');
   await page.getByText('Cloud storage isn’t available here').waitFor();
   await page.goto(URL + '/request-tool');
-  await page.getByRole('heading', { level: 1, name: 'Suggest a Tool' }).waitFor();
+  await page.getByRole('heading', { level: 1, name: 'Contact' }).waitFor();
   await page.goto(URL + '/tools/not-a-tool');
   await page.getByText('This page doesn’t exist').waitFor();
   await page.goto(URL + '/category/nope');
