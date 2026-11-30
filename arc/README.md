@@ -1,10 +1,17 @@
 # ARC
 
-Personal training app for one athlete: a HYROX debut (late summer 2027) and a lean, muscular physique. The whole season program is built in. Workouts are guided set by set. A coach holds you accountable, and every number you log is kept for years.
+Personal training app for anyone in the family: each person signs up with the family code, answers a coach-style interview, and picks a program that's rebuilt around their answers. It started as one athlete's HYROX season (still in the app for the owner account). The whole season program is built in. Workouts are guided set by set. A coach holds you accountable, and every number you log is kept for years.
 
 **Live: https://arc-hyrox.vercel.app** (Vercel project `arc-hyrox`, database shared with the account's existing Neon database in its own `arc` schema).
 
 Mobile-first web app (installable to the iPhone home screen). Design direction: Tonal × Nike Run Club: dark, bold italic condensed numbers, one big action per screen, color-flooded workout player.
+
+## Accounts and programs
+
+- **Sign-up** at `/signup` with first name, email, passcode and the **family code** (`ARC_SETUP_CODE`). The first account is the owner.
+- **Coach interview** (8 short steps): sex, age, height, weight, goal weight, main goal, optional event and date, experience, injuries (wrist, shoulder, lower back, knee, ankle, tailbone, pregnancy/postpartum), days a week, session length, training time, equipment, benchmarks, food habits, coach level, and their why. It sets calories (Mifflin-St Jeor), protein, water, steps, starting weights, reminders and coach voice. It can be retaken in Settings.
+- **Programs**: HYROX Prep (12–32 weeks; Open men's/women's station weights), Athlete: Strength & Power (10–20 weeks), Shredded: Beach Body (8–16 weeks), Reformer Pilates (8 weeks), plus the owner's ARC Season. Programs with an event fit themselves to the date: the peak and taper are fixed and land right before it, the earlier phases stretch or shrink, a too-close date is refused with the earliest workable date, and a far-off date starts later.
+- **Personalization** (`src/program/personalize.ts`): swaps exercises for injuries and missing equipment (with fallbacks), makes beginner versions of advanced moves, trims sessions to fit the time available, and marks the least important sessions optional so the required ones match the days a week.
 
 ## What works (implemented and tested)
 
@@ -52,7 +59,7 @@ npm run build && npm start          # http://localhost:3000 → first run asks f
 - `npm run test:unit`: validates all 250 workouts (unique keys, known exercises, valid sets).
 - `npm run test:e2e`: 30 checks on an iPhone 13 viewport against a running server on an **empty** database (setup, player, PRs, skip flow, nutrition, check-in, Health import, reminders, program library, photos, export, auth). `BASE_URL=http://localhost:3100 node tests/e2e.cjs`. Set `ARC_TEST_MODE=1` on the server so the cron test can pick a time.
 
-Last run: 30/30 passed (Next.js production build, Postgres 16).
+Last run: 33/33 passed (now including sign-up, the interview, and a second person with their own personalized program and separate data) (Next.js production build, Postgres 16).
 
 ## Deploy on Vercel (free)
 

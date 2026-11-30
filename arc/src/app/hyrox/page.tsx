@@ -40,7 +40,8 @@ export default async function Hyrox() {
   const c = await appCtx();
   const s = c.user.settings;
   const h = await loadHistory(c.user.id, s);
-  const days = diffDays(s.raceDate, c.today);
+  const f = c.user.profile.sex === "female" ? 1.12 : 1;
+  const days = s.raceDate ? diffDays(s.raceDate, c.today) : null;
   const raw = (await db.one<{ settings: any }>("select settings from users where id = $1", [c.user.id]))?.settings ?? {};
 
   const runKm = h.mileS ? (h.mileS * 1.14) / 1.609 : null;
@@ -56,13 +57,13 @@ export default async function Hyrox() {
       if (est && (best === null || est < best)) { best = est; measured = true; }
     }
     if (best === null && (st.id === "skierg" || st.id === "row") && h.split[st.id]) { best = h.split[st.id]! * 2 * 1.08; measured = true; }
-    const est = best ?? st.fallback;
-    return { ...st, est, measured, gap: est / st.target };
+    const est = best ?? st.fallback * f;
+    return { ...st, target: st.target * f, est, measured, gap: est / (st.target * f) };
   });
   const stationsTotal = rows.reduce((a, r) => a + r.est, 0);
   const runsTotal = runKm ? runKm * 8 : null;
   const raceEst = runsTotal ? runsTotal + stationsTotal + ROX_TARGET * 1.5 : null;
-  const targetTotal = RUN_TARGET_KM * 8 + STATIONS.reduce((a, r) => a + r.target, 0) + ROX_TARGET;
+  const targetTotal = RUN_TARGET_KM * f * 8 + STATIONS.reduce((a, r) => a + r.target * f, 0) + ROX_TARGET;
   const weakest = [...rows].sort((a, b) => b.gap - a.gap).slice(0, 2);
 
   const sims = await db.query<{ title: string; scheduled_date: string; duration_s: number | null }>(
@@ -71,15 +72,15 @@ export default async function Hyrox() {
   );
   const measuredCount = rows.filter((r) => r.measured).length;
   const readinessParts = [
-    { label: "Run pace within 10% of target", ok: !!runKm && runKm <= RUN_TARGET_KM * 1.1 },
+    { label: "Run pace within 10% of target", ok: !!runKm && runKm <= RUN_TARGET_KM * f * 1.1 },
     { label: "All 8 stations tested", ok: measuredCount === 8 },
     { label: "No station more than 25% off target", ok: rows.every((r) => r.gap <= 1.25) },
     { label: "Half simulation completed", ok: sims.some((x) => /half/i.test(x.title)) },
     { label: "Full simulation completed", ok: sims.some((x) => /full/i.test(x.title)) },
-    { label: "Race weight range (200–205 lb)", ok: false },
+    { label: "At your goal weight (±3 lb)", ok: false },
   ];
   const w = await db.one<{ v: number }>("select avg(value)::float8 as v from metrics where user_id = $1 and kind = 'weight' and day > current_date - 7", [c.user.id]);
-  readinessParts[5].ok = !!w?.v && w.v >= 198 && w.v <= 206;
+  readinessParts[5].ok = !!w?.v && Math.abs(w.v - s.targets.weight) <= 3;
   const readyPct = Math.round((readinessParts.filter((p) => p.ok).length / readinessParts.length) * 100);
 
   return (
@@ -87,10 +88,10 @@ export default async function Hyrox() {
       <TopBar title="HYROX" back="/more" />
       <div className="px-5">
         <div className="rounded-xl3 p-6 stripes" style={{ background: "linear-gradient(160deg,#D4FF3A,#D4FF3A99 50%,#141416)" }}>
-          <div className="text-black/70 text-xs font-bold uppercase tracking-widest">{s.raceName}</div>
-          <div className="num text-black text-[110px] leading-none mt-2">{days >= 0 ? days : 0}</div>
-          <div className="text-black font-bold">days · {fmtDate(s.raceDate)}</div>
-          <p className="text-black/70 text-xs mt-2">Date is a placeholder until you pick the race. Change it in Settings.</p>
+          <div className="text-black/70 text-xs font-bold uppercase tracking-widest">{s.raceName || "HYROX"}</div>
+          <div className="num text-black text-[110px] leading-none mt-2">{days !== null && days >= 0 ? days : "–"}</div>
+          <div className="text-black font-bold">{s.raceDate ? `days · ${fmtDate(s.raceDate)}` : "No race date yet"}</div>
+          <p className="text-black/70 text-xs mt-2">Set or change your race date in Settings.</p>
         </div>
       </div>
 
@@ -110,7 +111,7 @@ export default async function Hyrox() {
           <div className="grid grid-cols-[1fr_auto_auto] gap-3 px-4 py-3 items-center">
             <span className="font-semibold text-sm">Runs 8 × 1 km</span>
             <span className="w-14 text-right num text-xl">{runsTotal ? fmtTime(runsTotal) : "–"}</span>
-            <span className="w-14 text-right num text-xl text-muted">{fmtTime(RUN_TARGET_KM * 8)}</span>
+            <span className="w-14 text-right num text-xl text-muted">{fmtTime(RUN_TARGET_KM * f * 8)}</span>
           </div>
           {rows.map((r) => (
             <div key={r.id} className="grid grid-cols-[1fr_auto_auto] gap-3 px-4 py-3 items-center">
@@ -131,7 +132,7 @@ export default async function Hyrox() {
             </div>
           ))}
         </div>
-        {runKm && runKm > RUN_TARGET_KM * 1.1 && <p className="text-sm mt-3"><span className="font-semibold text-warn">Running</span> is still the biggest gap: {fmtTime(runKm - RUN_TARGET_KM)} /km off target pace.</p>}
+        {runKm && runKm > RUN_TARGET_KM * f * 1.1 && <p className="text-sm mt-3"><span className="font-semibold text-warn">Running</span> is still the biggest gap: {fmtTime(runKm - RUN_TARGET_KM * f)} /km off target pace.</p>}
       </Section>
 
       <Section title={`Readiness · ${readyPct}%`}>

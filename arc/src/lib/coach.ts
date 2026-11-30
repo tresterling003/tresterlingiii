@@ -190,7 +190,7 @@ export function quickReply(topic: string, c: CoachCtx): string {
     case "short":
       return "Do the first two blocks of today's workout, or the 10-minute minimum. Short beats skipped every time.";
     case "pain":
-      return "Sharp, joint or nerve pain stops the exercise. Swap it (every exercise has alternatives in the player), and note where it hurts in today's check-in. If it's the right wrist: dumbbells with a neutral grip. If pain lasts more than a few days or gets worse, see a doctor or physio.";
+      return "Sharp, joint or nerve pain stops the exercise. Swap it (every exercise has alternatives in the player), and note where it hurts in today's check-in. If pain lasts more than a few days or gets worse, see a doctor or physio.";
     case "sick":
       return "Above the neck only (stuffy nose): an easy walk at most. Below the neck (fever, chest, body aches): rest. Log it as sick on today's workout; your streak is safe.";
     case "unmotivated":

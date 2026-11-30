@@ -90,6 +90,8 @@ export type ProgramDefinition = {
   raceName?: string;
 };
 
+export type Limitation = "wrist" | "shoulder" | "back" | "knee" | "ankle" | "tailbone" | "pregnancy";
+
 export type Exercise = {
   id: string;
   name: string;
@@ -102,6 +104,8 @@ export type Exercise = {
   mistakes: string[];
   alternatives: string[]; // exercise ids
   demo?: { source: string; url?: string; note?: string };
-  personal?: string; // athlete-specific note
+  tip?: string; // general coaching tip
+  forLimit?: Partial<Record<Limitation, string>>; // shown only to people with that limitation
+  personal?: string; // filled in per person at render time
   custom?: boolean;
 };

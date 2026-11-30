@@ -30,20 +30,40 @@ function assert(cond, msg) { if (!cond) throw new Error("FAILED: " + msg); }
     return { status: r.status, json: await r.json().catch(() => null) };
   }, [url, method, data]);
 
-  // 1. Auth protection + setup
+  // 1. Auth protection + sign-up + coach interview + program pick
   await page.goto("/");
-  assert(page.url().endsWith("/setup"), "redirects to setup on an empty database");
+  assert(page.url().endsWith("/signup"), "redirects to sign-up on an empty database");
   const anon = await api("/api/settings", "PATCH", { name: "x" });
   assert(anon.status === 401, "API rejects unauthenticated calls");
-  await page.fill('input[placeholder="Your first name"]', "Tre");
+  await page.fill('input[placeholder="First name"]', "Tre");
+  await page.fill('input[placeholder="Email"]', "tre@example.com");
   await page.fill('input[placeholder^="Create a passcode"]', "arc-2027!");
   await page.fill('input[placeholder="Confirm passcode"]', "arc-2027!");
-  await page.click("text=Start my arc");
+  if (await page.isVisible('input[placeholder="Family code"]')) {
+    await page.fill('input[placeholder="Family code"]', "WRONG");
+    await page.click("text=Create my account");
+    await page.waitForSelector("text=family code isn't right");
+    await page.fill('input[placeholder="Family code"]', process.env.FAMILY_CODE || "");
+  }
+  await page.click("text=Create my account");
+  await page.waitForURL(/\/onboarding/);
+  ok("sign-up (family code checked) creates the account and starts the coach interview");
+  await page.click("text=Male");
+  await page.fill("input >> nth=0", "28");
+  await page.click("text=Next");
+  await page.click("text=Race HYROX");
+  for (let i = 0; i < 6; i++) await page.click("text=Next");
+  await page.click("text=4. Tough Love");
+  await page.click("text=See my programs");
+  await page.waitForURL(/\/onboarding\/program/);
+  await page.waitForSelector("text=Pick your program.");
+  await shot("00-pick-program");
+  // The recommended program opens by default.
+  assert(await page.isVisible("text=Start this program"), "recommended program is open");
+  page.once("dialog", (d) => d.accept());
+  await page.click("text=Start this program");
   await page.waitForURL(BASE + "/");
-  ok("setup creates the account and loads the season program");
-  const setupAgain = await page.evaluate(async () => (await fetch("/api/auth/setup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "X", passcode: "123456" }) })).status);
-  assert(setupAgain === 409, "second setup is refused");
-  ok("setup is closed after the first account");
+  ok("interview saved; the owner can start the original ARC season");
 
   // Move the program start so Week 1 is in progress today (tests activate + schedule).
   const today = await page.evaluate(() => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago" }).format(new Date()));
@@ -323,13 +343,59 @@ function assert(cond, msg) { if (!cond) throw new Error("FAILED: " + msg); }
   await page.goto("/settings");
   await page.click("text=Sign out");
   await page.waitForURL(/\/login/);
+  await page.waitForLoadState("networkidle");
+  await page.fill('input[inputmode="email"]', "tre@example.com");
   await page.fill('input[type="password"]', "wrong-pass");
-  await page.click("text=Sign in");
-  await page.waitForSelector("text=Wrong passcode.");
+  await page.click("button:has-text(\"Sign in\")");
+  await page.waitForSelector("text=don't match");
   await page.fill('input[type="password"]', "arc-2027!");
-  await page.click("text=Sign in");
+  await page.click("button:has-text(\"Sign in\")");
   await page.waitForURL(BASE + "/");
   ok("sign out, wrong passcode rejected, sign back in");
+
+  // 14. A second person (e.g. a spouse) gets their own account, interview and program.
+  const ctx2 = await browser.newContext({ ...devices["iPhone 13"], baseURL: BASE });
+  const p2 = await ctx2.newPage();
+  p2.on("pageerror", (e) => errors.push("p2 pageerror: " + e.message));
+  await p2.goto("/signup");
+  await p2.fill('input[placeholder="First name"]', "Jordan");
+  await p2.fill('input[placeholder="Email"]', "jordan@example.com");
+  await p2.fill('input[placeholder^="Create a passcode"]', "pilates-123");
+  await p2.fill('input[placeholder="Confirm passcode"]', "pilates-123");
+  if (await p2.isVisible('input[placeholder="Family code"]')) await p2.fill('input[placeholder="Family code"]', process.env.FAMILY_CODE || "");
+  await p2.click("text=Create my account");
+  await p2.waitForURL(/\/onboarding/);
+  await p2.click("text=Female");
+  await p2.click("text=Next");
+  await p2.click("text=Core, posture and mobility (Pilates)");
+  await p2.click("text=Next");
+  await p2.click("text=New to training");
+  await p2.click("text=Next");
+  await p2.click("text=Lower back");
+  await p2.click("text=Next");
+  await p2.click("button:text-is('3')");
+  await p2.click("button:text-is('45')");
+  await p2.click("text=Pilates reformer");
+  for (let i = 0; i < 3; i++) await p2.click("text=Next");
+  await p2.click("text=1. Supportive");
+  await p2.click("text=See my programs");
+  await p2.waitForURL(/\/onboarding\/program/);
+  const pickText = await p2.textContent("main");
+  assert(!pickText.includes("ARC Season 2026"), "the owner's personal season isn't offered to others");
+  assert(pickText.includes("For you"), "a program is recommended");
+  p2.once("dialog", (d) => d.accept());
+  await p2.click("text=Start this program");
+  await p2.waitForURL(BASE + "/");
+  await p2.waitForSelector("text=Foundation");
+  const mine = await p2.evaluate(async () => (await fetch("/api/programs")).json());
+  assert(mine.length === 1 && mine[0].name.includes("Pilates"), "second person only sees their own programs");
+  const peek = await p2.evaluate(async (id) => (await fetch(`/log/${id}`)).status, start2.json.logId);
+  assert(peek === 404, "second person can't open the first person's workout log");
+  const desc = await p2.evaluate(async (id) => (await fetch(`/api/programs/${id}/export`)).json(), mine[0].id);
+  assert(/Built for Jordan: 3 days a week/.test(desc.description), "program personalized to her answers");
+  await shot("16-second-person");
+  await ctx2.close();
+  ok("second person: own account, interview, recommended Pilates built for her, data kept separate");
 
   if (errors.length) { console.log(errors.join("\n")); throw new Error(`${errors.length} browser errors`); }
   ok("no browser errors");

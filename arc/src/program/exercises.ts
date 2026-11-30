@@ -24,7 +24,7 @@ export const EXERCISES: Exercise[] = [
     cues: ["Neutral or slightly turned-in grip", "Shoulder blades pinned", "Lower until a deep chest stretch", "Press up and slightly in"],
     mistakes: ["Dumbbells drifting too wide", "Short range at the bottom"],
     alternatives: ["bench-press", "machine-chest-press", "push-up"], demo: NONE,
-    personal: "Neutral grip is the go-to if the right wrist ever complains on barbell bench.",
+    forLimit: { wrist: "Neutral grip is the go-to if your wrist ever complains on barbell bench." },
   },
   {
     id: "incline-db-press", name: "Incline Dumbbell Press", category: "upper", muscles: ["Upper chest", "Front delts", "Triceps"],
@@ -70,7 +70,7 @@ export const EXERCISES: Exercise[] = [
     equipment: ["Barbell", "Landmine"], difficulty: "beginner", tracking: "weight_reps",
     cues: ["Half-kneeling or standing", "Press up and forward along the arc", "Squeeze the glute on the down-knee side"],
     mistakes: ["Leaning back to finish the rep"], alternatives: ["db-shoulder-press"], demo: NONE,
-    personal: "Wrist-friendly (neutral grip) pressing option.",
+    forLimit: { wrist: "Wrist-friendly (neutral grip) pressing option." },
   },
   {
     id: "machine-shoulder-press", name: "Machine Shoulder Press", category: "upper", muscles: ["Shoulders", "Triceps"],
@@ -107,7 +107,7 @@ export const EXERCISES: Exercise[] = [
     equipment: ["Dip bars"], difficulty: "intermediate", tracking: "reps",
     cues: ["Slight forward lean", "Lower until shoulders are just below elbows", "Lock out at the top"],
     mistakes: ["Dropping too deep", "Shrugging"], alternatives: ["triceps-pushdown"], demo: NONE,
-    personal: "Dips load the wrist in extension. Skip them if the right wrist complains.",
+    forLimit: { wrist: "Dips load the wrist in extension. Skip them if your wrist complains." },
   },
   // ---------- Upper: pull ----------
   {
@@ -208,7 +208,7 @@ export const EXERCISES: Exercise[] = [
     cues: ["Bar on the upper traps", "Big breath, brace before every rep", "Knees track over toes", "Full depth", "Chest and hips rise together"],
     mistakes: ["Losing the brace at the bottom", "Knees caving in", "Hips shooting up first", "Cutting depth as it gets heavy"],
     alternatives: ["safety-bar-squat", "goblet-squat", "leg-press"], demo: NONE,
-    personal: "No barbell front squats (wrist).",
+    forLimit: { wrist: "No barbell front squats (wrist)." },
   },
   {
     id: "safety-bar-squat", name: "Safety-Bar Squat", category: "lower", muscles: ["Quads", "Glutes", "Upper back"],
@@ -234,7 +234,7 @@ export const EXERCISES: Exercise[] = [
     cues: ["Handles over mid-foot", "Pull the slack out before it leaves the floor", "Brace", "Push the floor away", "Stand tall, don't lean back"],
     mistakes: ["Jerking it off the floor", "Rounding the lower back", "Hyperextending at the top"],
     alternatives: ["romanian-deadlift", "kb-deadlift"], demo: NONE,
-    personal: "Straight barbell is fine too. Log which bar you used in notes.",
+    tip: "Straight barbell is fine too. Log which bar you used in notes.",
   },
   {
     id: "romanian-deadlift", name: "Romanian Deadlift", category: "lower", muscles: ["Hamstrings", "Glutes"],
@@ -286,7 +286,7 @@ export const EXERCISES: Exercise[] = [
     id: "calf-raise", name: "Calf Raise", category: "lower", muscles: ["Calves", "Achilles"],
     equipment: ["Step", "Dumbbell or machine"], difficulty: "beginner", tracking: "weight_reps",
     cues: ["Full stretch at the bottom (pause 1 s)", "Up onto the big toe", "Slow down"], mistakes: ["Bouncing"],
-    alternatives: [], demo: NONE, personal: "Running insurance: strong calves and Achilles handle the mileage ramp.",
+    alternatives: [], demo: NONE, tip: "Running insurance: strong calves and Achilles handle the mileage ramp.",
   },
   {
     id: "kb-swing", name: "Kettlebell Swing", category: "lower", muscles: ["Glutes", "Hamstrings", "Core"],
@@ -312,7 +312,7 @@ export const EXERCISES: Exercise[] = [
     equipment: ["Cable or band"], difficulty: "beginner", tracking: "reps",
     cues: ["Side-on to the anchor", "Press straight out, hold 2 s", "Don't let it rotate you", "Ribs down, glutes tight"],
     mistakes: ["Hips or shoulders turning", "Too heavy"], alternatives: ["cable-chop", "side-plank"], demo: NONE,
-    personal: "Replaces Russian twists.",
+    tip: "Replaces Russian twists.",
   },
   {
     id: "cable-chop", name: "Cable Chop", category: "core", muscles: ["Obliques", "Core"],
@@ -361,7 +361,7 @@ export const EXERCISES: Exercise[] = [
     equipment: ["Running shoes", "Apple Watch"], difficulty: "beginner", tracking: "duration",
     cues: ["Run segments easy and conversational", "Walk briskly in the breaks", "Same effort start to finish"],
     mistakes: ["Turning the run segments into sprints"], alternatives: ["easy-run", "incline-walk"], demo: NONE,
-    personal: "Run-walk is how a 215-lb former sprinter builds tendon tolerance without shin splints.",
+    tip: "Run-walk is how heavier or returning runners build tendon tolerance without shin splints.",
   },
   {
     id: "long-run", name: "Long Easy Run", category: "run", muscles: ["Aerobic base"],
@@ -418,7 +418,7 @@ export const EXERCISES: Exercise[] = [
     equipment: ["Rower"], difficulty: "beginner", tracking: "distance_time",
     cues: ["Drive: legs, then body, then arms", "Recovery: arms, body, legs", "24–30 strokes/min for tests"],
     mistakes: ["Arms first", "Knees up before the hands pass", "Rushing the slide"], alternatives: ["bike-erg", "skierg"],
-    demo: C2("rowing"), personal: "Stop if the seat irritates the tailbone area and switch to the bike.",
+    demo: C2("rowing"), forLimit: { tailbone: "Stop if the seat irritates the tailbone area and switch to the bike." },
   },
   {
     id: "bike-erg", name: "Assault / Bike Erg", category: "engine", muscles: ["Legs", "Engine"],
@@ -437,27 +437,27 @@ export const EXERCISES: Exercise[] = [
     equipment: ["Sled", "Plates"], difficulty: "intermediate", tracking: "distance_time",
     cues: ["Body at about 45°", "Short, fast, powerful steps", "Drive through the balls of the feet", "Never stop: restarting costs the most"],
     mistakes: ["Too upright", "Long steps", "Stopping to rest"], alternatives: ["leg-press"], demo: HYROX,
-    personal: "Race: 50 m at 152 kg (335 lb) including the sled.",
+    tip: "HYROX Open men: 50 m at 152 kg (335 lb) including the sled.",
   },
   {
     id: "sled-pull", name: "Sled Pull", category: "station", muscles: ["Back", "Biceps", "Grip", "Legs"],
     equipment: ["Sled", "Rope"], difficulty: "intermediate", tracking: "distance_time",
     cues: ["Athletic stance, sit back", "Hand over hand with legs and back", "Constant rope tension", "Rope to the side"],
     mistakes: ["Arms only", "Straight legs", "Slack rope between pulls"], alternatives: ["seated-cable-row"], demo: HYROX,
-    personal: "Race: 50 m at 103 kg (227 lb) including the sled.",
+    tip: "HYROX Open men: 50 m at 103 kg (227 lb) including the sled.",
   },
   {
     id: "burpee-broad-jump", name: "Burpee Broad Jump", category: "station", muscles: ["Full body", "Engine"],
     equipment: ["Bodyweight"], difficulty: "intermediate", tracking: "distance_time",
     cues: ["Chest and thighs to the floor", "Step or jump the feet in", "Jump forward with both feet", "Steady rhythm over big jumps"],
     mistakes: ["Max-effort jumps that wreck the legs", "Standing all the way up between reps"], alternatives: ["broad-jump"], demo: HYROX,
-    personal: "Race: 80 m. Check the right wrist when the hands land.",
+    tip: "HYROX: 80 m.", forLimit: { wrist: "Check your wrist when the hands land; land on fists if needed." },
   },
   {
     id: "farmers-carry", name: "Farmer's Carry", category: "station", muscles: ["Grip", "Traps", "Core", "Legs"],
     equipment: ["Kettlebells or dumbbells"], difficulty: "beginner", tracking: "distance_time",
     cues: ["Tall, shoulders down", "Quick short steps", "Crush the handles"], mistakes: ["Shrugging", "Strolling"],
-    alternatives: ["suitcase-carry"], demo: HYROX, personal: "Race: 200 m with 2 × 24 kg (53 lb).",
+    alternatives: ["suitcase-carry"], demo: HYROX, tip: "HYROX Open men: 200 m with 2 × 24 kg (53 lb).",
   },
   {
     id: "suitcase-carry", name: "Suitcase Carry", category: "core", muscles: ["Obliques", "Grip"],
@@ -470,14 +470,14 @@ export const EXERCISES: Exercise[] = [
     equipment: ["Sandbag"], difficulty: "intermediate", tracking: "distance_time",
     cues: ["Bag across the upper back and shoulders", "Back knee touches the ground every rep", "Tall torso", "Steady rhythm"],
     mistakes: ["Knee not touching (no-rep)", "Leaning forward"], alternatives: ["walking-lunge"], demo: HYROX,
-    personal: "Race: 100 m with a 20 kg (44 lb) bag.",
+    tip: "HYROX Open men: 100 m with a 20 kg (44 lb) bag.",
   },
   {
     id: "wall-ball", name: "Wall Balls", category: "station", muscles: ["Legs", "Shoulders", "Engine"],
     equipment: ["6 kg ball", "3 m target"], difficulty: "intermediate", tracking: "reps",
     cues: ["Ball at chin, elbows under it", "Squat below parallel", "Drive and throw in one motion", "Catch straight into the next squat"],
     mistakes: ["Arms doing the throw", "Resting at the top", "Shallow squats (no-rep)"], alternatives: ["goblet-squat"], demo: HYROX,
-    personal: "Race: 100 reps, 6 kg (14 lb) to 3 m (10 ft). If the catch bothers the right wrist, catch with hands more under the ball.",
+    tip: "HYROX Open: 100 reps. Men 6 kg (14 lb) to 3 m; women 4 kg (9 lb) to 2.7 m.", forLimit: { wrist: "If the catch bothers your wrist, catch with your hands more under the ball." },
   },
   // ---------- Reformer Pilates ----------
   {
@@ -533,7 +533,7 @@ export const EXERCISES: Exercise[] = [
     equipment: ["Reformer"], difficulty: "intermediate", tracking: "reps",
     cues: ["Hands on the footbar, plank on the carriage", "Move the carriage with the shoulders, body stays still", "Elephant: hips high, press the carriage with the legs"],
     mistakes: ["Sagging hips", "Shoulders creeping to the ears"], alternatives: ["plank"], demo: { source: "Demo not added yet" },
-    personal: "Hands on the footbar load the wrist like a push-up. Fine for you; use fists if needed.",
+    forLimit: { wrist: "Hands on the footbar load the wrist like a push-up. Use fists or handles if needed." },
   },
   {
     id: "reformer-knee-stretch", name: "Knee Stretches", category: "core", muscles: ["Abs", "Hip flexors", "Glutes"],
@@ -613,7 +613,7 @@ export const EXERCISES: Exercise[] = [
     equipment: ["Dumbbells"], difficulty: "intermediate", tracking: "weight_reps",
     cues: ["Dumbbells at the thighs, hinge", "Jump and shrug, pull elbows high", "Catch on the shoulders with neutral wrists, ride into a quarter squat"],
     mistakes: ["Curling the weight up", "Slow hips"], alternatives: ["kb-swing"], demo: { source: "Demo not added yet" },
-    personal: "Your wrist-friendly clean: neutral grip, no barbell front rack.",
+    forLimit: { wrist: "A wrist-friendly clean: neutral grip, no barbell front rack." },
   },
   {
     id: "db-snatch", name: "Dumbbell Snatch", category: "lower", muscles: ["Hips", "Shoulders", "Power"],
@@ -662,7 +662,7 @@ export const EXERCISES: Exercise[] = [
     equipment: ["Wall", "Mat"], difficulty: "advanced", tracking: "reps",
     cues: ["Hands just outside shoulder width, head to a mat", "Press to lockout, body straight", "Pike push-ups on a box are the scaled version"], mistakes: ["Head too far in front of the hands"],
     alternatives: ["db-shoulder-press"], demo: { source: "Demo not added yet" },
-    personal: "Loads the wrist in extension like a push-up. Use parallettes if it bothers the right wrist.",
+    forLimit: { wrist: "Loads the wrist in extension like a push-up. Use parallettes if it bothers your wrist." },
   },
   {
     id: "rope-climb", name: "Rope Climb", category: "upper", muscles: ["Grip", "Back", "Arms"],
@@ -706,14 +706,14 @@ export const EXERCISES: Exercise[] = [
     equipment: ["Cones", "Turf or court"], difficulty: "intermediate", tracking: "distance_time",
     cues: ["Three-point or two-point start straddling the middle line", "5 yd one way, 10 yd back, 5 yd through", "Low hips into every cut", "Touch the line with the hand"],
     mistakes: ["Rounding the cuts", "Standing up out of the turn"], alternatives: ["strides"], demo: NONE,
-    personal: "Old-school football fun. Full warm-up first: hamstrings at 28 aren't hamstrings at 22.",
+    tip: "Old-school football fun. Full warm-up first: cold hamstrings pull.",
   },
   {
     id: "sprint-40", name: "40-Yard Dash", category: "sport", muscles: ["Speed"],
     equipment: ["Turf or track"], difficulty: "intermediate", tracking: "distance_time",
     cues: ["Drive phase: push, don't step", "Rise gradually over the first 10 yards", "Run through the line"],
     mistakes: ["Popping straight up", "Cold hamstrings"], alternatives: ["strides"], demo: NONE,
-    personal: "Hand-timed or phone-timed. Only after a full warm-up and strides.",
+    tip: "Hand-timed or phone-timed. Only after a full warm-up and strides.",
   },
   {
     id: "dead-hang", name: "Dead Hang", category: "upper", muscles: ["Grip", "Shoulders"],
@@ -741,3 +741,9 @@ export const EXERCISES: Exercise[] = [
 
 export const EXERCISE_MAP = new Map(EXERCISES.map((e) => [e.id, e]));
 export const exerciseName = (id: string) => EXERCISE_MAP.get(id)?.name ?? id;
+
+/** The note shown to a specific person: general tip plus anything for their limitations. */
+export function personalNote(ex: Exercise, limits: string[] = []): string | undefined {
+  const parts = [ex.tip, ...limits.map((l) => ex.forLimit?.[l as keyof NonNullable<Exercise["forLimit"]>])].filter(Boolean) as string[];
+  return parts.length ? parts.join(" ") : undefined;
+}

@@ -8,26 +8,34 @@ import { loadLogs, streak, weekSummary, type LogLite, type SkipLite } from "./st
 import { diffDays, todayIn, addDays, fmtClock, parseHHMM } from "./dates";
 import { fmtTime, loadHistory } from "./history";
 import type { CoachCtx } from "./coach";
+import { readProfile, type Profile } from "./profile";
 
-export type User = { id: string; name: string; timezone: string; settings: Settings };
+export type User = { id: string; name: string; timezone: string; settings: Settings; profile: Profile; onboarded: boolean; role: string };
 
 export async function loadUser(userId: string): Promise<User | null> {
-  const u = await db.one<{ id: string; name: string; timezone: string; settings: unknown }>(
-    "select id, name, timezone, settings from users where id = $1",
+  const u = await db.one<{ id: string; name: string; timezone: string; settings: unknown; profile: unknown; onboarded: boolean; role: string }>(
+    "select id, name, timezone, settings, profile, onboarded, role from users where id = $1",
     [userId],
   );
-  return u ? { ...u, settings: readSettings(u.settings) } : null;
+  return u ? { ...u, settings: readSettings(u.settings), profile: readProfile(u.profile) } : null;
 }
 
-/** For pages: redirects to login/setup when needed. */
-export async function pageUser(): Promise<User> {
+/** Signed-in user, onboarded or not (for the onboarding screens). */
+export async function sessionUser(): Promise<User> {
   const id = await getUserId();
   if (!id) {
     const any = await db.one("select 1 as x from users limit 1");
-    redirect(any ? "/login" : "/setup");
+    redirect(any ? "/login" : "/signup");
   }
   const u = await loadUser(id);
   if (!u) redirect("/login");
+  return u;
+}
+
+/** For app pages: also sends people who haven't finished onboarding back to it. */
+export async function pageUser(): Promise<User> {
+  const u = await sessionUser();
+  if (!u.onboarded) redirect("/onboarding");
   return u;
 }
 

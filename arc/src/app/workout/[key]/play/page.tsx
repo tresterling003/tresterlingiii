@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { findWorkout } from "@/lib/program-store";
 import { loadHistory, prescribe, lastSession } from "@/lib/history";
 import { minimumBlocks } from "@/lib/workout-server";
-import { EXERCISE_MAP } from "@/program/exercises";
+import { EXERCISE_MAP, personalNote } from "@/program/exercises";
 import type { Exercise } from "@/program/types";
 import { Player, type LoggedSet, type Rx } from "@/components/Player";
 
@@ -39,7 +39,7 @@ export default async function Play({ params, searchParams }: { params: { key: st
   for (const b of blocks) {
     for (const id of [b.exerciseId, ...(exMap.get(b.exerciseId)?.alternatives ?? [])]) {
       const e = exMap.get(id);
-      if (e) exercises[id] = e;
+      if (e) exercises[id] = { ...e, personal: personalNote(e, c.user.profile.limits) };
       const ls = lastSession(h, id, inProg?.id).filter((s) => s.weight_lb);
       lastWeights[id] = ls.length ? Math.max(...ls.map((s) => s.weight_lb as number)) : null;
     }

@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { pageUser } from "@/lib/context";
 import { db } from "@/lib/db";
 import { Screen, Section, TopBar } from "@/components/ui";
-import { EXERCISE_MAP } from "@/program/exercises";
+import { EXERCISE_MAP, personalNote } from "@/program/exercises";
 import type { Exercise } from "@/program/types";
 import { e1rm, fmtSet } from "@/lib/history";
 import { fmtDate } from "@/lib/dates";
@@ -33,7 +33,7 @@ export default async function ExercisePage({ params }: { params: { id: string } 
         <div className="flex flex-wrap gap-2 mt-3">{ex.muscles.map((m) => <span key={m} className="chip">{m}</span>)}</div>
         <div className="text-sm text-muted mt-2">Equipment: {ex.equipment.join(", ") || "—"}</div>
       </div>
-      {ex.personal && <Section><div className="card p-4 text-sm"><span className="text-volt font-semibold">For you: </span>{ex.personal}</div></Section>}
+      {personalNote(ex, u.profile.limits) && <Section><div className="card p-4 text-sm"><span className="text-volt font-semibold">For you: </span>{personalNote(ex, u.profile.limits)}</div></Section>}
       <Section title="Form cues"><ul className="card p-4 space-y-2 text-sm">{ex.cues.map((c, i) => <li key={i} className="flex gap-2"><span className="text-volt">•</span>{c}</li>)}</ul></Section>
       {ex.mistakes.length > 0 && <Section title="Common mistakes"><ul className="card p-4 space-y-2 text-sm">{ex.mistakes.map((c, i) => <li key={i} className="flex gap-2"><span className="text-bad">×</span>{c}</li>)}</ul></Section>}
       <Section title="Demo"><div className="card p-4 text-sm text-muted">{ex.demo?.url ? <a href={ex.demo.url} className="underline" target="_blank" rel="noreferrer">{ex.demo.source}</a> : <>{ex.demo?.source ?? "Demo not added yet"}. Official video links are only added once checked.</>}</div></Section>

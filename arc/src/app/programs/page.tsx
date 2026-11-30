@@ -5,6 +5,7 @@ import { Screen, TopBar } from "@/components/ui";
 import { ProgramList } from "@/components/ProgramList";
 import { TemplatePicker } from "@/components/TemplatePicker";
 import { TEMPLATES } from "@/program/templates";
+import { recommendedPrograms } from "@/lib/profile";
 import { todayIn } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
@@ -22,7 +23,7 @@ export default async function Programs() {
       <TopBar title="Programs" back="/more" right={<Link href="/programs/new" className="chip !py-2">+ Workout</Link>} />
       <section className="px-5">
         <h2 className="eyebrow mb-3">Add a program</h2>
-        <TemplatePicker templates={TEMPLATES.map(({ id, name, blurb, schedule, minWeeks, maxWeeks, defaultWeeks, eventLabel, note }) => ({ id, name, blurb, schedule, minWeeks, maxWeeks, defaultWeeks, eventLabel, note }))} />
+        <TemplatePicker recommended={recommendedPrograms(u.profile)[0]} defaultEvent={u.profile.eventDate} templates={TEMPLATES.filter((t) => t.id !== "arc-season" || u.role === "owner").map(({ id, name, blurb, schedule, minWeeks, maxWeeks, defaultWeeks, eventLabel, note }) => ({ id, name, blurb, schedule, minWeeks, maxWeeks, defaultWeeks, eventLabel, note }))} />
       </section>
       <h2 className="eyebrow px-5 mt-8 mb-3">Your programs</h2>
       <ProgramList programs={programs} today={todayIn(u.timezone)} />

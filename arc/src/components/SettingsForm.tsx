@@ -60,10 +60,10 @@ export function SettingsForm({ name: initialName, settings }: { name: string; se
       </section>
 
       <section>
-        <h2 className="eyebrow mb-2">Race</h2>
+        <h2 className="eyebrow mb-2">Event / race</h2>
         <div className="card p-4 space-y-3 text-sm">
-          <input className="field" value={s.raceName} onChange={(e) => setS({ ...s, raceName: e.target.value })} />
-          <Field label="Race date"><input type="date" className="field !py-2 !w-44" value={s.raceDate} onChange={(e) => setS({ ...s, raceDate: e.target.value })} /></Field>
+          <input className="field" placeholder="Event name" value={s.raceName} onChange={(e) => setS({ ...s, raceName: e.target.value })} />
+          <Field label="Race date"><input type="date" className="field !py-2 !w-44" value={s.raceDate ?? ""} onChange={(e) => setS({ ...s, raceDate: e.target.value || null })} /></Field>
         </div>
       </section>
 

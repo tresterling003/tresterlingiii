@@ -8,7 +8,7 @@ import { buildArcSeason, SEASON_START } from "./arc-season";
  */
 
 export type TemplateMeta = {
-  id: "arc-season" | "pilates" | "shred" | "athlete";
+  id: "arc-season" | "pilates" | "shred" | "athlete" | "hyrox";
   name: string;
   kind: ProgramDefinition["kind"];
   blurb: string;
@@ -21,6 +21,12 @@ export type TemplateMeta = {
 };
 
 export const TEMPLATES: TemplateMeta[] = [
+  {
+    id: "hyrox", name: "ARC HYROX Prep", kind: "competition",
+    blurb: "Get race-ready for HYROX: running engine, strength, all eight stations at your division's weights, compromised running and full simulations, with a taper into race day.",
+    schedule: "5–6 days a week, 45–70 min", minWeeks: 12, maxWeeks: 32, defaultWeeks: 20, eventLabel: "Race date",
+    note: "Station weights follow the HYROX Open standards for your division. Confirm them in the current rulebook before race day.",
+  },
   {
     id: "athlete", name: "ARC Athlete: Strength & Power", kind: "competition",
     blurb: "Get strong, explosive and fit for CrossFit-style competitions: heavy lifts, jumps and sprints, gymnastics skills, and competition-style conditioning. Olympic lifts use dumbbells (wrist-friendly).",
@@ -355,6 +361,97 @@ export function buildPilates(): ProgramDefinition {
   };
 }
 
+
+// ---------------------------------------------------------------- HYROX (general, any athlete)
+
+const DIV = {
+  men: { push: 335, pull: 227, farmers: 53, bag: 44, ball: 14, label: "Open men" },
+  women: { push: 225, pull: 172, farmers: 35, bag: 22, ball: 9, label: "Open women" },
+};
+
+export function buildHyrox(weeks: number, eventDate?: string, sex: "male" | "female" | "na" = "na"): ProgramDefinition {
+  const d = sex === "female" ? DIV.women : DIV.men;
+  const flex = split(weeks - 8, [{ key: "base", weight: 0.45, min: 2 }, { key: "build", weight: 0.55, min: 2 }]);
+  const ranges = [
+    { key: "base", n: flex.base, name: "Base", sub: "Engine", goal: "Aerobic base, running durability, strength foundation, station technique.", color: "#3AA0FF" },
+    { key: "build", n: flex.build, name: "Build", sub: "Strength + Speed", goal: "Faster running, heavier stations, compromised running.", color: "#35D07F" },
+    { key: "specific", n: 6, name: "Race Specific", sub: "Simulate", goal: "Race-pace kilometers into race-weight stations. Full simulations.", color: "#FF5A1F" },
+    { key: "taper", n: 2, name: "Taper", sub: "Race", goal: "Less volume, same intensity. Race.", color: "#D4FF3A" },
+  ];
+  const phases: Phase[] = [];
+  let st = 1;
+  for (const r of ranges) { phases.push({ key: r.key, name: r.name, subtitle: r.sub, weeks: [st, st + r.n - 1], goal: r.goal, color: r.color }); st += r.n; }
+  const phaseOf = (n: number) => phases.find((p) => n >= p.weeks[0] && n <= p.weeks[1])!;
+  const eventDow = eventDate ? (new Date(eventDate + "T12:00:00Z").getUTCDay() + 6) % 7 : 5;
+  const pace = (factor: number, note?: string): Load => ({ type: "pace", basis: "mile", factor, note });
+  const station = (id: string, ex: string, race: boolean, sets = 1): Block => {
+    switch (ex) {
+      case "sled-push": return b(id, ex, sets, undefined, fixed(race ? d.push : Math.round(d.push * 0.8), `${d.label}${race ? " race weight" : " ~80%"} incl. sled`), 60, { distanceM: race ? 50 : 25 });
+      case "sled-pull": return b(id, ex, sets, undefined, fixed(race ? d.pull : Math.round(d.pull * 0.8), `${d.label}${race ? " race weight" : " ~80%"} incl. sled`), 60, { distanceM: race ? 50 : 25 });
+      case "farmers-carry": return b(id, ex, sets, undefined, fixed(d.farmers, "Per hand"), 60, { distanceM: race ? 200 : 100 });
+      case "sandbag-lunge": return b(id, ex, sets, undefined, fixed(d.bag), 60, { distanceM: race ? 100 : 50 });
+      case "wall-ball": return b(id, ex, sets, race ? 100 : 30, fixed(d.ball), 60);
+      case "burpee-broad-jump": return b(id, ex, sets, undefined, BW, 60, { distanceM: race ? 80 : 40 });
+      default: return b(id, ex, sets, undefined, undefined, 60, { distanceM: race ? 1000 : 500 });
+    }
+  };
+  const ORDER = ["skierg", "sled-push", "sled-pull", "burpee-broad-jump", "row", "farmers-carry", "sandbag-lunge", "wall-ball"];
+  const out: Week[] = [];
+  for (let n = 1; n <= weeks; n++) {
+    const ph = phaseOf(n);
+    const flexWeek = ph.key === "base" || ph.key === "build";
+    const type: WeekType = ph.key === "taper" ? "taper" : n === 1 ? "test" : flexWeek && n % 4 === 0 ? "deload" : "build";
+    const raceWeek = n === weeks;
+    const wo: Workout[] = [];
+    const runMin = Math.min(55, 25 + n * 2);
+    if (raceWeek) {
+      if (eventDow > 1) wo.push(W(n, 0, "Openers", "run", "Three race-pace kilometers to stay sharp.", 35, W_COND, [b("a", "run-interval", 3, undefined, pace(1.14, "Race pace"), 120, { distanceM: 1000 })], C_COND));
+      if (eventDow > 3) wo.push(W(n, 2, "Station Touch", "arena", "Light touch of the sleds and wall balls.", 30, W_COND, [station("a", "sled-push", false), station("b", "wall-ball", false)], C_COND));
+      wo.push(W(n, eventDow, "RACE DAY", "race", "Run your own race for the first 4 km, then go hunting.", 90, ["10 min easy jog", "Drills and 2 strides", "Be in the corral 10 min early"], [b("a", "race-hyrox", 1, undefined, undefined, 0, { durationS: 5400, note: "Log your official time." })], ["Walk, eat, hydrate"], { challenge: "The clock is the only judge." }));
+      out.push({ n, phase: ph.key, type: "race", focus: "Race week.", workouts: wo });
+      continue;
+    }
+    wo.push(W(n, 0, type === "test" ? "Benchmark: Strength + Mile" : "Strength: Full Body", type === "test" ? "test" : "strength", type === "test" ? "Find your starting numbers: lifts with 2 reps left, and a mile time trial." : "Strength you can carry into the stations.", 60, W_LO,
+      type === "test"
+        ? [b("a", "back-squat", 1, 5, rpe(8), 180), b("b", "bench-press", 1, 5, rpe(8), 150), b("c", "pull-up", 1, "max", BW, 120), b("d", "mile-time-trial", 1, undefined, undefined, 0, { distanceM: 1609 })]
+        : [b("a", "back-squat", dl(4, type), ph.key === "base" ? 6 : 5, pct("back-squat", type === "deload" ? 0.62 : ph.key === "base" ? 0.7 : 0.78), 150),
+           b("b", "bench-press", dl(4, type), 6, pct("bench-press", type === "deload" ? 0.62 : 0.72), 120),
+           b("c", "db-row", dl(3, type), 10, prog(), 75, { perSide: true }),
+           b("d", "walking-lunge", dl(3, type), "10/leg", prog(), 75)], C_LO, { progression: PROG }));
+    wo.push(W(n, 1, ph.key === "base" ? "Easy Run + Strides" : "Run Intervals", "run", ph.key === "base" ? "Build the aerobic base." : "Raise the pace you can hold for 1 km.", 50, W_COND,
+      ph.key === "base"
+        ? [b("a", "easy-run", 1, undefined, zone(2, "Conversational"), 0, { durationS: runMin * 60 }), b("b", "strides", 4, "20 s", undefined, 60)]
+        : [b("a", "run-interval", dl(ph.key === "build" ? 6 : 5, type), undefined, pace(ph.key === "build" ? 1.06 : 1.12, ph.key === "build" ? "Faster than race pace" : "Race pace"), 90, { distanceM: ph.key === "build" ? 800 : 1000 })], C_COND));
+    wo.push(W(n, 2, "Stations + Strength", "arena", "Race-specific strength: sleds, carries, lunges, wall balls.", 60, W_COND, [
+      b("a", "deadlift", dl(3, type), 5, pct("deadlift", type === "deload" ? 0.62 : 0.75), 150),
+      station("b", "sled-push", ph.key === "specific", dl(3, type)),
+      station("c", "sled-pull", ph.key === "specific", dl(3, type)),
+      station("d", "farmers-carry", ph.key === "specific", dl(2, type)),
+      station("e", "wall-ball", ph.key === "specific", dl(2, type)),
+    ], C_COND));
+    wo.push(W(n, 3, "Engine: Ski + Row", "engine", "Machine intervals: engine without the pounding.", 45, W_COND, [
+      b("a", "skierg", dl(4, type), undefined, { type: "split", basis: "skierg", offsetS: 5 }, 90, { distanceM: 500 }),
+      b("b", "row", dl(4, type), undefined, { type: "split", basis: "row", offsetS: 5 }, 90, { distanceM: 500 }),
+      b("c", "bike-erg", 1, undefined, zone(2), 0, { durationS: 600 }),
+    ], C_COND, { optional: type === "deload" }));
+    const rounds = ph.key === "base" ? 3 : ph.key === "build" ? 4 : ph.key === "taper" ? 3 : n === phases[2].weeks[0] + 3 ? 8 : 6;
+    const sat: Block[] = [];
+    for (let i = 0; i < rounds; i++) {
+      const ex = rounds === 8 ? ORDER[i] : ORDER[(i + n) % ORDER.length];
+      sat.push(b(`r${i + 1}`, "run-interval", 1, undefined, pace(1.14, "Race pace"), 0, { distanceM: ph.key === "base" ? 500 : 1000, group: `round${i + 1}` }));
+      sat.push({ ...station(`s${i + 1}`, ex, ph.key !== "base"), group: `round${i + 1}`, restS: rounds === 8 ? 0 : 90 });
+    }
+    wo.push(W(n, 5, rounds === 8 ? "FULL SIMULATION" : "Compromised Running", rounds === 8 ? "race" : "arena", rounds === 8 ? "All 8 runs and stations in race order at race standard." : "Running on tired legs: runs straight into stations.", rounds === 8 ? 90 : 60, W_COND, sat, C_COND));
+    wo.push(W(n, 6, "Long Easy Run", "run", "Longest run of the week, easy pace.", runMin + 15, W_COND, [b("a", "long-run", 1, undefined, zone(2), 0, { durationS: (runMin + 10) * 60 })], C_COND, { optional: true }));
+    out.push({ n, phase: ph.key, type, focus: type === "test" ? "Week 1: benchmarks." : type === "deload" ? "Deload: less volume." : ph.goal, workouts: wo });
+  }
+  return {
+    format: "arc-program/1", name: "ARC HYROX Prep", kind: "competition",
+    description: `${weeks}-week HYROX program (${d.label} standards).`, author: "Coach (Claude)", phases, weeks: out,
+    raceDate: eventDate, raceName: eventDate ? "HYROX" : undefined,
+  };
+}
+
 // ---------------------------------------------------------------- planning (event fitting)
 
 const addDays = (iso: string, d: number) => { const x = new Date(iso + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + d); return x.toISOString().slice(0, 10); };
@@ -389,8 +486,9 @@ export function planTemplate(id: TemplateMeta["id"], today: string, opts: { star
   return { ok: true, weeks, startDate: start, eventDate: opts.eventDate, message: msg };
 }
 
-export function buildTemplate(id: TemplateMeta["id"], weeks: number, eventDate?: string): ProgramDefinition {
+export function buildTemplate(id: TemplateMeta["id"], weeks: number, eventDate?: string, sex: "male" | "female" | "na" = "na"): ProgramDefinition {
   switch (id) {
+    case "hyrox": return buildHyrox(weeks, eventDate, sex);
     case "athlete": return buildAthlete(weeks, eventDate);
     case "shred": return buildShred(weeks, eventDate);
     case "pilates": return buildPilates();

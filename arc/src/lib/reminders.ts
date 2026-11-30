@@ -51,7 +51,7 @@ export async function planReminders(user: User, now = new Date()): Promise<Plann
   }
   // Morning.
   if (sameHour(mins, parseHHMM(r.morning, 4 * 60))) {
-    const days = diffDays(s.raceDate, today);
+    const days = s.raceDate ? diffDays(s.raceDate, today) : -1;
     if (w && !trainedToday && !skippedToday) {
       const ready = await readiness(user.id, today, s);
       const m = dailyMessage({ ...cc, readiness: ready.label }, daySeed(today));

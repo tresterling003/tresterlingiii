@@ -7,6 +7,7 @@ import { programSchema } from "@/program/schema";
 import { EXERCISE_MAP } from "@/program/exercises";
 import { buildArcSeason, SEASON_START } from "@/program/arc-season";
 import { buildTemplate, planTemplate } from "@/program/templates";
+import { personalize } from "@/program/personalize";
 import { loadUser } from "@/lib/context";
 import { todayIn } from "@/lib/dates";
 import { readSettings } from "@/lib/settings";
@@ -31,8 +32,8 @@ const schema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("rename"), id: z.string().uuid(), name: z.string().trim().min(1).max(120) }),
   z.object({ action: z.literal("delete"), id: z.string().uuid() }),
   z.object({ action: z.literal("reload_season") }),
-  z.object({ action: z.literal("template_preview"), template: z.enum(["athlete", "shred", "pilates", "arc-season"]), startDate: ISO.optional(), eventDate: ISO.optional() }),
-  z.object({ action: z.literal("template"), template: z.enum(["athlete", "shred", "pilates", "arc-season"]), startDate: ISO.optional(), eventDate: ISO.optional(), activate: z.boolean().optional() }),
+  z.object({ action: z.literal("template_preview"), template: z.enum(["athlete", "shred", "pilates", "arc-season", "hyrox"]), startDate: ISO.optional(), eventDate: ISO.optional() }),
+  z.object({ action: z.literal("template"), template: z.enum(["athlete", "shred", "pilates", "arc-season", "hyrox"]), startDate: ISO.optional(), eventDate: ISO.optional(), activate: z.boolean().optional() }),
 ]);
 
 export const GET = route(async (_req, userId) =>
@@ -55,10 +56,13 @@ export const POST = route(async (req, userId) => {
   }
   if (i.action === "template_preview" || i.action === "template") {
     const user = await loadUser(userId);
+    if (!user) throw new AppError("not_found", "No user.", 404);
+    if (i.template === "arc-season" && user.role !== "owner") throw new AppError("forbidden", "That season was written for one athlete. Pick another program.", 403);
     const plan = planTemplate(i.template, todayIn(user?.timezone ?? "America/Chicago"), { startDate: i.startDate, eventDate: i.eventDate });
     if (!plan.ok) throw new AppError("invalid", plan.message);
     if (i.action === "template_preview") return { ok: true, plan };
-    const def = buildTemplate(i.template, plan.weeks, plan.eventDate);
+    const base = buildTemplate(i.template, plan.weeks, plan.eventDate, user.profile.sex);
+    const def = i.template === "arc-season" ? base : personalize(base, user.profile, user.name);
     const id = await tx(async (d) => {
       if (i.activate) await d.query("update programs set status = 'draft', updated_at = now() where user_id = $1 and status = 'active'", [userId]);
       const row = await d.one<{ id: string }>(

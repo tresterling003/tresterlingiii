@@ -14,6 +14,7 @@ export default async function SettingsPage() {
       <TopBar title="Settings" back="/more" />
       <div className="px-5 mb-6 space-y-2">
         <PushToggle />
+        <Link href="/onboarding" className="card p-4 block pressable"><div className="font-semibold">Retake the coach interview</div><div className="text-sm text-muted">Update your goals, schedule, equipment and injuries. New programs are built from your latest answers.</div></Link>
         <Link href="/settings/health" className="card p-4 block pressable"><div className="font-semibold">Apple Health</div><div className="text-sm text-muted">Import sleep, HRV, resting HR, steps, weight and Watch workouts.</div></Link>
       </div>
       <SettingsForm name={u.name} settings={u.settings} />

@@ -10,9 +10,9 @@ export const LEVELS = [
 
 export const settingsSchema = z.object({
   level: z.number().int().min(1).max(5).default(4),
-  why: z.string().max(400).default("I didn't stop being a competitor when football ended. I just lost the arena. This is the new one."),
-  raceDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).default("2027-09-11"),
-  raceName: z.string().max(120).default("HYROX debut (first 2027/28 race, TBD)"),
+  why: z.string().max(400).default("I want to feel better every week, for years."),
+  raceDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().default(null),
+  raceName: z.string().max(160).default(""),
   trainingTime: z.string().regex(/^\d{1,2}:\d{2}$/).default("15:15"),
   reminders: z
     .object({
@@ -29,21 +29,21 @@ export const settingsSchema = z.object({
     .default({}),
   estimates: z
     .object({
-      "bench-press": z.number().nullable().default(285),
-      "back-squat": z.number().nullable().default(405),
+      "bench-press": z.number().nullable().default(null),
+      "back-squat": z.number().nullable().default(null),
       deadlift: z.number().nullable().default(null),
-      mileS: z.number().nullable().default(510),
-      pullupMax: z.number().nullable().default(15),
+      mileS: z.number().nullable().default(null),
+      pullupMax: z.number().nullable().default(null),
     })
     .default({}),
   targets: z
     .object({
-      weight: z.number().default(203),
+      weight: z.number().default(180),
       waterOz: z.number().default(100),
-      proteinG: z.number().default(190),
+      proteinG: z.number().default(150),
       proteinAnchors: z.number().int().default(4),
       steps: z.number().int().default(8000),
-      calories: z.string().default("2,400–2,600"),
+      calories: z.string().default("2,000–2,400"),
       sleepH: z.number().default(7.5),
     })
     .default({}),

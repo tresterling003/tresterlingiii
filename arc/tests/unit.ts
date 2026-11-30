@@ -62,3 +62,30 @@ if (!far.ok || far.weeks !== 16) fail("far", far);
 console.log("plans:", short.message.slice(0, 60), "|", fit.ok && fit.message.slice(0, 40), "|", far.ok && far.message.slice(0, 60));
 console.log(`errors ${errors}`);
 if (errors) process.exit(1);
+
+// Personalization: every program for very different people stays valid.
+import { personalize } from "../src/program/personalize";
+import { profileSchema, settingsFor, targetsFor } from "../src/lib/profile";
+const people = [
+  profileSchema.parse({ sex: "female", age: 30, heightIn: 65, weightLb: 145, goal: "pilates", experience: "new", limits: ["back", "pregnancy"], daysPerWeek: 3, sessionMin: 30, equipment: ["reformer", "dumbbells"] }),
+  profileSchema.parse({ sex: "male", age: 40, heightIn: 70, weightLb: 210, goalWeightLb: 190, goal: "lean", experience: "returning", limits: ["knee", "shoulder"], daysPerWeek: 4, sessionMin: 45, equipment: ["dumbbells", "pullup", "bench"] }),
+  profileSchema.parse({ sex: "na", goal: "hyrox", experience: "athlete", limits: [], daysPerWeek: 6, sessionMin: 75, equipment: ["gym", "sled", "skierg", "rower", "bike"] }),
+  profileSchema.parse({ goal: "athletic", experience: "experienced", limits: ["wrist", "tailbone", "ankle"], daysPerWeek: 2, sessionMin: 20, equipment: [] }),
+];
+let pc = 0;
+for (const p of people) {
+  for (const t of TEMPLATES.filter((x) => x.id !== "arc-season")) {
+    const def = personalize(buildTemplate(t.id, t.defaultWeeks, undefined, p.sex), p, "Test");
+    check(def, `personalized ${t.id}/${p.goal}`);
+    for (const w of def.weeks) {
+      const req = w.workouts.filter((x) => !x.optional).length;
+      if (w.type !== "race" && req > p.daysPerWeek) fail(t.id, p.goal, "too many required days", w.n, req);
+    }
+    pc++;
+  }
+  const s = settingsFor(p, "Test");
+  if (!s.targets.calories || s.targets.proteinG < 80) fail("targets", p.goal, s.targets);
+}
+console.log(`personalized ${pc} program/person combos; e.g. ${JSON.stringify(targetsFor(people[1]))}`);
+console.log(`errors after personalization ${errors}`);
+if (errors) process.exit(1);

@@ -22,9 +22,9 @@ export default async function Today() {
     return (
       <Screen>
         <div className="px-5 pt-10">
-          <h1 className="display text-5xl">No active program</h1>
-          <p className="text-muted mt-3">Activate a program in the library to see today&apos;s workout.</p>
-          <Link href="/programs" className="btn btn-primary mt-6 px-6 py-3">Open programs</Link>
+          <h1 className="display text-5xl">Let&apos;s pick your program</h1>
+          <p className="text-muted mt-3">Pick a program and it&apos;s built around your answers.</p>
+          <Link href="/onboarding/program" className="btn btn-primary mt-6 px-6 py-3">Pick my program</Link>
         </div>
       </Screen>
     );

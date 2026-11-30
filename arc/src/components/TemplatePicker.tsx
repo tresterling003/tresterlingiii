@@ -1,17 +1,17 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Dumbbell, Flame, Sparkles, Mountain } from "lucide-react";
+import { Dumbbell, Flame, Sparkles, Mountain, Timer } from "lucide-react";
 import { api } from "@/lib/client";
 
 type T = { id: string; name: string; blurb: string; schedule: string; minWeeks: number; maxWeeks: number; defaultWeeks: number; eventLabel?: string; note?: string };
-const ICON: Record<string, any> = { athlete: Dumbbell, shred: Flame, pilates: Sparkles, "arc-season": Mountain };
-const COLOR: Record<string, string> = { athlete: "#FFB020", shred: "#FF5A1F", pilates: "#3AA0FF", "arc-season": "#D4FF3A" };
+const ICON: Record<string, any> = { athlete: Dumbbell, shred: Flame, pilates: Sparkles, "arc-season": Mountain, hyrox: Timer };
+const COLOR: Record<string, string> = { athlete: "#FFB020", shred: "#FF5A1F", pilates: "#3AA0FF", "arc-season": "#D4FF3A", hyrox: "#35D07F" };
 
-export function TemplatePicker({ templates }: { templates: T[] }) {
+export function TemplatePicker({ templates, recommended, defaultEvent, after = "/plan" }: { templates: T[]; recommended?: string; defaultEvent?: string | null; after?: string }) {
   const router = useRouter();
-  const [open, setOpen] = useState<string | null>(null);
-  const [eventDate, setEventDate] = useState("");
+  const [open, setOpen] = useState<string | null>(recommended ?? null);
+  const [eventDate, setEventDate] = useState(defaultEvent ?? "");
   const [startDate, setStartDate] = useState("");
   const [preview, setPreview] = useState<string>("");
   const [err, setErr] = useState("");
@@ -31,7 +31,7 @@ export function TemplatePicker({ templates }: { templates: T[] }) {
     try {
       await api("/api/programs", "POST", { action: "template", template: id, eventDate: eventDate || undefined, startDate: startDate || undefined, activate });
       setOpen(null); setEventDate(""); setStartDate(""); setPreview("");
-      router.push(activate ? "/plan" : "/programs");
+      router.push(activate ? after : "/programs");
       router.refresh();
     } catch (e) { setErr((e as Error).message); }
     setBusy(false);
@@ -44,10 +44,10 @@ export function TemplatePicker({ templates }: { templates: T[] }) {
         const isOpen = open === t.id;
         return (
           <div key={t.id} className="card overflow-hidden">
-            <button className="w-full text-left p-4 flex gap-4 pressable" onClick={() => { setOpen(isOpen ? null : t.id); setEventDate(""); setStartDate(""); setPreview(""); setErr(""); }}>
+            <button className="w-full text-left p-4 flex gap-4 pressable" onClick={() => { setOpen(isOpen ? null : t.id); setEventDate(defaultEvent ?? ""); setStartDate(""); setPreview(""); setErr(""); }}>
               <div className="w-12 h-12 rounded-2xl grid place-items-center shrink-0" style={{ background: COLOR[t.id] + "22", color: COLOR[t.id] }}><Icon size={24} /></div>
               <div className="min-w-0">
-                <div className="font-bold">{t.name}</div>
+                <div className="font-bold">{t.name}{recommended === t.id && <span className="chip !bg-volt !text-bg ml-2 !py-0.5 align-middle">For you</span>}</div>
                 <div className="text-xs text-muted mt-0.5">{t.minWeeks === t.maxWeeks ? `${t.defaultWeeks} weeks` : `${t.minWeeks}–${t.maxWeeks} weeks (default ${t.defaultWeeks})`} · {t.schedule}</div>
               </div>
             </button>
