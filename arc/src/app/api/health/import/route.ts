@@ -15,7 +15,11 @@ function nums(v: unknown): number[] {
   if (v === null || v === undefined) return [];
   if (typeof v === "number") return isFinite(v) ? [v] : [];
   if (Array.isArray(v)) return v.flatMap(nums);
-  if (typeof v === "string") return v.split(/[\n,;]+/).map((x) => parseFloat(x.replace(/[^\d.\-]/g, ""))).filter((x) => isFinite(x));
+  if (typeof v === "string")
+    return v
+      .split(/\n|;|,\s+/) // list separators (not the comma inside "8,123")
+      .map((x) => parseFloat(x.replace(/(\d),(?=\d{3}(\D|$))/g, "$1").replace(/[^\d.\-]/g, "")))
+      .filter((x) => isFinite(x));
   return [];
 }
 const sum = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) : null);
@@ -23,8 +27,9 @@ const avg = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length
 const last = (a: number[]) => (a.length ? a[a.length - 1] : null);
 
 export async function POST(req: Request) {
+  // Key in the Authorization header, or ?key= (used by the one-tap ARC Health Sync Shortcut).
   const auth = req.headers.get("authorization") ?? "";
-  const token = auth.replace(/^Bearer\s+/i, "").trim();
+  const token = (auth.replace(/^Bearer\s+/i, "").trim() || new URL(req.url).searchParams.get("key") || "").trim();
   if (!token.startsWith("arc_") || token.length > 100) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const t = await db.one<{ user_id: string }>("update api_tokens set last_used_at = now() where token_hash = $1 returning user_id", [hashToken(token)]);
   if (!t) return NextResponse.json({ error: "unauthorized" }, { status: 401 });

@@ -7,18 +7,42 @@ import { fmtDate } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
 
-const STEPS: { title: string; body: string }[] = [
-  { title: "Make the token", body: "Tap \"Make my token\" above and copy the header value." },
-  { title: "New Shortcut", body: "Open the Shortcuts app → + → name it \"ARC Health Sync\"." },
-  { title: "Steps", body: "Add \"Find Health Samples\": Type Steps, Start Date is in the last 1 days. Then \"Calculate Statistics\": Sum." },
-  { title: "Resting heart rate", body: "Find Health Samples: Resting Heart Rate, last 1 days, Sort by Start Date (latest first), Limit 1." },
-  { title: "HRV", body: "Find Health Samples: Heart Rate Variability, last 1 days → Calculate Statistics: Average." },
-  { title: "Sleep", body: "Find Health Samples: Sleep Analysis, last 1 days, where Value is any Asleep stage → Get Details: Duration → Calculate Statistics: Sum. That gives minutes or seconds depending on iOS: send it as sleepMinutes, and if ARC shows 0.1 h or 400 h, rename the key to sleepSeconds or sleepHours." },
-  { title: "Active energy + weight", body: "Find Health Samples: Active Energy, last 1 days → Sum. Find Health Samples: Weight (Body Mass), Limit 1, latest first." },
-  { title: "Send it to ARC", body: "Add \"Get Contents of URL\": paste the endpoint URL. Method POST. Headers: Authorization = the \"Bearer arc_…\" value. Request Body: JSON with keys steps, restingHR, hrv, sleepMinutes, activeEnergy, weight, each set to the matching result from the steps above." },
-  { title: "Run it once", body: "Tap ▶. iOS asks for Health permission the first time: allow each type. You should see {\"ok\":true…} and the numbers appear on Progress." },
-  { title: "Automate it", body: "Shortcuts → Automation → + → Time of Day → 5:00 AM, Daily → Run Shortcut \"ARC Health Sync\" → choose Run Immediately. Add a second one at 8:00 PM so Watch workouts are counted the same day." },
+type Step = { title: string; taps: string[]; tip?: string };
+
+const BUILD: Step[] = [
+  { title: "Open Shortcuts", taps: ["Open the Shortcuts app (white and pink icon; it's already on your iPhone).", "Tap the Shortcuts tab at the bottom.", "Tap + in the top-right corner. A blank shortcut opens."] },
+  { title: "Name it", taps: ["Tap the name at the top (it says \"New Shortcut\").", "Tap Rename, type ARC Health Sync, tap Done."] },
+  { title: "Add your steps", taps: ["Tap the search bar at the bottom (\"Search for apps and actions\").", "Type Find Health Samples and tap it.", "In the action, tap the blue word next to Type and pick Steps.", "If you see a row \"Start Date is in the last…\", set it to today. If you don't, tap Add Filter → Start Date → is today."], tip: "Blue words are buttons. Tap them to change them." },
+  { title: "Add them up", taps: ["Search for Calculate Statistics and tap it.", "Tap the blue word Average and change it to Sum.", "It automatically uses the steps from the action above. Leave it."] },
+  { title: "Add your resting heart rate", taps: ["Search Find Health Samples again and tap it (a second copy).", "Tap Type → Resting Heart Rate.", "Turn on Limit, and set Get to 1 so it only takes the latest one."] },
+  { title: "Paste your sync link", taps: ["Back in ARC, tap \"Copy my sync link\" above. Then come back to Shortcuts.", "Search Get Contents of URL and tap it.", "Tap the blue URL placeholder, then tap it again and choose Paste."] },
+  { title: "Tell it what to send", taps: ["In that same action, tap the small arrow (Show More).", "Method: change GET to POST.", "Request Body: choose JSON.", "Tap Add new field → Text. In Key type steps. Tap Value, then pick Statistics from the bar above the keyboard.", "Tap Add new field → Text again. Key: restingHR. Value: pick Health Samples (the heart-rate one, the second Health Samples)."], tip: "The bar above the keyboard shows your variables. If Statistics isn't there, tap Select Variable and tap the Calculate Statistics action." },
+  { title: "Run it once", taps: ["Tap ▶ (bottom right).", "iPhone asks to allow Health access: tap Allow, turn on Steps and Resting Heart Rate, tap Allow.", "If it asks whether to allow sending data to arc-hyrox.vercel.app, tap Always Allow.", "You'll see {\"ok\":true,…}. That's success. Pull down on ARC's Progress tab and your steps are there."] },
+  { title: "Make it automatic (once a day)", taps: ["In Shortcuts, tap the Automation tab at the bottom → + (or New Automation).", "Tap Time of Day. Pick 8:00 PM, Daily.", "Choose Run Immediately (so it never asks you). Tap Next.", "Pick ARC Health Sync. Tap Done.", "Optional: do it again for 12:00 PM so your daytime numbers come in sooner."] },
 ];
+
+const EXTRA: Step[] = [
+  { title: "Add more later (same pattern)", taps: ["Add Find Health Samples → Type: Active Energy, then Calculate Statistics → Sum. In Get Contents of URL add a Text field: Key activeEnergy, Value: that Statistics.", "Weight: Find Health Samples → Type: Weight, Limit on, Get 1. Field: Key weight, Value: those Health Samples.", "HRV: Find Health Samples → Type: Heart Rate Variability, then Calculate Statistics → Average. Field: Key hrv."], tip: "Drag new actions above Get Contents of URL so they run before it sends." },
+];
+
+function Steps({ steps, start = 1 }: { steps: Step[]; start?: number }) {
+  return (
+    <ol className="space-y-3">
+      {steps.map((s, i) => (
+        <li key={i} className="card p-4">
+          <div className="flex items-center gap-3">
+            <span className="w-8 h-8 rounded-full bg-volt text-bg grid place-items-center num text-xl shrink-0">{i + start}</span>
+            <div className="font-bold">{s.title}</div>
+          </div>
+          <ul className="mt-3 space-y-2 text-sm">
+            {s.taps.map((t, j) => <li key={j} className="flex gap-2"><span className="text-volt shrink-0">›</span><span>{t}</span></li>)}
+          </ul>
+          {s.tip && <p className="text-xs text-muted mt-3 rounded-xl bg-raised p-2.5">{s.tip}</p>}
+        </li>
+      ))}
+    </ol>
+  );
+}
 
 export default async function HealthSettings() {
   const u = await pageUser();
@@ -26,42 +50,53 @@ export default async function HealthSettings() {
   const host = h.get("x-forwarded-host") || h.get("host");
   const proto = h.get("x-forwarded-proto") || (host?.startsWith("localhost") ? "http" : "https");
   const endpoint = `${proto}://${host}/api/health/import`;
-  const [tok, recent, workouts] = await Promise.all([
+  const [tok, recent] = await Promise.all([
     db.one<{ last_used_at: string | null }>("select last_used_at::text from api_tokens where user_id = $1 and label = 'health'", [u.id]),
     db.query<{ kind: string; value: number; day: string }>("select distinct on (kind) kind, value::float8, day::text from metrics where user_id = $1 and source = 'health' order by kind, day desc", [u.id]),
-    db.query<{ activity: string; started_at: string; duration_s: number }>("select activity, started_at::date::text as started_at, duration_s from health_workouts where user_id = $1 order by started_at desc limit 5", [u.id]),
   ]);
+  const LABEL: Record<string, string> = { steps: "Steps", rhr: "Resting heart rate", hrv: "HRV", active_kcal: "Active energy", weight: "Weight", sleep_h: "Sleep", vo2max: "VO2 max" };
   return (
     <Screen>
       <TopBar title="Apple Health" back="/settings" />
       <div className="px-5 text-sm text-muted space-y-2">
-        <p>ARC is a web app, so it can&apos;t read Apple Health directly. Apple only allows that for native apps. The free workaround is an iPhone <b className="text-ink">Shortcut</b> that reads your Health data and sends it to ARC every morning and evening.</p>
-        <p>What comes through: steps, resting heart rate, HRV, sleep, active energy, weight, and (optionally) Watch workouts. Imported values power Readiness, Progress and the &quot;stop reminding me&quot; check.</p>
+        <p>Apple only lets real App Store apps read Health directly. So ARC uses a <b className="text-ink">Shortcut</b> on your iPhone that sends your numbers to ARC once a day. You build it once (about 10 minutes), then it runs by itself.</p>
+        <p>Start with steps and resting heart rate. You can add more later.</p>
       </div>
-      <Section title="Your connection">
+
+      <Section title="Status">
+        <div className="card p-4 text-sm">
+          {tok?.last_used_at ? (
+            <p><span className="text-good font-semibold">Connected.</span> Last sync: {new Date(tok.last_used_at).toLocaleString("en-US", { timeZone: u.timezone, weekday: "short", hour: "numeric", minute: "2-digit" })}</p>
+          ) : (
+            <p className="text-muted">Not connected yet. Follow the steps below.</p>
+          )}
+          {recent.length > 0 && (
+            <div className="mt-3 divide-y divide-line">
+              {recent.map((r) => <div key={r.kind} className="py-2 flex justify-between"><span>{LABEL[r.kind] ?? r.kind}</span><span className="text-muted">{Math.round(r.value * 10) / 10} · {fmtDate(r.day)}</span></div>)}
+            </div>
+          )}
+        </div>
+      </Section>
+
+      <Section title="Your sync link">
         <HealthToken endpoint={endpoint} hasToken={!!tok} />
-        <p className="text-xs text-muted mt-2">{tok?.last_used_at ? `Last import: ${new Date(tok.last_used_at).toLocaleString("en-US", { timeZone: u.timezone })}` : "No imports yet."}</p>
       </Section>
-      {recent.length > 0 && (
-        <Section title="Latest imported">
-          <div className="card divide-y divide-line">{recent.map((r) => <div key={r.kind} className="p-3 flex justify-between text-sm"><span>{r.kind}</span><span>{Math.round(r.value * 10) / 10} · {fmtDate(r.day)}</span></div>)}</div>
-          {workouts.length > 0 && <div className="card divide-y divide-line mt-2">{workouts.map((w, i) => <div key={i} className="p-3 flex justify-between text-sm"><span>{w.activity}</span><span>{Math.round(w.duration_s / 60)} min · {fmtDate(w.started_at)}</span></div>)}</div>}
-        </Section>
-      )}
-      <Section title="Set up the Shortcut (about 10 minutes, once)">
-        <ol className="space-y-2">
-          {STEPS.map((s, i) => (
-            <li key={i} className="card p-4 flex gap-3"><span className="num text-2xl text-volt w-6">{i + 1}</span><div><div className="font-semibold">{s.title}</div><p className="text-sm text-muted mt-0.5">{s.body}</p></div></li>
-          ))}
-        </ol>
-        <p className="text-xs text-faint mt-3">Optional workouts: add a JSON key <code>workouts</code> with a list of items like {"{"}&quot;type&quot;:&quot;Running&quot;,&quot;start&quot;:&quot;2026-12-01T12:05:00Z&quot;,&quot;durationMin&quot;:32,&quot;distanceMi&quot;:3.1,&quot;avgHR&quot;:151{"}"}. Shortcut action names differ slightly between iOS versions; this guide was written without an iPhone to test on, so tell the Coach (or me) if a step doesn&apos;t match.</p>
+
+      <Section title="Build the Shortcut, step by step">
+        <p className="text-xs text-muted mb-3">Tip: open this page and the Shortcuts app side by side by swiping between them along the bottom edge of the screen.</p>
+        <Steps steps={BUILD} />
       </Section>
-      <Section title="What only a native app could do">
-        <div className="card p-4 text-sm text-muted space-y-1.5">
-          <p>• Live heart rate during a workout inside ARC, and ARC on the Apple Watch itself (sets, rest timers on the wrist).</p>
-          <p>• Reading Health in the background without a Shortcut.</p>
-          <p>• Reminders that break through Focus modes (needs Apple&apos;s paid developer account).</p>
-          <p>ARC&apos;s notifications do show on your Apple Watch when your iPhone is locked, like any iPhone notification.</p>
+
+      <Section title="Optional">
+        <Steps steps={EXTRA} start={BUILD.length + 1} />
+      </Section>
+
+      <Section title="If something goes wrong">
+        <div className="card p-4 text-sm space-y-2 text-muted">
+          <p><b className="text-ink">&quot;unauthorized&quot;</b>: the link is wrong or old. Tap &quot;Copy my sync link&quot; again and paste the new one into Get Contents of URL.</p>
+          <p><b className="text-ink">Steps show 0</b>: in Find Health Samples, make sure Start Date is &quot;today&quot; and Type is Steps.</p>
+          <p><b className="text-ink">The automation asks before running</b>: open it in the Automation tab and choose Run Immediately.</p>
+          <p><b className="text-ink">Button names look different</b>: Apple renames things between iOS versions. Look for the closest match, or screenshot it and send it to me.</p>
         </div>
       </Section>
     </Screen>

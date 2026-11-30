@@ -176,6 +176,8 @@ function assert(cond, msg) { if (!cond) throw new Error("FAILED: " + msg); }
   assert(tok.json.token.startsWith("arc_"), "health token created");
   const imp = await fetch(BASE + "/api/health/import", { method: "POST", headers: { Authorization: "Bearer " + tok.json.token, "Content-Type": "application/json" }, body: JSON.stringify({ steps: "4120\n3005\n1200", restingHR: 58, hrv: "41\n47", sleepMinutes: 412, weight: 213.8, workouts: [{ type: "Running", start: new Date().toISOString(), durationMin: 25, distanceMi: 2.4, avgHR: 148 }] }) }).then((r) => r.json());
   assert(imp.ok && imp.saved.includes("steps") && imp.saved.includes("sleep_h") && imp.workouts === 1, "health import saved metrics and a workout");
+  const viaLink = await fetch(BASE + "/api/health/import?key=" + tok.json.token, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ steps: "8,325", restingHR: "57 count/min" }) }).then((r) => r.json());
+  assert(viaLink.ok && viaLink.saved.includes("steps"), "health import works with the key in the link");
   const bad = await fetch(BASE + "/api/health/import", { method: "POST", headers: { Authorization: "Bearer arc_nope" }, body: "{}" });
   assert(bad.status === 401, "health import rejects a bad token");
   ok("Apple Health import endpoint: list values summed/averaged, workout stored, bad token rejected");
@@ -276,7 +278,10 @@ function assert(cond, msg) { if (!cond) throw new Error("FAILED: " + msg); }
   await page.waitForSelector("figure img");
   ok("progress photo saved on-device (IndexedDB) and shown in the line-up");
   await page.goto("/settings/health");
-  await page.waitForSelector("text=Set up the Shortcut");
+  await page.waitForSelector("text=Build the Shortcut, step by step");
+  await page.click("text=Copy my sync link");
+  await page.waitForSelector("text=Copy again");
+  await shot("14-health");
   await page.goto("/more");
   await page.waitForSelector("text=HYROX Center");
   ok("More menu and Apple Health guide render");
