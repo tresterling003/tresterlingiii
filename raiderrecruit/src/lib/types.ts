@@ -215,6 +215,8 @@ export interface AppNotification {
   /** Notifications sent together share a batch id (for the sent history). */
   batchId?: string;
   sentBy?: string;
+  /** What made the app send it ("outreach" = reach-out reminder). */
+  kind?: "outreach";
 }
 
 export interface Announcement {

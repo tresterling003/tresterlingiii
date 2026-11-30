@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Check, ChevronRight, Megaphone } from "lucide-react";
+import { ArrowRight, ChevronRight, Megaphone } from "lucide-react";
 import Link from "next/link";
 import { useMemo } from "react";
 import { ProgressRing } from "@/components/ui/progress";
@@ -11,8 +11,10 @@ import { timeAgo } from "@/lib/dates";
 import { profileCompletion } from "@/lib/logic/completion";
 import { nextActions, type NextAction } from "@/lib/logic/next-actions";
 import { athleteGrade, GRADE_LABELS } from "@/lib/logic/stage";
+import type { OutreachStatus } from "@/lib/logic/outreach";
 import { trackerSummary } from "@/lib/logic/tracker";
 import { cn } from "@/lib/utils";
+import { GetRecruitedCard, useOutreach, usePlanProgress } from "./outreach";
 import { campsFor } from "./program-pages";
 import { Card, PillLink, SectionTitle } from "./ui";
 
@@ -26,15 +28,16 @@ export function AthleteHome() {
     [state, athlete, today],
   );
   const actions = useMemo(
-    () => nextActions({ athlete, contacts, assignments: state.assignments, deadlines: state.deadlines, camps, today, emails: state.emails }),
-    [athlete, contacts, state.assignments, state.deadlines, camps, state.emails, today],
+    () => nextActions({ athlete, contacts, assignments: state.assignments, deadlines: state.deadlines, camps, today, emails: state.emails, collegeListSize: state.colleges.length }),
+    [athlete, contacts, state.assignments, state.deadlines, camps, state.emails, state.colleges.length, today],
   );
   const grade = athleteGrade(athlete, today);
   const stage = stageForGrade(grade);
   const summary = trackerSummary(contacts, today);
-  const profile = profileCompletion(athlete).percent;
-  const done = state.roadmapProgress[athlete.id] ?? [];
-  const planPct = stage ? Math.round((stage.milestones.filter((m) => done.includes(m.id)).length / stage.milestones.length) * 100) : 0;
+  const profile = profileCompletion(athlete, today).percent;
+  const plan = usePlanProgress();
+  const planPct = plan?.percent ?? 0;
+  const outreach = useOutreach();
   const latest = state.announcements
     .filter((a) => !a.gradeLevels?.length || (grade !== null && a.gradeLevels.includes(grade)))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
@@ -47,7 +50,9 @@ export function AthleteHome() {
         <h1 className="display-xl text-ink">{athlete.basic.firstName ? `Hey, ${athlete.basic.firstName}` : "Welcome"}</h1>
       </header>
 
-      {top ? <NextUp action={top} total={actions.length} /> : <AllClear />}
+      {top ? <NextUp action={top} total={actions.length} /> : <GetRecruitedCard heading="You're on track" sub="Keep it going. Coaches remember players who stay in touch." />}
+
+      {athlete.onboarding.status === "complete" && grade ? <WeekStrip o={outreach} /> : null}
 
       {rest.length ? (
         <section>
@@ -112,12 +117,24 @@ function NextUp({ action, total }: { action: NextAction; total: number }) {
   );
 }
 
-function AllClear() {
+/** This week's recruiting goals at a glance. */
+function WeekStrip({ o }: { o: OutreachStatus }) {
+  const t = o.targets;
+  const items = [
+    { label: "Emails this week", value: Math.min(o.sentThisWeek, t.emailsPerWeek), goal: t.emailsPerWeek, href: "/athlete/email?compose=1" },
+    { label: "Schools on your list", value: Math.min(o.active.length, t.schools), goal: t.schools, href: "/athlete/tracker" },
+  ];
   return (
-    <section className="rounded-3xl bg-success-soft p-6 sm:p-8">
-      <span className="grid size-12 place-items-center rounded-full bg-success text-white dark:text-navy-950"><Check className="size-6" aria-hidden /></span>
-      <h2 className="mt-4 font-display text-[2rem] font-bold uppercase leading-none text-ink">You&apos;re all caught up</h2>
-      <p className="mt-2 text-muted">Nothing due right now.</p>
+    <section className="grid grid-cols-2 gap-3" data-testid="week-strip" aria-label="Recruiting goals">
+      {items.map((i) => (
+        <Link key={i.label} href={i.href} className="rounded-2xl bg-surface-2 p-4 hover:bg-surface-3">
+          <p className="text-[0.75rem] font-bold uppercase tracking-wider text-muted">{i.label}</p>
+          <p className="mt-1 font-display text-2xl font-bold text-ink">{i.value}<span className="text-base text-muted"> / {i.goal}</span></p>
+          <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-surface-3" aria-hidden>
+            <span className={cn("block h-full rounded-full", i.value >= i.goal ? "bg-success" : "bg-primary")} style={{ width: `${Math.round((i.value / i.goal) * 100)}%` }} />
+          </span>
+        </Link>
+      ))}
     </section>
   );
 }

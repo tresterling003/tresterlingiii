@@ -134,6 +134,42 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
       await page.locator('input[id$="hudlUrl"]').waitFor();
     });
 
+    await test("plan: rows open with steps, optional items don't count, finishing prompts schools and emails", async () => {
+      await page.goto(`${BASE}/athlete/roadmap`);
+      await page.getByTestId("optional-milestones").waitFor();
+      const rows = page.getByTestId("required-milestones").getByTestId("milestone");
+      const first = rows.first();
+      await first.getByTestId("milestone-open").click();
+      await first.getByTestId("milestone-steps").waitFor();
+      assert((await page.getByText("Checklist done. Now get recruited.").count()) === 0, "not finished yet");
+      const n = await rows.count();
+      for (let i = 0; i < n; i++) {
+        const r = rows.nth(i);
+        if ((await r.getAttribute("data-done")) !== "true") await r.getByTestId("milestone-check").click();
+      }
+      await page.getByText("Checklist done. Now get recruited.").waitFor();
+      // Unchecking an optional item doesn't change anything: the wheel stays at 100%.
+      const opt = page.getByTestId("optional-milestones").locator('[data-testid="milestone-check"]:not([aria-disabled])').first();
+      if ((await opt.getAttribute("aria-checked")) === "true") await opt.click();
+      assert((await opt.getAttribute("aria-checked")) === "false", "optional item unchecked");
+      await page.getByText("Checklist done. Now get recruited.").waitFor();
+      await page.getByText("100%").first().waitFor();
+      await page.getByTestId("recruit-step-email").click();
+      await page.waitForURL(/\/athlete\/(email|tracker|colleges)/);
+    });
+
+    await test("profile: required fields first, optional ones folded, height is a dropdown", async () => {
+      await page.goto(`${BASE}/athlete/profile?edit=recruiting`);
+      const more = page.locator("#recruiting").getByTestId("more-optional");
+      await more.waitFor();
+      assert(!(await page.locator("#r-socialX").isVisible()), "social fields start folded");
+      await more.locator("summary").click();
+      await page.locator("#r-socialX").waitFor();
+      await page.goto(`${BASE}/athlete/profile?edit=athletic`);
+      await page.locator("#a-heightFt").selectOption("6");
+      await page.locator("#a-heightIn").selectOption("2");
+    });
+
     await test("me: player card, profile progress and more tools", async () => {
       await page.goto(`${BASE}/athlete/me`);
       await page.getByRole("heading", { name: "Marcus Reed" }).waitFor();
@@ -220,6 +256,9 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
       await page.getByTestId("onboarding-finish").click();
       await page.waitForURL(`${BASE}/athlete`);
       await page.getByRole("heading", { name: /Jordan/ }).waitFor();
+      // Right after setup the app points them at building a school list.
+      await page.getByText("Add your first schools").first().waitFor();
+      await page.getByTestId("week-strip").waitFor();
     });
 
     await test("coordinator sees the new athlete and a roster notification", async () => {
@@ -278,6 +317,16 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
       await page.getByRole("group", { name: "Who gets it" }).getByRole("button", { name: "Senior" }).click();
       const seniors = await btn.innerText();
       assert(!/24/.test(seniors) && /Send to \d+ athlete/.test(seniors), `seniors: ${seniors}`);
+    });
+
+    await test("notification center picks players who haven't reached out in 14+ days", async () => {
+      await page.goto(`${BASE}/coordinator/notifications`);
+      await page.getByRole("button", { name: "Pick players" }).click();
+      await page.getByTestId("pick-quiet").click();
+      const label = await page.getByTestId("send-notification").innerText();
+      assert(/Send to [1-9]\d* athlete/.test(label), `quiet players picked: ${label}`);
+      await page.goto(`${BASE}/coordinator/reports`);
+      await page.getByRole("columnheader", { name: /Last reached out/i }).waitFor();
     });
 
     await test("coordinators cannot open the athlete app", async () => {

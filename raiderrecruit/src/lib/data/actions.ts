@@ -14,6 +14,8 @@ import { addDays, todayISO } from "@/lib/dates";
 import { checkRecipient, needsApproval, preparedToday, validateDraft } from "@/lib/email/rules";
 import { getTemplate, TEMPLATES, unknownVariables } from "@/lib/email/templates";
 import { destinationFor } from "@/lib/logic/destinations";
+import { outreachReminder } from "@/lib/logic/outreach";
+import { athleteGrade } from "@/lib/logic/stage";
 import { findDuplicateSchool } from "@/lib/logic/tracker";
 import { liveAction } from "@/lib/live/sync";
 import { uid } from "@/lib/utils";
@@ -631,7 +633,24 @@ export const markEmailSent = liveAction("markEmailSent", markEmailSentImpl);
 export const discardEmail = liveAction("discardEmail", discardEmailImpl);
 export const updateEmailSettings = liveAction("updateEmailSettings", updateEmailSettingsImpl);
 export const saveTemplateOverride = liveAction("saveTemplateOverride", saveTemplateOverrideImpl);
+/** Drop a reach-out reminder in the player's bell when they haven't contacted a coach in a while (at most weekly). */
+function remindOutreachImpl(actorId: string, athleteId: string): ActionResult {
+  const s = getState();
+  const athlete = findAthlete(s, athleteId);
+  if (!athlete || !can(findUser(s, actorId), "athlete.update", athlete)) return DENIED;
+  const today = todayISO();
+  const r = outreachReminder(athlete, athleteGrade(athlete, today), s.contacts, s.emails, s.notifications, today, s.colleges.length);
+  if (!r) return { ok: true };
+  const note: AppNotification = {
+    id: uid("n"), recipientUserId: athlete.userId, title: r.title, body: r.body, href: r.href,
+    category: "follow_up", priority: "high", createdAt: new Date().toISOString(), readAt: null, demo: false, kind: "outreach",
+  };
+  updateState((st) => ({ ...st, notifications: [note, ...st.notifications] }));
+  return { ok: true };
+}
+
 export const toggleMilestone = liveAction("toggleMilestone", toggleMilestoneImpl);
+export const remindOutreach = liveAction("remindOutreach", remindOutreachImpl);
 export const toggleAssignment = liveAction("toggleAssignment", toggleAssignmentImpl);
 export const saveSeasonStats = liveAction("saveSeasonStats", saveSeasonStatsImpl);
 export const addSchool = liveAction("addSchool", addSchoolImpl);

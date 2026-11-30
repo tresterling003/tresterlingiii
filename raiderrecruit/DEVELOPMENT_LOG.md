@@ -185,3 +185,21 @@ Feedback: "Open" took you to a list instead of the task; Plan rows needed a way 
 - `npm run build` and `npm run build:app`: succeeded.
 - Visual review: coach Camps and Reports (desktop), player Camps (phone).
 
+## 2026-11-30 — The app walks players through recruiting
+
+Feedback from the first real use: players finished their checklist and didn't know what to do next, optional items were dragging the percentages down, and the boxes were too much typing.
+
+### Built
+- **Only required items count.** Profile: name, class, position, height, weight, GPA, the levels they'd play at, and film (from sophomore year). Plan: each year has required milestones and optional "Extra credit" ones. Optional items are labeled and never lower a percentage.
+- **Plan rows open like a dropdown** with two or three plain steps, a button to the screen where it's done, and Mark done. Milestones the app can see are done (film added, schools on the list, first email sent, levels picked, camp registered, coach replied) check themselves off.
+- **Easier profile editing.** Required fields first; everything optional folded under "More details". Height, varsity seasons and intended major are dropdowns; goals are tap-to-pick chips. On phones, the profile shows what's still needed with one-tap buttons.
+- **Get recruited, every week.** Outreach targets by class (schools on the list: 5 / 10 / 20 / 20; emails a week: 1 / 2 / 3 / 3). When the checklist is done, Plan leads with "Checklist done. Now get recruited." Next Up always has the next move: add schools (to Coach's College Finder list when there is one), email the schools that haven't heard from them, or send an update when it's been a while. Home shows this week's emails and schools against the goal.
+- **Reminders.** When a player hasn't reached out in a while (30 / 21 / 10 / 7 days by class, or never after their first week), the app puts a reminder in their bell that opens the right screen. At most one a week.
+- **Coach side.** One tap picks every player with no outreach in 14+ days in the Notification Center; Reports and each player's page show when they last reached out.
+
+### Tested
+- `npm test`: 108/108 (12 new: required-only completion, freshman film rule, optional milestones, auto-checks, outreach counts, next-step order, reminder timing and once-a-week limit).
+- `npm run test:e2e`: 44/44 (new: plan dropdown rows and 100% with optional items open, finishing prompts schools and emails, profile folds and height dropdown, new player pointed at schools, coach quiet-player pick and Reports column).
+- `npm run test:e2e:live`: 11/11.
+- Visual review on a phone in dark mode: Plan (open row, finished checklist), Home for a new player, profile editor.
+

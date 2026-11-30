@@ -18,6 +18,7 @@ import {
 } from "@/lib/data/program-actions";
 import { useToday } from "@/lib/data/hooks";
 import { addDays, dueLabel, formatDate, timeAgo } from "@/lib/dates";
+import { outreachStatus } from "@/lib/logic/outreach";
 import { athleteGrade, GRADE_LABELS } from "@/lib/logic/stage";
 import type { Assignment, GradeLevel } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -233,6 +234,12 @@ export function NotificationsAdmin() {
   const [error, setError] = useState<string | null>(null);
   const athletes = useMemo(() => [...state.athletes].sort((a, b) => a.basic.lastName.localeCompare(b.basic.lastName)), [state.athletes]);
   const count = who === "players" ? f.picked.length : audienceCount(f.grades, state.athletes, today);
+  // Players who finished setup but haven't reached out to a coach in 14+ days (or ever).
+  const quiet = useMemo(() => state.athletes.filter((a) => {
+    if (a.onboarding.status !== "complete") return false;
+    const o = outreachStatus(a, athleteGrade(a, today), state.contacts, state.emails, today);
+    return o.daysSinceOutreach === null || o.daysSinceOutreach >= 14;
+  }).map((a) => a.id), [state.athletes, state.contacts, state.emails, today]);
   // Sent history comes from the program log (coaches only load their own inbox).
   const sent = useMemo(() => state.audit.filter((e) => e.action === "notification.send").slice(0, 30).map((e) => {
     const actor = state.users.find((u) => u.id === e.actorUserId);
@@ -266,6 +273,13 @@ export function NotificationsAdmin() {
                 ))}
               </div>
               {who === "grades" ? <GradePicker value={f.grades} onChange={(g) => setF({ ...f, grades: g })} /> : (
+                <>
+                <div className="mb-2 flex flex-wrap gap-2">
+                  <Button variant="secondary" size="sm" data-testid="pick-quiet" onClick={() => setF({ ...f, picked: quiet })} disabled={!quiet.length}>
+                    No outreach in 14+ days ({quiet.length})
+                  </Button>
+                  {f.picked.length ? <Button variant="ghost" size="sm" onClick={() => setF({ ...f, picked: [] })}>Clear</Button> : null}
+                </div>
                 <ul className="max-h-56 space-y-1 overflow-y-auto rounded-md border border-line p-2">
                   {athletes.map((a) => (
                     <li key={a.id}>
@@ -276,6 +290,7 @@ export function NotificationsAdmin() {
                     </li>
                   ))}
                 </ul>
+                </>
               )}
             </div>
             <label className="flex items-center gap-2 text-sm text-ink"><input type="checkbox" checked={f.high} onChange={(e) => setF({ ...f, high: e.target.checked })} className="size-4" />Important</label>

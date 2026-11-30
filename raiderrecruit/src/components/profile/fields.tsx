@@ -1,6 +1,8 @@
 "use client";
 
-import { Lock } from "lucide-react";
+import { ChevronDown, Lock } from "lucide-react";
+import Link from "next/link";
+import { useState, type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { ChipGroup, Field, Input, Select, Textarea } from "@/components/ui/form";
 import {
@@ -11,6 +13,50 @@ import type { AcademicForm, AthleticForm, BasicForm, RecruitingForm } from "@/li
 import type { Athlete, Division } from "@/lib/types";
 
 type Errors = Record<string, string>;
+
+/** Optional extras, folded away so the required fields are all you see first. */
+export function MoreOptional({ children, label = "More details", open }: { children: ReactNode; label?: string; open?: boolean }) {
+  return (
+    <details className="group rounded-md border border-line" open={open} data-testid="more-optional">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-ink">
+        <span>{label} <span className="font-normal text-subtle">· optional</span></span>
+        <ChevronDown className="size-4 text-subtle transition-transform group-open:rotate-180" aria-hidden />
+      </summary>
+      <div className="border-t border-line p-4">{children}</div>
+    </details>
+  );
+}
+
+/** A dropdown of common answers with "Other" for anything else. */
+function SelectOrOther({ id, value, options, onChange, placeholder = "Select one" }: { id: string; value: string; options: string[]; onChange: (v: string) => void; placeholder?: string }) {
+  const known = !value || options.includes(value);
+  const [other, setOther] = useState(!known);
+  return (
+    <div className="space-y-2">
+      <Select id={id} value={other ? "__other" : value} onChange={(e) => {
+        if (e.target.value === "__other") { setOther(true); onChange(""); } else { setOther(false); onChange(e.target.value); }
+      }}>
+        <option value="">{placeholder}</option>
+        {options.map((o) => <option key={o} value={o}>{o}</option>)}
+        <option value="__other">Other…</option>
+      </Select>
+      {other ? <Input aria-label="Other" value={value} onChange={(e) => onChange(e.target.value)} placeholder="Type it in" /> : null}
+    </div>
+  );
+}
+
+const MAJORS = [
+  "Undecided", "Business", "Kinesiology / Exercise Science", "Sports Management", "Engineering", "Computer Science",
+  "Education", "Criminal Justice", "Communications", "Nursing / Health Sciences", "Biology / Pre-Med", "Psychology",
+  "Agriculture", "Construction Management", "Finance / Accounting",
+];
+
+const GOALS = [
+  "Play college football", "Earn a scholarship", "Play right away", "Get a great education",
+  "Stay close to home", "Compete for championships", "Play at the highest level I can",
+];
+
+const splitGoals = (v: string) => v.split(/\s*;\s*/).map((x) => x.trim()).filter(Boolean);
 type Props<F> = { form: F; set: <K extends keyof F>(k: K, v: F[K]) => void; errors: Errors; idPrefix?: string };
 
 function PositionOptions() {
@@ -49,28 +95,34 @@ export function BasicFields({ form, set, errors, idPrefix = "b", today }: Props<
           })}
         </Select>
       </Field>
-      <Field label="Current grade" htmlFor={id("gradeLevel")} error={errors.gradeLevel} optional hint={derived ? `Leave blank to use ${GRADE_LABELS[derived].toLowerCase()} (from your graduation year).` : "Leave blank to calculate from your graduation year."}>
-        <Select id={id("gradeLevel")} value={form.gradeLevel} onChange={(e) => set("gradeLevel", e.target.value)} invalid={!!errors.gradeLevel}>
-          <option value="">Automatic</option>
-          <option value="9">9th — Freshman</option>
-          <option value="10">10th — Sophomore</option>
-          <option value="11">11th — Junior</option>
-          <option value="12">12th — Senior</option>
-        </Select>
-      </Field>
-      <Field label="Primary position" htmlFor={id("primaryPosition")} error={errors.primaryPosition}>
+      <Field label="Position" htmlFor={id("primaryPosition")} error={errors.primaryPosition}>
         <Select id={id("primaryPosition")} value={form.primaryPosition} onChange={(e) => set("primaryPosition", e.target.value)} invalid={!!errors.primaryPosition}>
           <PositionOptions />
         </Select>
       </Field>
-      <Field label="Secondary position" htmlFor={id("secondaryPosition")} error={errors.secondaryPosition} optional>
-        <Select id={id("secondaryPosition")} value={form.secondaryPosition} onChange={(e) => set("secondaryPosition", e.target.value)} invalid={!!errors.secondaryPosition}>
-          <PositionOptions />
-        </Select>
-      </Field>
-      <Field label="Jersey number" htmlFor={id("jerseyNumber")} error={errors.jerseyNumber} optional>
-        <Input id={id("jerseyNumber")} value={form.jerseyNumber} onChange={(e) => set("jerseyNumber", e.target.value.replace(/[^\d]/g, "").slice(0, 2))} inputMode="numeric" className="max-w-[120px]" invalid={!!errors.jerseyNumber} />
-      </Field>
+      <div className="sm:col-span-2">
+        <MoreOptional label="Second position, jersey, grade">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Secondary position" htmlFor={id("secondaryPosition")} error={errors.secondaryPosition} optional>
+              <Select id={id("secondaryPosition")} value={form.secondaryPosition} onChange={(e) => set("secondaryPosition", e.target.value)} invalid={!!errors.secondaryPosition}>
+                <PositionOptions />
+              </Select>
+            </Field>
+            <Field label="Jersey number" htmlFor={id("jerseyNumber")} error={errors.jerseyNumber} optional>
+              <Input id={id("jerseyNumber")} value={form.jerseyNumber} onChange={(e) => set("jerseyNumber", e.target.value.replace(/[^\d]/g, "").slice(0, 2))} inputMode="numeric" className="max-w-[120px]" invalid={!!errors.jerseyNumber} />
+            </Field>
+            <Field label="Current grade" htmlFor={id("gradeLevel")} error={errors.gradeLevel} optional hint={derived ? `Leave on Automatic to use ${GRADE_LABELS[derived].toLowerCase()} (from your graduation year).` : "Leave on Automatic to calculate from your graduation year."}>
+              <Select id={id("gradeLevel")} value={form.gradeLevel} onChange={(e) => set("gradeLevel", e.target.value)} invalid={!!errors.gradeLevel}>
+                <option value="">Automatic</option>
+                <option value="9">9th — Freshman</option>
+                <option value="10">10th — Sophomore</option>
+                <option value="11">11th — Junior</option>
+                <option value="12">12th — Senior</option>
+              </Select>
+            </Field>
+          </div>
+        </MoreOptional>
+      </div>
     </div>
   );
 }
@@ -79,23 +131,26 @@ export function AthleticFields({ form, set, errors, idPrefix = "a", athlete }: P
   const id = (k: string) => `${idPrefix}-${k}`;
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Field label="Height" htmlFor={id("heightFt")} error={errors.heightFt || errors.heightIn} optional>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Height" htmlFor={id("heightFt")} error={errors.heightFt || errors.heightIn}>
           <div className="flex gap-2">
-            <Input id={id("heightFt")} aria-label="Height, feet" value={form.heightFt} onChange={(e) => set("heightFt", e.target.value)} inputMode="numeric" suffix="ft" invalid={!!errors.heightFt} />
-            <Input id={id("heightIn")} aria-label="Height, inches" value={form.heightIn} onChange={(e) => set("heightIn", e.target.value)} inputMode="numeric" suffix="in" invalid={!!errors.heightIn} />
+            <Select id={id("heightFt")} aria-label="Height, feet" value={form.heightFt} onChange={(e) => set("heightFt", e.target.value)} invalid={!!errors.heightFt}>
+              <option value="">ft</option>
+              {[4, 5, 6, 7].map((f) => <option key={f} value={String(f)}>{f} ft</option>)}
+            </Select>
+            <Select id={id("heightIn")} aria-label="Height, inches" value={form.heightIn} onChange={(e) => set("heightIn", e.target.value)} invalid={!!errors.heightIn}>
+              <option value="">in</option>
+              {Array.from({ length: 12 }, (_, i) => <option key={i} value={String(i)}>{i} in</option>)}
+            </Select>
           </div>
         </Field>
-        <Field label="Weight" htmlFor={id("weightLb")} error={errors.weightLb} optional>
+        <Field label="Weight" htmlFor={id("weightLb")} error={errors.weightLb}>
           <Input id={id("weightLb")} value={form.weightLb} onChange={(e) => set("weightLb", e.target.value)} inputMode="numeric" suffix="lb" invalid={!!errors.weightLb} />
-        </Field>
-        <Field label="Varsity seasons" htmlFor={id("varsityYears")} error={errors.varsityYears} optional>
-          <Input id={id("varsityYears")} value={form.varsityYears} onChange={(e) => set("varsityYears", e.target.value)} inputMode="numeric" invalid={!!errors.varsityYears} />
         </Field>
       </div>
 
       <div>
-        <p className="text-sm font-semibold text-ink">Measurements</p>
+        <p className="text-sm font-semibold text-ink">Measurements <span className="font-normal text-subtle">· optional</span></p>
         <p className="mb-3 text-[0.8125rem] text-muted">
           Enter your best recent numbers. They stay <span className="font-semibold">self-reported</span> until your coordinator verifies them at a supervised testing session. Changing a verified number resets it to self-reported.
         </p>
@@ -119,17 +174,28 @@ export function AthleticFields({ form, set, errors, idPrefix = "a", athlete }: P
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Athletic statistics" htmlFor={id("stats")} error={errors.stats} optional hint="Your most recent season. Example: 41 receptions, 688 yards, 7 TD.">
-          <Textarea id={id("stats")} value={form.stats} onChange={(e) => set("stats", e.target.value)} invalid={!!errors.stats} />
-        </Field>
-        <Field label="Awards and accomplishments" htmlFor={id("awards")} error={errors.awards} optional hint="All-district, team captain, academic all-state…">
-          <Textarea id={id("awards")} value={form.awards} onChange={(e) => set("awards", e.target.value)} invalid={!!errors.awards} />
-        </Field>
-      </div>
-      <Field label="Other sports" htmlFor={id("otherSports")} error={errors.otherSports} optional hint="Multi-sport athletes stand out. Example: Track (100m, 4x100), basketball.">
-        <Input id={id("otherSports")} value={form.otherSports} onChange={(e) => set("otherSports", e.target.value)} invalid={!!errors.otherSports} />
-      </Field>
+      <p className="rounded-md bg-surface-2 px-3.5 py-3 text-sm text-ink">
+        Season stats have their own boxes for your position. <Link href="/athlete/stats" className="font-semibold text-primary-text hover:underline">Enter season stats</Link>
+      </p>
+      <MoreOptional label="Varsity seasons, awards, other sports">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Varsity seasons" htmlFor={id("varsityYears")} error={errors.varsityYears} optional>
+            <Select id={id("varsityYears")} value={form.varsityYears} onChange={(e) => set("varsityYears", e.target.value)} invalid={!!errors.varsityYears}>
+              <option value="">Select</option>
+              {[0, 1, 2, 3, 4].map((n) => <option key={n} value={String(n)}>{n}</option>)}
+            </Select>
+          </Field>
+          <Field label="Other sports" htmlFor={id("otherSports")} error={errors.otherSports} optional hint="Example: Track (100m, 4x100), basketball.">
+            <Input id={id("otherSports")} value={form.otherSports} onChange={(e) => set("otherSports", e.target.value)} invalid={!!errors.otherSports} />
+          </Field>
+          <Field label="Awards and accomplishments" htmlFor={id("awards")} error={errors.awards} optional hint="All-district, team captain, academic all-state…" className="sm:col-span-2">
+            <Textarea id={id("awards")} value={form.awards} onChange={(e) => set("awards", e.target.value)} invalid={!!errors.awards} />
+          </Field>
+          <Field label="Stats in your own words" htmlFor={id("stats")} error={errors.stats} optional hint="Only if your season stats boxes don't cover it." className="sm:col-span-2">
+            <Textarea id={id("stats")} value={form.stats} onChange={(e) => set("stats", e.target.value)} invalid={!!errors.stats} />
+          </Field>
+        </div>
+      </MoreOptional>
     </div>
   );
 }
@@ -149,7 +215,7 @@ export function AcademicFields({ form, set, errors, idPrefix = "ac" }: Props<Aca
     <div className="space-y-4">
       <PrivateNote />
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="GPA" htmlFor={id("gpa")} error={errors.gpa} optional>
+        <Field label="GPA" htmlFor={id("gpa")} error={errors.gpa}>
           <div className="flex gap-2">
             <Input id={id("gpa")} value={form.gpa} onChange={(e) => set("gpa", e.target.value)} inputMode="decimal" className="max-w-[130px]" invalid={!!errors.gpa} />
             <Select aria-label="GPA scale" value={form.gpaScale} onChange={(e) => set("gpaScale", e.target.value)}>
@@ -158,24 +224,28 @@ export function AcademicFields({ form, set, errors, idPrefix = "ac" }: Props<Aca
           </div>
         </Field>
         <Field label="Intended college major" htmlFor={id("intendedMajor")} error={errors.intendedMajor} optional hint={'"Undecided" is a perfectly good answer.'}>
-          <Input id={id("intendedMajor")} value={form.intendedMajor} onChange={(e) => set("intendedMajor", e.target.value)} invalid={!!errors.intendedMajor} />
+          <SelectOrOther id={id("intendedMajor")} value={form.intendedMajor} options={MAJORS} onChange={(v) => set("intendedMajor", v)} />
         </Field>
-        <Field label="SAT score" htmlFor={id("sat")} error={errors.sat} optional hint="If you've taken it.">
-          <Input id={id("sat")} value={form.sat} onChange={(e) => set("sat", e.target.value)} inputMode="numeric" invalid={!!errors.sat} />
-        </Field>
-        <Field label="ACT score" htmlFor={id("act")} error={errors.act} optional hint="If you've taken it.">
-          <Input id={id("act")} value={form.act} onChange={(e) => set("act", e.target.value)} inputMode="numeric" invalid={!!errors.act} />
+        <Field label="Eligibility progress" htmlFor={id("eligibilityStatus")} error={errors.eligibilityStatus} optional hint="See the Eligibility page for the official sites." className="sm:col-span-2">
+          <Select id={id("eligibilityStatus")} value={form.eligibilityStatus} onChange={(e) => set("eligibilityStatus", e.target.value)}>
+            <option value="">Select one</option>
+            {ELIGIBILITY_OPTIONS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+          </Select>
         </Field>
       </div>
-      <Field label="Academic interests" htmlFor={id("academicInterests")} error={errors.academicInterests} optional>
-        <Textarea id={id("academicInterests")} value={form.academicInterests} onChange={(e) => set("academicInterests", e.target.value)} className="min-h-[64px]" invalid={!!errors.academicInterests} />
-      </Field>
-      <Field label="Eligibility progress" htmlFor={id("eligibilityStatus")} error={errors.eligibilityStatus} optional hint="Requirements are set by each governing body. Your coordinator will share the current official sources.">
-        <Select id={id("eligibilityStatus")} value={form.eligibilityStatus} onChange={(e) => set("eligibilityStatus", e.target.value)}>
-          <option value="">Select one</option>
-          {ELIGIBILITY_OPTIONS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
-        </Select>
-      </Field>
+      <MoreOptional label="Test scores, academic interests">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="SAT score" htmlFor={id("sat")} error={errors.sat} optional hint="If you've taken it.">
+            <Input id={id("sat")} value={form.sat} onChange={(e) => set("sat", e.target.value)} inputMode="numeric" invalid={!!errors.sat} />
+          </Field>
+          <Field label="ACT score" htmlFor={id("act")} error={errors.act} optional hint="If you've taken it.">
+            <Input id={id("act")} value={form.act} onChange={(e) => set("act", e.target.value)} inputMode="numeric" invalid={!!errors.act} />
+          </Field>
+          <Field label="Academic interests" htmlFor={id("academicInterests")} error={errors.academicInterests} optional className="sm:col-span-2">
+            <Textarea id={id("academicInterests")} value={form.academicInterests} onChange={(e) => set("academicInterests", e.target.value)} className="min-h-[64px]" invalid={!!errors.academicInterests} />
+          </Field>
+        </div>
+      </MoreOptional>
     </div>
   );
 }
@@ -186,74 +256,95 @@ export function RecruitingFields({ form, set, errors, idPrefix = "r", part = "al
   return (
     <div className="space-y-6">
       {show("links") ? (
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Hudl profile" htmlFor={id("hudlUrl")} error={errors.hudlUrl} optional hint="Example: https://www.hudl.com/profile/…">
-            <Input id={id("hudlUrl")} value={form.hudlUrl} onChange={(e) => set("hudlUrl", e.target.value)} inputMode="url" placeholder="https://www.hudl.com/profile/" invalid={!!errors.hudlUrl} />
-          </Field>
-          <Field label="Highlight film link" htmlFor={id("highlightUrl")} error={errors.highlightUrl} optional hint="Hudl or YouTube link to your best highlight film.">
-            <Input id={id("highlightUrl")} value={form.highlightUrl} onChange={(e) => set("highlightUrl", e.target.value)} inputMode="url" placeholder="https://" invalid={!!errors.highlightUrl} />
-          </Field>
-          <Field label="X (Twitter) handle" htmlFor={id("socialX")} error={errors.socialX} optional hint="Recruiting accounts only.">
-            <Input id={id("socialX")} value={form.socialX} onChange={(e) => set("socialX", e.target.value)} placeholder="@yourname" invalid={!!errors.socialX} />
-          </Field>
-          <Field label="Instagram handle" htmlFor={id("socialInstagram")} error={errors.socialInstagram} optional>
-            <Input id={id("socialInstagram")} value={form.socialInstagram} onChange={(e) => set("socialInstagram", e.target.value)} placeholder="@yourname" invalid={!!errors.socialInstagram} />
-          </Field>
-          <Field label="Other recruiting profile" htmlFor={id("socialOther")} error={errors.socialOther} optional className="sm:col-span-2" hint="Any other profile link you use for recruiting.">
-            <Input id={id("socialOther")} value={form.socialOther} onChange={(e) => set("socialOther", e.target.value)} inputMode="url" placeholder="https://" invalid={!!errors.socialOther} />
-          </Field>
-        </div>
-      ) : null}
-      {show("status") ? (
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Schools already contacted" htmlFor={id("schoolsContacted")} error={errors.schoolsContacted} optional hint="List any programs you've reached out to. Your tracker will organize these in Phase 3.">
-            <Textarea id={id("schoolsContacted")} value={form.schoolsContacted} onChange={(e) => set("schoolsContacted", e.target.value)} invalid={!!errors.schoolsContacted} />
-          </Field>
-          <Field label="Existing recruiting interest" htmlFor={id("existingInterest")} error={errors.existingInterest} optional hint="Camp invites, letters, coach visits or calls.">
-            <Textarea id={id("existingInterest")} value={form.existingInterest} onChange={(e) => set("existingInterest", e.target.value)} invalid={!!errors.existingInterest} />
-          </Field>
-          <Field label="Offers received" htmlFor={id("offers")} error={errors.offers} optional>
-            <Textarea id={id("offers")} value={form.offers} onChange={(e) => set("offers", e.target.value)} className="min-h-[64px]" invalid={!!errors.offers} />
-          </Field>
-          <Field label="Recruiting goals" htmlFor={id("goals")} error={errors.goals} optional hint="What does a great college fit look like for you?">
-            <Textarea id={id("goals")} value={form.goals} onChange={(e) => set("goals", e.target.value)} className="min-h-[64px]" invalid={!!errors.goals} />
-          </Field>
+        <div className="space-y-4">
+          <p className="text-sm text-muted">Film is the first thing coaches look at. One link is enough: your Hudl profile or a highlight video.</p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Hudl profile" htmlFor={id("hudlUrl")} error={errors.hudlUrl} hint="Example: https://www.hudl.com/profile/…">
+              <Input id={id("hudlUrl")} value={form.hudlUrl} onChange={(e) => set("hudlUrl", e.target.value)} inputMode="url" placeholder="https://www.hudl.com/profile/" invalid={!!errors.hudlUrl} />
+            </Field>
+            <Field label="Highlight film link" htmlFor={id("highlightUrl")} error={errors.highlightUrl} hint="Hudl or YouTube link to your best highlight film.">
+              <Input id={id("highlightUrl")} value={form.highlightUrl} onChange={(e) => set("highlightUrl", e.target.value)} inputMode="url" placeholder="https://" invalid={!!errors.highlightUrl} />
+            </Field>
+          </div>
         </div>
       ) : null}
       {show("preferences") ? (
-        <div className="space-y-4">
-          <div>
-            <p className="mb-1.5 text-[0.8125rem] font-semibold text-ink">Preferred college divisions <span className="font-normal text-subtle">Optional</span></p>
-            <ChipGroup<Division>
-              label="Preferred college divisions"
-              options={DIVISIONS.map((d) => ({ id: d.id, label: d.short }))}
-              value={form.preferredDivisions}
-              onChange={(v) => set("preferredDivisions", v)}
-            />
-            <p className="mt-1.5 text-[0.8125rem] text-muted">Choose every level you&apos;d consider. A balanced list usually includes more than one.</p>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Willingness to travel" htmlFor={id("travelPreference")} error={errors.travelPreference} optional>
-              <Select id={id("travelPreference")} value={form.travelPreference} onChange={(e) => set("travelPreference", e.target.value)}>
-                <option value="">Select one</option>
-                {TRAVEL_OPTIONS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
-              </Select>
-            </Field>
-            <Field label="Preferred college locations" htmlFor={id("preferredLocations")} error={errors.preferredLocations} optional hint="States or regions, e.g. Texas, Oklahoma.">
-              <Input id={id("preferredLocations")} value={form.preferredLocations} onChange={(e) => set("preferredLocations", e.target.value)} invalid={!!errors.preferredLocations} />
-            </Field>
-            <Field label="How important is financial aid?" htmlFor={id("aidImportance")} error={errors.aidImportance} optional>
-              <Select id={id("aidImportance")} value={form.aidImportance} onChange={(e) => set("aidImportance", e.target.value)}>
-                <option value="">Select one</option>
-                {AID_OPTIONS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
-              </Select>
-            </Field>
-            <Field label="Other financial considerations" htmlFor={id("financialNotes")} error={errors.financialNotes} optional hint="Private. Only you and your coordinator can see this.">
-              <Input id={id("financialNotes")} value={form.financialNotes} onChange={(e) => set("financialNotes", e.target.value)} invalid={!!errors.financialNotes} />
-            </Field>
-          </div>
+        <div>
+          <p className="mb-1.5 text-[0.8125rem] font-semibold text-ink">Levels you&apos;d play at</p>
+          <ChipGroup<Division>
+            label="Preferred college divisions"
+            options={DIVISIONS.map((d) => ({ id: d.id, label: d.short }))}
+            value={form.preferredDivisions}
+            onChange={(v) => set("preferredDivisions", v)}
+          />
+          <p className="mt-1.5 text-[0.8125rem] text-muted">Pick every level you&apos;d consider. More than one gives you more chances.</p>
         </div>
       ) : null}
+      {show("status") ? (
+        <div>
+          <p className="mb-1.5 text-[0.8125rem] font-semibold text-ink">Your goals <span className="font-normal text-subtle">· optional, pick any</span></p>
+          <ChipGroup<string>
+            label="Recruiting goals"
+            options={GOALS.map((g) => ({ id: g, label: g }))}
+            value={splitGoals(form.goals).filter((g) => GOALS.includes(g))}
+            onChange={(v) => set("goals", [...v, ...splitGoals(form.goals).filter((g) => !GOALS.includes(g))].join("; "))}
+          />
+        </div>
+      ) : null}
+      {show("preferences") ? (
+        <Field label="How far would you go for college?" htmlFor={id("travelPreference")} error={errors.travelPreference} optional>
+          <Select id={id("travelPreference")} value={form.travelPreference} onChange={(e) => set("travelPreference", e.target.value)}>
+            <option value="">Select one</option>
+            {TRAVEL_OPTIONS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+          </Select>
+        </Field>
+      ) : null}
+      <MoreOptional label="Social media, interest so far, money">
+        <div className="space-y-4">
+          {show("links") ? (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="X (Twitter) handle" htmlFor={id("socialX")} error={errors.socialX} optional hint="Recruiting accounts only.">
+                <Input id={id("socialX")} value={form.socialX} onChange={(e) => set("socialX", e.target.value)} placeholder="@yourname" invalid={!!errors.socialX} />
+              </Field>
+              <Field label="Instagram handle" htmlFor={id("socialInstagram")} error={errors.socialInstagram} optional>
+                <Input id={id("socialInstagram")} value={form.socialInstagram} onChange={(e) => set("socialInstagram", e.target.value)} placeholder="@yourname" invalid={!!errors.socialInstagram} />
+              </Field>
+              <Field label="Other recruiting profile" htmlFor={id("socialOther")} error={errors.socialOther} optional className="sm:col-span-2">
+                <Input id={id("socialOther")} value={form.socialOther} onChange={(e) => set("socialOther", e.target.value)} inputMode="url" placeholder="https://" invalid={!!errors.socialOther} />
+              </Field>
+            </div>
+          ) : null}
+          {show("status") ? (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Existing recruiting interest" htmlFor={id("existingInterest")} error={errors.existingInterest} optional hint="Camp invites, letters, coach visits or calls.">
+                <Textarea id={id("existingInterest")} value={form.existingInterest} onChange={(e) => set("existingInterest", e.target.value)} invalid={!!errors.existingInterest} />
+              </Field>
+              <Field label="Offers received" htmlFor={id("offers")} error={errors.offers} optional>
+                <Textarea id={id("offers")} value={form.offers} onChange={(e) => set("offers", e.target.value)} invalid={!!errors.offers} />
+              </Field>
+              <Field label="Schools already contacted" htmlFor={id("schoolsContacted")} error={errors.schoolsContacted} optional hint="Better: add them on your Schools tab so the app tracks follow-ups." className="sm:col-span-2">
+                <Textarea id={id("schoolsContacted")} value={form.schoolsContacted} onChange={(e) => set("schoolsContacted", e.target.value)} className="min-h-[64px]" invalid={!!errors.schoolsContacted} />
+              </Field>
+            </div>
+          ) : null}
+          {show("preferences") ? (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="States or regions you like" htmlFor={id("preferredLocations")} error={errors.preferredLocations} optional hint="e.g. Texas, Oklahoma.">
+                <Input id={id("preferredLocations")} value={form.preferredLocations} onChange={(e) => set("preferredLocations", e.target.value)} invalid={!!errors.preferredLocations} />
+              </Field>
+              <Field label="How important is financial aid?" htmlFor={id("aidImportance")} error={errors.aidImportance} optional>
+                <Select id={id("aidImportance")} value={form.aidImportance} onChange={(e) => set("aidImportance", e.target.value)}>
+                  <option value="">Select one</option>
+                  {AID_OPTIONS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+                </Select>
+              </Field>
+              <Field label="Other financial considerations" htmlFor={id("financialNotes")} error={errors.financialNotes} optional hint="Private. Only you and your coordinator can see this." className="sm:col-span-2">
+                <Input id={id("financialNotes")} value={form.financialNotes} onChange={(e) => set("financialNotes", e.target.value)} invalid={!!errors.financialNotes} />
+              </Field>
+            </div>
+          ) : null}
+        </div>
+      </MoreOptional>
     </div>
   );
 }
