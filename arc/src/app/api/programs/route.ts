@@ -6,6 +6,21 @@ import { AppError } from "@/lib/errors";
 import { programSchema } from "@/program/schema";
 import { EXERCISE_MAP } from "@/program/exercises";
 import { buildArcSeason, SEASON_START } from "@/program/arc-season";
+import { buildTemplate, planTemplate } from "@/program/templates";
+import { loadUser } from "@/lib/context";
+import { todayIn } from "@/lib/dates";
+import { readSettings } from "@/lib/settings";
+import type { Db } from "@/lib/db";
+
+const ISO = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+/** When a program with an event date becomes active, the countdown follows it. */
+async function syncEvent(d: Db, userId: string, def: { raceDate?: string; raceName?: string; name: string }) {
+  if (!def.raceDate) return;
+  const u = await d.one<{ settings: any }>("select settings from users where id = $1", [userId]);
+  const s = { ...readSettings(u?.settings), raceDate: def.raceDate, raceName: def.raceName ? `${def.raceName}: ${def.name}` : def.name };
+  await d.query("update users set settings = settings || $2::jsonb where id = $1", [userId, JSON.stringify({ raceDate: s.raceDate, raceName: s.raceName })]);
+}
 
 const schema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("import"), json: z.string().max(3_000_000), startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }),
@@ -16,6 +31,8 @@ const schema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("rename"), id: z.string().uuid(), name: z.string().trim().min(1).max(120) }),
   z.object({ action: z.literal("delete"), id: z.string().uuid() }),
   z.object({ action: z.literal("reload_season") }),
+  z.object({ action: z.literal("template_preview"), template: z.enum(["athlete", "shred", "pilates", "arc-season"]), startDate: ISO.optional(), eventDate: ISO.optional() }),
+  z.object({ action: z.literal("template"), template: z.enum(["athlete", "shred", "pilates", "arc-season"]), startDate: ISO.optional(), eventDate: ISO.optional(), activate: z.boolean().optional() }),
 ]);
 
 export const GET = route(async (_req, userId) =>
@@ -35,6 +52,23 @@ export const POST = route(async (req, userId) => {
     if (unknown.size) throw new AppError("invalid", `Unknown exercises: ${[...unknown].slice(0, 6).join(", ")}. Add them as custom exercises first, or use library ids.`);
     const row = await db.one<{ id: string }>("insert into programs (user_id, name, kind, status, start_date, definition) values ($1,$2,$3,'draft',$4,$5) returning id", [userId, r.data.name, r.data.kind, i.startDate ?? null, JSON.stringify(r.data)]);
     return { ok: true, id: row!.id };
+  }
+  if (i.action === "template_preview" || i.action === "template") {
+    const user = await loadUser(userId);
+    const plan = planTemplate(i.template, todayIn(user?.timezone ?? "America/Chicago"), { startDate: i.startDate, eventDate: i.eventDate });
+    if (!plan.ok) throw new AppError("invalid", plan.message);
+    if (i.action === "template_preview") return { ok: true, plan };
+    const def = buildTemplate(i.template, plan.weeks, plan.eventDate);
+    const id = await tx(async (d) => {
+      if (i.activate) await d.query("update programs set status = 'draft', updated_at = now() where user_id = $1 and status = 'active'", [userId]);
+      const row = await d.one<{ id: string }>(
+        "insert into programs (user_id, name, kind, status, start_date, definition) values ($1,$2,$3,$4,$5,$6) returning id",
+        [userId, def.name, def.kind, i.activate ? "active" : "draft", plan.startDate, JSON.stringify(def)],
+      );
+      if (i.activate) await syncEvent(d, userId, def);
+      return row!.id;
+    });
+    return { ok: true, id, plan };
   }
   if (i.action === "reload_season") {
     const def = buildArcSeason();
@@ -60,6 +94,7 @@ export const POST = route(async (req, userId) => {
       case "activate":
         await d.query("update programs set status = 'draft', updated_at = now() where user_id = $1 and status = 'active'", [userId]);
         await d.query("update programs set status = 'active', start_date = $3, updated_at = now() where id = $1 and user_id = $2", [p.id, userId, i.startDate]);
+        await syncEvent(d, userId, p.definition);
         return { ok: true };
       case "rename":
         await d.query("update programs set name = $3, definition = jsonb_set(definition, '{name}', to_jsonb($3::text)), updated_at = now() where id = $1 and user_id = $2", [p.id, userId, i.name]);

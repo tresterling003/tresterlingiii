@@ -102,9 +102,9 @@ export default async function Today() {
           </div>
         ) : (
           <div className="relative overflow-hidden rounded-xl3 p-6 bg-surface border border-line stripes">
-            <div className="eyebrow">{notStarted ? "Prologue starts" : "Rest day"}</div>
+            <div className="eyebrow">{notStarted ? `${def.name} starts` : "Rest day"}</div>
             <h2 className="display text-[54px] mt-2">{notStarted ? `In ${diffDays(program.start_date!, today)} day${diffDays(program.start_date!, today) === 1 ? "" : "s"}` : "Recover"}</h2>
-            <p className="text-muted text-sm mt-2">{notStarted ? "Keep the 20-minute walk and the water going until Monday." : "Walk, hydrate, protein. Recovery is part of the plan."}</p>
+            <p className="text-muted text-sm mt-2">{notStarted ? "Keep walking 20 minutes a day and hitting your water until it starts." : "Walk, hydrate, protein. Recovery is part of the plan."}</p>
             {next && (
               <Link href={`/workout/${next.key}`} className="mt-5 flex items-center justify-between rounded-2xl bg-raised px-4 py-3 pressable">
                 <div>
@@ -128,7 +128,7 @@ export default async function Today() {
               <div className="eyebrow !text-[9px]">Ready</div>
             </Ring>
           </div>
-          <Stat value={daysToRace !== null && daysToRace >= 0 ? daysToRace : "–"} label="Days to race" />
+          <Stat value={daysToRace !== null && daysToRace >= 0 ? daysToRace : "–"} label="Days to go" />
         </div>
         <p className="text-xs text-muted text-center mt-2">{ready.label}: {ready.advice}</p>
       </div>

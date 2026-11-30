@@ -286,6 +286,36 @@ function assert(cond, msg) { if (!cond) throw new Error("FAILED: " + msg); }
   await page.waitForSelector("text=HYROX Center");
   ok("More menu and Apple Health guide render");
 
+  // 12b. Program templates with event-date fitting
+  const tooSoon = await api("/api/programs", "POST", { action: "template_preview", template: "athlete", eventDate: addDays(today, 20) });
+  assert(tooSoon.status === 400 && /at least 10 weeks/.test(tooSoon.json.message), "athlete refuses an event 3 weeks away");
+  const comp = addDays(today, 7 * 14 + 5);
+  const prev = await api("/api/programs", "POST", { action: "template_preview", template: "athlete", eventDate: comp });
+  assert(prev.status === 200 && prev.json.plan.weeks >= 10 && prev.json.plan.weeks <= 20, "athlete fits a 14-15 week event");
+  await page.goto("/programs");
+  await page.click("text=ARC Shredded: Beach Body");
+  await page.click("text=Save for later");
+  await page.waitForSelector("text=Your programs");
+  await page.click("text=Reformer Pilates: 8 Weeks");
+  await page.waitForSelector("text=Start this program");
+  await shot("15-templates");
+  page.once("dialog", (d) => d.accept());
+  await page.click("text=Start this program");
+  await page.waitForURL(/\/plan/);
+  await page.waitForSelector("text=Foundation");
+  ok("program library: Pilates started from the picker, Shredded saved, Athlete refuses a too-short event and fits a real one");
+  const ath = await api("/api/programs", "POST", { action: "template", template: "athlete", eventDate: comp, activate: true });
+  assert(ath.status === 200, "athlete program started with an event date");
+  await page.goto("/");
+  const days = await page.textContent("main");
+  assert(days.includes("Days to go"), "countdown shown");
+  const st = await api("/api/settings", "PATCH", {});
+  assert(st.json.settings.raceDate === comp, "countdown follows the competition date");
+  await page.goto("/workout/w01d0");
+  await page.waitForSelector("text=Benchmark: Strength");
+  ok("athlete program active with its competition date driving the countdown; workouts render");
+  await api("/api/programs", "POST", { action: "activate", id: pid, startDate: addDays(today, -2) });
+
   // 13. Export + logout + login
   const exportAll = await api("/api/export");
   assert(exportAll.status === 200 && exportAll.json.sets.length > 5, "data export includes sets");
