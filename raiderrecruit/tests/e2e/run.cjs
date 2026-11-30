@@ -44,7 +44,7 @@ async function signIn(page, account) {
 }
 
 const ATHLETE_PAGES = ["/athlete", "/athlete/roadmap", "/athlete/tracker", "/athlete/email", "/athlete/me", "/athlete/profile", "/athlete/notifications", "/athlete/settings", "/athlete/colleges", "/athlete/highlights", "/athlete/camps", "/athlete/calendar", "/athlete/eligibility", "/athlete/resources", "/athlete/social"];
-const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipeline", "/coordinator/assignments", "/coordinator/announcements", "/coordinator/notifications", "/coordinator/colleges", "/coordinator/email", "/coordinator/highlights", "/coordinator/camps", "/coordinator/resources", "/coordinator/reports", "/coordinator/settings"];
+const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipeline", "/coordinator/assignments", "/coordinator/announcements", "/coordinator/notifications", "/coordinator/colleges", "/coordinator/email", "/coordinator/highlights", "/coordinator/camps", "/coordinator/resources", "/coordinator/reports", "/coordinator/settings", "/coordinator/outreach"];
 
 (async () => {
   const browser = await chromium.launch();
@@ -749,6 +749,73 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
     });
     await ctx.close();
   }
+
+  // ---- Coach sends players to colleges ---------------------------------------------------
+  {
+    const { ctx, page } = await fresh(browser, { acceptDownloads: true });
+    await signIn(page, "coordinator");
+
+    await test("send to colleges: recommend a player to the schools on his list", async () => {
+      await page.goto(`${BASE}/coordinator/athletes/a_demo_marcus`);
+      await page.getByTestId("recommend-player").click();
+      await page.waitForURL(/\/coordinator\/outreach\?player=/);
+      await page.getByTestId("select-all-colleges").click();
+      await page.getByTestId("trait-leader").click();
+      const subject = await page.getByTestId("outreach-subject").innerText();
+      assert(/^Coach rec: Marcus Reed \| \d{4} WR/.test(subject), `subject: ${subject}`);
+      const body = await page.getByTestId("outreach-body").innerText();
+      assert(body.includes("I want to put Marcus Reed on your radar") && body.includes("a leader in our locker room"), "recommendation written from the coach");
+      const bcc = await page.getByTestId("open-bcc").getAttribute("href");
+      assert(bcc.startsWith("mailto:?bcc=") && bcc.includes("%40"), "one BCC email to every coach");
+      assert((await page.getByTestId("outreach-emails").locator("li").count()) > 1, "one email per college too");
+      await page.getByTestId("log-outreach").click();
+      await page.getByTestId("outreach-history").getByText(/Recommended: Marcus Reed/).waitFor();
+    });
+
+    await test("send to colleges: prospect list with an Excel sheet", async () => {
+      await page.getByTestId("kind-prospects").click();
+      await page.getByTestId("select-shown-players").click();
+      await page.getByTestId("select-all-colleges").click();
+      const [dl] = await Promise.all([page.waitForEvent("download"), page.getByTestId("download-sheet").click()]);
+      assert(dl.suggestedFilename().endsWith(".xlsx"), dl.suggestedFilename());
+      const buf = require("fs").readFileSync(await dl.path());
+      assert(buf[0] === 0x50 && buf[1] === 0x4b && buf.includes("xl/worksheets/sheet1.xml"), "a real .xlsx file");
+      const subject = await page.getByTestId("outreach-subject").innerText();
+      assert(/prospects \| .+ \| 24 players$/.test(subject), `subject: ${subject}`);
+      await page.getByTestId("log-outreach").click();
+      await page.getByTestId("outreach-history").getByText(/Prospect list/).waitFor();
+    });
+
+    await test("send to colleges: the player is told where their info went", async () => {
+      await signIn(page, "athlete");
+      await page.goto(`${BASE}/athlete/notifications`);
+      await page.getByText(/Coach recommended you to/).first().waitFor();
+      await page.getByText(/Coach sent your profile to/).first().waitFor();
+    });
+    await ctx.close();
+  }
+
+  // ---- Add to Home Screen walkthrough --------------------------------------------------
+  await test("home screen walkthrough: shows on a phone's first visit, Skip remembers, Me brings it back", async () => {
+    const { devices } = require("playwright");
+    const { ctx, page } = await fresh(browser, { ...devices["iPhone 13"] });
+    await page.goto(`${BASE}/`);
+    await page.getByTestId("install-prompt").waitFor();
+    await page.getByTestId("install-steps-ios").getByText("Add to Home Screen").waitFor();
+    await page.getByTestId("install-skip").click();
+    await page.reload();
+    await page.waitForTimeout(1500);
+    assert((await page.getByTestId("install-prompt").count()) === 0, "skipped stays skipped");
+    await signIn(page, "athlete");
+    await page.goto(`${BASE}/athlete/me`);
+    await page.getByRole("button", { name: "Add to Home Screen" }).click();
+    await page.getByTestId("install-prompt").waitFor();
+    await ctx.close();
+    const android = await fresh(browser, { ...devices["Pixel 7"] });
+    await android.page.goto(`${BASE}/`);
+    await android.page.getByTestId("install-steps-android").waitFor();
+    await android.ctx.close();
+  });
 
   // ---- Mobile --------------------------------------------------------------------------
   await test("mobile: five tabs and no horizontal overflow", async () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Eye, Lock, ShieldCheck, UserX } from "lucide-react";
+import { ArrowLeft, Eye, Lock, ShieldCheck, Star, UserX } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { NextActionList } from "@/components/dashboard/next-actions";
@@ -90,7 +90,10 @@ export function AthleteDetail({ athleteId }: { athleteId: string }) {
 
       <div className="mb-5 space-y-3">
         <InviteLinkFor u={state.users.find((u) => u.id === athlete.userId)} />
-        {can(user, "roster.manage") ? <RemovePlayer athleteId={athlete.id} name={name} /> : null}
+        <div className="flex flex-wrap items-center gap-2">
+          {can(user, "program.publish") ? <ButtonLink href={`/coordinator/outreach?player=${athlete.id}`} size="sm" data-testid="recommend-player"><Star aria-hidden />Recommend to colleges</ButtonLink> : null}
+          {can(user, "roster.manage") ? <RemovePlayer athleteId={athlete.id} name={name} /> : null}
+        </div>
       </div>
 
       <div className="mb-5 flex items-start gap-2.5 rounded-md border border-line bg-surface px-3.5 py-3 text-[0.8125rem] text-muted shadow-1">

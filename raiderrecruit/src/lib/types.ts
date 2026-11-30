@@ -327,6 +327,18 @@ export interface FilmReview {
   ready?: "ready" | "not_yet";
 }
 
+/** A coach's email to college coaches about players (a recommendation or the prospect list). */
+export interface CollegeOutreach {
+  id: string;
+  kind: "recommend" | "prospects";
+  athleteIds: string[];
+  recipients: { school: string; coachName: string; email: string }[];
+  subject: string;
+  sentAt: string;
+  /** Coach's display name. */
+  sentBy: string;
+}
+
 export interface ProgramInfo {
   name: string;
   /** Coordinators only. */
@@ -386,6 +398,8 @@ export interface DemoState {
   resources: Resource[];
   filmReviews: FilmReview[];
   campRsvps: CampRsvp[];
+  /** Coach-to-college emails (coordinators only). */
+  collegeOutreach: CollegeOutreach[];
   /** Live mode: the program's name (and join codes for coordinators). */
   program?: ProgramInfo;
 }

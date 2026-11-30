@@ -84,7 +84,7 @@ function emptySignedOut(): DemoState {
     version: 4, seededAt: new Date().toISOString(), users: [], athletes: [], contacts: [], notifications: [], announcements: [], deadlines: [],
     assignments: [], camps: [], weeklyGoals: [], roadmapProgress: {}, activity: [], audit: [], emails: [],
     emailSettings: { approval: "introductions", batchLimit: 10, dailyLimit: 15, followUpDays: 14, sendingEnabled: false },
-    templateOverrides: {}, accounts: [], colleges: [], resources: [], filmReviews: [], campRsvps: [],
+    templateOverrides: {}, accounts: [], colleges: [], resources: [], filmReviews: [], campRsvps: [], collegeOutreach: [],
   };
 }
 

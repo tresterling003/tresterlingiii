@@ -214,3 +214,21 @@ Feedback from the first real use: players finished their checklist and didn't kn
 ### Tested
 - `npm test`: 114/114 (6 new). `npm run test:e2e`: 45/45 (email reasons rewritten for chips; new social caption test). `npm run test:e2e:live`: 11/11.
 
+## 2026-11-30 — Coaches send to colleges; Raiders logo; home screen walkthrough
+
+### Built
+- **Send to Colleges** (coach menu, and "Recommend to colleges" on each player). Two kinds:
+  - *Recommend a player*: written from the coach ("I want to put … on your radar"), with size, verified numbers, stats, strengths picked from chips (coachable, leader, hard worker…), an optional line, film link, and GPA only if the coach chooses. Goes to each school's position coach for that player.
+  - *Prospect list*: several players with a short list in the email and an **Excel prospect sheet** to attach. Goes to each school's recruiting coordinator.
+  - Colleges come from the College Database plus the schools already on the players' own lists. The coach can switch which staff member gets it.
+  - Send as one BCC email to every coach, or one email per coach with their name. "I sent it" logs it and tells each player which colleges got their info.
+- **Excel sheet without a library**: a small .xlsx writer (`src/lib/xlsx.ts`) with a title row, a frozen bold header, column widths and clickable film links. Checked by opening the output with openpyxl.
+- Coach ranking moved to `src/lib/schools/rank.ts` (no HTML parser) so it runs in the browser.
+- **Raiders logo** (supplied by the program) is the app icon: iPhone home screen (`apple-icon.png`), Android/manifest icons (regular and maskable), favicon, and the mark next to "RaiderRecruit". The Vercel app now has a web app manifest. The GitHub Pages copy uses the same icons.
+- **Add to Home Screen walkthrough**: on a phone's first visit in a browser, step-by-step instructions for iPhone (Share → Add to Home Screen → Add), Android (Install button when the browser offers it, otherwise ⋮ → Add to Home screen), and in-app browsers like Instagram (open in Safari first). Skip is remembered; Me and Settings can show it again. Never shown once the app is on the home screen.
+
+### Tested
+- `npm test`: 121/121 (new: coach picking, recommendation and prospect emails, BCC link, prospect sheet; live: logging is coach-only and notifies the player).
+- `npm run test:e2e`: 49/49 (new: recommend flow, prospect list with a real .xlsx download, player notified, home screen walkthrough on iPhone and Android). `npm run test:e2e:live`: 11/11.
+- Visual review: walkthrough on iPhone (dark), header logo, Send to Colleges on desktop.
+

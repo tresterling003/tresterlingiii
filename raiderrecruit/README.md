@@ -11,7 +11,7 @@ Free for every athlete and family — no subscriptions, ads, premium tiers or pa
 
 **Live app:** https://raiderrecruit.vercel.app (Vercel, deployed from `main`; includes the school lookup).
 **Also on GitHub Pages:** https://tresterling003.github.io/tresterlingiii/raiderrecruit/play/ (static copy; its school lookups call the Vercel deployment).
-On a phone, open either one and choose **Add to Home Screen** to install it like an app.
+On a phone, the app walks people through adding it to the home screen the first time they open the link (Raiders logo icon).
 
 ---
 
@@ -86,6 +86,7 @@ Everything a coordinator posts reaches the right players right away (in their Pl
 - **Highlight Reviews:** players send film; you answer what's working, what to fix next, and whether it's ready to send.
 - **Camps:** post camps with the official registration link; players mark Interested / Registered / Not going; you see who's going. Costs are paid to the camp, never through the app.
 - **Resources:** links for players and families (starts with the NCAA Eligibility Center, NAIA, NJCAA and FAFSA).
+- **Send to Colleges:** recommend a player to many colleges at once, or send the prospect list with an Excel prospect sheet. One BCC email or one per coach, from your own email. Players are told where their info went.
 - **Reports and Pipeline:** every player in one sortable table, program totals, relationships by class and stage, export.
 
 Players also get **Camps**, **Highlight Lab**, **Calendar** (assignments, deadlines, camps and follow-ups by date), **Eligibility**, **Resources** and **College Finder** under **Me → More**.

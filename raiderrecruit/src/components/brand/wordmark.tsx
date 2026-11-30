@@ -1,20 +1,14 @@
 import { branding } from "@/config/branding";
 import { cn } from "@/lib/utils";
+import raiderMark from "@/assets/raider-mark.png";
 
-/**
- * TEMPORARY RaiderRecruit wordmark. This is not an official Sunnyvale High
- * School logo. Replace by setting `branding.logoSrc` once approved artwork
- * is available.
- */
+/** The Raiders logo on a white tile (the same art as the app icon), supplied by the program. */
+const MARK_SRC: string = typeof raiderMark === "string" ? raiderMark : (raiderMark as { src: string }).src;
+
 export function BrandMark({ size = 28, className }: { size?: number; className?: string }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden className={cn("shrink-0", className)}>
-      <rect width="32" height="32" rx="6" fill="#2149d1" />
-      <rect x="0.5" y="0.5" width="31" height="31" rx="5.5" fill="none" stroke="#ffffff" strokeOpacity="0.14" />
-      <path d="M8 21.5 16 14l8 7.5" fill="none" stroke="#ffffff" strokeWidth="3.2" strokeLinecap="square" />
-      <path d="M8 14.5 16 7l8 7.5" fill="none" stroke="#c7d5fb" strokeWidth="3.2" strokeLinecap="square" />
-      <rect x="8" y="24" width="16" height="2.6" fill="#ffffff" fillOpacity="0.55" />
-    </svg>
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={MARK_SRC} width={size} height={size} alt="" aria-hidden className={cn("shrink-0 rounded-[22%] bg-white object-contain", className)} />
   );
 }
 

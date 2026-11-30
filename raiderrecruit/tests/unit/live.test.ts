@@ -175,6 +175,16 @@ describe("live mode", () => {
     expect(mine.colleges.map((x) => x.name)).toEqual(["Sample State University"]);
   });
 
+  it("coach college outreach is logged, tells the player, and stays coach-only", async () => {
+    const input = { kind: "recommend", athleteIds: [player.user.athleteId], recipients: [{ school: "Sample State University", coachName: "Jo Coach", email: "jo@sample.example" }], subject: "Coach rec: Marcus Reed" };
+    expect((await run(player, "logCollegeOutreach", input)).ok).toBe(false);
+    expect((await run(coach, "logCollegeOutreach", input)).ok).toBe(true);
+    const mine = await loadState(player);
+    expect(mine.notifications.some((n) => n.title === "Coach recommended you to Sample State University")).toBe(true);
+    expect(mine.collegeOutreach).toHaveLength(0);
+    expect((await loadState(coach)).collegeOutreach[0]?.recipients[0]?.school).toBe("Sample State University");
+  });
+
   it("every write bumps the program version; old notifications get pruned", async () => {
     const v1 = await programRev(programId);
     await run(player, "markAllNotificationsRead");

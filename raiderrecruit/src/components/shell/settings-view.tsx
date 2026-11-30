@@ -1,6 +1,6 @@
 "use client";
 
-import { Database, FlaskConical, History, LogOut, Monitor, Moon, Palette, RotateCcw, ShieldCheck, Sun } from "lucide-react";
+import { Database, FlaskConical, History, LogOut, Monitor, Moon, Palette, RotateCcw, ShieldCheck, Smartphone, Sun } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { BrandMark, Wordmark } from "@/components/brand/wordmark";
@@ -15,6 +15,7 @@ import { branding } from "@/config/branding";
 import { resetDemo } from "@/lib/data/actions";
 import { changePassword, deleteAccount } from "@/lib/data/accounts";
 import { useAppMode, useDemoSession } from "@/lib/demo/use-store";
+import { openInstallHelp } from "./install-prompt";
 import { liveChangePassword, liveDeleteAccount } from "@/lib/live/client";
 import { logOutEverywhere } from "@/lib/live/session-actions";
 import { Field, Input } from "@/components/ui/form";
@@ -59,6 +60,13 @@ export function SettingsView() {
         </Panel>
 
         <AccountPanel />
+
+        <Panel>
+          <PanelHeader title="Home screen app" description="Open RaiderRecruit from an icon instead of a link." />
+          <PanelBody>
+            <Button variant="secondary" onClick={openInstallHelp} data-testid="install-help"><Smartphone aria-hidden />Show me how</Button>
+          </PanelBody>
+        </Panel>
 
         <Panel>
           <PanelHeader title="Notification preferences" description="Choose how you'll be reminded." />

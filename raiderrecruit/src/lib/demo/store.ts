@@ -34,6 +34,7 @@ function migrate(parsed: DemoState): DemoState | null {
   if (next.version === 1) next = { ...next, version: 2, emails: [], emailSettings: { ...DEFAULT_EMAIL_SETTINGS }, templateOverrides: {} };
   if (next.version === 2) next = { ...next, version: 3, accounts: [] };
   if (next.version === 3) next = { ...next, version: 4, colleges: [], resources: starterResources(new Date().toISOString()), filmReviews: [], campRsvps: [] };
+  if (next.version === 4) next = { ...next, version: 5, collegeOutreach: [] };
   return next.version === DEMO_VERSION ? next : null;
 }
 

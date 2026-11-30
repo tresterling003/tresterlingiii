@@ -1,12 +1,13 @@
 "use client";
 
-import { Bell, ChevronRight, LogOut, Settings, UserRound } from "lucide-react";
+import { Bell, ChevronRight, LogOut, Settings, Smartphone, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ProgressRing } from "@/components/ui/progress";
 import { useAthleteConsole } from "@/components/shell/console";
 import { useMyNotifications } from "@/components/shell/notifications";
 import { ATHLETE_MORE } from "@/config/navigation";
+import { openInstallHelp } from "@/components/shell/install-prompt";
 import { logOutEverywhere } from "@/lib/live/session-actions";
 import { formatHeight, positionLabel } from "@/lib/domain";
 import { profileCompletion } from "@/lib/logic/completion";
@@ -60,6 +61,7 @@ export function MeView() {
         <Row href="/athlete/profile" icon={<UserRound />} title="Edit profile" right={<ChevronRight className="size-5 text-subtle" aria-hidden />} />
         <Row href="/athlete/notifications" icon={<Bell />} title="Notifications" right={unread ? <span className="rounded-full bg-danger px-2 text-sm font-bold text-white">{unread}</span> : <ChevronRight className="size-5 text-subtle" aria-hidden />} />
         <Row href="/athlete/settings" icon={<Settings />} title="Settings" right={<ChevronRight className="size-5 text-subtle" aria-hidden />} />
+        <Row onClick={openInstallHelp} icon={<Smartphone />} title="Add to Home Screen" right={<ChevronRight className="size-5 text-subtle" aria-hidden />} />
         <Row onClick={async () => { await logOutEverywhere(); router.push("/"); }} icon={<LogOut />} title="Log out" />
       </div>
 
