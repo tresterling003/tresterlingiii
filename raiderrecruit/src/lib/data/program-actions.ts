@@ -14,7 +14,7 @@ import { athleteGrade } from "@/lib/logic/stage";
 import { cleanSchoolName } from "@/lib/logic/tracker";
 import { liveAction } from "@/lib/live/sync";
 import type {
-  AppNotification, Assignment, Athlete, Camp, CampRsvp, CollegeEntry, DemoState, DemoUser, Division, FilmReview, GradeLevel,
+  AppNotification, Assignment, Athlete, Camp, CampRsvp, CollegeEntry, CollegeOutreach, DemoState, DemoUser, Division, FilmReview, GradeLevel,
   NotificationCategory, PositionCode, Resource, ResourceCategory, StaffContact,
 } from "@/lib/types";
 import { secureToken, uid } from "@/lib/utils";
@@ -460,7 +460,50 @@ export const removeResource = liveAction("removeResource", removeResourceImpl);
 export const addCamp = liveAction("addCamp", addCampImpl);
 export const updateCamp = liveAction("updateCamp", updateCampImpl);
 export const removeCamp = liveAction("removeCamp", removeCampImpl);
+// ---------------------------------------------------------------------------
+// Coach emails to colleges (recommendations and the prospect list)
+// ---------------------------------------------------------------------------
+
+export interface CollegeOutreachInput {
+  kind: "recommend" | "prospects";
+  athleteIds: string[];
+  recipients: { school: string; coachName: string; email: string }[];
+  subject: string;
+}
+
+/** Log what the coach sent (from their own email) and tell each player who it went to. */
+function logCollegeOutreachImpl(actorId: string, input: CollegeOutreachInput): { ok: true; id: string } | { ok: false; error: string } {
+  const s = getState();
+  const me = user(s, actorId);
+  if (!can(me, "program.publish")) return DENIED;
+  const ids = [...new Set(Array.isArray(input.athleteIds) ? input.athleteIds : [])].filter((id) => s.athletes.some((a) => a.id === id)).slice(0, 300);
+  if (!ids.length) return { ok: false, error: "Pick at least one player." };
+  const recipients = (Array.isArray(input.recipients) ? input.recipients : []).slice(0, 500)
+    .map((r) => ({ school: clean(r?.school, 120), coachName: clean(r?.coachName, 80), email: clean(r?.email, 254).toLowerCase() }))
+    .filter((r) => r.school);
+  if (!recipients.length) return { ok: false, error: "Pick at least one college." };
+  const kind = input.kind === "recommend" ? "recommend" : "prospects";
+  const id = uid("co");
+  const now = new Date().toISOString();
+  const schools = [...new Set(recipients.map((r) => r.school))];
+  const n = schools.length;
+  const where = n === 1 ? schools[0]! : `${n} colleges`;
+  const list = schools.slice(0, 4).join(", ") + (n > 4 ? ` and ${n - 4} more` : "");
+  const record: CollegeOutreach = { id, kind, athleteIds: ids, recipients, subject: clean(input.subject, 200), sentAt: now, sentBy: me!.displayName };
+  updateState((st) => audit(notifyMany(
+    { ...st, collegeOutreach: [record, ...st.collegeOutreach] },
+    audienceUsers(st, null, ids),
+    {
+      title: kind === "recommend" ? `Coach recommended you to ${where}` : `Coach sent your profile to ${where}`,
+      body: `${list}. Keep your film and stats current, and write back fast when a coach reaches out.`,
+      category: "announcement", priority: "high", href: "/athlete/tracker", sentBy: me!.displayName,
+    },
+  ), actorId, "college.outreach", `${kind === "recommend" ? "Recommendation" : "Prospect list"} → ${n} college${n === 1 ? "" : "s"} (${ids.length} player${ids.length === 1 ? "" : "s"})`));
+  return { ok: true, id };
+}
+
 export const setCampRsvp = liveAction("setCampRsvp", setCampRsvpImpl);
+export const logCollegeOutreach = liveAction("logCollegeOutreach", logCollegeOutreachImpl);
 export const requestFilmReview = liveAction("requestFilmReview", requestFilmReviewImpl);
 export const cancelFilmReview = liveAction("cancelFilmReview", cancelFilmReviewImpl);
 export const reviewFilm = liveAction("reviewFilm", reviewFilmImpl);

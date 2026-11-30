@@ -66,13 +66,14 @@ export const COORDINATOR_NAV: NavGroup[] = [
     items: [
       { href: "/coordinator/assignments", label: "Assignments", icon: ClipboardList, status: "live", phase: 2 },
       { href: "/coordinator/announcements", label: "Announcements", icon: Megaphone, status: "live", phase: 4 },
-      { href: "/coordinator/notifications", label: "Notification Center", icon: Send, status: "live", phase: 4 },
+      { href: "/coordinator/notifications", label: "Notification Center", icon: Bell, status: "live", phase: 4 },
     ],
   },
   {
     label: "Recruiting Data",
     items: [
       { href: "/coordinator/colleges", label: "College Database", icon: Database, status: "live", phase: 5 },
+      { href: "/coordinator/outreach", label: "Send to Colleges", icon: Send, status: "live", phase: 6 },
       { href: "/coordinator/email", label: "Email Management", icon: MailCheck, status: "live", phase: 6 },
       { href: "/coordinator/highlights", label: "Highlight Reviews", icon: Clapperboard, status: "live", phase: 7 },
       { href: "/coordinator/camps", label: "Camps", icon: Tent, status: "live", phase: 8 },

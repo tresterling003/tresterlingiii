@@ -9,6 +9,7 @@ import { createRoot } from "react-dom/client";
 import LoginPage from "@/app/page";
 import NotFound from "@/app/not-found";
 import { ToastProvider } from "@/components/ui/toast";
+import { InstallPrompt } from "@/components/shell/install-prompt";
 import { AthleteConsoleLayout, AthleteFocusLayout, CoordinatorConsoleLayout } from "@/components/shell/consoles";
 import { AthleteDetail } from "@/components/admin/athlete-detail";
 import AthleteHome from "@/app/athlete/page";
@@ -78,6 +79,7 @@ createRoot(document.getElementById("root")!).render(
     </a>
     <ToastProvider>
       <App />
+      <InstallPrompt />
     </ToastProvider>
   </StrictMode>,
 );

@@ -3,6 +3,7 @@ import "@fontsource-variable/inter";
 import "@fontsource/barlow-condensed/600.css";
 import "@fontsource/barlow-condensed/700.css";
 import "./globals.css";
+import { InstallPrompt } from "@/components/shell/install-prompt";
 import { LiveBoot } from "@/components/shell/live-boot";
 import { ToastProvider } from "@/components/ui/toast";
 import { branding } from "@/config/branding";
@@ -14,6 +15,8 @@ export const metadata: Metadata = {
   applicationName: branding.appName,
   // Student-facing tool: keep it out of search engines.
   robots: { index: false, follow: false },
+  // Home screen app on iPhone (icon comes from src/app/apple-icon.png).
+  appleWebApp: { capable: true, title: branding.appName, statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {
@@ -39,6 +42,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <ToastProvider>
           <LiveBoot />
           {children}
+          <InstallPrompt />
         </ToastProvider>
       </body>
     </html>

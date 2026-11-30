@@ -2,7 +2,7 @@
 
 Statuses: **Planned** · **In Development** · **Implemented** · **Tested** · **Blocked**
 
-**Tested** means verified by an automated test that passed (most recently 2026-11-30: 114 unit, 45 demo e2e, 11 live e2e) — earliest rows on 2026-11-28 (Email Center rows: same day, later build) (unit = Vitest, e2e = Playwright browser test, db = PGlite RLS check). Visual review against screenshots is noted separately and doesn't count as Tested by itself. Everything runs in demo mode with fictional data.
+**Tested** means verified by an automated test that passed (most recently 2026-11-30: 121 unit, 49 demo e2e, 11 live e2e) — earliest rows on 2026-11-28 (Email Center rows: same day, later build) (unit = Vitest, e2e = Playwright browser test, db = PGlite RLS check). Visual review against screenshots is noted separately and doesn't count as Tested by itself. Everything runs in demo mode with fictional data.
 
 ## Phase 1 — Application foundation
 
@@ -147,6 +147,20 @@ Statuses: **Planned** · **In Development** · **Implemented** · **Tested** · 
 | Calendar agenda (assignments, deadlines, camps, follow-ups) | Tested | e2e |
 | Eligibility page (status + official links) | Implemented | Renders in e2e |
 | Reports table + spreadsheet export; Pipeline by class, stage and player | Tested | e2e (renders player rows); export download not covered |
+
+## Coaches send to colleges; Raiders logo; home screen walkthrough (2026-11-30)
+
+| Feature | Status | Evidence |
+|---|---|---|
+| Send to Colleges: recommend one player to many colleges (position coach picked per school), written from the coach with strength chips | Tested | unit + e2e |
+| Send to Colleges: prospect list to many colleges (recruiting coordinator picked per school) | Tested | unit + e2e |
+| Excel prospect sheet (.xlsx, no extra library): size, measurables (verified marked), stats, awards, film links; GPA only when chosen | Tested | unit + e2e (real .xlsx downloaded; opened with openpyxl during development) |
+| One BCC email to every coach, or one email per coach with their name; copy buttons; "I sent it" logs it | Tested | e2e |
+| Players are told which colleges got their info; history is coach-only | Tested | unit (live server) + e2e |
+| "Recommend to colleges" button on each player's page | Tested | e2e |
+| Raiders logo as the home screen icon (iPhone, Android), favicon and in-app mark | Implemented | Build output + visual review |
+| Web app manifest on the Vercel app (standalone, icons) | Implemented | Build output |
+| "Add to Home Screen" walkthrough on a phone's first visit (iPhone, Android with Install button, in-app browsers), Skip remembered, reopen from Me/Settings | Tested | e2e (iPhone and Android) |
 
 ## No-typing reasons and social posts (2026-11-30)
 

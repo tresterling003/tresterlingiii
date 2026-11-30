@@ -23,7 +23,7 @@ import { bumpRev, getDb, type Statement } from "./db";
 
 type ArrayKey =
   | "users" | "athletes" | "contacts" | "notifications" | "announcements" | "deadlines" | "assignments" | "camps"
-  | "weeklyGoals" | "activity" | "audit" | "emails" | "colleges" | "resources" | "filmReviews" | "campRsvps";
+  | "weeklyGoals" | "activity" | "audit" | "emails" | "colleges" | "resources" | "filmReviews" | "campRsvps" | "collegeOutreach";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Rec = any;
@@ -46,6 +46,8 @@ export const COLLECTIONS: Record<ArrayKey, Coll> = {
   resources: {},
   filmReviews: { athlete: (r) => r.athleteId },
   campRsvps: { athlete: (r) => r.athleteId },
+  // Coordinators only: athletes never load it (no athlete id, not a shared kind).
+  collegeOutreach: {},
 };
 const ARRAY_KEYS = Object.keys(COLLECTIONS) as ArrayKey[];
 /** Program-wide kinds every athlete can read. */
@@ -58,7 +60,7 @@ export function emptyState(): DemoState {
     version: 4, seededAt: new Date().toISOString(),
     users: [], athletes: [], contacts: [], notifications: [], announcements: [], deadlines: [], assignments: [], camps: [],
     weeklyGoals: [], roadmapProgress: {}, activity: [], audit: [], emails: [], emailSettings: { ...DEFAULT_EMAIL_SETTINGS },
-    templateOverrides: {}, accounts: [], colleges: [], resources: [], filmReviews: [], campRsvps: [],
+    templateOverrides: {}, accounts: [], colleges: [], resources: [], filmReviews: [], campRsvps: [], collegeOutreach: [],
   };
 }
 
@@ -117,6 +119,7 @@ export async function loadState(actor: Actor): Promise<DemoState> {
   state.notifications.sort(byDate("createdAt")).splice(150);
   state.activity.sort(byDate("at")).splice(200);
   state.audit.sort(byDate("at")).splice(500);
+  state.collegeOutreach.sort(byDate("sentAt")).splice(300);
   state.announcements.sort(byDate("createdAt"));
   const program = await getProgram(programId);
   const info: ProgramInfo = { name: program?.name ?? "Your program" };

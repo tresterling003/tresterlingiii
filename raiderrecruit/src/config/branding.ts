@@ -1,10 +1,10 @@
 /**
  * School branding configuration.
  *
- * RaiderRecruit ships with a TEMPORARY wordmark. When the district approves
- * official branding, set `logoSrc` to an approved asset in /public and adjust
- * the colors in src/app/globals.css (semantic tokens) — no component changes
- * are needed.
+ * The Raiders logo (app icon and the mark next to "RaiderRecruit") was
+ * supplied by the program: src/assets/raider-mark.png, src/app/icon.png,
+ * src/app/apple-icon.png and public/icon-*.png. To replace the whole
+ * wordmark with an image, set `logoSrc`; colors live in src/app/globals.css.
  */
 export const branding = {
   appName: "RaiderRecruit",
