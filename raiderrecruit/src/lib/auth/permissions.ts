@@ -28,7 +28,9 @@ export type Action =
   | "program.settings"
   | "email.prepare"
   | "email.review"
-  | "email.manage";
+  | "email.manage"
+  | "roster.manage"
+  | "program.publish";
 
 export interface PolicyContext {
   /** Athletes assigned to an assistant coach (future feature). */
@@ -71,6 +73,8 @@ export function can(user: Pick<DemoUser, "id" | "role" | "athleteId"> | null, ac
 
     case "email.review":
     case "email.manage":
+    case "roster.manage":
+    case "program.publish":
     case "roster.read":
     case "announcement.publish":
     case "notification.send":

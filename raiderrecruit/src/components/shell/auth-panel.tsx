@@ -36,7 +36,7 @@ export function AuthPanel() {
   );
 }
 
-function PasswordInput({ id, value, onChange, invalid, autoComplete }: { id: string; value: string; onChange: (v: string) => void; invalid?: boolean; autoComplete: string }) {
+export function PasswordInput({ id, value, onChange, invalid, autoComplete }: { id: string; value: string; onChange: (v: string) => void; invalid?: boolean; autoComplete: string }) {
   const [show, setShow] = useState(false);
   return (
     <div className="relative">

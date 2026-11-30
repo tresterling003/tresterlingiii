@@ -3,6 +3,7 @@ import "@fontsource-variable/inter";
 import "@fontsource/barlow-condensed/600.css";
 import "@fontsource/barlow-condensed/700.css";
 import "./globals.css";
+import { LiveBoot } from "@/components/shell/live-boot";
 import { ToastProvider } from "@/components/ui/toast";
 import { branding } from "@/config/branding";
 import { BOOT_SCRIPT } from "@/lib/boot-script";
@@ -35,7 +36,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[70] focus:rounded-md focus:bg-surface focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:shadow-2">
           Skip to content
         </a>
-        <ToastProvider>{children}</ToastProvider>
+        <ToastProvider>
+          <LiveBoot />
+          {children}
+        </ToastProvider>
       </body>
     </html>
   );

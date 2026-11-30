@@ -12,9 +12,11 @@ import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
 import { Segmented } from "@/components/ui/segmented";
 import { useToast } from "@/components/ui/toast";
 import { branding } from "@/config/branding";
-import { resetDemo, signOut } from "@/lib/data/actions";
+import { resetDemo } from "@/lib/data/actions";
 import { changePassword, deleteAccount } from "@/lib/data/accounts";
-import { useDemoSession } from "@/lib/demo/store";
+import { useAppMode, useDemoSession } from "@/lib/demo/store";
+import { liveChangePassword, liveDeleteAccount } from "@/lib/live/client";
+import { logOutEverywhere } from "@/lib/live/session-actions";
 import { Field, Input } from "@/components/ui/form";
 import { formatDate, timeAgo } from "@/lib/dates";
 import { useTheme, type ThemePreference } from "@/lib/theme";
@@ -158,7 +160,8 @@ function AccountPanel() {
   const session = useDemoSession();
   const router = useRouter();
   const toast = useToast();
-  const device = session?.mode === "device";
+  const live = session?.mode === "live";
+  const device = session?.mode === "device" || live;
   const [pw, setPw] = useState({ current: "", next: "" });
   const [pwError, setPwError] = useState<string | null>(null);
   const [del, setDel] = useState<string | null>(null);
@@ -166,14 +169,14 @@ function AccountPanel() {
 
   const submitPw = async (e: React.FormEvent) => {
     e.preventDefault();
-    const r = await changePassword(user.id, pw.current, pw.next);
+    const r = live ? await liveChangePassword(pw.current, pw.next) : await changePassword(user.id, pw.current, pw.next);
     if (!r.ok) return setPwError(r.error);
     setPw({ current: "", next: "" });
     setPwError(null);
     toast("Password changed");
   };
   const submitDelete = async () => {
-    const r = await deleteAccount(user.id, del ?? "");
+    const r = live ? await liveDeleteAccount(del ?? "") : await deleteAccount(user.id, del ?? "");
     if (!r.ok) return setDelError(r.error);
     toast("Your account and its data were deleted", "info");
     router.push("/");
@@ -181,7 +184,7 @@ function AccountPanel() {
 
   return (
     <Panel>
-      <PanelHeader title="Account" icon={<ShieldCheck />} action={device ? <Badge tone="primary">Saved on this device</Badge> : <DemoTag label="Demo account" />} />
+      <PanelHeader title="Account" icon={<ShieldCheck />} action={live ? <Badge tone="success">Signed in</Badge> : device ? <Badge tone="primary">Saved on this device</Badge> : <DemoTag label="Demo account" />} />
       <PanelBody className="space-y-4 text-sm">
         <dl className="grid grid-cols-[120px_1fr] gap-y-2">
           <dt className="text-muted">Name</dt><dd className="font-medium text-ink">{user.displayName}</dd>
@@ -189,11 +192,13 @@ function AccountPanel() {
           <dt className="text-muted">Email</dt><dd className="truncate font-medium text-ink">{user.email}{device ? null : <span className="text-[0.75rem] text-subtle"> (fictional)</span>}</dd>
         </dl>
         <p className="text-[0.8125rem] text-muted">
-          {device
-            ? "This account is saved in this browser only. Secure school-account sign-in, which works on every device, will replace it after district approval."
-            : "Secure school-account sign-in will replace demo accounts after district approval."}
+          {live
+            ? "Your account works on any device. Your password is stored only as a secure hash."
+            : device
+              ? "This account is saved in this browser only. Secure school-account sign-in, which works on every device, will replace it after district approval."
+              : "Secure school-account sign-in will replace demo accounts after district approval."}
         </p>
-        <Button variant="secondary" onClick={() => { signOut(); router.push("/"); }}><LogOut aria-hidden />Log out</Button>
+        <Button variant="secondary" onClick={async () => { await logOutEverywhere(); router.push("/"); }}><LogOut aria-hidden />Log out</Button>
 
         {device ? (
           <>
@@ -208,7 +213,7 @@ function AccountPanel() {
             </form>
             <div className="space-y-2 border-t border-line pt-4">
               <p className="font-semibold text-ink">Delete account</p>
-              <p className="text-[0.8125rem] text-muted">Permanently removes your account and everything in it from this device.</p>
+              <p className="text-[0.8125rem] text-muted">{live ? "Permanently removes your account and everything in it." : "Permanently removes your account and everything in it from this device."}</p>
               {del === null ? (
                 <Button variant="danger" size="sm" onClick={() => setDel("")}>Delete my account</Button>
               ) : (

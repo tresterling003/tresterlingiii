@@ -9,8 +9,8 @@ import { Avatar } from "@/components/ui/misc";
 import { Sheet } from "@/components/ui/sheet";
 import { branding } from "@/config/branding";
 import { flatNav, isActive, type NavGroup } from "@/config/navigation";
-import { signOut } from "@/lib/data/actions";
-import { useDemoSession } from "@/lib/demo/store";
+import { useAppMode, useDemoSession } from "@/lib/demo/store";
+import { logOutEverywhere } from "@/lib/live/session-actions";
 import { useTheme, type ThemePreference } from "@/lib/theme";
 import type { DemoUser } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -36,7 +36,7 @@ export function AppShell({ kind, user, groups, mobile, root, children }: ShellPr
     <div data-console={kind} className="min-h-dvh">
       <Sidebar groups={groups} root={root} consoleLabel={consoleLabel} />
       <div className="transition-[padding] duration-200 lg:pl-[272px] collapsed:lg:pl-[72px]">
-        <DemoStrip />
+        <DemoStripIfDemo />
         <header className="sticky top-0 z-20 border-b border-line bg-surface/90 backdrop-blur supports-[backdrop-filter]:bg-surface/80">
           <div className="console-stripe h-[2px] lg:hidden" aria-hidden />
           <div className="mx-auto flex h-14 max-w-[1320px] items-center gap-2 px-4 sm:px-6 lg:px-8">
@@ -62,6 +62,10 @@ export function AppShell({ kind, user, groups, mobile, root, children }: ShellPr
       <MobileNav kind={kind} groups={groups} mobile={mobile} root={root} />
     </div>
   );
+}
+
+function DemoStripIfDemo() {
+  return useAppMode() === "live" ? null : <DemoStrip />;
 }
 
 function DemoStrip() {
@@ -119,14 +123,14 @@ function UserMenu({ user, settingsHref }: { user: DemoUser; settingsHref: string
     };
   }, [open]);
 
-  const leave = () => {
-    signOut();
+  const leave = async () => {
+    await logOutEverywhere();
     router.push("/");
   };
 
-  const roleLabel = user.role === "coordinator" ? "Recruiting Coordinator" : "Student-Athlete";
+  const roleLabel = user.role === "coordinator" ? (user.title ?? "Recruiting Coordinator") : "Student-Athlete";
   const session = useDemoSession();
-  const isDemo = session?.mode !== "device";
+  const isDemo = session?.mode === "demo";
 
   return (
     <div className="relative" ref={ref}>
@@ -146,7 +150,7 @@ function UserMenu({ user, settingsHref }: { user: DemoUser; settingsHref: string
         <div role="menu" className="absolute right-0 top-11 z-40 w-64 animate-fade-up overflow-hidden rounded-lg border border-line bg-surface py-1 shadow-2">
           <div className="border-b border-line px-3.5 py-3">
             <p className="truncate text-sm font-semibold text-ink">{user.displayName}</p>
-            <p className="text-[0.8125rem] text-muted">{roleLabel} · {isDemo ? "Demo account" : "Account on this device"}</p>
+            <p className="text-[0.8125rem] text-muted">{roleLabel} · {isDemo ? "Demo account" : session?.mode === "live" ? "Signed in" : "Account on this device"}</p>
           </div>
           <MenuItem href={settingsHref} icon={<Settings />} onClick={() => setOpen(false)}>Settings</MenuItem>
           {isDemo ? <MenuButton icon={<Repeat />} onClick={leave}>Switch demo account</MenuButton> : null}

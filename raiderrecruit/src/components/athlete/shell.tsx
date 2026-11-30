@@ -7,6 +7,7 @@ import { BrandMark, Wordmark } from "@/components/brand/wordmark";
 import { Avatar } from "@/components/ui/misc";
 import { NotificationBell } from "@/components/shell/notifications";
 import { ATHLETE_NAV, flatNav, isActive } from "@/config/navigation";
+import { useAppMode } from "@/lib/demo/store";
 import type { DemoUser } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -18,6 +19,7 @@ const ITEMS = flatNav(ATHLETE_NAV);
  */
 export function AthleteShell({ user, children }: { user: DemoUser; children: ReactNode }) {
   const pathname = usePathname();
+  const mode = useAppMode();
   return (
     <div data-console="athlete" className="min-h-dvh bg-bg">
       {/* Desktop rail */}
@@ -54,7 +56,7 @@ export function AthleteShell({ user, children }: { user: DemoUser; children: Rea
         <header className="sticky top-0 z-20 bg-bg/85 backdrop-blur-md">
           <div className="mx-auto flex h-14 max-w-[880px] items-center gap-2 px-5">
             <Link href="/athlete" className="lg:hidden" aria-label="RaiderRecruit home"><BrandMark size={28} /></Link>
-            <span className="rounded-full bg-warning-soft px-2 py-0.5 text-[0.6875rem] font-bold uppercase tracking-wider text-warning" title="Demonstration data, saved only in this browser. Nothing is sent." data-testid="demo-strip">Demo</span>
+            {mode !== "live" ? <span className="rounded-full bg-warning-soft px-2 py-0.5 text-[0.6875rem] font-bold uppercase tracking-wider text-warning" title="Demonstration data, saved only in this browser. Nothing is sent." data-testid="demo-strip">Demo</span> : null}
             <div className="ml-auto flex items-center gap-1">
               <NotificationBell allHref="/athlete/notifications" />
               <Link href="/athlete/me" aria-label="Me" className="ml-1 lg:hidden"><Avatar name={user.displayName} size={32} className="rounded-full bg-royal-600" /></Link>

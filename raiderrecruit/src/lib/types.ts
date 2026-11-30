@@ -24,12 +24,18 @@ export interface DemoUser {
   id: string;
   role: Role;
   displayName: string;
-  /** Fictional address on a reserved .example domain. Never a real inbox. */
+  /** Sign-in email. Demo accounts use the reserved .example domain. */
   email: string;
   title?: string;
   athleteId?: string;
   createdAt: string;
   lastActiveAt: string;
+  /** Live mode: the coordinator who set up the program. */
+  isOwner?: boolean;
+  /** Live mode: a player added by a coordinator who hasn't joined yet has a personal invite code. */
+  inviteCode?: string;
+  /** Live mode: false until the person creates their sign-in. */
+  joined?: boolean;
 }
 
 /**
@@ -204,8 +210,11 @@ export interface AppNotification {
   createdAt: string;
   readAt: string | null;
   href?: string;
-  /** Every Phase 1 notification is demonstration content, never delivered. */
-  demo: true;
+  /** True for demonstration content. Live notifications are in-app only. */
+  demo: boolean;
+  /** Notifications sent together share a batch id (for the sent history). */
+  batchId?: string;
+  sentBy?: string;
 }
 
 export interface Announcement {
@@ -253,7 +262,72 @@ export interface Camp {
   /** USD. 0 = free. Costs are external expenses paid to the official provider. */
   cost: number;
   positions: string;
-  isSample: true;
+  isSample: boolean;
+  /** Official registration page. */
+  url?: string;
+  notes?: string;
+  gradeLevels?: GradeLevel[] | null;
+  addedBy?: string;
+}
+
+/** An athlete's plan for a camp. */
+export interface CampRsvp {
+  id: string;
+  campId: string;
+  athleteId: string;
+  status: "interested" | "registered" | "attended" | "not_going";
+  updatedAt: string;
+}
+
+/** A school on the program's college list, with its staff as read from the official site. */
+export interface CollegeEntry {
+  id: string;
+  name: string;
+  division: Division | null;
+  conference: string;
+  city: string;
+  state: string;
+  website: string;
+  coaches: StaffContact[];
+  source?: { label: string; url: string; checkedOn: string };
+  notes: string;
+  addedBy: string;
+  addedAt: string;
+}
+
+export type ResourceCategory = "Eligibility" | "Recruiting" | "Academics" | "Camps" | "Film" | "Paying for college" | "Other";
+
+export interface Resource {
+  id: string;
+  title: string;
+  url: string;
+  description: string;
+  category: ResourceCategory;
+  addedBy: string;
+  addedAt: string;
+  builtIn?: boolean;
+}
+
+/** An athlete asks the coordinator to review his film. */
+export interface FilmReview {
+  id: string;
+  athleteId: string;
+  filmUrl: string;
+  note: string;
+  status: "pending" | "reviewed";
+  requestedAt: string;
+  reviewedAt?: string;
+  reviewedBy?: string;
+  working?: string;
+  fixNext?: string;
+  ready?: "ready" | "not_yet";
+}
+
+export interface ProgramInfo {
+  name: string;
+  /** Coordinators only. */
+  joinCode?: string;
+  coachCode?: string;
 }
 
 export interface WeeklyGoal {
@@ -304,6 +378,12 @@ export interface DemoState {
   templateOverrides: Record<string, TemplateOverride>;
   /** Accounts created on this device (password hashes only — never passwords). */
   accounts: LocalAccount[];
+  colleges: CollegeEntry[];
+  resources: Resource[];
+  filmReviews: FilmReview[];
+  campRsvps: CampRsvp[];
+  /** Live mode: the program's name (and join codes for coordinators). */
+  program?: ProgramInfo;
 }
 
 /**
@@ -376,6 +456,6 @@ export interface TemplateOverride {
 export interface Session {
   userId: string;
   startedAt: string;
-  /** demo = a built-in demonstration account; device = an account created on this device. */
-  mode: "demo" | "device";
+  /** demo = a built-in demonstration account; device = an account created on this device; live = signed in to the shared database. */
+  mode: "demo" | "device" | "live";
 }
