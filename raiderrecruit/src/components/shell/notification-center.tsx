@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/ui/misc";
 import { Panel } from "@/components/ui/panel";
 import { Segmented } from "@/components/ui/segmented";
 import { markAllNotificationsRead, markNotificationRead } from "@/lib/data/actions";
+import { useAppMode } from "@/lib/demo/use-store";
 import { NOTIFICATION_CATEGORIES } from "@/lib/domain";
 import type { AppNotification, NotificationCategory } from "@/lib/types";
 import { NotificationRow, useMyNotifications } from "./notifications";
@@ -18,6 +19,7 @@ export function NotificationInbox() {
   const { all, unread, userId, hrefFor } = useMyNotifications();
   const router = useRouter();
   const [filter, setFilter] = useState<"all" | "unread">("all");
+  const live = useAppMode() === "live";
   const [category, setCategory] = useState<NotificationCategory | "any">("any");
 
   const categories = Array.from(new Set(all.map((n) => n.category)));
@@ -53,8 +55,8 @@ export function NotificationInbox() {
       </div>
       <Panel className="overflow-hidden">
         <div className="flex items-center gap-2 border-b border-line bg-surface-2 px-4 py-2.5 text-[0.8125rem] text-muted">
-          <DemoTag />
-          <span>Demonstration notifications, shown in the app only. Email and push delivery will be added in Phase 4 once approved services are connected.</span>
+          {live ? null : <DemoTag />}
+          <span>{live ? "Shown in the app. Email and push alerts aren't connected yet." : "Demonstration notifications, shown in the app only."}</span>
         </div>
         {shown.length ? (
           <ul className="divide-y divide-line" data-testid="notification-list">

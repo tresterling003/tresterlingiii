@@ -1,5 +1,3 @@
-"use client";
-
 /**
  * Demo-mode data actions.
  *
@@ -17,6 +15,7 @@ import { checkRecipient, needsApproval, preparedToday, validateDraft } from "@/l
 import { getTemplate, TEMPLATES, unknownVariables } from "@/lib/email/templates";
 import { destinationFor } from "@/lib/logic/destinations";
 import { findDuplicateSchool } from "@/lib/logic/tracker";
+import { liveAction } from "@/lib/live/sync";
 import { uid } from "@/lib/utils";
 import type { AthleticPatch } from "@/lib/validation";
 import type {
@@ -110,7 +109,7 @@ function applySection(a: Athlete, input: SectionValue): Athlete {
 
 const SECTION_LABEL = { basic: "basic information", athletic: "athletic information", academic: "academic information", recruiting: "recruiting information" } as const;
 
-export function saveProfileSection(actorId: string, athleteId: string, input: SectionValue, opts: { onboardingStep?: number } = {}): ActionResult {
+function saveProfileSectionImpl(actorId: string, athleteId: string, input: SectionValue, opts: { onboardingStep?: number } = {}): ActionResult {
   const s = getState();
   const actor = findUser(s, actorId);
   const athlete = findAthlete(s, athleteId);
@@ -140,7 +139,7 @@ export function saveProfileSection(actorId: string, athleteId: string, input: Se
 }
 
 /** Record which onboarding step the athlete reached (used by "Skip for now"). */
-export function setOnboardingStep(actorId: string, athleteId: string, step: number): ActionResult {
+function setOnboardingStepImpl(actorId: string, athleteId: string, step: number): ActionResult {
   const s = getState();
   const athlete = findAthlete(s, athleteId);
   if (!athlete) return { ok: false, error: "Athlete not found." };
@@ -150,7 +149,7 @@ export function setOnboardingStep(actorId: string, athleteId: string, step: numb
   return { ok: true };
 }
 
-export function completeOnboarding(actorId: string, athleteId: string, publicFields: PublicFieldKey[]): ActionResult {
+function completeOnboardingImpl(actorId: string, athleteId: string, publicFields: PublicFieldKey[]): ActionResult {
   const s = getState();
   const actor = findUser(s, actorId);
   const athlete = findAthlete(s, athleteId);
@@ -181,7 +180,7 @@ export function completeOnboarding(actorId: string, athleteId: string, publicFie
   return { ok: true };
 }
 
-export function setPublicFields(actorId: string, athleteId: string, fields: PublicFieldKey[]): ActionResult {
+function setPublicFieldsImpl(actorId: string, athleteId: string, fields: PublicFieldKey[]): ActionResult {
   const s = getState();
   const athlete = findAthlete(s, athleteId);
   if (!athlete) return { ok: false, error: "Athlete not found." };
@@ -191,7 +190,7 @@ export function setPublicFields(actorId: string, athleteId: string, fields: Publ
 }
 
 /** Coordinator-only: mark a measurement as verified at a supervised session. */
-export function verifyMeasurement(actorId: string, athleteId: string, key: MeasurementKey): ActionResult {
+function verifyMeasurementImpl(actorId: string, athleteId: string, key: MeasurementKey): ActionResult {
   const s = getState();
   const actor = findUser(s, actorId);
   const athlete = findAthlete(s, athleteId);
@@ -218,7 +217,7 @@ export function verifyMeasurement(actorId: string, athleteId: string, key: Measu
 }
 
 /** Coordinator-only: record that the coordinator opened an athlete's record. */
-export function logAthleteView(actorId: string, athleteId: string) {
+function logAthleteViewImpl(actorId: string, athleteId: string) {
   const s = getState();
   const actor = findUser(s, actorId);
   if (!actor || actor.role !== "coordinator") return;
@@ -231,7 +230,7 @@ export function logAthleteView(actorId: string, athleteId: string) {
 }
 
 // --- Notifications ---------------------------------------------------------------------------
-export function markNotificationRead(actorId: string, notificationId: string, read = true): ActionResult {
+function markNotificationReadImpl(actorId: string, notificationId: string, read = true): ActionResult {
   const s = getState();
   const n = s.notifications.find((x) => x.id === notificationId);
   if (!n || n.recipientUserId !== actorId) return DENIED;
@@ -242,7 +241,7 @@ export function markNotificationRead(actorId: string, notificationId: string, re
   return { ok: true };
 }
 
-export function markAllNotificationsRead(actorId: string): ActionResult {
+function markAllNotificationsReadImpl(actorId: string): ActionResult {
   const now = new Date().toISOString();
   updateState((st) => ({
     ...st,
@@ -267,7 +266,7 @@ export interface EmailDraftInput {
 
 export type PrepareResult = { ok: true; ready: number; pending: number } | { ok: false; error: string };
 
-export function prepareEmails(actorId: string, athleteId: string, drafts: EmailDraftInput[]): PrepareResult {
+function prepareEmailsImpl(actorId: string, athleteId: string, drafts: EmailDraftInput[]): PrepareResult {
   const s = getState();
   const actor = findUser(s, actorId);
   const athlete = findAthlete(s, athleteId);
@@ -327,7 +326,7 @@ function replaceEmail(s: DemoState, next: EmailMessage): DemoState {
 }
 
 /** Athlete edits a returned email and sends it back for review (or to ready). */
-export function resubmitEmail(actorId: string, emailId: string, subject: string, body: string): ActionResult {
+function resubmitEmailImpl(actorId: string, emailId: string, subject: string, body: string): ActionResult {
   const s = getState();
   const e = findEmail(s, emailId);
   const athlete = e ? findAthlete(s, e.athleteId) : null;
@@ -342,7 +341,7 @@ export function resubmitEmail(actorId: string, emailId: string, subject: string,
 }
 
 /** Coordinator approves or returns an email with a note. */
-export function reviewEmail(actorId: string, emailId: string, decision: "approve" | "return", note: string): ActionResult {
+function reviewEmailImpl(actorId: string, emailId: string, decision: "approve" | "return", note: string): ActionResult {
   const s = getState();
   const actor = findUser(s, actorId);
   const e = findEmail(s, emailId);
@@ -373,7 +372,7 @@ export function reviewEmail(actorId: string, emailId: string, decision: "approve
  * The athlete sent the email from their own account: log it on the tracker,
  * move the relationship forward, and schedule the follow-up reminder.
  */
-export function markEmailSent(actorId: string, emailId: string): ActionResult {
+function markEmailSentImpl(actorId: string, emailId: string): ActionResult {
   const s = getState();
   const e = findEmail(s, emailId);
   const athlete = e ? findAthlete(s, e.athleteId) : null;
@@ -405,7 +404,7 @@ export function markEmailSent(actorId: string, emailId: string): ActionResult {
   return { ok: true };
 }
 
-export function discardEmail(actorId: string, emailId: string): ActionResult {
+function discardEmailImpl(actorId: string, emailId: string): ActionResult {
   const s = getState();
   const e = findEmail(s, emailId);
   const athlete = e ? findAthlete(s, e.athleteId) : null;
@@ -415,7 +414,7 @@ export function discardEmail(actorId: string, emailId: string): ActionResult {
   return { ok: true };
 }
 
-export function updateEmailSettings(actorId: string, patch: Partial<Omit<EmailSettings, "sendingEnabled">>): ActionResult {
+function updateEmailSettingsImpl(actorId: string, patch: Partial<Omit<EmailSettings, "sendingEnabled">>): ActionResult {
   const s = getState();
   const actor = findUser(s, actorId);
   if (!can(actor, "email.manage")) return DENIED;
@@ -433,7 +432,7 @@ export function updateEmailSettings(actorId: string, patch: Partial<Omit<EmailSe
 }
 
 /** Coordinator edits a template's default wording (null resets to the default). */
-export function saveTemplateOverride(actorId: string, templateId: EmailTemplateId, value: { subject: string; body: string } | null): ActionResult {
+function saveTemplateOverrideImpl(actorId: string, templateId: EmailTemplateId, value: { subject: string; body: string } | null): ActionResult {
   const s = getState();
   const actor = findUser(s, actorId);
   if (!actor || !can(actor, "email.manage")) return DENIED;
@@ -461,7 +460,7 @@ export function saveTemplateOverride(actorId: string, templateId: EmailTemplateI
 // --- Plan (roadmap checklist & assignments) -------------------------------------------
 
 /** Athlete checks or unchecks a roadmap milestone. */
-export function toggleMilestone(actorId: string, athleteId: string, milestoneId: string): ActionResult {
+function toggleMilestoneImpl(actorId: string, athleteId: string, milestoneId: string): ActionResult {
   const s = getState();
   const athlete = findAthlete(s, athleteId);
   if (!athlete || !can(findUser(s, actorId), "athlete.update", athlete)) return DENIED;
@@ -474,7 +473,7 @@ export function toggleMilestone(actorId: string, athleteId: string, milestoneId:
 }
 
 /** Athlete marks a coordinator assignment done (or not done). */
-export function toggleAssignment(actorId: string, athleteId: string, assignmentId: string): ActionResult {
+function toggleAssignmentImpl(actorId: string, athleteId: string, assignmentId: string): ActionResult {
   const s = getState();
   const athlete = findAthlete(s, athleteId);
   if (!athlete || !can(findUser(s, actorId), "athlete.update", athlete)) return DENIED;
@@ -493,7 +492,7 @@ export function toggleAssignment(actorId: string, athleteId: string, assignmentI
 // --- Season stats ------------------------------------------------------------------------
 
 /** Save position-specific season stats and refresh the stats line used in emails. */
-export function saveSeasonStats(actorId: string, athleteId: string, season: number, values: Record<string, number>, line: string): ActionResult {
+function saveSeasonStatsImpl(actorId: string, athleteId: string, season: number, values: Record<string, number>, line: string): ActionResult {
   const s = getState();
   const athlete = findAthlete(s, athleteId);
   if (!athlete || !can(findUser(s, actorId), "athlete.update", athlete)) return DENIED;
@@ -544,7 +543,7 @@ function cleanStaff(c: StaffContact): StaffContact | null {
 }
 
 /** Athlete adds a school to their list. One record per school (duplicates are refused). */
-export function addSchool(actorId: string, athleteId: string, input: AddSchoolInput): { ok: true; contactId: string } | { ok: false; error: string; existingId?: string } {
+function addSchoolImpl(actorId: string, athleteId: string, input: AddSchoolInput): { ok: true; contactId: string } | { ok: false; error: string; existingId?: string } {
   const s = getState();
   const athlete = findAthlete(s, athleteId);
   if (!athlete || !can(findUser(s, actorId), "tracker.write", athlete)) return { ok: false, error: DENIED_MSG };
@@ -582,7 +581,7 @@ export function addSchool(actorId: string, athleteId: string, input: AddSchoolIn
 }
 
 /** Make another coach at the same school the one who gets this athlete's emails. */
-export function setPrimaryCoach(actorId: string, contactId: string, coachName: string): ActionResult {
+function setPrimaryCoachImpl(actorId: string, contactId: string, coachName: string): ActionResult {
   const s = getState();
   const c = s.contacts.find((x) => x.id === contactId);
   const athlete = c ? findAthlete(s, c.athleteId) : null;
@@ -604,7 +603,7 @@ export function setPrimaryCoach(actorId: string, contactId: string, coachName: s
 }
 
 /** Remove a school the athlete added by mistake (only if nothing has been sent). */
-export function removeSchool(actorId: string, contactId: string): ActionResult {
+function removeSchoolImpl(actorId: string, contactId: string): ActionResult {
   const s = getState();
   const c = s.contacts.find((x) => x.id === contactId);
   const athlete = c ? findAthlete(s, c.athleteId) : null;
@@ -615,3 +614,26 @@ export function removeSchool(actorId: string, contactId: string): ActionResult {
   updateState((st) => ({ ...st, contacts: st.contacts.filter((x) => x.id !== contactId) }));
   return { ok: true };
 }
+
+// --- Exports (each syncs to the server in live mode) ---------------------------------------
+export const saveProfileSection = liveAction("saveProfileSection", saveProfileSectionImpl);
+export const setOnboardingStep = liveAction("setOnboardingStep", setOnboardingStepImpl);
+export const completeOnboarding = liveAction("completeOnboarding", completeOnboardingImpl);
+export const setPublicFields = liveAction("setPublicFields", setPublicFieldsImpl);
+export const verifyMeasurement = liveAction("verifyMeasurement", verifyMeasurementImpl);
+export const logAthleteView = liveAction("logAthleteView", logAthleteViewImpl);
+export const markNotificationRead = liveAction("markNotificationRead", markNotificationReadImpl);
+export const markAllNotificationsRead = liveAction("markAllNotificationsRead", markAllNotificationsReadImpl);
+export const prepareEmails = liveAction("prepareEmails", prepareEmailsImpl);
+export const resubmitEmail = liveAction("resubmitEmail", resubmitEmailImpl);
+export const reviewEmail = liveAction("reviewEmail", reviewEmailImpl);
+export const markEmailSent = liveAction("markEmailSent", markEmailSentImpl);
+export const discardEmail = liveAction("discardEmail", discardEmailImpl);
+export const updateEmailSettings = liveAction("updateEmailSettings", updateEmailSettingsImpl);
+export const saveTemplateOverride = liveAction("saveTemplateOverride", saveTemplateOverrideImpl);
+export const toggleMilestone = liveAction("toggleMilestone", toggleMilestoneImpl);
+export const toggleAssignment = liveAction("toggleAssignment", toggleAssignmentImpl);
+export const saveSeasonStats = liveAction("saveSeasonStats", saveSeasonStatsImpl);
+export const addSchool = liveAction("addSchool", addSchoolImpl);
+export const setPrimaryCoach = liveAction("setPrimaryCoach", setPrimaryCoachImpl);
+export const removeSchool = liveAction("removeSchool", removeSchoolImpl);

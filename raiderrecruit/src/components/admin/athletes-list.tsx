@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownUp, Download, Search, UserPlus, Users } from "lucide-react";
+import { ArrowDownUp, Download, QrCode, Search, UserPlus, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -11,6 +11,8 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Panel } from "@/components/ui/panel";
 import { Meter } from "@/components/ui/progress";
 import { useConsole } from "@/components/shell/console";
+import { useAppMode } from "@/lib/demo/use-store";
+import { AddPlayerSheet, TeamCodeSheet, useRosterExport } from "./roster-tools";
 import { useToday } from "@/lib/data/hooks";
 import { POSITION_GROUPS, positionGroupOf } from "@/lib/domain";
 import { athleteRows, type AthleteRow } from "@/lib/logic/program-stats";
@@ -46,6 +48,11 @@ export function AthletesList() {
   const router = useRouter();
   const pathname = usePathname();
   const rows = useMemo(() => athleteRows(state, today), [state, today]);
+  const mode = useAppMode();
+  const [adding, setAdding] = useState(false);
+  const [inviting, setInviting] = useState(false);
+  const exportCsv = useRosterExport();
+  const invited = (r: AthleteRow) => state.users.find((u) => u.id === r.athlete.userId)?.joined === false;
 
   const filterParam = params.get("filter");
   const filter: FilterId = FILTERS.some((f) => f.id === filterParam) ? (filterParam as FilterId) : "all";
@@ -100,11 +107,12 @@ export function AthletesList() {
       <PageHeader
         eyebrow="Roster"
         title="Athletes"
-        description={`${rows.length} fictional demo athletes. Open any athlete to review their authorized recruiting information.`}
+        description={mode === "live" ? `${rows.length} player${rows.length === 1 ? "" : "s"} on your roster. Open anyone to see everything they've entered.` : `${rows.length} fictional demo athletes. Open any athlete to review their recruiting information.`}
         actions={
           <>
-            <Button variant="secondary" disabled title="Requires connected school accounts"><UserPlus aria-hidden />Invite athlete</Button>
-            <Button variant="secondary" disabled title="Reports & export arrive in Phase 9"><Download aria-hidden />Export</Button>
+            <Button onClick={() => setAdding(true)} data-testid="add-player"><UserPlus aria-hidden />Add player</Button>
+            <Button variant="secondary" onClick={() => setInviting(true)} data-testid="invite-team"><QrCode aria-hidden />Team code</Button>
+            <Button variant="secondary" onClick={exportCsv} disabled={!rows.length} data-testid="export-roster"><Download aria-hidden />Export</Button>
           </>
         }
       />
@@ -144,7 +152,16 @@ export function AthletesList() {
         </select>
       </div>
 
-      {shown.length === 0 ? (
+      <AddPlayerSheet open={adding} onClose={() => setAdding(false)} />
+      <TeamCodeSheet open={inviting} onClose={() => setInviting(false)} />
+
+      {rows.length === 0 ? (
+        <Panel>
+          <EmptyState icon={<Users />} title="No players yet" action={<div className="flex flex-wrap justify-center gap-2"><Button onClick={() => setInviting(true)}><QrCode aria-hidden />Share the team code</Button><Button variant="secondary" onClick={() => setAdding(true)}><UserPlus aria-hidden />Add a player</Button></div>}>
+            Share the team code in your team group chat, or add players yourself and send each one their link.
+          </EmptyState>
+        </Panel>
+      ) : shown.length === 0 ? (
         <Panel><EmptyState icon={<Users />} title="No athletes match">Try a different filter or search.</EmptyState></Panel>
       ) : (
         <>
@@ -172,6 +189,7 @@ export function AthletesList() {
                         <Link href={`/coordinator/athletes/${r.athlete.id}`} onClick={(e) => e.stopPropagation()} className="flex items-center gap-2.5 font-semibold text-ink hover:text-primary-text">
                           <Avatar name={r.name} size={28} />
                           <span>{r.name}{r.athlete.basic.jerseyNumber ? <span className="ml-1.5 font-normal text-muted">#{r.athlete.basic.jerseyNumber}</span> : null}</span>
+                          {invited(r) ? <Badge tone="warning">Invited</Badge> : null}
                         </Link>
                       </td>
                       <td className="px-3 py-2.5 text-ink">{r.athlete.basic.gradYear ?? "—"}<div className="text-[0.75rem] text-muted">{r.grade ? GRADE_LABELS[r.grade] : ""}</div></td>
@@ -206,7 +224,7 @@ export function AthletesList() {
                       <p className="truncate font-semibold text-ink">{r.name}</p>
                       <p className="text-[0.75rem] text-muted">{r.athlete.basic.gradYear ? `Class of ${r.athlete.basic.gradYear}` : "No class"}{r.athlete.basic.primaryPosition ? ` · ${r.athlete.basic.primaryPosition}` : ""}</p>
                     </div>
-                    {r.athlete.onboarding.status !== "complete" ? <Badge tone="warning">Not onboarded</Badge> : <span className="text-sm font-semibold text-ink">{r.completion}%</span>}
+                    {invited(r) ? <Badge tone="warning">Invited</Badge> : r.athlete.onboarding.status !== "complete" ? <Badge tone="warning">Not onboarded</Badge> : <span className="text-sm font-semibold text-ink">{r.completion}%</span>}
                   </div>
                   <div className="mt-3 grid grid-cols-4 gap-2 text-center text-[0.75rem]">
                     <div><p className="font-semibold text-ink">{r.summary.contacted}</p><p className="text-muted">Contacted</p></div>

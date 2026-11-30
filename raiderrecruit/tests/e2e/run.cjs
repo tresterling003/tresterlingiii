@@ -43,7 +43,7 @@ async function signIn(page, account) {
   await page.waitForURL(/\/(athlete|coordinator|onboarding)/);
 }
 
-const ATHLETE_PAGES = ["/athlete", "/athlete/roadmap", "/athlete/tracker", "/athlete/email", "/athlete/me", "/athlete/profile", "/athlete/notifications", "/athlete/settings", "/athlete/colleges", "/athlete/highlights", "/athlete/camps"];
+const ATHLETE_PAGES = ["/athlete", "/athlete/roadmap", "/athlete/tracker", "/athlete/email", "/athlete/me", "/athlete/profile", "/athlete/notifications", "/athlete/settings", "/athlete/colleges", "/athlete/highlights", "/athlete/camps", "/athlete/calendar", "/athlete/eligibility", "/athlete/resources"];
 const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipeline", "/coordinator/assignments", "/coordinator/announcements", "/coordinator/notifications", "/coordinator/colleges", "/coordinator/email", "/coordinator/highlights", "/coordinator/camps", "/coordinator/resources", "/coordinator/reports", "/coordinator/settings"];
 
 (async () => {
@@ -52,7 +52,7 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
   await test("welcome: create account, log in, and a demo link", async () => {
     const { ctx, page } = await fresh(browser);
     await page.goto(`${BASE}/`);
-    assert(await page.getByTestId("start-create").isVisible(), "create account button");
+    await page.getByTestId("start-create").waitFor();
     assert(await page.getByTestId("start-login").isVisible(), "log in button");
     await page.getByTestId("start-demo").click();
     assert((await page.getByTestId(/^demo-/).count()) === 3, "expected three demo accounts");
@@ -134,10 +134,10 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
       await page.locator('input[id$="hudlUrl"]').waitFor();
     });
 
-    await test("me: player card, profile progress and coming-soon list", async () => {
+    await test("me: player card, profile progress and more tools", async () => {
       await page.goto(`${BASE}/athlete/me`);
       await page.getByRole("heading", { name: "Marcus Reed" }).waitFor();
-      await page.getByText("Coming soon").waitFor();
+      await page.getByTestId("me-more").getByRole("link", { name: "Camps" }).waitFor();
       await page.getByRole("link", { name: "Edit profile" }).waitFor();
     });
 
@@ -271,14 +271,13 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
       await page.getByText("Shuttle (5-10-5): 4.31").waitFor();
     });
 
-    await test("notification composer previews recipients without sending", async () => {
+    await test("notification center counts recipients by class", async () => {
       await page.goto(`${BASE}/coordinator/notifications`);
-      await page.getByRole("radio", { name: "Send to athletes" }).click();
-      const all = Number(await page.getByTestId("recipient-count").innerText());
-      await page.locator("#aud").selectOption("inactive");
-      const inactive = Number(await page.getByTestId("recipient-count").innerText());
-      assert(all === 24 && inactive === 4, `recipient counts ${all}/${inactive}`);
-      assert(await page.getByRole("button", { name: "Review and send" }).isDisabled(), "send must be disabled");
+      const btn = page.getByTestId("send-notification");
+      assert(/Send to 24 athletes/.test(await btn.innerText()), `everyone: ${await btn.innerText()}`);
+      await page.getByRole("group", { name: "Who gets it" }).getByRole("button", { name: "Senior" }).click();
+      const seniors = await btn.innerText();
+      assert(!/24/.test(seniors) && /Send to \d+ athlete/.test(seniors), `seniors: ${seniors}`);
     });
 
     await test("coordinators cannot open the athlete app", async () => {
@@ -586,6 +585,92 @@ const COORD_PAGES = ["/coordinator", "/coordinator/athletes", "/coordinator/pipe
       assert(body.includes("Example Valley College") && body.includes("40 times a game"), "school + reason in the email");
       await page.getByTestId("approve-draft").click();
       await page.getByTestId("email-done").waitFor();
+    });
+    await ctx.close();
+  }
+
+  // ---- Coach tools reach the team -------------------------------------------------------
+  {
+    const { ctx, page } = await fresh(browser);
+    await signIn(page, "coordinator");
+
+    await test("coach tools: post an assignment, announcement, notification, camp and resource", async () => {
+      await page.goto(`${BASE}/coordinator/assignments`);
+      await page.getByTestId("new-assignment").click();
+      await page.locator("#as-title").fill("Send film to 5 coaches");
+      await page.locator("#as-desc").fill("Use the Email tab.");
+      await page.getByTestId("save-assignment").click();
+      await page.getByTestId("assignment-list").getByText("Send film to 5 coaches").waitFor();
+
+      await page.goto(`${BASE}/coordinator/announcements`);
+      await page.locator("#an-title").fill("Camp season is here");
+      await page.locator("#an-body").fill("Check the Camps page this week.");
+      await page.getByTestId("post-announcement").click();
+      await page.getByTestId("announcement-list").getByText("Camp season is here").waitFor();
+
+      await page.goto(`${BASE}/coordinator/notifications`);
+      await page.locator("#nt-title").fill("Lift moved to 3:30");
+      await page.getByRole("button", { name: "Pick players" }).click();
+      await page.getByLabel(/Marcus Reed/).check();
+      await page.getByTestId("send-notification").click();
+      await page.getByText("Sent to 1 athlete").first().waitFor();
+
+      await page.goto(`${BASE}/coordinator/camps`);
+      await page.getByTestId("new-camp").click();
+      await page.locator("#cp-name").fill("Test Prospect Camp");
+      await page.locator("#cp-host").fill("Sample State");
+      await page.locator("#cp-url").fill("https://camps.sample-state.example/prospect");
+      await page.getByTestId("save-camp").click();
+      await page.getByText("Test Prospect Camp").first().waitFor();
+
+      await page.goto(`${BASE}/coordinator/resources`);
+      await page.locator("#rs-title").fill("Team recruiting guide");
+      await page.locator("#rs-url").fill("https://docs.example.com/guide");
+      await page.getByTestId("add-resource").click();
+      await page.getByTestId("resource-list").getByText("Team recruiting guide").waitFor();
+    });
+
+    await test("athlete gets it: announcement, notification, camp RSVP, resource, film review request", async () => {
+      await signIn(page, "athlete");
+      await page.getByText("Camp season is here").waitFor();
+      await page.goto(`${BASE}/athlete/notifications`);
+      await page.getByText("Lift moved to 3:30").first().waitFor();
+      await page.goto(`${BASE}/athlete/camps`);
+      const card = page.getByTestId("camp-card").filter({ hasText: "Test Prospect Camp" });
+      await card.getByTestId("camp-registered").click();
+      assert((await card.getByTestId("camp-registered").getAttribute("aria-pressed")) === "true", "registered should be selected");
+      await page.goto(`${BASE}/athlete/resources`);
+      await page.getByText("Team recruiting guide").waitFor();
+      await page.goto(`${BASE}/athlete/highlights`);
+      await page.getByTestId("film-url").fill("https://www.hudl.com/video/3/1/abc");
+      await page.getByTestId("request-film-review").click();
+      await page.getByTestId("film-pending").waitFor();
+      await page.goto(`${BASE}/athlete/me`);
+      await page.getByTestId("me-more").getByRole("link", { name: "Calendar" }).click();
+      await page.waitForURL(/\/athlete\/calendar/);
+      await page.getByTestId("agenda").getByText("Test Prospect Camp").first().waitFor();
+      await page.getByTestId("agenda").getByText("Send film to 5 coaches").first().waitFor();
+    });
+
+    await test("coach sees the RSVP, reviews the film, and the athlete gets the feedback", async () => {
+      await signIn(page, "coordinator");
+      await page.goto(`${BASE}/coordinator/camps`);
+      await page.getByText(/Marcus Reed \(registered\)/).waitFor();
+      await page.goto(`${BASE}/coordinator/highlights`);
+      await page.getByTestId("film-queue").getByText("Marcus Reed").waitFor();
+      await page.getByTestId("review-film").first().click();
+      await page.locator("#fr-working").fill("Your speed shows right away.");
+      await page.locator("#fr-fix").fill("Put the 70-yard catch first.");
+      await page.getByRole("radio", { name: "Ready to send coaches" }).click();
+      await page.getByTestId("send-film-feedback").click();
+      await page.getByText("All caught up").waitFor();
+      await page.goto(`${BASE}/coordinator/reports`);
+      await page.getByTestId("report-table").getByText("Marcus Reed").waitFor();
+      await page.goto(`${BASE}/coordinator/pipeline`);
+      await page.getByTestId("pipeline-players").getByText("Marcus Reed").waitFor();
+      await signIn(page, "athlete");
+      await page.goto(`${BASE}/athlete/highlights`);
+      await page.getByTestId("film-feedback").getByText("Put the 70-yard catch first.").waitFor();
     });
     await ctx.close();
   }

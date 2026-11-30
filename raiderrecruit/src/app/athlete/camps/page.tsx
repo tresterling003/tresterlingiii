@@ -1,12 +1,7 @@
-import { ModulePreview } from "@/components/modules/module-preview";
-import { CampPreview } from "@/components/modules/athlete-previews";
+import { CampsView } from "@/components/athlete/program-pages";
 
-export const metadata = { title: "Camp Finder" };
+export const metadata = { title: "Camps" };
 
 export default function Page() {
-  return (
-    <ModulePreview moduleId="camp-finder" previewTitle="Sample listings">
-      <CampPreview />
-    </ModulePreview>
-  );
+  return <CampsView />;
 }

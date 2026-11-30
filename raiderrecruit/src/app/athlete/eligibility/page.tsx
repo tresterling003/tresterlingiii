@@ -1,12 +1,7 @@
-import { ModulePreview } from "@/components/modules/module-preview";
-import { EligibilityPreview } from "@/components/modules/athlete-previews";
+import { EligibilityView } from "@/components/athlete/program-pages";
 
 export const metadata = { title: "Eligibility" };
 
 export default function Page() {
-  return (
-    <ModulePreview moduleId="eligibility" previewTitle="Your status">
-      <EligibilityPreview />
-    </ModulePreview>
-  );
+  return <EligibilityView />;
 }

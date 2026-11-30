@@ -18,7 +18,7 @@ import { laneOf } from "@/lib/logic/tracker";
 import type { GradeLevel } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-/** Program-wide pipeline: live aggregation of every athlete's demo tracker. */
+/** Program-wide pipeline: live aggregation of every athlete's tracker. */
 export function PipelinePreview() {
   const { state } = useConsole();
   const today = useToday();
@@ -61,7 +61,7 @@ export function PipelinePreview() {
           </tbody>
         </table>
       </div>
-      <p className="text-[0.75rem] text-subtle">Live totals from the fictional demo trackers. Drill-down by athlete is available today from <Link href="/coordinator/athletes" className="font-semibold text-primary-text hover:underline">Athletes</Link>.</p>
+      <p className="text-[0.75rem] text-subtle">Totals from every player&apos;s school tracker. Open a player from <Link href="/coordinator/athletes" className="font-semibold text-primary-text hover:underline">Athletes</Link> to see their schools.</p>
     </div>
   );
 }

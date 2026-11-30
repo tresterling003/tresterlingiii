@@ -1,6 +1,15 @@
-"use client";
-
 /**
+ * App data store.
+ *
+ * Two modes:
+ *   • demo — the fictional dataset in this browser's storage (below);
+ *   • live — the signed-in user's slice of the shared database, held in memory
+ *     and kept in sync with the server (src/lib/live/client.ts). Every change is
+ *     re-run and permission-checked on the server, which is the source of truth.
+ *
+ * On the server, actions run against a per-request copy of the data (see
+ * src/lib/live/context.ts): getState/updateState read and write that copy.
+ *
  * LOCAL DEMO STORE — browser storage, NOT secure production storage.
  *
  * Holds the fictional demo dataset in localStorage so implemented interactions
@@ -13,10 +22,9 @@
  * Production data will live in PostgreSQL behind authentication and row-level
  * security (see db/migrations and docs/DATABASE.md).
  */
-import { useSyncExternalStore } from "react";
 import type { DemoState, Session } from "@/lib/types";
 import { DEFAULT_EMAIL_SETTINGS } from "@/lib/email/rules";
-import { createSeedState, DEMO_VERSION } from "./seed";
+import { createSeedState, DEMO_VERSION, starterResources } from "./seed";
 
 /** Upgrade demo data saved by an earlier version instead of discarding it. */
 function migrate(parsed: DemoState): DemoState | null {
@@ -25,6 +33,7 @@ function migrate(parsed: DemoState): DemoState | null {
   let next = parsed;
   if (next.version === 1) next = { ...next, version: 2, emails: [], emailSettings: { ...DEFAULT_EMAIL_SETTINGS }, templateOverrides: {} };
   if (next.version === 2) next = { ...next, version: 3, accounts: [] };
+  if (next.version === 3) next = { ...next, version: 4, colleges: [], resources: starterResources(new Date().toISOString()), filmReviews: [], campRsvps: [] };
   return next.version === DEMO_VERSION ? next : null;
 }
 
@@ -36,6 +45,36 @@ const listeners = new Set<Listener>();
 
 let state: DemoState | null = null;
 let session: Session | null | undefined; // undefined = not loaded yet
+
+export type AppMode = "unknown" | "demo" | "live";
+/** The static GitHub Pages build is always the demo; the Next app asks the server. */
+let mode: AppMode = process.env.NEXT_PUBLIC_RR_STATIC === "1" ? "demo" : "unknown";
+
+/** Server-side execution context (set by src/lib/live/context.ts). */
+interface ServerContext { state: DemoState }
+function serverContext(): ServerContext | undefined {
+  return (globalThis as { __rrServerCtx?: { getStore(): ServerContext | undefined } }).__rrServerCtx?.getStore();
+}
+
+export function getMode(): AppMode {
+  return mode;
+}
+
+/** Decide the mode once at startup. Demo reads browser storage; live waits for the server. */
+export function setMode(next: "demo" | "live") {
+  if (mode === next) return;
+  mode = next;
+  if (next === "live") { state = null; session = undefined; }
+  emit();
+}
+
+/** Live mode: replace the in-memory data with the server's latest snapshot. */
+export function setLiveData(next: DemoState | null, nextSession: Session | null) {
+  mode = "live";
+  state = next;
+  session = nextSession;
+  emit();
+}
 
 function isBrowser() {
   return typeof window !== "undefined";
@@ -111,7 +150,7 @@ function subscribe(listener: Listener) {
     if (e.key === SESSION_KEY) session = readSession();
     if (e.key === STATE_KEY || e.key === SESSION_KEY) emit();
   };
-  window.addEventListener("storage", onStorage);
+  if (mode !== "live") window.addEventListener("storage", onStorage);
   return () => {
     listeners.delete(listener);
     window.removeEventListener("storage", onStorage);
@@ -119,24 +158,35 @@ function subscribe(listener: Listener) {
 }
 
 export function getState(): DemoState {
+  const ctx = serverContext();
+  if (ctx) return ctx.state;
+  if (mode === "live") {
+    if (!state) throw new Error("Live data isn't loaded yet.");
+    return state;
+  }
   if (!state) state = readState();
   return state;
 }
 
 export function getSession(): Session | null {
+  if (mode === "live") return session ?? null;
   if (session === undefined) session = readSession();
   return session;
 }
 
-/** Apply an immutable update and persist it. */
+/** Apply an immutable update (and, in demo mode, persist it to this browser). */
 export function updateState(updater: (draft: DemoState) => DemoState) {
+  const ctx = serverContext();
+  if (ctx) { ctx.state = updater(ctx.state); return; }
   const next = updater(getState());
   state = next;
-  writeState(next);
+  if (mode !== "live") writeState(next);
   emit();
 }
 
 export function setSession(next: Session | null) {
+  if (serverContext()) return;
+  if (mode === "live") { session = next; emit(); return; }
   session = next;
   try {
     if (next) storage().setItem(SESSION_KEY, JSON.stringify(next));
@@ -148,25 +198,29 @@ export function setSession(next: Session | null) {
 }
 
 export function resetDemoState() {
+  if (mode === "live") return;
   state = createSeedState();
   writeState(state);
   emit();
 }
 
-// --- React bindings -------------------------------------------------------------
-// The server snapshot is null: demo data only exists in the browser, so pages
-// render a loading state on the server and fill in after hydration. This avoids
-// hydration mismatches.
-const serverNull = () => null;
+// --- Snapshots for the React bindings (src/lib/demo/use-store.ts) ------------------------
 
-export function useDemoState(): DemoState | null {
-  return useSyncExternalStore(subscribe, () => (isBrowser() ? getState() : null), serverNull);
+/** Subscribe to state, session and mode changes. */
+export function subscribeStore(listener: () => void) {
+  return subscribe(listener);
 }
 
-export function useDemoSession(): Session | null | undefined {
-  return useSyncExternalStore(
-    subscribe,
-    () => (isBrowser() ? getSession() : undefined),
-    () => undefined,
-  );
+/** Current state for React; null until the mode is known (and always on the server). */
+export function stateSnapshot(): DemoState | null {
+  return !isBrowser() || mode === "unknown" ? null : mode === "live" ? state : getState();
+}
+
+/** Current session for React; undefined = not known yet. */
+export function sessionSnapshot(): Session | null | undefined {
+  return !isBrowser() || mode === "unknown" ? undefined : mode === "live" ? session : getSession();
+}
+
+export function modeSnapshot(): AppMode {
+  return mode;
 }

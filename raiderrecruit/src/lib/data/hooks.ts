@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import { todayISO } from "@/lib/dates";
-import { useDemoSession, useDemoState } from "@/lib/demo/store";
+import { useDemoSession, useDemoState } from "@/lib/demo/use-store";
 import type { Athlete, DemoState, DemoUser } from "@/lib/types";
 
 export type AppData =

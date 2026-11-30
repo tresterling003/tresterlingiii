@@ -2,7 +2,7 @@
 
 Statuses: **Planned** · **In Development** · **Implemented** · **Tested** · **Blocked**
 
-**Tested** means verified by an automated test that passed on 2026-11-28 (Email Center rows: same day, later build) (unit = Vitest, e2e = Playwright browser test, db = PGlite RLS check). Visual review against screenshots is noted separately and doesn't count as Tested by itself. Everything runs in demo mode with fictional data.
+**Tested** means verified by an automated test that passed (most recently 2026-11-30: 96 unit, 41 demo e2e, 11 live e2e) — earliest rows on 2026-11-28 (Email Center rows: same day, later build) (unit = Vitest, e2e = Playwright browser test, db = PGlite RLS check). Visual review against screenshots is noted separately and doesn't count as Tested by itself. Everything runs in demo mode with fictional data.
 
 ## Phase 1 — Application foundation
 
@@ -109,7 +109,44 @@ Statuses: **Planned** · **In Development** · **Implemented** · **Tested** · 
 | Unique email per device, wrong-password rejection, attempt throttling | Tested | e2e (duplicate, wrong password); throttling not covered |
 | New athlete accounts go to onboarding and appear on the coordinator roster | Tested | e2e |
 | Log out, change password, delete account (removes all of the account's data) | Tested | e2e |
-| Accounts that work across devices | Blocked — needs district-approved sign-in and a database |  |
+| Accounts that work across devices | Tested (live mode) | See Live mode below |
+
+## Live mode: real accounts and a shared database (2026-11-30)
+
+| Feature | Status | Evidence |
+|---|---|---|
+| Demo vs live decided at startup (database configured → live; GitHub Pages → always demo) | Tested | e2e demo suite (no database) + live suite |
+| One-time program setup with the setup code; refused without it and after it's used | Tested | unit + e2e (live) |
+| Live app starts empty (no demo data) | Tested | e2e (live) |
+| Players join with the team code or team link; coaches with the coach code | Tested | unit (team code, bad code, duplicate email) + e2e (team link) |
+| Add player → personal one-time invite link | Tested | unit + e2e (claimed once, refused twice) |
+| Server accounts: PBKDF2 hashes, HttpOnly session cookie, survives reload, log out everywhere | Tested | e2e (reload); unit (wrong password) |
+| Throttling of passwords and codes | Implemented | Not covered by automated tests |
+| Players download only their own data; no team code for players | Tested | unit + e2e (state API) |
+| Server-side permission checks and write guard (no posting, self-verifying, approving own email, reviewing own film, writing others' records) | Tested | unit (tamper, self-verify, forged actions) + e2e (forged request) |
+| Every everyday player action saves on the server (onboarding, stats, plan, emails, notifications) | Tested | unit + e2e (onboarding saved, fresh login lands on Home) |
+| Concurrent assignment check-offs both count | Tested | unit |
+| Remove player deletes their login and every record | Tested | unit + e2e |
+| Remove coach (owner only); new team/coach code invalidates the old one | Implemented | Owner rule unit-tested via guard; regenerate not covered |
+| Last save finishes even if the tab closes; warning while saving | Implemented | Not covered by automated tests |
+| Background refresh downloads nothing when nothing changed (program version) | Tested | unit (version bumps on every write) |
+| Automatic cleanup of old notifications, activity, logs, sessions and throttle records | Tested | unit (prune) |
+
+## Coach tools and player modules (2026-11-30)
+
+| Feature | Status | Evidence |
+|---|---|---|
+| Assignments: create, edit, delete, target by class, destination, completion | Tested | unit + e2e (demo and live) |
+| Announcements: post to everyone or a class; newest on players' Home | Tested | e2e |
+| Notification Center: send to team, class or picked players; sent history; own inbox | Tested | e2e (recipient counts, send to one player, player receives it) |
+| College Database: add from the official staff page, refresh staff, remove | Implemented | unit (add, shared with players); search UI not covered (needs live lookups) |
+| College Finder for players (coach's list, one-tap add with position coach) | Implemented | Renders in e2e; add flow reuses the tested Add a school sheet |
+| Highlight Reviews: request, cancel, review (what's working / fix next / ready) | Tested | unit (only coaches review) + e2e (request → review → feedback) |
+| Camps: post with official link, RSVP Interested / Registered / Not going / Went, who's going | Tested | unit + e2e (demo and live) |
+| Resources: coach links by category, starter official links | Tested | unit + e2e |
+| Calendar agenda (assignments, deadlines, camps, follow-ups) | Tested | e2e |
+| Eligibility page (status + official links) | Implemented | Renders in e2e |
+| Reports table + spreadsheet export; Pipeline by class, stage and player | Tested | e2e (renders player rows); export download not covered |
 
 ## Phase 6 (early) — Email Center, sandbox mode
 
@@ -138,28 +175,16 @@ Statuses: **Planned** · **In Development** · **Implemented** · **Tested** · 
 
 | Feature | Phase | Status |
 |---|---|---|
-| Real authentication (district accounts) | 2 | Blocked — needs district identity-provider decision |
-| Database connection (Supabase or equivalent) | 2 | Blocked — needs hosting and data-governance approval |
-| Interactive roadmap tasks, submissions, approvals | 2 | Planned |
-| Coordinator assignment management | 2 | Planned |
-| Tracker editing, logging, follow-up scheduling, duplicate prevention UI | 3 | In Development (athletes add/remove schools and switch coaches; emails log contacts and schedule follow-ups; status editing planned) |
-| Program pipeline with drill-down and alerts | 3 | In Development (live aggregate preview) |
-| Announcements publishing and scheduling | 4 | Planned |
-| Targeted notifications and automatic reminders (scheduled jobs) | 4 | Planned |
-| Email notifications | 4 | Blocked — needs district-approved provider |
-| Web push notifications + PWA install | 4 / 10 | Planned |
-| Notification preferences and quiet hours | 4 | Planned (shown disabled in Settings) |
-| College database, search, recommendations, coach directory | 5 | In Development: per-school coach lookup from official athletics sites works. A stored, verified college database and recommendations are Planned |
-| Direct sending from RaiderRecruit (delivery status, response tracking) | 6 | Blocked — needs a district-approved email integration with delegated sign-in |
-| Highlight Lab | 7 | Planned |
+| District single sign-on (Google Workspace / Microsoft 365) | 2 | Planned — live mode uses its own accounts until the district decides |
+| Interactive roadmap submissions and approvals | 2 | Planned (check-off works) |
+| Tracker status editing | 3 | Planned |
+| Scheduled automatic reminders | 4 | Planned |
+| Email and push notifications | 4 | Blocked — needs a district-approved provider |
+| Notification preferences and quiet hours | 4 | Planned |
+| Recommendations in College Finder | 5 | Planned |
+| Direct sending from RaiderRecruit | 6 | Blocked — needs a district-approved email integration with delegated sign-in |
 | Social Media Center | 7 | Planned |
 | Shareable athlete recruiting pages | 7 | Blocked — needs district approval and privacy review |
-| Recruiting education / resources / glossary / scam guide | 7 | Planned |
-| Camp Finder (verified listings) | 8 | Planned |
-| Recruiting calendar | 8 | Planned (agenda preview) |
-| Eligibility tracker (sourced, dated guidance) | 9 | Planned |
-| Scholarships, visits, offers, commitments | 9 | Planned |
-| Reports, exports, prospect sheets, recruiting cards | 9 | Planned; exports Blocked pending district approval |
+| Scholarships, visits, offers tracking beyond the tracker | 9 | Planned |
 | Parent / guardian portal | 9 | Planned |
-| Assistant coach access | 9 | Planned (roles and RLS already modeled) |
-| Security, accessibility, performance audits; production deployment | 10 | Planned |
+| Accessibility and performance audits | 10 | Planned |

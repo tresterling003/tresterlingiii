@@ -1,7 +1,7 @@
-import { ModulePreview } from "@/components/modules/module-preview";
+import { CollegesAdmin } from "@/components/admin/library-tools";
 
 export const metadata = { title: "College Database" };
 
 export default function Page() {
-  return <ModulePreview moduleId="admin-colleges" />;
+  return <CollegesAdmin />;
 }

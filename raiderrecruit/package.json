@@ -12,7 +12,8 @@
     "test:e2e": "node tests/e2e/run.cjs",
     "db:check": "tsx db/scripts/check-schema.ts",
     "build:preview": "vite build --config vite.preview.config.mts",
-    "build:app": "RR_APP=1 vite build --config vite.preview.config.mts"
+    "build:app": "RR_APP=1 vite build --config vite.preview.config.mts",
+    "test:e2e:live": "node tests/e2e/live.cjs"
   },
   "engines": {
     "node": ">=20.9"
@@ -20,6 +21,7 @@
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",
     "@fontsource/barlow-condensed": "^5.3.0",
+    "@neondatabase/serverless": "^1.2.2",
     "lucide-react": "^1.83.0",
     "next": "^16.4.6",
     "node-html-parser": "^9.0.7",

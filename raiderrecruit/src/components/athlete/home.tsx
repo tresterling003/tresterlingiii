@@ -13,15 +13,21 @@ import { nextActions, type NextAction } from "@/lib/logic/next-actions";
 import { athleteGrade, GRADE_LABELS } from "@/lib/logic/stage";
 import { trackerSummary } from "@/lib/logic/tracker";
 import { cn } from "@/lib/utils";
+import { campsFor } from "./program-pages";
 import { Card, PillLink, SectionTitle } from "./ui";
 
 export function AthleteHome() {
   const { state, athlete } = useAthleteConsole();
   const today = useToday();
   const contacts = useMemo(() => state.contacts.filter((c) => c.athleteId === athlete.id), [state.contacts, athlete.id]);
+  // Camps for this class that the athlete hasn't decided on yet.
+  const camps = useMemo(
+    () => campsFor(state, athlete, today).filter((c) => !state.campRsvps.some((r) => r.campId === c.id && r.athleteId === athlete.id && r.status !== "interested")),
+    [state, athlete, today],
+  );
   const actions = useMemo(
-    () => nextActions({ athlete, contacts, assignments: state.assignments, deadlines: state.deadlines, camps: state.camps, today, emails: state.emails }),
-    [athlete, contacts, state.assignments, state.deadlines, state.camps, state.emails, today],
+    () => nextActions({ athlete, contacts, assignments: state.assignments, deadlines: state.deadlines, camps, today, emails: state.emails }),
+    [athlete, contacts, state.assignments, state.deadlines, camps, state.emails, today],
   );
   const grade = athleteGrade(athlete, today);
   const stage = stageForGrade(grade);
@@ -29,7 +35,9 @@ export function AthleteHome() {
   const profile = profileCompletion(athlete).percent;
   const done = state.roadmapProgress[athlete.id] ?? [];
   const planPct = stage ? Math.round((stage.milestones.filter((m) => done.includes(m.id)).length / stage.milestones.length) * 100) : 0;
-  const latest = [...state.announcements].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+  const latest = state.announcements
+    .filter((a) => !a.gradeLevels?.length || (grade !== null && a.gradeLevels.includes(grade)))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
   const [top, ...rest] = actions;
 
   return (

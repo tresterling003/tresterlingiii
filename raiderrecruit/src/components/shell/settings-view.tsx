@@ -12,16 +12,20 @@ import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
 import { Segmented } from "@/components/ui/segmented";
 import { useToast } from "@/components/ui/toast";
 import { branding } from "@/config/branding";
-import { resetDemo, signOut } from "@/lib/data/actions";
+import { resetDemo } from "@/lib/data/actions";
 import { changePassword, deleteAccount } from "@/lib/data/accounts";
-import { useDemoSession } from "@/lib/demo/store";
+import { useAppMode, useDemoSession } from "@/lib/demo/use-store";
+import { liveChangePassword, liveDeleteAccount } from "@/lib/live/client";
+import { logOutEverywhere } from "@/lib/live/session-actions";
 import { Field, Input } from "@/components/ui/form";
 import { formatDate, timeAgo } from "@/lib/dates";
 import { useTheme, type ThemePreference } from "@/lib/theme";
+import { CoachesPanel, JoinCodesPanel } from "@/components/admin/roster-tools";
 import { useConsole } from "./console";
 
 export function SettingsView() {
   const { kind, user, state } = useConsole();
+  const live = useAppMode() === "live";
   const { preference, setPreference } = useTheme();
   const toast = useToast();
   const router = useRouter();
@@ -57,16 +61,30 @@ export function SettingsView() {
         <AccountPanel />
 
         <Panel>
-          <PanelHeader title="Notification preferences" description="Choose how you'll be reminded." action={<Badge tone="neutral">Phase 4</Badge>} />
+          <PanelHeader title="Notification preferences" description="Choose how you'll be reminded." />
           <PanelBody className="space-y-4">
-            <Switch label="In-app notifications" description="Always on in demo mode." checked onChange={() => {}} disabled />
+            <Switch label="In-app notifications" description="Always on." checked onChange={() => {}} disabled />
             <Switch label="Email notifications" description="Not connected. Requires a district-approved email provider." checked={false} onChange={() => {}} disabled />
             <Switch label="Mobile push notifications" description="Not connected. Arrives with app installation support." checked={false} onChange={() => {}} disabled />
             <Switch label="Quiet hours" description="Planned: no reminders late at night or during school hours." checked={false} onChange={() => {}} disabled />
           </PanelBody>
         </Panel>
 
-        <Panel>
+        {kind === "coordinator" ? (
+          <Panel className="lg:col-span-2">
+            <PanelHeader title="Team & coaches" description={live ? `${state.program?.name ?? "Your program"}. Players join with the team code; your staff join with the coach code.` : "How people join the real app."} />
+            <PanelBody className="grid gap-6 lg:grid-cols-2">
+              <JoinCodesPanel />
+              <div>
+                <p className="mb-2 text-[0.75rem] font-semibold uppercase tracking-wide text-muted">Coaches</p>
+                <CoachesPanel />
+                {live && !user.isOwner ? <p className="mt-2 text-[0.8125rem] text-muted">Only the coach who set up the program can remove coaches.</p> : null}
+              </div>
+            </PanelBody>
+          </Panel>
+        ) : null}
+
+        {!live ? <Panel>
           <PanelHeader title="Demo data" icon={<FlaskConical />} description="Fictional data stored only in this browser." />
           <PanelBody className="space-y-3 text-sm text-muted">
             <p>
@@ -83,7 +101,7 @@ export function SettingsView() {
               <Button variant="danger" onClick={() => setConfirmReset(true)} data-testid="reset-demo"><RotateCcw aria-hidden />Reset demo data</Button>
             )}
           </PanelBody>
-        </Panel>
+        </Panel> : null}
 
         {kind === "coordinator" ? (
           <>
@@ -128,19 +146,18 @@ export function SettingsView() {
             </Panel>
 
             <Panel className="lg:col-span-2">
-              <PanelHeader title="Connected services" icon={<Database />} description="Nothing external is connected in demo mode." />
+              <PanelHeader title="Connected services" icon={<Database />} description={live ? "What this app uses." : "Nothing external is connected in demo mode."} />
               <PanelBody>
                 <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  {[
-                    ["Authentication & database", "Supabase (PostgreSQL) or district-approved equivalent", "Phase 2+"],
-                    ["Email delivery", "District-approved provider with delegated authorization", "Phase 6"],
-                    ["Push notifications", "Web push (VAPID) after PWA support", "Phase 4"],
-                    ["College & camp data", "Verified sources with review dates", "Phase 5 / 8"],
-                  ].map(([t, d, p]) => (
+                  {([
+                    ["Sign-in & database", live ? "Secure accounts and a shared PostgreSQL database (Neon, through Vercel)" : "Shared PostgreSQL database with secure sign-in", live],
+                    ["Coach lookup", "Reads official athletics staff pages for current coaches", true],
+                    ["Email delivery", "Athletes send from their own school email (copy or open in mail app). Direct sending needs a district-approved provider.", false],
+                    ["Push notifications", "In-app notifications work now. Phone push alerts need app installation support.", false],
+                  ] as [string, string, boolean][]).map(([t, d, on]) => (
                     <li key={t} className="rounded-md border border-line p-3">
-                      <div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold text-ink">{t}</p><Badge tone="muted">Not connected</Badge></div>
+                      <div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold text-ink">{t}</p><Badge tone={on ? "success" : "muted"}>{on ? "Connected" : "Not connected"}</Badge></div>
                       <p className="mt-1 text-[0.8125rem] text-muted">{d}</p>
-                      <p className="mt-1 text-[0.75rem] text-subtle">{p}</p>
                     </li>
                   ))}
                 </ul>
@@ -158,7 +175,8 @@ function AccountPanel() {
   const session = useDemoSession();
   const router = useRouter();
   const toast = useToast();
-  const device = session?.mode === "device";
+  const live = session?.mode === "live";
+  const device = session?.mode === "device" || live;
   const [pw, setPw] = useState({ current: "", next: "" });
   const [pwError, setPwError] = useState<string | null>(null);
   const [del, setDel] = useState<string | null>(null);
@@ -166,14 +184,14 @@ function AccountPanel() {
 
   const submitPw = async (e: React.FormEvent) => {
     e.preventDefault();
-    const r = await changePassword(user.id, pw.current, pw.next);
+    const r = live ? await liveChangePassword(pw.current, pw.next) : await changePassword(user.id, pw.current, pw.next);
     if (!r.ok) return setPwError(r.error);
     setPw({ current: "", next: "" });
     setPwError(null);
     toast("Password changed");
   };
   const submitDelete = async () => {
-    const r = await deleteAccount(user.id, del ?? "");
+    const r = live ? await liveDeleteAccount(del ?? "") : await deleteAccount(user.id, del ?? "");
     if (!r.ok) return setDelError(r.error);
     toast("Your account and its data were deleted", "info");
     router.push("/");
@@ -181,7 +199,7 @@ function AccountPanel() {
 
   return (
     <Panel>
-      <PanelHeader title="Account" icon={<ShieldCheck />} action={device ? <Badge tone="primary">Saved on this device</Badge> : <DemoTag label="Demo account" />} />
+      <PanelHeader title="Account" icon={<ShieldCheck />} action={live ? <Badge tone="success">Signed in</Badge> : device ? <Badge tone="primary">Saved on this device</Badge> : <DemoTag label="Demo account" />} />
       <PanelBody className="space-y-4 text-sm">
         <dl className="grid grid-cols-[120px_1fr] gap-y-2">
           <dt className="text-muted">Name</dt><dd className="font-medium text-ink">{user.displayName}</dd>
@@ -189,11 +207,13 @@ function AccountPanel() {
           <dt className="text-muted">Email</dt><dd className="truncate font-medium text-ink">{user.email}{device ? null : <span className="text-[0.75rem] text-subtle"> (fictional)</span>}</dd>
         </dl>
         <p className="text-[0.8125rem] text-muted">
-          {device
-            ? "This account is saved in this browser only. Secure school-account sign-in, which works on every device, will replace it after district approval."
-            : "Secure school-account sign-in will replace demo accounts after district approval."}
+          {live
+            ? "Your account works on any device. Your password is stored only as a secure hash."
+            : device
+              ? "This account is saved in this browser only. Secure school-account sign-in, which works on every device, will replace it after district approval."
+              : "Secure school-account sign-in will replace demo accounts after district approval."}
         </p>
-        <Button variant="secondary" onClick={() => { signOut(); router.push("/"); }}><LogOut aria-hidden />Log out</Button>
+        <Button variant="secondary" onClick={async () => { await logOutEverywhere(); router.push("/"); }}><LogOut aria-hidden />Log out</Button>
 
         {device ? (
           <>
@@ -208,7 +228,7 @@ function AccountPanel() {
             </form>
             <div className="space-y-2 border-t border-line pt-4">
               <p className="font-semibold text-ink">Delete account</p>
-              <p className="text-[0.8125rem] text-muted">Permanently removes your account and everything in it from this device.</p>
+              <p className="text-[0.8125rem] text-muted">{live ? "Permanently removes your account and everything in it." : "Permanently removes your account and everything in it from this device."}</p>
               {del === null ? (
                 <Button variant="danger" size="sm" onClick={() => setDel("")}>Delete my account</Button>
               ) : (

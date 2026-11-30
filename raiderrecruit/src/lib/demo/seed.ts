@@ -16,11 +16,12 @@ import { seniorClassYear } from "@/lib/logic/stage";
 import { DEFAULT_EMAIL_SETTINGS } from "@/lib/email/rules";
 import { getTemplate, renderTemplate } from "@/lib/email/templates";
 import type {
+  Resource,
   ActivityEvent, Announcement, AppNotification, Assignment, Athlete, Camp, ContactRecord, DemoState, DemoUser, EmailMessage, EmailTemplateId,
   Deadline, Division, GradeLevel, Interaction, Measurement, PositionCode, RecruitingStatus, WeeklyGoal,
 } from "@/lib/types";
 
-export const DEMO_VERSION = 3;
+export const DEMO_VERSION = 4;
 
 export const DEMO_IDS = {
   athleteUser: "u_demo_athlete",
@@ -502,5 +503,23 @@ export function createSeedState(now: Date = new Date()): DemoState {
     emailSettings: { ...DEFAULT_EMAIL_SETTINGS },
     templateOverrides: {},
     accounts: [],
+    colleges: [],
+    resources: starterResources(ts(0)),
+    filmReviews: [],
+    campRsvps: [],
   };
+}
+
+/**
+ * Official starting points every program gets (homepages of the governing and
+ * aid organizations only, so nothing here can go stale or be wrong).
+ */
+export function starterResources(at: string): Resource[] {
+  const r = (id: string, title: string, url: string, description: string, category: Resource["category"]): Resource => ({ id, title, url, description, category, addedBy: "RaiderRecruit", addedAt: at, builtIn: true });
+  return [
+    r("res_ncaa_ec", "NCAA Eligibility Center", "https://www.eligibilitycenter.org", "Register here to play NCAA Division I or II. Check what your account needs.", "Eligibility"),
+    r("res_naia_ec", "NAIA Eligibility Center (PlayNAIA)", "https://play.mynaia.org", "Register here to play at an NAIA school.", "Eligibility"),
+    r("res_njcaa", "NJCAA", "https://www.njcaa.org", "The national association for junior college athletics.", "Eligibility"),
+    r("res_fafsa", "FAFSA (Federal Student Aid)", "https://studentaid.gov", "Apply for federal financial aid for college.", "Paying for college"),
+  ];
 }
