@@ -11,7 +11,7 @@ import { useConsole } from "@/components/shell/console";
 import { copyText } from "@/components/email/shared";
 import { addAthlete, removeAthlete, removeCoach } from "@/lib/data/program-actions";
 import { useToday } from "@/lib/data/hooks";
-import { useAppMode } from "@/lib/demo/store";
+import { useAppMode } from "@/lib/demo/use-store";
 import { POSITIONS } from "@/lib/domain";
 import { liveRegenerateCode } from "@/lib/live/client";
 import { athleteRows } from "@/lib/logic/program-stats";

@@ -9,7 +9,7 @@ import { Segmented } from "@/components/ui/segmented";
 import { useToast } from "@/components/ui/toast";
 import { parseSignUp, type SignUpForm } from "@/lib/auth/account-validation";
 import { createAccount, logIn } from "@/lib/data/accounts";
-import { useDemoState } from "@/lib/demo/store";
+import { useDemoState } from "@/lib/demo/use-store";
 import { cn } from "@/lib/utils";
 
 type Mode = "login" | "create";

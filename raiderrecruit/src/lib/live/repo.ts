@@ -14,7 +14,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { DEFAULT_EMAIL_SETTINGS } from "@/lib/email/rules";
 import type { DemoState, DemoUser, ProgramInfo } from "@/lib/types";
-import { getDb, type Statement } from "./db";
+import { bumpRev, getDb, type Statement } from "./db";
 
 // ---------------------------------------------------------------------------
 // Collections
@@ -222,6 +222,7 @@ function guard(actor: Actor, c: Change, coordinatorIds: Set<string>) {
   if (c.kind === "notifications") {
     if (c.before && c.after && c.userId === user.id && sameExcept(c.before, c.after, ["readAt"])) return; // reading your own
     if (!c.before && c.after && coordinatorIds.has(c.after.recipientUserId)) return; // telling a coordinator
+    if (!c.before && c.after && c.after.recipientUserId === user.id) return; // a note to yourself ("Profile setup complete")
     throw new GuardError("Not allowed.");
   }
   if (c.kind === "audit") {
@@ -280,8 +281,28 @@ export async function persist(actor: Actor, before: DemoState, after: DemoState)
       params: [p, c.kind, c.id, c.athleteId, c.userId, json],
     });
   }
+  statements.push(bumpRev(p));
+  // Now and then, clear out old notifications and logs so the database stays small for years.
+  if (Math.random() < 0.02) statements.push(...pruneStatements(p));
   await (await getDb()).batch(statements);
   return list.length;
+}
+
+/** Old notifications, activity and logs nobody looks at anymore. */
+export function pruneStatements(programId: string): Statement[] {
+  return [
+    { text: "delete from rr_records where program_id = $1 and kind = 'notifications' and updated_at < now() - interval '180 days'", params: [programId] },
+    { text: "delete from rr_records where program_id = $1 and kind = 'activity' and updated_at < now() - interval '2 years'", params: [programId] },
+    { text: "delete from rr_records where program_id = $1 and kind = 'audit' and updated_at < now() - interval '3 years'", params: [programId] },
+    { text: "delete from rr_sessions where program_id = $1 and expires_at < now()", params: [programId] },
+    { text: "delete from rr_attempts where first_at < now() - interval '1 day'", params: [] },
+  ];
+}
+
+/** The program's current revision (changes on every write). */
+export async function programRev(programId: string): Promise<string> {
+  const rows = await (await getDb()).query<{ rev: string | number }>("select rev from rr_programs where id = $1", [programId]);
+  return String(rows[0]?.rev ?? "0");
 }
 
 /** Scoped copy of a full-state result (used after coordinator-wide writes). */

@@ -159,3 +159,29 @@ Feedback: "Open" took you to a list instead of the task; Plan rows needed a way 
   - the mail link keeps `@` and uses CRLF;
   - intros name the school and have two paragraphs.
 - Phone-width screenshots of the Plan list and the send card.
+
+## 2026-11-30 — Live mode, coach tools, and every "Soon" module built
+
+### Built
+- **Live mode.** When a database is connected the app runs on real accounts and a shared Postgres database (Neon in production, PGlite locally). Each record is a JSON row keyed by program, kind and id, tagged with its player and user. The same action code runs in the browser (instant) and on the server (authoritative); ids are recorded in the browser and replayed on the server; the actor is always the session user.
+- **Joining.** One-time setup with `RR_SETUP_CODE`; team code and team link for players, coach code for staff, personal one-time invite links from "Add player". Codes can be regenerated.
+- **Security.** PBKDF2-SHA-256 password hashes, random HttpOnly session cookies (hashed in the database), same-origin checks, throttling, scoped reads (players get only their own slice), the `can()` policy on the server and a write guard that rejects changes outside the actor's own records.
+- **Roster.** Add/remove players (removal deletes their login and every record), remove coaches (owner only), full player record with Profile, Schools, Emails and Film & camps tabs, roster export.
+- **Coach tools:** Assignments, Announcements, Notification Center, College Database, Highlight Reviews, Camps, Resources, Reports and Pipeline — all live; no more previews in the coach menu.
+- **Player modules:** Camps (RSVP), Highlight Lab (film review requests and feedback), College Finder (coach's list, one-tap add), Calendar, Eligibility and Resources, under Me → More.
+- **Built to last:** program version counter so background refreshes skip unchanged data, automatic pruning of old notifications/activity/logs/sessions, capped lists, keepalive saves and a leave warning while saving.
+
+### Issues found and fixed during testing
+- The production build failed because a server route pulled in React's `useSyncExternalStore` through the store module. Split the React bindings into `src/lib/demo/use-store.ts`.
+- In live mode, finishing onboarding was rejected by the write guard: the action also sends the player a "Profile setup complete" note, and players weren't allowed to create notifications addressed to themselves. Allowed that (only for the player's own inbox) and added a unit test that runs every everyday player action through the server.
+- A player who closed the tab right after the last step could lose that save. Saves now use `keepalive`, and the app warns before leaving while a save is in flight.
+- Announcements targeted at a class showed on every player's Home. Announcements now store their audience.
+- Camps a player had already decided on still showed in Next Up. Only undecided camps for the player's class show now.
+
+### Tested
+- `npm test`: 96/96 unit tests (14 live-mode tests against PGlite: setup, joining, scoping, guard, assignments, invites, camps, film reviews, library, versioning and pruning, removal).
+- `npm run test:e2e`: 41/41 browser checks (demo).
+- `npm run test:e2e:live`: 11/11 browser checks on an empty database: setup code, empty start, session survives reload, team link join and onboarding saved on the server, invite link claimed once, data isolation and a forged request refused, assignment and camp reach the player, RSVP reaches the coach, removed player can't log in.
+- `npm run build` and `npm run build:app`: succeeded.
+- Visual review: coach Camps and Reports (desktop), player Camps (phone).
+

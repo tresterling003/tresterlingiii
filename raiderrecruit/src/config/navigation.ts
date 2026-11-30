@@ -41,15 +41,15 @@ export const ATHLETE_NAV: NavGroup[] = [
   },
 ];
 
-/** Planned student modules, shown under Me → Coming soon. */
-export const ATHLETE_COMING_SOON: { label: string; icon: LucideIcon; phase: number }[] = [
-  { label: "College Finder", icon: School, phase: 5 },
-  { label: "Highlight Lab", icon: Film, phase: 7 },
-  { label: "Social Media", icon: Share2, phase: 7 },
-  { label: "Camp Finder", icon: Tent, phase: 8 },
-  { label: "Calendar", icon: CalendarDays, phase: 8 },
-  { label: "Eligibility", icon: ShieldCheck, phase: 9 },
-  { label: "Resources", icon: BookOpen, phase: 7 },
+/** Extra student tools, shown under Me → More. No href = still planned. */
+export const ATHLETE_MORE: { label: string; icon: LucideIcon; href?: string }[] = [
+  { label: "College Finder", icon: School, href: "/athlete/colleges" },
+  { label: "Camps", icon: Tent, href: "/athlete/camps" },
+  { label: "Highlight Lab", icon: Film, href: "/athlete/highlights" },
+  { label: "Calendar", icon: CalendarDays, href: "/athlete/calendar" },
+  { label: "Eligibility", icon: ShieldCheck, href: "/athlete/eligibility" },
+  { label: "Resources", icon: BookOpen, href: "/athlete/resources" },
+  { label: "Social Media", icon: Share2 },
 ];
 
 export const COORDINATOR_NAV: NavGroup[] = [
@@ -58,31 +58,31 @@ export const COORDINATOR_NAV: NavGroup[] = [
     items: [
       { href: "/coordinator", label: "Overview", icon: LayoutDashboard, status: "live", phase: 1 },
       { href: "/coordinator/athletes", label: "Athletes", icon: Users, status: "live", phase: 1 },
-      { href: "/coordinator/pipeline", label: "Recruiting Pipeline", icon: Workflow, status: "partial", phase: 3, moduleId: "admin-pipeline" },
+      { href: "/coordinator/pipeline", label: "Recruiting Pipeline", icon: Workflow, status: "live", phase: 3 },
     ],
   },
   {
     label: "Program",
     items: [
-      { href: "/coordinator/assignments", label: "Assignments", icon: ClipboardList, status: "preview", phase: 2, moduleId: "admin-assignments" },
-      { href: "/coordinator/announcements", label: "Announcements", icon: Megaphone, status: "preview", phase: 4, moduleId: "admin-announcements" },
-      { href: "/coordinator/notifications", label: "Notification Center", icon: Send, status: "preview", phase: 4, moduleId: "admin-notifications" },
+      { href: "/coordinator/assignments", label: "Assignments", icon: ClipboardList, status: "live", phase: 2 },
+      { href: "/coordinator/announcements", label: "Announcements", icon: Megaphone, status: "live", phase: 4 },
+      { href: "/coordinator/notifications", label: "Notification Center", icon: Send, status: "live", phase: 4 },
     ],
   },
   {
     label: "Recruiting Data",
     items: [
-      { href: "/coordinator/colleges", label: "College Database", icon: Database, status: "preview", phase: 5, moduleId: "admin-colleges" },
+      { href: "/coordinator/colleges", label: "College Database", icon: Database, status: "live", phase: 5 },
       { href: "/coordinator/email", label: "Email Management", icon: MailCheck, status: "live", phase: 6 },
-      { href: "/coordinator/highlights", label: "Highlight Reviews", icon: Clapperboard, status: "preview", phase: 7, moduleId: "admin-highlights" },
-      { href: "/coordinator/camps", label: "Camps", icon: Tent, status: "preview", phase: 8, moduleId: "admin-camps" },
+      { href: "/coordinator/highlights", label: "Highlight Reviews", icon: Clapperboard, status: "live", phase: 7 },
+      { href: "/coordinator/camps", label: "Camps", icon: Tent, status: "live", phase: 8 },
     ],
   },
   {
     label: "Library & Reports",
     items: [
-      { href: "/coordinator/resources", label: "Resources", icon: GraduationCap, status: "preview", phase: 7, moduleId: "admin-resources" },
-      { href: "/coordinator/reports", label: "Reports", icon: BarChart3, status: "preview", phase: 9, moduleId: "admin-reports" },
+      { href: "/coordinator/resources", label: "Resources", icon: GraduationCap, status: "live", phase: 7 },
+      { href: "/coordinator/reports", label: "Reports", icon: BarChart3, status: "live", phase: 9 },
       { href: "/coordinator/settings", label: "Settings", icon: Settings, status: "live", phase: 1 },
     ],
   },

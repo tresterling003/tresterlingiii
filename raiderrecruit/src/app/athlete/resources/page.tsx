@@ -1,12 +1,7 @@
-import { ModulePreview } from "@/components/modules/module-preview";
-import { ResourcesPreview } from "@/components/modules/athlete-previews";
+import { ResourcesView } from "@/components/athlete/program-pages";
 
 export const metadata = { title: "Resources" };
 
 export default function Page() {
-  return (
-    <ModulePreview moduleId="resources" previewTitle="Planned library">
-      <ResourcesPreview />
-    </ModulePreview>
-  );
+  return <ResourcesView />;
 }

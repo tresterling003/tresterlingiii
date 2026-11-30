@@ -1,11 +1,12 @@
 "use client";
 
 import { Bell, ChevronRight, LogOut, Settings, UserRound } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ProgressRing } from "@/components/ui/progress";
 import { useAthleteConsole } from "@/components/shell/console";
 import { useMyNotifications } from "@/components/shell/notifications";
-import { ATHLETE_COMING_SOON } from "@/config/navigation";
+import { ATHLETE_MORE } from "@/config/navigation";
 import { logOutEverywhere } from "@/lib/live/session-actions";
 import { formatHeight, positionLabel } from "@/lib/domain";
 import { profileCompletion } from "@/lib/logic/completion";
@@ -63,14 +64,19 @@ export function MeView() {
       </div>
 
       <section>
-        <SectionTitle>Coming soon</SectionTitle>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {ATHLETE_COMING_SOON.map((m) => {
+        <SectionTitle>More</SectionTitle>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" data-testid="me-more">
+          {ATHLETE_MORE.map((m) => {
             const Icon = m.icon;
-            return (
+            return m.href ? (
+              <Link key={m.label} href={m.href} className="flex items-center gap-3 rounded-2xl bg-surface-2 px-4 py-3 text-ink hover:bg-surface-3">
+                <Icon className="size-5 shrink-0 text-primary-text" aria-hidden />
+                <span className="text-sm font-semibold">{m.label}</span>
+              </Link>
+            ) : (
               <div key={m.label} className="flex items-center gap-3 rounded-2xl bg-surface-2 px-4 py-3 text-muted">
                 <Icon className="size-5 shrink-0" aria-hidden />
-                <span className="text-sm font-semibold">{m.label}</span>
+                <span className="text-sm font-semibold">{m.label} <span className="font-normal">· soon</span></span>
               </div>
             );
           })}

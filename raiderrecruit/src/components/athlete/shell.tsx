@@ -7,7 +7,7 @@ import { BrandMark, Wordmark } from "@/components/brand/wordmark";
 import { Avatar } from "@/components/ui/misc";
 import { NotificationBell } from "@/components/shell/notifications";
 import { ATHLETE_NAV, flatNav, isActive } from "@/config/navigation";
-import { useAppMode } from "@/lib/demo/store";
+import { useAppMode } from "@/lib/demo/use-store";
 import type { DemoUser } from "@/lib/types";
 import { cn } from "@/lib/utils";
 

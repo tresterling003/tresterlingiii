@@ -52,16 +52,25 @@ export function bootMode(): Promise<void> {
   return booting;
 }
 
-/** Pull the latest data from the server. */
-export async function refresh(): Promise<boolean> {
+/** The program version the browser's copy matches (null = unknown). */
+let version: string | null = null;
+
+/** Pull the latest data from the server. Background refreshes skip the download when nothing changed. */
+export async function refresh(background = false): Promise<boolean> {
   try {
-    const r = await api<{ ok: boolean; userId?: string; state?: DemoState }>("/api/live/state");
+    const q = background && version ? `?v=${encodeURIComponent(version)}` : "";
+    const r = await api<{ ok: boolean; userId?: string; state?: DemoState; unchanged?: boolean; version?: string }>(`/api/live/state${q}`);
+    if (r.status === 200 && r.body.userId && r.body.unchanged && getSession()?.userId === r.body.userId) return true;
     if (r.status === 200 && r.body.state && r.body.userId) {
       const prev = getSession();
       const session: Session = prev?.userId === r.body.userId ? prev : { userId: r.body.userId, startedAt: new Date().toISOString(), mode: "live" };
+      // A background refresh that raced a local change is dropped; the next one catches up.
+      if (background && syncing()) return true;
       setLiveData(r.body.state, session);
+      version = syncing() ? null : r.body.version ?? null;
       return true;
     }
+    version = null;
     setLiveData(emptySignedOut(), null);
     return false;
   } catch {
@@ -90,6 +99,7 @@ function notify(message: string) {
 }
 
 function send(name: string, args: unknown[], uids: string[]) {
+  version = null;
   queue.push({ name, args, uids });
   void drain();
 }
@@ -102,7 +112,9 @@ async function drain() {
       const next = queue.shift()!;
       let r: { status: number; body: { ok?: boolean; error?: string; state?: DemoState } };
       try {
-        r = await post("/api/live/action", next);
+        // keepalive lets the last save finish even if the tab is closed right after.
+        const body = JSON.stringify(next);
+        r = await api("/api/live/action", { method: "POST", body, keepalive: body.length < 60_000 });
       } catch {
         notify("You're offline. That change didn't save. Reconnect and try again.");
         queue.length = 0;
@@ -133,8 +145,12 @@ let polling = false;
 function startPolling() {
   if (polling) return;
   polling = true;
+  // Warn before leaving while a change is still saving.
+  window.addEventListener("beforeunload", (e) => {
+    if (syncing()) e.preventDefault();
+  });
   const tick = () => {
-    if (document.visibilityState === "visible" && !syncing() && getSession()) void refresh();
+    if (document.visibilityState === "visible" && !syncing() && getSession()) void refresh(true);
   };
   window.setInterval(tick, 30_000);
   window.addEventListener("focus", tick);

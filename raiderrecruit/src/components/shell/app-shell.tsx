@@ -9,7 +9,7 @@ import { Avatar } from "@/components/ui/misc";
 import { Sheet } from "@/components/ui/sheet";
 import { branding } from "@/config/branding";
 import { flatNav, isActive, type NavGroup } from "@/config/navigation";
-import { useAppMode, useDemoSession } from "@/lib/demo/store";
+import { useAppMode, useDemoSession } from "@/lib/demo/use-store";
 import { logOutEverywhere } from "@/lib/live/session-actions";
 import { useTheme, type ThemePreference } from "@/lib/theme";
 import type { DemoUser } from "@/lib/types";

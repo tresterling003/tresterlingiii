@@ -13,7 +13,7 @@ import { emptyAthlete, starterResources } from "@/lib/demo/seed";
 import { DEFAULT_EMAIL_SETTINGS } from "@/lib/email/rules";
 import type { AppNotification, Athlete, DemoUser } from "@/lib/types";
 import { clearFailures, hashPassword, newCode, newId, recordFailure, throttled, verifyPassword } from "./auth";
-import { getDb, type Statement } from "./db";
+import { bumpRev, getDb, type Statement } from "./db";
 
 export type AccountResult = { ok: true; userId: string; programId: string; redirect: string } | { ok: false; error: string; field?: string; status?: number };
 
@@ -129,6 +129,7 @@ export async function joinWithCode(input: Person & { code: string }): Promise<Ac
     };
     statements.push(rec(programId, "notifications", n.id, n, null, c.id));
   }
+  statements.push(bumpRev(programId));
   await db.batch(statements);
   await clearFailures(`join:${code}`);
   const redirect = user.role === "coordinator" ? "/coordinator" : athlete && athlete.onboarding.status === "complete" ? "/athlete" : "/onboarding";
@@ -180,12 +181,13 @@ export async function deleteAccount(programId: string, user: DemoUser, password:
     { text: "delete from rr_records where program_id = $1 and (user_id = $2 and kind in ('users', 'notifications'))", params: [programId, user.id] },
     { text: "delete from rr_credentials where user_id = $1", params: [user.id] },
     { text: "delete from rr_sessions where user_id = $1", params: [user.id] },
+    bumpRev(programId),
   ]);
   return { ok: true };
 }
 
 export async function regenerateCode(programId: string, which: "join" | "coach"): Promise<string> {
   const code = newCode(which === "join" ? "TEAM" : "COACH");
-  await (await getDb()).query(`update rr_programs set ${which === "join" ? "join_code" : "coach_code"} = $2 where id = $1`, [programId, code]);
+  await (await getDb()).query(`update rr_programs set ${which === "join" ? "join_code" : "coach_code"} = $2, rev = rev + 1 where id = $1`, [programId, code]);
   return code;
 }

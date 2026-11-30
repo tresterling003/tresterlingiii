@@ -11,7 +11,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Panel } from "@/components/ui/panel";
 import { Meter } from "@/components/ui/progress";
 import { useConsole } from "@/components/shell/console";
-import { useAppMode } from "@/lib/demo/store";
+import { useAppMode } from "@/lib/demo/use-store";
 import { AddPlayerSheet, TeamCodeSheet, useRosterExport } from "./roster-tools";
 import { useToday } from "@/lib/data/hooks";
 import { POSITION_GROUPS, positionGroupOf } from "@/lib/domain";

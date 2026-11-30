@@ -3,7 +3,7 @@ import "@/lib/data/actions";
 import "@/lib/data/program-actions";
 import { joinWithCode, logIn, setupProgram } from "@/lib/live/accounts";
 import { getDb } from "@/lib/live/db";
-import { GuardError, loadState, loadUser, persist, runInContext, type Actor } from "@/lib/live/repo";
+import { GuardError, loadState, loadUser, persist, programRev, pruneStatements, runInContext, type Actor } from "@/lib/live/repo";
 import { ACTION_REGISTRY } from "@/lib/live/sync";
 
 process.env.RR_DB_DRIVER = "pglite";
@@ -76,6 +76,29 @@ describe("live mode", () => {
     expect((await loadState(other)).contacts).toHaveLength(0);
   });
 
+  it("every everyday athlete action is allowed on the server", async () => {
+    const aid = player.user.athleteId!;
+    const contactId = (await loadState(player)).contacts[0]!.id;
+    const steps: [string, ...unknown[]][] = [
+      ["setOnboardingStep", aid, 3],
+      ["completeOnboarding", aid, []],
+      ["setPublicFields", aid, []],
+      ["toggleMilestone", aid, "jr-film"],
+      ["saveSeasonStats", aid, 2026, { rec: 41, recYds: 702, recTd: 7 }, "41 catches, 702 yards, 7 TD"],
+      ["prepareEmails", aid, [{ contactId, templateId: "intro", subject: "Marcus Reed | WR | Class of 2027", body: "Coach Sample,\n\nMy name is Marcus Reed and I play receiver. I would love to learn more about your program and what you look for in a receiver.\n\nThank you,\nMarcus Reed" }]],
+      ["markAllNotificationsRead"],
+    ];
+    for (const [name, ...args] of steps) {
+      const r = await run(player, name, ...args).catch((e: Error) => ({ ok: false, error: `${e.name}: ${e.message}` }));
+      expect({ name, r }).toEqual({ name, r: expect.objectContaining({ ok: true }) });
+    }
+    const mine = await loadState(player);
+    expect(mine.athletes[0]!.onboarding.status).toBe("complete");
+    expect(mine.emails).toHaveLength(1);
+    const coachView = await loadState(coach);
+    expect(coachView.notifications.some((n) => n.title.includes("finished onboarding"))).toBe(true);
+  });
+
   it("blocks athletes from writing what isn't theirs", async () => {
     // Running a coordinator-only action as an athlete is refused by the action itself.
     const r = await run(player, "publishAnnouncement", { title: "Fake", body: "x", gradeLevels: null, priority: "normal" });
@@ -113,6 +136,56 @@ describe("live mode", () => {
     expect(mine.athletes[0]!.basic.gradYear).toBe(2028);
     // The invite only works once.
     expect((await joinWithCode({ code: invite, firstName: "X", lastName: "Y", email: "x2@school.example", password: "Football2026" })).ok).toBe(false);
+  });
+
+  it("camps: coaches post, athletes RSVP, coaches see who's going", async () => {
+    const c = await run(coach, "addCamp", { name: "Winter Prospect Camp", host: "Sample State", division: "FCS", city: "Austin", state: "TX", startsOn: "2027-01-20", registrationDeadline: "2027-01-10", cost: 40, positions: "All", url: "https://camps.sample-state.example/winter", notes: "", gradeLevels: null, notify: true });
+    expect(c.ok).toBe(true);
+    const mine = await loadState(player);
+    expect(mine.camps.map((x) => x.name)).toContain("Winter Prospect Camp");
+    expect(mine.notifications.some((n) => n.title.includes("Winter Prospect Camp"))).toBe(true);
+    const campId = mine.camps.find((x) => x.name === "Winter Prospect Camp")!.id;
+    expect((await run(player, "setCampRsvp", player.user.athleteId, campId, "registered")).ok).toBe(true);
+    // Can't RSVP for someone else.
+    expect((await run(other, "setCampRsvp", player.user.athleteId, campId, "not_going")).ok).toBe(false);
+    // Athletes can't post camps.
+    expect((await run(player, "addCamp", { name: "Fake", host: "x", division: "FCS", city: "", state: "TX", startsOn: "2027-01-20", registrationDeadline: "2027-01-10", cost: 0, positions: "", url: "", notes: "", gradeLevels: null })).ok).toBe(false);
+    const rs = (await loadState(coach)).campRsvps.filter((r) => r.campId === campId);
+    expect(rs.map((r) => [r.athleteId, r.status])).toEqual([[player.user.athleteId, "registered"]]);
+  });
+
+  it("film reviews: athletes ask, only coaches answer", async () => {
+    const r = await run(player, "requestFilmReview", player.user.athleteId, { filmUrl: "https://www.hudl.com/video/3/123/abc", note: "First clip ok?" });
+    expect(r.ok).toBe(true);
+    const id = (await loadState(player)).filmReviews[0]!.id;
+    expect((await run(player, "reviewFilm", id, { working: "x", fixNext: "y", ready: "ready" })).ok).toBe(false);
+    expect((await loadState(other)).filmReviews).toHaveLength(0);
+    expect((await run(coach, "reviewFilm", id, { working: "Speed shows up early.", fixNext: "Add a spot shadow.", ready: "not_yet" })).ok).toBe(true);
+    const fb = (await loadState(player)).filmReviews[0]!;
+    expect(fb.status).toBe("reviewed");
+    expect(fb.fixNext).toBe("Add a spot shadow.");
+  });
+
+  it("resources and the college list are shared with the team", async () => {
+    expect((await run(coach, "addResource", { title: "Our recruiting timeline", url: "https://docs.example.com/timeline", description: "", category: "Recruiting" })).ok).toBe(true);
+    expect((await run(player, "addResource", { title: "x", url: "https://x.example.com", description: "", category: "Other" })).ok).toBe(false);
+    expect((await run(coach, "addCollege", { name: "Sample State University", division: "FCS", conference: "", city: "Austin", state: "TX", website: "https://sample-state.example", coaches: [{ name: "Jo Coach", title: "Head Coach" }] })).ok).toBe(true);
+    const mine = await loadState(player);
+    expect(mine.resources.map((x) => x.title)).toContain("Our recruiting timeline");
+    expect(mine.colleges.map((x) => x.name)).toEqual(["Sample State University"]);
+  });
+
+  it("every write bumps the program version; old notifications get pruned", async () => {
+    const v1 = await programRev(programId);
+    await run(player, "markAllNotificationsRead");
+    await run(coach, "addResource", { title: "Version check", url: "https://docs.example.com/v", description: "", category: "Other" });
+    const v2 = await programRev(programId);
+    expect(Number(v2)).toBeGreaterThan(Number(v1));
+    const db = await getDb();
+    await db.query("update rr_records set updated_at = now() - interval '200 days' where program_id = $1 and kind = 'notifications' and user_id = $2", [programId, player.user.id]);
+    await db.batch(pruneStatements(programId));
+    expect((await loadState(player)).notifications).toHaveLength(0);
+    expect((await loadState(coach)).resources.some((r) => r.title === "Version check")).toBe(true);
   });
 
   it("removing a player deletes their account and data", async () => {

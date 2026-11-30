@@ -1,12 +1,7 @@
-import { ModulePreview } from "@/components/modules/module-preview";
-import { HighlightPreview } from "@/components/modules/athlete-previews";
+import { HighlightLab } from "@/components/athlete/program-pages";
 
 export const metadata = { title: "Highlight Lab" };
 
 export default function Page() {
-  return (
-    <ModulePreview moduleId="highlight-lab" previewTitle="Position guides">
-      <HighlightPreview />
-    </ModulePreview>
-  );
+  return <HighlightLab />;
 }

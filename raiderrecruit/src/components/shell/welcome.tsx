@@ -8,7 +8,7 @@ import { Pill } from "@/components/athlete/ui";
 import { branding } from "@/config/branding";
 import { signInDemo, type DemoAccount } from "@/lib/data/actions";
 import { useAppData } from "@/lib/data/hooks";
-import { useAppMode, useDemoState } from "@/lib/demo/store";
+import { useAppMode, useDemoState } from "@/lib/demo/use-store";
 import { liveStatus, onStatus, type LiveStatus } from "@/lib/live/client";
 import { CreateForm, LoginForm } from "./auth-panel";
 import { LiveJoinForm, LiveLoginForm, LiveSetupForm } from "./live-auth";

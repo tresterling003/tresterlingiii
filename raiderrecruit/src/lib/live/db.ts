@@ -20,8 +20,10 @@ create table if not exists rr_programs (
   name        text not null,
   join_code   text not null unique,
   coach_code  text not null unique,
+  rev         bigint not null default 0,
   created_at  timestamptz not null default now()
 );
+alter table rr_programs add column if not exists rev bigint not null default 0;
 create table if not exists rr_credentials (
   user_id     text primary key,
   program_id  text not null references rr_programs(id) on delete cascade,
@@ -57,6 +59,9 @@ create table if not exists rr_attempts (
   first_at    timestamptz not null
 );
 `;
+
+/** Every write bumps the program's revision so clients can skip unchanged refreshes. */
+export const bumpRev = (programId: string): Statement => ({ text: "update rr_programs set rev = rev + 1 where id = $1", params: [programId] });
 
 let instance: Promise<Db> | null = null;
 

@@ -1,7 +1,7 @@
-import { ModulePreview } from "@/components/modules/module-preview";
+import { ResourcesAdmin } from "@/components/admin/library-tools";
 
 export const metadata = { title: "Resources" };
 
 export default function Page() {
-  return <ModulePreview moduleId="admin-resources" />;
+  return <ResourcesAdmin />;
 }

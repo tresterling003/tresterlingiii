@@ -22,7 +22,6 @@
  * Production data will live in PostgreSQL behind authentication and row-level
  * security (see db/migrations and docs/DATABASE.md).
  */
-import { useSyncExternalStore } from "react";
 import type { DemoState, Session } from "@/lib/types";
 import { DEFAULT_EMAIL_SETTINGS } from "@/lib/email/rules";
 import { createSeedState, DEMO_VERSION, starterResources } from "./seed";
@@ -205,24 +204,23 @@ export function resetDemoState() {
   emit();
 }
 
-// --- React bindings -------------------------------------------------------------
-// The server snapshot is null: demo data only exists in the browser, so pages
-// render a loading state on the server and fill in after hydration. This avoids
-// hydration mismatches.
-const serverNull = () => null;
+// --- Snapshots for the React bindings (src/lib/demo/use-store.ts) ------------------------
 
-export function useDemoState(): DemoState | null {
-  return useSyncExternalStore(subscribe, () => (!isBrowser() || mode === "unknown" ? null : mode === "live" ? state : getState()), serverNull);
+/** Subscribe to state, session and mode changes. */
+export function subscribeStore(listener: () => void) {
+  return subscribe(listener);
 }
 
-export function useDemoSession(): Session | null | undefined {
-  return useSyncExternalStore(
-    subscribe,
-    () => (!isBrowser() || mode === "unknown" ? undefined : mode === "live" ? session : getSession()),
-    () => undefined,
-  );
+/** Current state for React; null until the mode is known (and always on the server). */
+export function stateSnapshot(): DemoState | null {
+  return !isBrowser() || mode === "unknown" ? null : mode === "live" ? state : getState();
 }
 
-export function useAppMode(): AppMode {
-  return useSyncExternalStore(subscribe, () => mode, () => "unknown");
+/** Current session for React; undefined = not known yet. */
+export function sessionSnapshot(): Session | null | undefined {
+  return !isBrowser() || mode === "unknown" ? undefined : mode === "live" ? session : getSession();
+}
+
+export function modeSnapshot(): AppMode {
+  return mode;
 }

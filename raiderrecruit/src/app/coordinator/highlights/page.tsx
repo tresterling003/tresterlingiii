@@ -1,7 +1,7 @@
-import { ModulePreview } from "@/components/modules/module-preview";
+import { HighlightReviewsAdmin } from "@/components/admin/film-camps-reports";
 
 export const metadata = { title: "Highlight Reviews" };
 
 export default function Page() {
-  return <ModulePreview moduleId="admin-highlights" />;
+  return <HighlightReviewsAdmin />;
 }

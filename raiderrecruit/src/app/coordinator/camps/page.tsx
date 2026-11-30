@@ -1,7 +1,7 @@
-import { ModulePreview } from "@/components/modules/module-preview";
+import { CampsAdmin } from "@/components/admin/film-camps-reports";
 
 export const metadata = { title: "Camps" };
 
 export default function Page() {
-  return <ModulePreview moduleId="admin-camps" />;
+  return <CampsAdmin />;
 }

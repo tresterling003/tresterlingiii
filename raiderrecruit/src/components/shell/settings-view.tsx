@@ -14,7 +14,7 @@ import { useToast } from "@/components/ui/toast";
 import { branding } from "@/config/branding";
 import { resetDemo } from "@/lib/data/actions";
 import { changePassword, deleteAccount } from "@/lib/data/accounts";
-import { useAppMode, useDemoSession } from "@/lib/demo/store";
+import { useAppMode, useDemoSession } from "@/lib/demo/use-store";
 import { liveChangePassword, liveDeleteAccount } from "@/lib/live/client";
 import { logOutEverywhere } from "@/lib/live/session-actions";
 import { Field, Input } from "@/components/ui/form";
@@ -61,7 +61,7 @@ export function SettingsView() {
         <AccountPanel />
 
         <Panel>
-          <PanelHeader title="Notification preferences" description="Choose how you'll be reminded." action={<Badge tone="neutral">Phase 4</Badge>} />
+          <PanelHeader title="Notification preferences" description="Choose how you'll be reminded." />
           <PanelBody className="space-y-4">
             <Switch label="In-app notifications" description="Always on." checked onChange={() => {}} disabled />
             <Switch label="Email notifications" description="Not connected. Requires a district-approved email provider." checked={false} onChange={() => {}} disabled />

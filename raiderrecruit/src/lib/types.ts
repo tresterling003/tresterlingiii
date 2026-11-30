@@ -225,6 +225,8 @@ export interface Announcement {
   audienceLabel: string;
   createdAt: string;
   priority: "normal" | "high";
+  /** Who sees it. null/absent = every athlete. */
+  gradeLevels?: GradeLevel[] | null;
 }
 
 export interface Deadline {

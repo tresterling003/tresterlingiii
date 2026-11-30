@@ -36,7 +36,7 @@ const toStaff = (c: FoundCoach): StaffContact => ({ name: c.name, title: c.title
  * school's official athletics site for the current coaching staff, then
  * suggests the athlete's position coach. Typing it in by hand always works.
  */
-export function AddSchoolSheet({ open, onClose, onAdded }: { open: boolean; onClose: () => void; onAdded: (contactId: string) => void }) {
+export function AddSchoolSheet({ open, onClose, onAdded, initialQuery }: { open: boolean; onClose: () => void; onAdded: (contactId: string) => void; /** Look this school up right away (College Finder). */ initialQuery?: string }) {
   const { state, athlete, user } = useAthleteConsole();
   const toast = useToast();
   const position = athlete.basic.primaryPosition;
@@ -54,9 +54,14 @@ export function AddSchoolSheet({ open, onClose, onAdded }: { open: boolean; onCl
     if (!open) return;
     setStep("search"); setError(""); setResult(null); setPicked(null); setDivision(""); setShowAll(false);
     setManual({ school: "", coach: "", title: "", email: "" });
+    if (initialQuery) {
+      setQuery(initialQuery);
+      void lookup(initialQuery);
+      return;
+    }
     const t = window.setTimeout(() => inputRef.current?.focus(), 60);
     return () => window.clearTimeout(t);
-  }, [open]);
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const lookup = async (q: string, title?: string) => {
     if (q.trim().length < 2) { setError("Type a school name."); return; }

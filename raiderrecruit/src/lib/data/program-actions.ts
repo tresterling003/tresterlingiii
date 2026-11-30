@@ -209,7 +209,7 @@ function publishAnnouncementImpl(actorId: string, input: AnnouncementInput): { o
   const now = new Date().toISOString();
   updateState((st) => audit(notifyMany({
     ...st,
-    announcements: [{ id, title, body, author: me!.displayName, audienceLabel: gradeLabel(grades), createdAt: now, priority: input.priority === "high" ? "high" : "normal" }, ...st.announcements],
+    announcements: [{ id, title, body, author: me!.displayName, audienceLabel: gradeLabel(grades), createdAt: now, priority: input.priority === "high" ? "high" : "normal", gradeLevels: grades }, ...st.announcements],
   }, audienceUsers(st, grades), { title: `Announcement: ${title}`, body: body.slice(0, 200), category: "announcement", priority: input.priority === "high" ? "high" : "normal", href: "/athlete", sentBy: me!.displayName }), actorId, "announcement.publish", title, null, now));
   return { ok: true, id };
 }

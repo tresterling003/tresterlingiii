@@ -12,7 +12,8 @@
     "test:e2e": "node tests/e2e/run.cjs",
     "db:check": "tsx db/scripts/check-schema.ts",
     "build:preview": "vite build --config vite.preview.config.mts",
-    "build:app": "RR_APP=1 vite build --config vite.preview.config.mts"
+    "build:app": "RR_APP=1 vite build --config vite.preview.config.mts",
+    "test:e2e:live": "node tests/e2e/live.cjs"
   },
   "engines": {
     "node": ">=20.9"
