@@ -1,0 +1,491 @@
+// Admin website tests: a real Chrome clicks through every page against local Supabase,
+// and checks both the database and a TV page that is open at the same time.
+//   npm run build && npm run preview &   node tests/seed-demo.mjs   node tests/e2e/admin.test.cjs
+const { chromium, devices } = require('playwright');
+const { createClient } = require('@supabase/supabase-js');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const BASE = process.env.BASE_URL || 'http://127.0.0.1:4173';
+const { url: SUPABASE_URL, secret: SECRET } = require('../local-env.cjs').localEnv();
+const SHOTS = process.env.SHOTS_DIR || path.join(__dirname, '..', '..', 'test-results');
+const CHROME = process.env.CHROME_PATH || '/opt/google/chrome/chrome';
+const FIXTURES = path.join(__dirname, '..', 'fixtures');
+const EMAIL = 'secretary@example.com';
+const PASSWORD = 'test-password-1';
+const TV_CODE = '246810';
+const db = createClient(SUPABASE_URL, SECRET, { auth: { persistSession: false } });
+
+let failures = 0;
+async function step(name, fn) {
+  const started = Date.now();
+  try {
+    await fn();
+    console.log(`  ok  ${name} (${((Date.now() - started) / 1000).toFixed(1)}s)`);
+  } catch (error) {
+    failures++;
+    console.error(`  FAIL ${name}\n       ${String(error.message).split('\n').slice(0, 8).join('\n       ')}`);
+  }
+}
+
+async function eventually(fn, timeout = 15000) {
+  const until = Date.now() + timeout;
+  let last;
+  while (Date.now() < until) {
+    try {
+      const value = await fn();
+      if (value !== false && value !== undefined && value !== null) return value;
+    } catch (e) {
+      last = e;
+    }
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  throw last ?? new Error('timed out waiting');
+}
+
+const one = async (q) => {
+  const { data, error } = await q;
+  if (error) throw error;
+  return data;
+};
+
+async function cleanup() {
+  const media = await one(db.from('media').select('*').like('file_name', 'e2e-%'));
+  for (const m of media) {
+    await db.from('media').delete().eq('id', m.id);
+    await db.storage.from('media').remove([m.storage_path, m.thumb_path].filter(Boolean));
+  }
+  await db.from('playlist_items').delete().like('title', 'E2E%');
+  await db.from('itinerary_items').delete().like('title', 'E2E%');
+  await db.from('events').delete().like('title', 'E2E%');
+  await db.from('announcements').delete().like('text', 'E2E%');
+  await db.from('screens').delete().like('name', 'E2E%');
+  await db.from('settings').update({ alert_active: false, alert_text: '' }).eq('id', 1);
+}
+
+async function signIn(page) {
+  await page.goto(`${BASE}/`);
+  await page.fill('input[type=email]', EMAIL);
+  await page.fill('input[type=password]', PASSWORD);
+  await page.click('button[type=submit]');
+  await page.waitForSelector('.shell', { timeout: 15000 });
+}
+
+const go = async (page, route) => {
+  await page.goto(`${BASE}/#/${route}`);
+  await page.waitForSelector('.page');
+};
+
+const today = () => {
+  // Facility time zone, same as the app.
+  return new Intl.DateTimeFormat('en-CA', { timeZone: settingsTz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+};
+let settingsTz = 'America/Chicago';
+const plusDays = (iso, n) => {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+
+(async () => {
+  fs.mkdirSync(SHOTS, { recursive: true });
+  await cleanup();
+  const settingsBefore = await one(db.from('settings').select('*').eq('id', 1).single());
+  settingsTz = settingsBefore.timezone;
+  const playlist = await one(db.from('screens').select('playlist_id').eq('code', TV_CODE).single());
+  const playlistId = playlist.playlist_id;
+  const orderBefore = (await one(db.from('playlist_items').select('id').eq('playlist_id', playlistId).order('position'))).map((r) => r.id);
+
+  const browser = await chromium.launch({ executablePath: CHROME, args: ['--autoplay-policy=no-user-gesture-required'] });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('dialog', (d) => d.dismiss());
+
+  // A TV, open the whole time, to see that changes arrive.
+  const tvContext = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
+  const tv = await tvContext.newPage();
+  await tv.goto(`${BASE}/tv/${TV_CODE}`);
+  const tvPayload = () =>
+    tv.evaluate((code) => JSON.parse(localStorage.getItem(`lobbytv.payload.${code}`) || 'null'), TV_CODE);
+
+  console.log('Admin website');
+
+  await step('wrong password shows a plain-English message', async () => {
+    await page.goto(`${BASE}/`);
+    await page.fill('input[type=email]', EMAIL);
+    await page.fill('input[type=password]', 'nope-nope');
+    await page.click('button[type=submit]');
+    await page.waitForSelector('.note-error');
+    assert.match(await page.textContent('.note-error'), /don't match/);
+    await page.screenshot({ path: path.join(SHOTS, 'admin-login.png') });
+  });
+
+  await step('signs in and shows the home page with a live TV preview', async () => {
+    await signIn(page);
+    await page.waitForSelector('.tv-preview iframe');
+    const frame = page.frameLocator('.tv-preview iframe');
+    await frame.locator('.sb-name').waitFor({ timeout: 15000 });
+    await page.waitForTimeout(2500);
+    await page.screenshot({ path: path.join(SHOTS, 'admin-home.png') });
+  });
+
+  let photoId;
+  await step('uploads a big phone photo and a video with progress, and explains a PDF', async () => {
+    await go(page, 'slides');
+    await page.getByRole('button', { name: 'Add photos & videos' }).first().click();
+    // A 4032x3024 "phone photo", made in the browser.
+    const photo = await page.evaluate(async () => {
+      const c = document.createElement('canvas');
+      c.width = 4032;
+      c.height = 3024;
+      const g = c.getContext('2d');
+      const grad = g.createLinearGradient(0, 0, 4032, 3024);
+      grad.addColorStop(0, '#0b3d91');
+      grad.addColorStop(1, '#ff8c00');
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 4032, 3024);
+      for (let i = 0; i < 4000; i++) {
+        g.fillStyle = `hsl(${i % 360},70%,${30 + (i % 40)}%)`;
+        g.fillRect((i * 97) % 4032, (i * 61) % 3024, 40, 40);
+      }
+      g.fillStyle = '#fff';
+      g.font = 'bold 300px sans-serif';
+      g.fillText('PHONE PHOTO', 600, 1600);
+      const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.95));
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      let s = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      return btoa(s);
+    });
+    const photoBuffer = Buffer.from(photo, 'base64');
+    await page.setInputFiles('.drop-zone input[type=file]', [
+      { name: 'e2e-phone-photo.jpg', mimeType: 'image/jpeg', buffer: photoBuffer },
+      { name: 'e2e-clip.mp4', mimeType: 'video/mp4', buffer: fs.readFileSync(path.join(FIXTURES, 'highlights.mp4')) },
+      { name: 'e2e-menu.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') },
+    ]);
+    await page.waitForSelector('.upload-item.uploading, .upload-item.done', { timeout: 20000 });
+    await page.waitForFunction(() => document.querySelectorAll('.upload-item.done').length === 2, null, { timeout: 60000 });
+    const err = await page.textContent('.upload-item.error');
+    assert.match(err, /PDF files can't be shown/);
+    assert.match(err, /Canva/);
+    await page.screenshot({ path: path.join(SHOTS, 'admin-upload.png') });
+    await page.getByRole('button', { name: 'Done' }).click();
+
+    const rows = await one(db.from('media').select('*').like('file_name', 'e2e-%').order('file_name'));
+    assert.equal(rows.length, 2, 'two files saved');
+    const img = rows.find((r) => r.kind === 'image');
+    const vid = rows.find((r) => r.kind === 'video');
+    photoId = img.id;
+    assert.ok(img.width <= 1920 && img.height <= 1080, `photo resized (${img.width}x${img.height})`);
+    assert.ok(img.size_bytes < photoBuffer.length / 2, `photo compressed ${photoBuffer.length} -> ${img.size_bytes}`);
+    assert.ok(img.thumb_path && img.blur && img.blur.startsWith('data:image/jpeg'));
+    assert.ok(vid.duration_seconds > 7 && vid.duration_seconds < 9, 'video length read');
+    const slides = await one(db.from('playlist_items').select('media_id').eq('playlist_id', playlistId).in('media_id', [img.id, vid.id]));
+    assert.equal(slides.length, 2, 'both added to the slideshow');
+  });
+
+  await step('the open TV gets the new slides by itself', async () => {
+    await eventually(async () => {
+      const p = await tvPayload();
+      return p && p.items.some((i) => i.media && i.media.id === photoId);
+    }, 20000);
+  });
+
+  await step('reorders slides with the arrow buttons and by dragging', async () => {
+    await page.waitForSelector('.slide-row');
+    const order = async () => (await one(db.from('playlist_items').select('id').eq('playlist_id', playlistId).order('position'))).map((r) => r.id);
+    const before = await order();
+    await page.locator('.slide-row').nth(0).getByRole('button', { name: 'Move down' }).click();
+    await eventually(async () => (await order())[1] === before[0]);
+
+    const now = await order();
+    const handle = page.locator('.slide-row .drag-handle').nth(0);
+    const target = page.locator('.slide-row').nth(2);
+    const a = await handle.boundingBox();
+    const b = await target.boundingBox();
+    await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(a.x + a.width / 2, a.y + 20, { steps: 4 });
+    await page.mouse.move(a.x + a.width / 2, b.y + b.height / 2 + 10, { steps: 12 });
+    await page.mouse.up();
+    await eventually(async () => (await order())[2] === now[0]);
+  });
+
+  await step('edits a slide: seconds, picture size and dates', async () => {
+    const row = page.locator('.slide-row', { hasText: 'e2e-phone-photo' });
+    await row.getByRole('button', { name: 'Edit', exact: true }).click();
+    await page.locator('.modal .stepper input').fill('20');
+    await page.getByRole('radio', { name: /Fill the screen/ }).click();
+    await page.getByText('Only show between certain dates').click();
+    const start = plusDays(today(), 3);
+    await page.locator('.modal input[type=date]').first().fill(start);
+    await page.screenshot({ path: path.join(SHOTS, 'admin-slide-edit.png') });
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    const item = await eventually(async () => {
+      const r = await one(db.from('playlist_items').select('*').eq('media_id', photoId).single());
+      return r.duration_seconds === 20 ? r : null;
+    });
+    assert.equal(item.fit, 'cover');
+    assert.equal(item.start_date, start);
+    await row.locator('.date-tag.waiting').waitFor();
+  });
+
+  await step('turns a slide off and on', async () => {
+    const row = page.locator('.slide-row', { hasText: 'e2e-clip' });
+    await row.locator('.toggle').click();
+    await eventually(async () => (await one(db.from('playlist_items').select('enabled').in('media_id', (await one(db.from('media').select('id').eq('file_name', 'e2e-clip.mp4'))).map((m) => m.id)).single())).enabled === false);
+    await row.locator('.toggle').click();
+    await eventually(async () => (await one(db.from('playlist_items').select('enabled').in('media_id', (await one(db.from('media').select('id').eq('file_name', 'e2e-clip.mp4'))).map((m) => m.id)).single())).enabled === true);
+  });
+
+  await step('adds a text slide, and it reaches the TV', async () => {
+    await page.getByRole('button', { name: 'Add other slide' }).click();
+    await page.getByRole('menuitem', { name: /Text slide/ }).click();
+    await page.getByLabel('Headline').fill('E2E Headline');
+    await page.getByLabel('Message (optional)').fill('Testing from the admin');
+    await page.getByRole('button', { name: 'Add slide' }).click();
+    await page.locator('.slide-row', { hasText: 'E2E Headline' }).waitFor();
+    await eventually(async () => {
+      const p = await tvPayload();
+      return p && p.items.some((i) => i.title === 'E2E Headline');
+    }, 20000);
+    await page.screenshot({ path: path.join(SHOTS, 'admin-slideshow.png'), fullPage: true });
+  });
+
+  await step("today's schedule: add, edit and delete an entry", async () => {
+    await go(page, 'today');
+    await page.locator('.add-item input[type=time]').nth(0).fill('09:00');
+    await page.locator('.add-item input[type=time]').nth(1).fill('10:15');
+    await page.locator('.add-item').getByLabel('What').fill('E2E Morning Swim');
+    await page.locator('.add-item').getByLabel('Where (optional)').fill('Pool');
+    await page.locator('.add-item').getByRole('button', { name: 'Add' }).click();
+    const li = page.locator('.itinerary-list li', { hasText: 'E2E Morning Swim' });
+    await li.waitFor();
+    assert.match(await li.textContent(), /9:00/);
+    const row = await one(db.from('itinerary_items').select('*').eq('title', 'E2E Morning Swim').single());
+    assert.equal(row.item_date, today());
+    assert.equal(row.start_time.slice(0, 5), '09:00');
+    assert.equal(row.end_time.slice(0, 5), '10:15');
+    assert.ok(await page.locator('.tv-schedule li', { hasText: 'E2E Morning Swim' }).isVisible());
+    await page.screenshot({ path: path.join(SHOTS, 'admin-today.png'), fullPage: true });
+
+    await li.getByRole('button', { name: /Edit/ }).click();
+    await page.locator('.modal').getByLabel('What').fill('E2E Morning Swim (Lanes 1-4)');
+    await page.locator('.modal').getByRole('button', { name: 'Save' }).click();
+    await page.locator('.itinerary-list li', { hasText: 'Lanes 1-4' }).waitFor();
+    await page.locator('.itinerary-list li', { hasText: 'Lanes 1-4' }).getByRole('button', { name: /Delete/ }).click();
+    await eventually(async () => (await one(db.from('itinerary_items').select('id').like('title', 'E2E%'))).length === 0);
+  });
+
+  await step('calendar: weekly event, skip one week, delete the series', async () => {
+    await go(page, 'calendar');
+    await page.getByRole('button', { name: 'Add event' }).click();
+    await page.getByLabel('Event name').fill('E2E Weekly Practice');
+    await page.locator('.modal input[type=time]').nth(0).fill('16:00');
+    await page.locator('.modal input[type=time]').nth(1).fill('17:30');
+    await page.getByLabel('Where (optional)').fill('Court 4');
+    await page.locator('.modal .cat-select select').selectOption({ label: 'Practice' });
+    await page.getByText('Repeats every week').click();
+    // Today's weekday is on by default: end up with just Tuesday and Thursday.
+    const dow = new Date(`${today()}T12:00:00Z`).getUTCDay();
+    const dayButton = (n) => page.locator('.day-picker button', { hasText: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][n] });
+    if (dow !== 2) await dayButton(2).click();
+    if (dow !== 4) await dayButton(4).click();
+    if (dow !== 2 && dow !== 4) await dayButton(dow).click();
+    await page.screenshot({ path: path.join(SHOTS, 'admin-event.png') });
+    await page.getByRole('button', { name: 'Add event', exact: true }).last().click();
+    const ev = await eventually(async () => (await one(db.from('events').select('*').eq('title', 'E2E Weekly Practice'))).at(0));
+    assert.deepEqual([...ev.repeat_days].sort(), [2, 4]);
+    assert.equal(ev.repeat_weekly, true);
+    assert.equal(ev.location, 'Court 4');
+
+    await page.getByRole('radio', { name: 'List' }).click();
+    const items = page.locator('.agenda-list li', { hasText: 'E2E Weekly Practice' });
+    await items.first().waitFor();
+    assert.ok((await items.count()) >= 8, 'shows every week for 60 days');
+    const firstDate = (await one(db.from('events').select('*').eq('id', ev.id).single())).event_date;
+    await items.first().click();
+    await page.getByRole('button', { name: 'Skip this day' }).click();
+    await page.locator('.modal').getByRole('button', { name: 'Skip this day' }).last().click();
+    const skipped = await eventually(async () => {
+      const r = await one(db.from('events').select('skip_dates').eq('id', ev.id).single());
+      return r.skip_dates.length === 1 ? r.skip_dates : null;
+    });
+    assert.ok(skipped[0] >= firstDate);
+
+    await items.first().click();
+    await page.getByRole('button', { name: 'Delete all' }).click();
+    await page.locator('.modal').getByRole('button', { name: 'Delete', exact: true }).click();
+    await eventually(async () => (await one(db.from('events').select('id').eq('id', ev.id))).length === 0);
+  });
+
+  await step('scrolling messages: add, turn off, delete', async () => {
+    await go(page, 'messages');
+    await page.getByLabel('New message').fill('E2E Pool closes at 8 tonight');
+    await page.locator('.inline-form').getByRole('button', { name: 'Add' }).click();
+    const li = page.locator('.message-list li', { hasText: 'E2E Pool closes' });
+    await li.waitFor();
+    await eventually(async () => {
+      const p = await tvPayload();
+      return p && p.announcements.some((a) => a.text === 'E2E Pool closes at 8 tonight');
+    }, 20000);
+    await li.locator('.toggle').click();
+    await eventually(async () => (await one(db.from('announcements').select('enabled').eq('text', 'E2E Pool closes at 8 tonight').single())).enabled === false);
+    await li.getByRole('button', { name: 'Delete' }).click();
+    await eventually(async () => (await one(db.from('announcements').select('id').like('text', 'E2E%'))).length === 0);
+  });
+
+  await step('urgent alert covers the TV, then turns off', async () => {
+    await page.getByRole('button', { name: 'Urgent alert' }).click();
+    await page.locator('.chip', { hasText: 'Severe weather' }).click();
+    await page.getByRole('button', { name: 'Show it now' }).click();
+    await page.locator('.alert-live').waitFor();
+    await tv.waitForFunction(() => {
+      const a = document.querySelector('.alert');
+      return a && !a.classList.contains('hidden') && a.textContent.includes('Severe weather');
+    }, null, { timeout: 15000 });
+    await page.screenshot({ path: path.join(SHOTS, 'admin-alert-on.png') });
+    await page.getByRole('button', { name: 'Turn off alert' }).click();
+    await page.locator('.modal').getByRole('button', { name: 'Turn off alert' }).click();
+    await tv.waitForFunction(() => document.querySelector('.alert').classList.contains('hidden'), null, { timeout: 15000 });
+  });
+
+  await step('TVs: add one, see its code, change it, restart it, remove it', async () => {
+    await go(page, 'tvs');
+    await page.getByRole('button', { name: 'Add a TV' }).click();
+    await page.getByLabel(/Where is this TV/).fill('E2E Court TV');
+    await page.getByRole('button', { name: 'Get code' }).click();
+    await page.locator('.big-code').waitFor();
+    const screen = await one(db.from('screens').select('*').eq('name', 'E2E Court TV').single());
+    assert.equal((await page.textContent('.big-code')).replace(/\s/g, ''), screen.code);
+    assert.equal(screen.playlist_id, playlistId);
+    await page.screenshot({ path: path.join(SHOTS, 'admin-tv-code.png') });
+    await page.locator('.modal').getByRole('button', { name: 'Done' }).click();
+
+    const card = page.locator('.tv-card').last(); // newest TV is listed last
+    assert.equal(await card.locator('.tv-name').inputValue(), 'E2E Court TV');
+    await card.locator('select').nth(1).selectOption('fullscreen');
+    await eventually(async () => (await one(db.from('screens').select('layout').eq('id', screen.id).single())).layout === 'fullscreen');
+    await card.getByRole('button', { name: 'Restart TV' }).click();
+    await eventually(async () => (await one(db.from('screens').select('reload_requested_at').eq('id', screen.id).single())).reload_requested_at);
+    await card.getByRole('button', { name: 'Remove' }).click();
+    await page.locator('.modal').getByRole('button', { name: 'Remove TV' }).click();
+    await eventually(async () => (await one(db.from('screens').select('id').eq('id', screen.id))).length === 0);
+    // The real TV shows up as on.
+    await page.locator('.tv-card.online').first().waitFor({ timeout: 20000 });
+  });
+
+  await step('look & logo: preview before saving, undo, then save colors and a new logo', async () => {
+    await go(page, 'look');
+    const frame = page.frameLocator('.look-preview iframe');
+    await frame.locator('.sb-name').waitFor({ timeout: 15000 });
+    await page.getByLabel('Facility name').fill('E2E Arena');
+    await eventually(async () => (await frame.locator('.sb-name').textContent()) === 'E2E Arena', 10000);
+    assert.equal((await one(db.from('settings').select('facility_name').eq('id', 1).single())).facility_name, settingsBefore.facility_name, 'not saved yet');
+    await page.getByRole('button', { name: 'Undo' }).click();
+    assert.equal(await page.getByLabel('Facility name').inputValue(), settingsBefore.facility_name);
+
+    await page.locator('.preset', { hasText: 'Red & Black' }).click();
+    await page.setInputFiles('.logo-row input[type=file]', path.join(FIXTURES, 'logo.png'));
+    await page.locator('.logo-box img[src*="branding/logo-"]').waitFor({ timeout: 15000 });
+    await page.waitForTimeout(1500);
+    await page.screenshot({ path: path.join(SHOTS, 'admin-look.png') });
+    await page.locator('.save-bar').getByRole('button', { name: 'Save' }).click();
+    const saved = await eventually(async () => {
+      const s = await one(db.from('settings').select('*').eq('id', 1).single());
+      return s.primary_color === '#1A1A1A' ? s : null;
+    });
+    assert.match(saved.logo_path, /^branding\/logo-/);
+    await eventually(async () => {
+      const p = await tvPayload();
+      return p && p.settings.primary_color === '#1A1A1A';
+    }, 20000);
+  });
+
+  await step('photos & videos: shows space used, deletes a file everywhere', async () => {
+    await go(page, 'media');
+    await page.locator('.storage-meter').waitFor();
+    assert.match(await page.textContent('.storage-meter'), /of 1 GB/);
+    await page.screenshot({ path: path.join(SHOTS, 'admin-media.png'), fullPage: true });
+    const media = await one(db.from('media').select('*').eq('id', photoId).single());
+    await page.locator('.media-tile', { hasText: 'e2e-phone-photo' }).click();
+    await page.locator('.modal').getByRole('button', { name: 'Delete' }).click();
+    await page.locator('.modal').getByRole('button', { name: 'Delete', exact: true }).last().click();
+    await eventually(async () => (await one(db.from('media').select('id').eq('id', photoId))).length === 0);
+    const { data: file } = await db.storage.from('media').download(media.storage_path);
+    assert.equal(file, null, 'file removed from storage');
+    assert.equal((await one(db.from('playlist_items').select('id').eq('media_id', photoId))).length, 0, 'slide removed too');
+  });
+
+  await step('changing the password works (and back)', async () => {
+    await go(page, 'account');
+    await page.getByLabel('New password').fill('another-password-2');
+    await page.getByLabel('Type it again').fill('another-password-2');
+    await page.getByRole('button', { name: 'Change password' }).click();
+    await page.locator('.toast', { hasText: 'Password changed' }).waitFor();
+    const users = await db.auth.admin.listUsers({ perPage: 200 });
+    const user = users.data.users.find((u) => u.email === EMAIL);
+    await db.auth.admin.updateUserById(user.id, { password: PASSWORD });
+  });
+
+  await step('someone who is not on the admin list cannot get in', async () => {
+    const helper = 'helper@example.com';
+    const users = await db.auth.admin.listUsers({ perPage: 200 });
+    const old = users.data.users.find((u) => u.email === helper);
+    if (old) await db.auth.admin.deleteUser(old.id);
+    await db.auth.admin.createUser({ email: helper, password: 'helper-password-1', email_confirm: true });
+    const ctx = await browser.newContext();
+    const p = await ctx.newPage();
+    await p.goto(`${BASE}/`);
+    await p.fill('input[type=email]', helper);
+    await p.fill('input[type=password]', 'helper-password-1');
+    await p.click('button[type=submit]');
+    await p.getByText("isn't on the list of people who can change the TVs").waitFor({ timeout: 15000 });
+    await ctx.close();
+  });
+
+  await step('works on a phone: bottom tabs and the More menu', async () => {
+    const ctx = await browser.newContext({ ...devices['iPhone 13'] });
+    const p = await ctx.newPage();
+    p.on('pageerror', (e) => errors.push(e.message));
+    await signIn(p);
+    assert.ok(await p.isVisible('.tab-bar'));
+    assert.equal(await p.isVisible('.side-nav'), false);
+    await p.getByRole('button', { name: 'More' }).click();
+    await p.locator('.more-sheet a', { hasText: 'TVs' }).click();
+    await p.locator('.top-bar', { hasText: 'TVs' }).waitFor();
+    await p.goto(`${BASE}/#/slides`);
+    await p.locator('.slide-row').first().waitFor();
+    await p.screenshot({ path: path.join(SHOTS, 'admin-phone-slideshow.png') });
+    await p.goto(`${BASE}/#/`);
+    await p.waitForTimeout(1500);
+    await p.screenshot({ path: path.join(SHOTS, 'admin-phone-home.png') });
+    await ctx.close();
+  });
+
+  await step('no script errors in the admin', async () => {
+    assert.deepEqual(errors, []);
+  });
+
+  // Put the demo back the way it was.
+  await cleanup();
+  const restore = { ...settingsBefore };
+  delete restore.id;
+  delete restore.updated_at;
+  delete restore.alert_started_at;
+  const { error: logoError } = await db.storage
+    .from('media')
+    .upload(settingsBefore.logo_path, fs.readFileSync(path.join(FIXTURES, 'logo.png')), { contentType: 'image/png', upsert: true });
+  if (logoError) console.warn('could not restore the demo logo:', logoError.message);
+  const after = await one(db.from('settings').select('logo_path').eq('id', 1).single());
+  await db.from('settings').update(restore).eq('id', 1);
+  if (after.logo_path && after.logo_path !== settingsBefore.logo_path) await db.storage.from('media').remove([after.logo_path]);
+  for (const [i, id] of orderBefore.entries()) await db.from('playlist_items').update({ position: i }).eq('id', id);
+
+  await browser.close();
+  console.log(failures ? `${failures} admin check(s) FAILED` : 'All admin checks passed');
+  process.exit(failures ? 1 : 0);
+})();

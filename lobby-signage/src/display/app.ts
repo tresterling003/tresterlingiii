@@ -1,0 +1,541 @@
+/*
+ * The TV page controller.
+ *
+ * Start-up:  show the last saved content immediately (works with no internet), then
+ *            fetch the latest from Supabase.
+ * Updates:   Realtime tells the TV the moment something changes; a tiny check-in every
+ *            minute is the fallback (and tells the admin the TV is online).
+ * Offline:   keeps looping what it has; files play from the TV's own storage; a small
+ *            "Offline" tag appears in the corner after 2 minutes; everything resyncs
+ *            when the internet comes back.
+ * Upkeep:    reloads itself once a night (3:00-3:30 AM facility time) and after new
+ *            app versions, but only when it can safely come back.
+ */
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { APP_VERSION, SUPABASE_KEY, SUPABASE_URL, publicFileUrl } from '../shared/env';
+import { isActiveOn } from '../shared/schedule';
+import { browserTimeZone, zonedNow, type ZonedNow } from '../shared/time';
+import type { DisplayPayload, DisplayPayloadResult, Layout, PayloadItem, Settings } from '../shared/types';
+import { AlertOverlay } from './alert';
+import { applyBrand } from './brand';
+import { h, withTimeout } from './dom';
+import { MediaCache } from './media-cache';
+import { Player } from './player';
+import { Sidebar } from './sidebar';
+import { hasScheduleContent, mediaUrl, type RenderContext } from './slides';
+import { Ticker } from './ticker';
+
+const PING_EVERY_MS = 60_000;
+const SAFETY_REFRESH_MS = 15 * 60_000;
+const SHOW_OFFLINE_AFTER_MS = 2 * 60_000;
+const SIDEBAR_WIDTH = 528;
+const TICKER_HEIGHT = 72;
+
+const storageKey = (code: string) => `lobbytv.payload.${code}`;
+
+export class DisplayApp {
+  private readonly stage: HTMLElement;
+  private readonly mediaArea: HTMLElement;
+  private readonly cornerClock: HTMLElement;
+  private readonly notice: HTMLElement;
+  private readonly netStatus: HTMLElement;
+  private readonly sidebar = new Sidebar();
+  private readonly ticker = new Ticker();
+  private readonly alert = new AlertOverlay();
+  private readonly cache: MediaCache;
+  private readonly player: Player;
+  private client: SupabaseClient | null = null;
+
+  private payload: DisplayPayload | null = null;
+  private raw: DisplayPayload | null = null;
+  /** Admin preview only: unsaved branding changes to show before they are saved. */
+  private draft: { settings?: Partial<Settings>; layout?: Layout } | null = null;
+  private hasFresh = false;
+  private notFound = false;
+  private logo: { url: string; src: string; revoke: () => void } | null = null;
+  private areaWidth = 1920;
+  private areaHeight = 1080;
+  private clockOffset = 0;
+  private offlineSince: number | null = null;
+  private refreshing = false;
+  private refreshQueued = false;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private retryDelay = 15_000;
+  private debounceTimer: ReturnType<typeof setTimeout> | null = null;
+  private seenReloadRequest: string | null | undefined = undefined;
+  private readonly startedAt = Date.now();
+  private lastMinuteKey = '';
+  private reloading = false;
+
+  constructor(
+    private readonly code: string,
+    private readonly preview: boolean,
+    stage: HTMLElement,
+  ) {
+    this.stage = stage;
+    this.mediaArea = h('div', { class: 'media-area' });
+    this.cornerClock = h('div', { class: 'corner-clock condensed' });
+    this.mediaArea.appendChild(this.cornerClock);
+    this.notice = h('div', { class: 'notice hidden' });
+    this.netStatus = h('div', { class: 'net-status hidden', text: 'Offline – showing saved content' });
+    stage.append(this.mediaArea, this.sidebar.root, this.ticker.root, this.alert.root, this.notice, this.netStatus);
+
+    this.cache = new MediaCache(!preview);
+    this.player = new Player(this.mediaArea, {
+      context: () => this.renderContext(),
+      eligible: (item, ctx) => this.isEligible(item, ctx),
+      markBroken: (item) => {
+        const url = mediaUrl(item);
+        if (url) this.cache.markBroken(url);
+      },
+    });
+  }
+
+  /* ------------------------------------------------------------------ start */
+
+  async start(): Promise<void> {
+    const cached = this.preview ? null : this.loadSaved();
+    if (cached) this.apply(cached, false);
+    else this.showNotice('connecting');
+
+    await this.cache.init(() => this.onFileSaved());
+    if (cached) {
+      this.syncFiles(false);
+      this.player.poke(); // saved files are known now
+    }
+
+    try {
+      this.client = createClient(SUPABASE_URL, SUPABASE_KEY, {
+        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+        realtime: { params: { eventsPerSecond: 2 } },
+      });
+    } catch (error) {
+      console.error('[lobbytv] could not start the Supabase client', error);
+    }
+
+    await this.refresh();
+    this.subscribe();
+    if (!this.preview) {
+      setTimeout(() => void this.ping(), 3_000);
+      this.registerServiceWorker();
+      this.keepAwake();
+    }
+    setInterval(() => void this.refresh(), SAFETY_REFRESH_MS);
+    this.scheduleMinuteTick();
+    setInterval(() => this.cache.retry(), 10 * 60_000);
+
+    window.addEventListener('online', () => {
+      void this.refresh();
+      this.cache.retry();
+    });
+
+    if (this.preview) {
+      window.addEventListener('message', (event) => {
+        if (event.origin !== window.location.origin) return;
+        const data = event.data as { type?: string; settings?: Partial<Settings>; layout?: Layout } | null;
+        if (!data || data.type !== 'lobbytv:draft') return;
+        this.draft = { settings: data.settings, layout: data.layout };
+        if (this.raw) this.apply(this.raw, false);
+      });
+    }
+  }
+
+  private withDraft(payload: DisplayPayload): DisplayPayload {
+    if (!this.draft) return payload;
+    return {
+      ...payload,
+      settings: { ...payload.settings, ...(this.draft.settings ?? {}) },
+      screen: { ...payload.screen, layout: this.draft.layout ?? payload.screen.layout },
+    };
+  }
+
+  /* ------------------------------------------------------------- data in */
+
+  private loadSaved(): DisplayPayload | null {
+    try {
+      const raw = localStorage.getItem(storageKey(this.code));
+      const value = raw ? (JSON.parse(raw) as DisplayPayload) : null;
+      return value && value.found ? value : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private save(payload: DisplayPayload): void {
+    try {
+      localStorage.setItem(storageKey(this.code), JSON.stringify(payload));
+    } catch (error) {
+      console.warn('[lobbytv] could not save content for offline use', error);
+    }
+  }
+
+  /** Fetch everything this screen shows. Safe to call often; calls are merged. */
+  async refresh(): Promise<void> {
+    if (!this.client) return;
+    if (this.refreshing) {
+      this.refreshQueued = true;
+      return;
+    }
+    this.refreshing = true;
+    try {
+      const request = this.client.rpc('display_payload', { p_code: this.code });
+      const { data, error } = await withTimeout(Promise.resolve(request), 20_000, 'server did not answer');
+      if (error) throw error;
+      this.markOnline();
+      this.retryDelay = 15_000;
+      const result = data as DisplayPayloadResult | null;
+      if (!result || result.found === false) {
+        this.notFound = true;
+        this.showNotice('not-found');
+        this.player.pause();
+        return;
+      }
+      if (this.notFound) {
+        this.notFound = false;
+        this.player.resume();
+      }
+      this.apply(result, true);
+    } catch (error) {
+      console.warn('[lobbytv] could not reach the server; keeping what is on screen', error);
+      this.markOffline();
+      if (!this.payload) this.showNotice('offline');
+      if (this.retryTimer) clearTimeout(this.retryTimer);
+      this.retryTimer = setTimeout(() => void this.refresh(), this.retryDelay);
+      this.retryDelay = Math.min(this.retryDelay * 2, 120_000);
+    } finally {
+      this.refreshing = false;
+      if (this.refreshQueued) {
+        this.refreshQueued = false;
+        void this.refresh();
+      }
+    }
+  }
+
+  private refreshSoon(): void {
+    if (this.debounceTimer) clearTimeout(this.debounceTimer);
+    this.debounceTimer = setTimeout(() => void this.refresh(), 400);
+  }
+
+  /** Realtime: the server announces every change, so the TV updates within a second or two. */
+  private subscribe(): void {
+    if (!this.client) return;
+    try {
+      this.client
+        .channel(`lobbytv-${this.code}-${Math.random().toString(36).slice(2, 8)}`)
+        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'content_version' }, (message) => {
+          const version = Number((message.new as { version?: number } | undefined)?.version);
+          if (!this.payload || version !== Number(this.payload.version)) this.refreshSoon();
+        })
+        .subscribe((status) => {
+          // After a reconnect, catch up on anything missed while disconnected.
+          if (status === 'SUBSCRIBED' && this.hasFresh) void this.ping();
+        });
+    } catch (error) {
+      console.warn('[lobbytv] live updates unavailable; using the 1-minute check instead', error);
+    }
+  }
+
+  /** Check-in: tells the admin this TV is alive, and fetches content if the version changed. */
+  private async ping(): Promise<void> {
+    if (!this.client) return;
+    if (!this.preview) setTimeout(() => void this.ping(), PING_EVERY_MS + Math.round(Math.random() * 5_000));
+    try {
+      const sentAt = Date.now();
+      const request = this.client.rpc('display_ping', { p_code: this.code, p_info: this.report() });
+      const { data, error } = await withTimeout(Promise.resolve(request), 15_000, 'check-in timed out');
+      if (error) throw error;
+      const answer = data as { found: boolean; version?: number; server_time?: string };
+      this.markOnline();
+      if (answer.server_time) {
+        // If the TV's own clock is badly wrong, follow the server's clock instead.
+        const offset = Date.parse(answer.server_time) - (sentAt + Date.now()) / 2;
+        this.clockOffset = Math.abs(offset) > 90_000 ? offset : 0;
+      }
+      if (!answer.found || Number(answer.version) !== Number(this.payload?.version)) void this.refresh();
+    } catch {
+      this.markOffline();
+    }
+  }
+
+  private report(): Record<string, unknown> {
+    const shell = /LobbyTV\/([\d.]+)/.exec(navigator.userAgent);
+    const stats = this.cache.stats();
+    return {
+      app: APP_VERSION,
+      shell: shell ? `Fire TV app ${shell[1]}` : 'Web browser',
+      screen: `${window.innerWidth}x${window.innerHeight}@${Math.round((window.devicePixelRatio || 1) * 100) / 100}`,
+      showing: this.alert.active ? 'Urgent alert' : this.player.describe(),
+      files: `${stats.cached}/${stats.wanted}`,
+      storage_mb: stats.usageMB,
+      failed: stats.failed,
+      version: this.payload?.version ?? null,
+      up_min: Math.round((Date.now() - this.startedAt) / 60_000),
+      ua: navigator.userAgent.slice(0, 180),
+    };
+  }
+
+  /* ------------------------------------------------------------ data out */
+
+  private apply(raw: DisplayPayload, fresh: boolean): void {
+    this.raw = raw;
+    const payload = this.withDraft(raw);
+    this.payload = payload;
+    if (fresh) {
+      this.hasFresh = true;
+      if (!this.preview) this.save(raw);
+      this.checkReloadRequest(payload);
+    } else if (this.seenReloadRequest === undefined) {
+      this.seenReloadRequest = payload.screen.reload_requested_at;
+    }
+
+    applyBrand(this.stage, payload.settings);
+    this.updateLayout();
+    this.updateLogo();
+    this.updateMinuteStuff(true);
+    this.hideNotice();
+
+    const alertOn = this.alert.update(payload.settings, this.now());
+    if (alertOn) this.player.pause();
+    this.player.setItems(payload.items);
+    if (!alertOn) this.player.resume();
+    this.syncFiles(fresh);
+  }
+
+  private updateLayout(): void {
+    if (!this.payload) return;
+    const z = this.zoned();
+    const messages = this.tickerMessages(z);
+    const layout = this.payload.screen.layout === 'fullscreen' ? 'fullscreen' : 'dashboard';
+    const showTicker = this.payload.screen.show_ticker && messages.length > 0;
+    this.stage.className = `stage layout-${layout}${showTicker ? ' has-ticker' : ''}`;
+    this.areaWidth = layout === 'dashboard' ? 1920 - SIDEBAR_WIDTH : 1920;
+    this.areaHeight = showTicker ? 1080 - TICKER_HEIGHT : 1080;
+    this.ticker.update(showTicker ? messages : [], this.payload.settings.ticker_speed || 'normal');
+  }
+
+  private tickerMessages(z: ZonedNow): string[] {
+    return (this.payload?.announcements ?? []).filter((a) => isActiveOn(a, z.date)).map((a) => a.text);
+  }
+
+  private updateLogo(): void {
+    const path = this.payload?.settings.logo_path;
+    const url = path ? publicFileUrl(path) : null;
+    if (!url) {
+      this.logo?.revoke();
+      this.logo = null;
+      this.sidebar.setBrand(this.payload!.settings, null);
+      return;
+    }
+    if (this.logo && this.logo.url === url) {
+      this.sidebar.setBrand(this.payload!.settings, this.logo.src);
+      return;
+    }
+    this.sidebar.setBrand(this.payload!.settings, this.cache.isReady(url) ? null : url);
+    void this.cache.localUrl(url).then((local) => {
+      if (this.payload?.settings.logo_path !== path) {
+        local.revoke();
+        return;
+      }
+      this.logo?.revoke();
+      this.logo = { url, ...local };
+      this.sidebar.setBrand(this.payload!.settings, local.src);
+    });
+  }
+
+  private syncFiles(prune: boolean): void {
+    if (!this.payload) return;
+    const urls: string[] = [];
+    // Download in playlist order, current slides first.
+    for (const item of this.payload.items) {
+      const url = mediaUrl(item);
+      if (url) urls.push(url);
+    }
+    if (this.payload.settings.logo_path) urls.push(publicFileUrl(this.payload.settings.logo_path));
+    void this.cache.sync(urls, prune);
+  }
+
+  private onFileSaved(): void {
+    this.player.poke();
+    const logoUrl = this.payload?.settings.logo_path ? publicFileUrl(this.payload.settings.logo_path) : null;
+    if (logoUrl && this.logo && this.logo.url === logoUrl && this.logo.src === logoUrl) {
+      this.logo = null; // switch the logo over to the saved copy
+      this.updateLogo();
+    }
+  }
+
+  /* -------------------------------------------------------------- slides */
+
+  private renderContext(): RenderContext | null {
+    if (!this.payload) return null;
+    return {
+      payload: this.payload,
+      now: this.zoned(),
+      cache: this.cache,
+      logoSrc: this.logo?.src ?? null,
+      areaWidth: this.areaWidth,
+      areaHeight: this.areaHeight,
+    };
+  }
+
+  private isEligible(item: PayloadItem, ctx: RenderContext): boolean {
+    if (!isActiveOn(item, ctx.now.date)) return false;
+    if (item.kind === 'media') {
+      const url = mediaUrl(item);
+      return !!url && this.cache.isReady(url) && !this.cache.hasFailedRecently(url);
+    }
+    if (item.kind === 'schedule') return hasScheduleContent(ctx.payload, ctx.now);
+    return !!(item.title || item.body);
+  }
+
+  /* ------------------------------------------------------- clock & upkeep */
+
+  private now(): number {
+    return Date.now() + this.clockOffset;
+  }
+
+  private zoned(): ZonedNow {
+    return zonedNow(this.payload?.settings.timezone || browserTimeZone(), this.now());
+  }
+
+  private scheduleMinuteTick(): void {
+    const now = this.now();
+    const delay = 60_000 - (now % 60_000) + 50;
+    setTimeout(() => {
+      this.updateMinuteStuff(false);
+      this.scheduleMinuteTick();
+    }, delay);
+  }
+
+  private updateMinuteStuff(force: boolean): void {
+    if (!this.payload) return;
+    const z = this.zoned();
+    const key = `${z.date} ${z.minutes}`;
+    const dateChanged = this.lastMinuteKey.slice(0, 10) !== z.date;
+    if (!force && key === this.lastMinuteKey) return;
+    this.lastMinuteKey = key;
+
+    const { time, ampm } = (() => {
+      const h24 = Math.floor(z.minutes / 60);
+      const m = String(z.minutes % 60).padStart(2, '0');
+      return { time: `${h24 % 12 === 0 ? 12 : h24 % 12}:${m}`, ampm: h24 < 12 ? 'AM' : 'PM' };
+    })();
+    this.cornerClock.textContent = time;
+    this.cornerClock.appendChild(h('small', { text: ampm }));
+    this.sidebar.updateClock(z);
+    this.sidebar.updateSchedule(this.payload, z, force);
+    if (dateChanged && !force) {
+      this.updateLayout(); // ticker messages with start/end dates
+      this.player.poke();
+    }
+    this.updateNetStatus();
+    if (!force) this.maybeDailyReload(z);
+  }
+
+  private maybeDailyReload(z: ZonedNow): void {
+    if (this.preview) return;
+    let hash = 0;
+    for (const ch of this.code) hash = (hash * 31 + ch.charCodeAt(0)) % 997;
+    const minuteOfNight = 180 + (hash % 30); // between 3:00 and 3:29 AM
+    if (z.minutes === minuteOfNight && Date.now() - this.startedAt > 60 * 60_000) this.safeReload('nightly refresh');
+  }
+
+  private checkReloadRequest(payload: DisplayPayload): void {
+    const requested = payload.screen.reload_requested_at;
+    if (this.seenReloadRequest === undefined) {
+      this.seenReloadRequest = requested;
+      return;
+    }
+    if (requested && requested !== this.seenReloadRequest) {
+      this.seenReloadRequest = requested;
+      this.safeReload('restart requested from the admin');
+    }
+  }
+
+  /** Reload only if the page is sure to come back (saved app, or internet available). */
+  private safeReload(reason: string): void {
+    if (this.preview || this.reloading) return;
+    const offlineReady = !!(navigator.serviceWorker && navigator.serviceWorker.controller);
+    if (!offlineReady && !navigator.onLine) return;
+    this.reloading = true;
+    console.info(`[lobbytv] reloading: ${reason}`);
+    setTimeout(() => window.location.reload(), 500);
+  }
+
+  private markOnline(): void {
+    const wasOffline = this.offlineSince !== null;
+    this.offlineSince = null;
+    if (wasOffline) {
+      this.cache.retry();
+      this.updateNetStatus();
+    }
+  }
+
+  private markOffline(): void {
+    if (this.offlineSince === null) this.offlineSince = Date.now();
+    this.updateNetStatus();
+  }
+
+  private updateNetStatus(): void {
+    const show = !this.preview && this.offlineSince !== null && Date.now() - this.offlineSince > SHOW_OFFLINE_AFTER_MS;
+    this.netStatus.classList.toggle('hidden', !show);
+  }
+
+  private registerServiceWorker(): void {
+    if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
+    const hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker
+      .register('/tv/sw.js', { scope: '/tv/' })
+      .then((registration) => {
+        setInterval(() => registration.update().catch(() => undefined), 6 * 60 * 60_000);
+      })
+      .catch((error) => console.warn('[lobbytv] offline support unavailable', error));
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      // A new version of the TV page was installed: switch to it.
+      if (hadController) this.safeReload('new version installed');
+    });
+  }
+
+  private keepAwake(): void {
+    const wakeLock = (navigator as Navigator & { wakeLock?: { request(type: 'screen'): Promise<unknown> } }).wakeLock;
+    if (!wakeLock) return;
+    const request = () => wakeLock.request('screen').catch(() => undefined);
+    void request();
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') void request();
+    });
+  }
+
+  /* -------------------------------------------------------------- notices */
+
+  private showNotice(kind: 'connecting' | 'offline' | 'not-found'): void {
+    const name = this.payload?.settings.facility_name;
+    const n = this.notice;
+    n.textContent = '';
+    if (kind === 'not-found') {
+      n.append(
+        h('h1', { class: 'condensed', text: 'Almost ready!' }),
+        h('p', { text: 'This TV is not connected to a screen yet. In Lobby TV, open "TVs", add a TV, and use this code:' }),
+        h('div', { class: 'code condensed', text: this.code }),
+        h('p', { text: 'Or check that the code typed on this TV is the one shown in Lobby TV.' }),
+      );
+    } else if (kind === 'offline') {
+      n.append(
+        h('h1', { class: 'condensed', text: 'Waiting for the internet' }),
+        h('p', { text: 'This TV will start on its own as soon as it can connect.' }),
+        h('div', { class: 'spinner' }),
+        h('p', { text: `Screen code ${this.code}` }),
+      );
+    } else {
+      n.append(
+        h('h1', { class: 'condensed', text: name || 'Lobby TV' }),
+        h('p', { text: 'Getting the latest schedule…' }),
+        h('div', { class: 'spinner' }),
+      );
+    }
+    n.classList.remove('hidden');
+  }
+
+  private hideNotice(): void {
+    if (!this.notFound) this.notice.classList.add('hidden');
+  }
+}
