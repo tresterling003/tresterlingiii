@@ -5,6 +5,8 @@ import clsx from "clsx";
 import { X, Info, Repeat, Minus, Plus, Play, Pause, RotateCcw, Check, ChevronRight, SkipForward } from "lucide-react";
 import { api, beep, unlockAudio, vibrate } from "@/lib/client";
 import type { Block, Exercise, Workout } from "@/program/types";
+import { demoFrames } from "@/program/demos";
+import { DemoPhotos } from "@/components/DemoPhotos";
 
 export type Rx = { weightLb: number | null; reps: number | null; repsLabel: string; target: string; detail: string | null; last: string | null; timeTargetS: number | null };
 export type LoggedSet = { blockId: string; setIndex: number; exerciseId: string; weight: number | null; reps: number | null; timeS: number | null; distanceM: number | null; rpe: number | null; isPr?: boolean };
@@ -236,10 +238,11 @@ export function Player(props: {
 
   return (
     <main className="fixed inset-0 flex flex-col overflow-y-auto" style={{ background: accent, paddingBottom: "env(safe-area-inset-bottom)" }}>
-      <div className="safe-t">
+      <DemoBackdrop exerciseId={exId} />
+      <div className="safe-t relative z-10">
         <PlayerTop progress={progress} onExit={() => setSheet("exit")} label={`Set ${step.s + 1} of ${blk.sets}`} dark />
       </div>
-      <div className="px-5 flex-1 flex flex-col">
+      <div className="px-5 flex-1 flex flex-col relative z-10">
         {blk.group && <div className="text-black/60 text-xs font-bold uppercase tracking-widest mt-2">Superset · {groupMembers.map((g) => g.label).join(" + ")}</div>}
         <div className="flex items-start justify-between gap-2 mt-2">
           <h1 className="display text-black text-[52px]">{ex?.name ?? exId}</h1>
@@ -456,6 +459,20 @@ function Sheet({ title, onClose, children }: { title: string; onClose: () => voi
   );
 }
 
+/** Full-screen, faint start/finish photos crossfading behind the set screen. */
+function DemoBackdrop({ exerciseId }: { exerciseId: string }) {
+  const f = demoFrames(exerciseId);
+  if (!f) return null;
+  return (
+    <div key={exerciseId} aria-hidden className="fixed inset-0 pointer-events-none overflow-hidden demo-backdrop">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={f[0]} alt="" className="demo-frame" />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={f[1]} alt="" className="demo-frame demo-frame-b" />
+    </div>
+  );
+}
+
 function InfoSheet({ ex, onClose }: { ex: Exercise; onClose: () => void }) {
   return (
     <Sheet title={ex.name} onClose={onClose}>
@@ -466,7 +483,8 @@ function InfoSheet({ ex, onClose }: { ex: Exercise; onClose: () => void }) {
       <h4 className="eyebrow mt-4">Common mistakes</h4>
       <ul className="mt-2 space-y-1.5 text-sm">{ex.mistakes.map((c, i) => <li key={i} className="flex gap-2"><span className="text-bad">×</span>{c}</li>)}</ul>
       <h4 className="eyebrow mt-4">Demo</h4>
-      <p className="text-sm text-muted mt-1">{ex.demo?.url ? <a className="underline" href={ex.demo.url} target="_blank" rel="noreferrer">{ex.demo.source}</a> : ex.demo?.source ?? "Demo not added yet"}</p>
+      <DemoPhotos exerciseId={ex.id} />
+      {(ex.demo?.url || ex.demo?.source || !demoFrames(ex.id)) && <p className="text-sm text-muted mt-1">{ex.demo?.url ? <a className="underline" href={ex.demo.url} target="_blank" rel="noreferrer">{ex.demo.source}</a> : ex.demo?.source ?? "Demo not added yet"}</p>}
     </Sheet>
   );
 }

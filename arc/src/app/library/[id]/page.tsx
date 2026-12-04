@@ -9,6 +9,9 @@ import { e1rm, fmtSet } from "@/lib/history";
 import { fmtDate } from "@/lib/dates";
 import { LineChart } from "@/components/Charts";
 
+import { DemoPhotos } from "@/components/DemoPhotos";
+import { demoFrames } from "@/program/demos";
+
 export const dynamic = "force-dynamic";
 
 export default async function ExercisePage({ params }: { params: { id: string } }) {
@@ -36,7 +39,7 @@ export default async function ExercisePage({ params }: { params: { id: string } 
       {personalNote(ex, u.profile.limits) && <Section><div className="card p-4 text-sm"><span className="text-volt font-semibold">For you: </span>{personalNote(ex, u.profile.limits)}</div></Section>}
       <Section title="Form cues"><ul className="card p-4 space-y-2 text-sm">{ex.cues.map((c, i) => <li key={i} className="flex gap-2"><span className="text-volt">•</span>{c}</li>)}</ul></Section>
       {ex.mistakes.length > 0 && <Section title="Common mistakes"><ul className="card p-4 space-y-2 text-sm">{ex.mistakes.map((c, i) => <li key={i} className="flex gap-2"><span className="text-bad">×</span>{c}</li>)}</ul></Section>}
-      <Section title="Demo"><div className="card p-4 text-sm text-muted">{ex.demo?.url ? <a href={ex.demo.url} className="underline" target="_blank" rel="noreferrer">{ex.demo.source}</a> : <>{ex.demo?.source ?? "Demo not added yet"}. Official video links are only added once checked.</>}</div></Section>
+      <Section title="Demo"><DemoPhotos exerciseId={ex.id} />{(ex.demo?.url || ex.demo?.source || !demoFrames(ex.id)) && <div className="card p-4 text-sm text-muted mt-2">{ex.demo?.url ? <a href={ex.demo.url} className="underline" target="_blank" rel="noreferrer">{ex.demo.source}</a> : <>{ex.demo?.source ?? "Demo not added yet"}. Official video links are only added once checked.</>}</div>}</Section>
       {alts.length > 0 && <Section title="Alternatives"><div className="flex flex-wrap gap-2">{alts.map((a) => <Link key={a.id} href={`/library/${a.id}`} className="chip !py-2">{a.name}</Link>)}</div></Section>}
       <Section title="Your history">
         {chart.length > 1 && <div className="card p-4 mb-3"><div className="eyebrow mb-2">Estimated max</div><LineChart data={chart} unit="lb" /></div>}

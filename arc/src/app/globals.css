@@ -37,3 +37,10 @@ input, textarea, [data-selectable] { -webkit-user-select: text; user-select: tex
 .pulse { animation: pulse-ring 1.8s ease-out infinite; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { scrollbar-width: none; }
+
+/* Exercise demo photos behind the workout player: full screen, faint, start/finish crossfade. */
+.demo-backdrop { mix-blend-mode: multiply; opacity: .2; -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 22%, #000 78%, transparent 100%); mask-image: linear-gradient(to bottom, transparent 0%, #000 22%, #000 78%, transparent 100%); }
+.demo-frame { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; filter: grayscale(1) contrast(1.15) blur(0.6px); }
+.demo-frame-b { animation: demo-swap 3.2s ease-in-out infinite; }
+@keyframes demo-swap { 0%, 35% { opacity: 0; } 50%, 85% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .demo-frame-b { animation: none; opacity: 0; } }

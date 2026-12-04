@@ -31,7 +31,8 @@ Mobile-first web app (installable to the iPhone home screen). Design direction: 
 | **Nutrition** | No-counting system: water, protein anchors, nutrition streak, fast-food cheat sheet for the 5 places you eat, default meals, swaps, grocery list, short science explainers. |
 | **Coach** | Daily message, quick replies (tired, sore, short on time, pain, sick, not feeling it, bad food day, on track?), weekly check-in, performance trends. Rule-based: no outside AI service sees your data. |
 | **Program library** | Import programs as JSON (`arc-program/1`, validated), export, duplicate, rename, archive, activate with a start date, build custom workouts, edit any workout's exercises/sets/reps/rest. History is never deleted. |
-| **Exercise library** | 80 exercises: search, filters, cues, mistakes, alternatives, personal notes (wrist, tailbone), your history and estimated-max chart. Add custom exercises. |
+| **Demo photos** | Start and finish photos for 86 exercises from [free-exercise-db](https://github.com/yuhonas/free-exercise-db) (public domain). In the player they fill the screen, faint and black-and-white, swapping between the two positions behind the set; full color in the form-cues sheet and the library. Mapping: `scripts/demo-photo-map.json`; rebuild with `python3 -I scripts/import-demo-photos.py <free-exercise-db>/exercises .` |
+| **Exercise library** | 116 exercises: search, filters, cues, mistakes, alternatives, personal notes (wrist, tailbone), your history and estimated-max chart. Add custom exercises. |
 | **Apple Health (via Shortcut)** | Token-protected import endpoint for steps, resting HR, HRV, sleep, active energy, weight, VO2 max and workouts, with an in-app setup guide for an iOS Shortcut + daily automation. |
 | **Data** | Passcode login, 180-day sessions, rate-limited sign-in, CSRF checks, full JSON export. |
 
@@ -41,7 +42,7 @@ Mobile-first web app (installable to the iPhone home screen). Design direction: 
 - **The Health Shortcut itself** has to be built once on the iPhone (guide in Settings → Apple Health). The endpoint is tested; the Shortcut steps were written without an iPhone to test on.
 - **Reminders breaking through Focus modes.** Needs a native app with Apple's paid developer account.
 - **Exact-minute reminders.** Vercel's free cron runs once an hour (±59 min), so a 4:00 reminder lands between 4:00 and 4:59.
-- **Exercise demo videos.** Each exercise names its official source (Concept2, HYROX); links are only added after they're checked. Cues are in the app now.
+- **Exercise demo videos.** There are no videos. 86 exercises show start and finish photos instead (see below); HYROX stations, SkiErg, wall balls, burpees, reformer moves and metcons have none in the free photo set, so they show cues only.
 - **LLM-written coaching.** The coach is rule-based on purpose (free, private). A Claude API hook could be added later.
 
 ## Run it locally
