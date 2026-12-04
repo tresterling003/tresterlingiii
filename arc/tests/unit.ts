@@ -89,3 +89,39 @@ for (const p of people) {
 console.log(`personalized ${pc} program/person combos; e.g. ${JSON.stringify(targetsFor(people[1]))}`);
 console.log(`errors after personalization ${errors}`);
 if (errors) process.exit(1);
+
+// ---- Exercise swaps: every replacement offered for every exercise in every program still makes valid workouts.
+import { applySwaps, swapTargets } from "../src/program/swaps";
+import { matchTargets } from "../src/program/swap-match";
+{
+  let swapErrors = 0, combos = 0;
+  const season = buildArcSeason();
+  const progs: [string, ProgramDefinition][] = [["arc-season", season], ...TEMPLATES.filter((x) => x.id !== "arc-season").map((t) => [t.id, buildTemplate(t.id, t.defaultWeeks, undefined, "male")] as [string, ProgramDefinition])];
+  for (const [id, def] of progs) {
+    const targets = swapTargets(def, {});
+    for (const t of targets) for (const c of t.candidates) {
+      const out = applySwaps(def, { [t.id]: c.id });
+      const before = errors;
+      check(out, `swap ${id}: ${t.id} → ${c.id}`);
+      if (errors > before) swapErrors++;
+      const left = out.weeks.flatMap((w) => w.workouts.flatMap((x) => x.blocks)).filter((b) => b.exerciseId === t.id).length;
+      if (left) { swapErrors++; console.error(`swap left ${left} ${t.id} in ${id}`); }
+      combos++;
+    }
+  }
+  // The original is untouched and undo is exact.
+  const before = JSON.stringify(season);
+  applySwaps(season, { skierg: "row" });
+  if (JSON.stringify(season) !== before) { swapErrors++; console.error("applySwaps mutated the program"); }
+  // Plain-language requests find the right exercises.
+  const tg = swapTargets(season, {});
+  const ids = (q: string) => matchTargets(q, tg).map((x) => x.id).sort().join(",");
+  const expect = (q: string, want: string) => { if (ids(q) !== want) { swapErrors++; console.error(`match "${q}" → ${ids(q)} (want ${want})`); } };
+  expect("I don't have a SkiErg", "skierg");
+  expect("no ski erg at my gym", "skierg");
+  expect("no sled", tg.filter((t) => t.id.startsWith("sled")).map((t) => t.id).sort().join(","));
+  expect("swap the wall balls", tg.some((t) => t.id === "wall-ball") ? "wall-ball" : "");
+  if (!tg.find((t) => t.id === "skierg")?.candidates.some((c) => c.id === "row")) { swapErrors++; console.error("skierg should offer row"); }
+  console.log(`swaps: ${combos} exercise/replacement combos checked, ${swapErrors} problems`);
+  if (swapErrors) process.exit(1);
+}

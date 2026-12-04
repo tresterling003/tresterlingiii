@@ -48,6 +48,8 @@ export const settingsSchema = z.object({
     })
     .default({}),
   units: z.enum(["lb", "kg"]).default("lb"),
+  // Exercises replaced across the whole program: planned exercise id → replacement id.
+  swaps: z.record(z.string()).default({}),
 });
 
 export type Settings = z.infer<typeof settingsSchema>;

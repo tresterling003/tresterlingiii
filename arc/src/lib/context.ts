@@ -9,6 +9,7 @@ import { diffDays, todayIn, addDays, fmtClock, parseHHMM } from "./dates";
 import { fmtTime, loadHistory } from "./history";
 import type { CoachCtx } from "./coach";
 import { readProfile, type Profile } from "./profile";
+import { applySwaps } from "@/program/swaps";
 
 export type User = { id: string; name: string; timezone: string; settings: Settings; profile: Profile; onboarded: boolean; role: string };
 
@@ -55,9 +56,21 @@ export async function appCtx(): Promise<AppCtx> {
 
 export async function ctxFor(user: User): Promise<AppCtx> {
   const today = todayIn(user.timezone);
-  const program = await getActiveProgram(user.id);
+  const program = withSwaps(await getActiveProgram(user.id), user.settings.swaps);
   const [sched, { logs, skips }] = await Promise.all([program ? schedule(user.id, program) : Promise.resolve([]), loadLogs(user.id)]);
   return { user, today, program, sched, logs, skips };
+}
+
+const swapped = new Map<string, { sig: string; row: ProgramRow }>();
+/** The active program with the person's exercise swaps applied (the stored program is left untouched). */
+export function withSwaps(p: ProgramRow | null, swaps: Record<string, string>): ProgramRow | null {
+  if (!p || !Object.keys(swaps).length) return p;
+  const sig = p.updated_at + JSON.stringify(swaps);
+  const hit = swapped.get(p.id);
+  if (hit && hit.sig === sig) return hit.row;
+  const row = { ...p, definition: applySwaps(p.definition, swaps) };
+  swapped.set(p.id, { sig, row });
+  return row;
 }
 
 export async function coachCtx(c: AppCtx, forDate?: string): Promise<CoachCtx> {

@@ -7,6 +7,7 @@ import { minimumBlocks } from "@/lib/workout-server";
 import { EXERCISE_MAP, personalNote } from "@/program/exercises";
 import type { Exercise } from "@/program/types";
 import { Player, type LoggedSet, type Rx } from "@/components/Player";
+import { candidatesFor } from "@/program/swaps";
 
 export const dynamic = "force-dynamic";
 
@@ -36,8 +37,11 @@ export default async function Play({ params, searchParams }: { params: { key: st
   const exMap = new Map<string, Exercise>([...EXERCISE_MAP, ...custom.map((x) => [x.id, { ...x.data, id: x.id }] as [string, Exercise])]);
   const exercises: Record<string, Exercise> = {};
   const lastWeights: Record<string, number | null> = {};
+  const swapOptions: Record<string, string[]> = {};
   for (const b of blocks) {
-    for (const id of [b.exerciseId, ...(exMap.get(b.exerciseId)?.alternatives ?? [])]) {
+    const original = b.swappedFrom ?? b.exerciseId;
+    swapOptions[b.id] = [...(exMap.get(b.exerciseId)?.alternatives ?? []), ...candidatesFor(original, exMap).map((x) => x.id)];
+    for (const id of [b.exerciseId, original, ...swapOptions[b.id]]) {
       const e = exMap.get(id);
       if (e) exercises[id] = { ...e, personal: personalNote(e, c.user.profile.limits) };
       const ls = lastSession(h, id, inProg?.id).filter((s) => s.weight_lb);
@@ -49,6 +53,6 @@ export default async function Play({ params, searchParams }: { params: { key: st
   const phase = c.program.definition.phases.find((p) => p.key === found.week.phase);
 
   return (
-    <Player wkey={params.key} workout={found.workout} blocks={blocks} rx={rx} exercises={exercises} existing={existing} accent={phase?.color ?? "#3AA0FF"} minimum={minimum} again={again} lastWeights={lastWeights} />
+    <Player wkey={params.key} workout={found.workout} blocks={blocks} rx={rx} exercises={exercises} existing={existing} accent={phase?.color ?? "#3AA0FF"} minimum={minimum} again={again} lastWeights={lastWeights} swapOptions={swapOptions} />
   );
 }

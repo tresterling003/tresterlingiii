@@ -84,6 +84,7 @@ export default async function WorkoutPage({ params }: { params: { key: string } 
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="font-semibold">{ex?.name ?? b.exerciseId}</div>
+                  {b.swappedFrom && <div className="text-xs text-volt mt-0.5">Swapped in for {EXERCISE_MAP.get(b.swappedFrom)?.name ?? b.swappedFrom}</div>}
                   <div className="text-sm text-muted mt-0.5">{setsLabel(b, rx.repsLabel)}{b.restS ? ` · rest ${b.restS >= 60 ? Math.round(b.restS / 6) / 10 + " min" : b.restS + " s"}` : ""}{b.rir !== undefined ? ` · ${b.rir} RIR` : ""}</div>
                   {b.note && <div className="text-xs text-faint mt-1">{b.note}</div>}
                   {rx.last && <div className="text-xs text-muted mt-1">Last: {rx.last}</div>}
@@ -97,6 +98,7 @@ export default async function WorkoutPage({ params }: { params: { key: string } 
           })}
         </div>
         {workout.blocks.some((b) => b.group) && <p className="text-xs text-muted mt-2">Colored letters are supersets: alternate them, rest after the pair.</p>}
+        <Link href="/coach" className="text-xs text-muted mt-2 inline-block underline underline-offset-2">Missing equipment? Ask the coach to swap an exercise</Link>
       </Section>
 
       <Section title="Cooldown">

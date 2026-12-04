@@ -29,7 +29,8 @@ Mobile-first web app (installable to the iPhone home screen). Design direction: 
 | **Progress photos** | Camera with a ghost overlay of your last photo for alignment, 5-second timer, front/side/back, line-up and side-by-side compare. Stored on the phone only (IndexedDB), never uploaded. |
 | **HYROX Center** | Countdown, projected finish from your data vs a provisional target, station table, weakest stations, readiness assessment, simulations, race-prep checklist. |
 | **Nutrition** | No-counting system: water, protein anchors, nutrition streak, fast-food cheat sheet for the 5 places you eat, default meals, swaps, grocery list, short science explainers. |
-| **Coach** | Daily message, quick replies (tired, sore, short on time, pain, sick, not feeling it, bad food day, on track?), weekly check-in, performance trends. Rule-based: no outside AI service sees your data. |
+| **Exercise swaps** | Tell the coach what you don't have ("I don't have a SkiErg", "no sled") in the chat, or tap a quick "Swap an exercise". It finds every exercise in your program that needs it and offers the closest replacements. One tap swaps it out of every workout; the sets and effort carry over (distances become times or reps when needed). The player's swap button has **Just today** or **Every workout**. Undo any swap under Coach → Your swaps. The program itself is never rewritten (`src/program/swaps.ts`). |
+| **Coach** | Daily message, a chat box plus quick replies (tired, sore, short on time, pain, sick, not feeling it, bad food day, on track?), weekly check-in, performance trends. Rule-based: no outside AI service sees your data. |
 | **Program library** | Import programs as JSON (`arc-program/1`, validated), export, duplicate, rename, archive, activate with a start date, build custom workouts, edit any workout's exercises/sets/reps/rest. History is never deleted. |
 | **Demo photos** | Start and finish photos for 86 exercises from [free-exercise-db](https://github.com/yuhonas/free-exercise-db) (public domain). In the player they fill the screen, faint and black-and-white, swapping between the two positions behind the set; full color in the form-cues sheet and the library. Mapping: `scripts/demo-photo-map.json`; rebuild with `python3 -I scripts/import-demo-photos.py <free-exercise-db>/exercises .` |
 | **Exercise library** | 116 exercises: search, filters, cues, mistakes, alternatives, personal notes (wrist, tailbone), your history and estimated-max chart. Add custom exercises. |
@@ -60,7 +61,7 @@ npm run build && npm start          # http://localhost:3000 → first run asks f
 - `npm run test:unit`: validates all 250 workouts (unique keys, known exercises, valid sets).
 - `npm run test:e2e`: 30 checks on an iPhone 13 viewport against a running server on an **empty** database (setup, player, PRs, skip flow, nutrition, check-in, Health import, reminders, program library, photos, export, auth). `BASE_URL=http://localhost:3100 node tests/e2e.cjs`. Set `ARC_TEST_MODE=1` on the server so the cron test can pick a time.
 
-Last run: 33/33 passed (now including sign-up, the interview, and a second person with their own personalized program and separate data) (Next.js production build, Postgres 16).
+Last run: 34/34 passed (now including swapping the SkiErg out through the coach chat and undoing it) (now including sign-up, the interview, and a second person with their own personalized program and separate data) (Next.js production build, Postgres 16).
 
 ## Deploy on Vercel (free)
 

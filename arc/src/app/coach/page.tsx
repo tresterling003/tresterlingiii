@@ -6,6 +6,7 @@ import { dailyMessage, daySeed, QUICK_TOPICS, quickReply } from "@/lib/coach";
 import { readiness } from "@/lib/stats";
 import { LEVELS } from "@/lib/settings";
 import { CoachChat } from "@/components/CoachChat";
+import { swapTargets } from "@/program/swaps";
 import { WeeklyCheckin } from "@/components/WeeklyCheckin";
 import { weeklyReport } from "@/lib/reports";
 import { addDays, fmtDate, mondayOf } from "@/lib/dates";
@@ -20,6 +21,7 @@ export default async function Coach() {
   const msg = dailyMessage({ ...cc, readiness: ready.label }, daySeed(c.today));
   const level = LEVELS[c.user.settings.level - 1];
   const replies = Object.fromEntries(QUICK_TOPICS.map((t) => [t.id, quickReply(t.id, cc)]));
+  const targets = c.program ? swapTargets(c.program.definition, c.user.settings.swaps) : [];
   const monday = mondayOf(c.today);
   const [current, reports] = await Promise.all([
     weeklyReport(c, monday),
@@ -46,7 +48,7 @@ export default async function Coach() {
       </div>
 
       <Section title="Talk to your coach">
-        <CoachChat topics={QUICK_TOPICS.map((t) => ({ id: t.id, label: t.label }))} replies={replies} />
+        <CoachChat topics={QUICK_TOPICS.map((t) => ({ id: t.id, label: t.label }))} replies={replies} targets={targets} />
       </Section>
 
       <Section title="This week">

@@ -225,6 +225,23 @@ function assert(cond, msg) { if (!cond) throw new Error("FAILED: " + msg); }
   assert((await page.textContent("main")).includes("lights out"), "weekly report reacts to low sleep");
   await shot("10-coach");
   ok("Coach: quick replies, weekly check-in report with discipline score, excuse log");
+
+  // Swap an exercise out of the whole program by telling the coach
+  await page.fill('input[aria-label="Message your coach"]', "I don't have a SkiErg");
+  await page.click('button[aria-label="Send"]');
+  await page.waitForSelector("text=Swap it for one of these");
+  await page.click('button:has-text("Assault / Bike Erg")');
+  await page.waitForSelector("text=replaces SkiErg in all");
+  await page.waitForSelector("text=Your swaps");
+  await shot("10b-coach-swap");
+  await page.goto("/workout/w01d3");
+  await page.waitForSelector("text=Swapped in for SkiErg");
+  await page.goto("/coach");
+  await page.click('li:has-text("SkiErg") button:has-text("Undo")');
+  await page.waitForSelector("text=SkiErg is back in your program");
+  await page.goto("/workout/w01d3");
+  assert(!(await page.isVisible("text=Swapped in for")), "undo restores the original exercise");
+  ok("Coach chat: 'I don't have a SkiErg' swaps it out of every workout; undo restores it");
   await page.goto("/nutrition");
   await page.click("text=Load ARC's starter grocery list");
   await page.waitForSelector("text=Greek yogurt (large tubs)");

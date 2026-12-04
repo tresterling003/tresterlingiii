@@ -85,6 +85,7 @@ export function Player(props: {
   minimum: boolean;
   again: boolean;
   lastWeights: Record<string, number | null>;
+  swapOptions?: Record<string, string[]>;
 }) {
   const { workout, blocks, rx, exercises, accent } = props;
   const router = useRouter();
@@ -268,17 +269,14 @@ export function Player(props: {
       {errEl}
       {sheet === "info" && ex && <InfoSheet ex={ex} onClose={() => setSheet(null)} />}
       {sheet === "swap" && ex && (
-        <Sheet onClose={() => setSheet(null)} title="Swap exercise">
-          <p className="text-sm text-muted">Swaps this exercise for the rest of today&apos;s sets.</p>
-          <div className="mt-3 divide-y divide-line">
-            {[blk.exerciseId, ...(exercises[blk.exerciseId]?.alternatives ?? [])].filter((id, idx, a) => a.indexOf(id) === idx).map((id) => (
-              <button key={id} onClick={() => { setOverride((o) => ({ ...o, [blk.id]: id })); setSheet(null); }} className="w-full text-left py-3 flex items-center justify-between">
-                <span className="font-semibold">{exercises[id]?.name ?? id}{id === blk.exerciseId ? " (planned)" : ""}</span>
-                {exId === id && <Check size={18} className="text-volt" />}
-              </button>
-            ))}
-          </div>
-        </Sheet>
+        <SwapSheet
+          blk={blk}
+          current={exId}
+          options={props.swapOptions?.[blk.id] ?? exercises[blk.exerciseId]?.alternatives ?? []}
+          exercises={exercises}
+          onClose={() => setSheet(null)}
+          onPick={(id) => { setOverride((o) => ({ ...o, [blk.id]: id })); setSheet(null); }}
+        />
       )}
       {sheet === "exit" && <ExitSheet onClose={() => setSheet(null)} logId={logId} hasSets={setsDone > 0} />}
       {i > 1 && (
@@ -470,6 +468,44 @@ function DemoBackdrop({ exerciseId }: { exerciseId: string }) {
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={f[1]} alt="" className="demo-frame demo-frame-b" />
     </div>
+  );
+}
+
+function SwapSheet({ blk, current, options, exercises, onClose, onPick }: { blk: Block; current: string; options: string[]; exercises: Record<string, Exercise>; onClose: () => void; onPick: (id: string) => void }) {
+  const router = useRouter();
+  const [everywhere, setEverywhere] = useState(false);
+  const [err, setErr] = useState("");
+  const original = blk.swappedFrom ?? blk.exerciseId;
+  const ids = [blk.exerciseId, ...(blk.swappedFrom ? [blk.swappedFrom] : []), ...options].filter((id, idx, a) => a.indexOf(id) === idx && exercises[id]);
+  async function pick(id: string) {
+    setErr("");
+    if (everywhere) {
+      try {
+        await api("/api/swaps", "POST", { from: original, to: id === original ? null : id });
+        router.refresh();
+      } catch (e) {
+        return setErr((e as Error).message);
+      }
+    }
+    onPick(id);
+  }
+  return (
+    <Sheet onClose={onClose} title="Swap exercise">
+      <p className="text-sm text-muted">{everywhere ? `Replaces ${exercises[original]?.name ?? original} in every workout of your program, starting now. Undo it in Coach.` : "Swaps this exercise for the rest of today's sets."}</p>
+      <div className="mt-3 grid grid-cols-2 gap-1 rounded-full bg-raised p-1 text-sm font-semibold">
+        <button onClick={() => setEverywhere(false)} className={clsx("rounded-full py-2", !everywhere && "bg-ink text-bg")}>Just today</button>
+        <button onClick={() => setEverywhere(true)} className={clsx("rounded-full py-2", everywhere && "bg-ink text-bg")}>Every workout</button>
+      </div>
+      <div className="mt-2 divide-y divide-line">
+        {ids.map((id) => (
+          <button key={id} onClick={() => pick(id)} className="w-full text-left py-3 flex items-center justify-between">
+            <span className="font-semibold">{exercises[id]?.name ?? id}{id === blk.exerciseId ? " (planned)" : id === blk.swappedFrom ? " (original)" : ""}</span>
+            {current === id && <Check size={18} className="text-volt" />}
+          </button>
+        ))}
+      </div>
+      {err && <p className="text-bad text-sm mt-2">{err}</p>}
+    </Sheet>
   );
 }
 

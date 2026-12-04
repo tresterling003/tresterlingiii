@@ -38,6 +38,7 @@ export type Block = {
   tempo?: string;
   note?: string;
   perSide?: boolean;
+  swappedFrom?: string; // set when the person replaced the planned exercise across their program
 };
 
 export type WorkoutType = "strength" | "run" | "engine" | "arena" | "test" | "sport" | "recovery" | "race";

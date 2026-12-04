@@ -34,7 +34,7 @@ const LIMIT_SWAPS: Record<string, Record<string, string>> = {
 };
 
 // What each exercise needs (any one of the listed items). Unlisted = bodyweight / always available.
-const NEEDS: Record<string, string[]> = {
+export const NEEDS: Record<string, string[]> = {
   "sled-push": ["sled"], "sled-pull": ["sled"], skierg: ["skierg"], row: ["rower"], "bike-erg": ["bike"], "incline-walk": ["treadmill", "gym"],
   "back-squat": ["barbell", "gym"], "safety-bar-squat": ["gym"], "bench-press": ["barbell", "gym"], deadlift: ["barbell", "gym"], "hip-thrust": ["barbell", "gym", "dumbbells"],
   "romanian-deadlift": ["barbell", "dumbbells", "gym"], "ez-curl": ["barbell", "gym"], "skull-crusher": ["barbell", "gym", "dumbbells"], "landmine-press": ["barbell", "gym"],
@@ -52,7 +52,7 @@ const NEEDS: Record<string, string[]> = {
   "hanging-leg-raise": ["pullup", "gym"], "hanging-knee-raise": ["pullup", "gym"], "dead-hang": ["pullup", "gym"], "bar-muscle-up": ["pullup", "gym"], "rope-climb": ["gym"],
   dip: ["gym"], "box-jump": ["gym", "bench"], "step-up": ["bench", "gym"], "calf-raise": [], "pallof-press": [],
 };
-const FALLBACK: Record<string, string[]> = {
+export const FALLBACK: Record<string, string[]> = {
   "sled-push": ["leg-press", "walking-lunge"], "sled-pull": ["seated-cable-row", "db-row", "pull-up"], skierg: ["bike-erg", "row", "burpee"], row: ["bike-erg", "skierg", "burpee"],
   "bike-erg": ["row", "skierg", "jump-rope"], "incline-walk": ["easy-run"], "back-squat": ["goblet-squat", "bulgarian-split-squat", "walking-lunge"],
   "safety-bar-squat": ["back-squat", "goblet-squat"], "bench-press": ["db-bench-press", "push-up"], deadlift: ["romanian-deadlift", "kb-deadlift", "hip-thrust"],
