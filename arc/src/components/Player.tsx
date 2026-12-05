@@ -254,6 +254,7 @@ export function Player(props: {
         </div>
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-black/75 text-sm font-semibold mt-1">
           <span>Target: {r?.target}{r?.repsLabel && ex?.tracking !== "distance_time" && ex?.tracking !== "duration" ? ` × ${r.repsLabel}${blk.perSide ? "/side" : ""}` : ""}</span>
+          {blk.distanceM && !r?.target?.match(/\d\s?k?m$/) && <span>Distance: {blk.distanceM >= 1000 ? `${blk.distanceM / 1000} km` : `${blk.distanceM} m`}</span>}
           {blk.rir !== undefined && <span>{blk.rir} reps in reserve</span>}
         </div>
         {r?.detail && <div className="text-black/60 text-xs mt-1">{r.detail}</div>}
