@@ -254,7 +254,11 @@ function SetupSteps({ screen, onClose }: { screen: Screen; onClose: () => void }
         <li>That's it. The TV remembers the code, and starts by itself after a power cut.</li>
       </ol>
       <p className="muted small">
-        No Fire TV app? Any computer or smart TV browser can show it: open{' '}
+        Lobby TV app not on the stick yet? Install the free <strong>Downloader</strong> app from the Fire TV store, open it
+        and type <strong>{window.location.host}/lobbytv.apk</strong> (full steps: SETUP.md, “Put the app on a Fire TV”).
+      </p>
+      <p className="muted small">
+        No Fire TV stick? Any computer or smart TV browser can show it: open{' '}
         <a href={url} target="_blank" rel="noreferrer">
           {url}
         </a>{' '}

@@ -512,11 +512,19 @@ export class DisplayApp {
     const n = this.notice;
     n.textContent = '';
     if (kind === 'not-found') {
+      const inApp = /LobbyTV\//.test(navigator.userAgent);
       n.append(
         h('h1', { class: 'condensed', text: 'Almost ready!' }),
-        h('p', { text: 'This TV is not connected to a screen yet. In Lobby TV, open "TVs", add a TV, and use this code:' }),
+        h('p', { text: 'No TV in Lobby TV has this code:' }),
         h('div', { class: 'code condensed', text: this.code }),
-        h('p', { text: 'Or check that the code typed on this TV is the one shown in Lobby TV.' }),
+        h('p', {
+          text: 'On your phone or computer, open Lobby TV, tap "TVs" and look up the code for this TV (or add the TV to get one).',
+        }),
+        h('p', {
+          text: inApp
+            ? 'Then hold OK on the remote for 2 seconds and choose "Change TV code".'
+            : 'Then put that code at the end of this page’s address.',
+        }),
       );
     } else if (kind === 'offline') {
       n.append(

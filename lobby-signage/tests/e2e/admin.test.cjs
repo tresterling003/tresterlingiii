@@ -415,8 +415,9 @@ const plusDays = (iso, n) => {
     await page.locator('.modal').getByRole('button', { name: 'Delete' }).click();
     await page.locator('.modal').getByRole('button', { name: 'Delete', exact: true }).last().click();
     await eventually(async () => (await one(db.from('media').select('id').eq('id', photoId))).length === 0);
-    const { data: file } = await db.storage.from('media').download(media.storage_path);
-    assert.equal(file, null, 'file removed from storage');
+    // The admin deletes the row first, then the files, so give storage a moment.
+    await eventually(async () => (await db.storage.from('media').download(media.storage_path)).data === null);
+    await eventually(async () => (await db.storage.from('media').download(media.thumb_path)).data === null);
     assert.equal((await one(db.from('playlist_items').select('id').eq('media_id', photoId))).length, 0, 'slide removed too');
   });
 

@@ -1,0 +1,262 @@
+# Lobby TV setup guide (for the owner)
+
+This guide gets Lobby TV running from start to finish. It takes about **45 minutes**, plus about 10 minutes for each TV.
+You do it once. After that, the front desk uses the website (see [SECRETARY_GUIDE.md](SECRETARY_GUIDE.md)).
+
+**What you end up with**
+
+| Piece | Where | What it does |
+|---|---|---|
+| Website | **https://lobby-tv-sigma.vercel.app** (already live on your Vercel account, project `lobby-tv`) | The front desk signs in here, on a phone or a computer, to change what the TVs show. Each TV's page is at `/tv/<6-digit code>`. |
+| Database and file storage | Supabase (free). **You create this in steps 1 to 4.** | Keeps the photos, videos, schedule and settings. |
+| Lobby TV app | On each Fire TV stick. The file is at **https://lobby-tv-sigma.vercel.app/lobbytv.apk** | Opens the TV page full screen, starts by itself and never shows ads. |
+
+Until steps 1 to 4 are done, the website shows a page that says it isn't connected yet. That is expected.
+
+---
+
+## What it costs: $0 a month, and how far the free plans go
+
+| Free plan | Limit | What that means for you |
+|---|---|---|
+| Supabase file storage | 1 GB in total; 50 MB per file | Photos are shrunk automatically when they are uploaded (a 12 MB phone photo becomes about 0.3 MB), so **about 3,000 photos** fit. Video is the thing to watch: 1080p video is about 35 MB a minute, so **about 25 minutes of video in total**, and **about 1 minute per clip** (the 50 MB limit). The website shows a storage meter and explains how to shrink a video that's too big. |
+| Supabase downloads (egress) | 5 GB a month | Each TV downloads each file **once** and keeps it, so it doesn't re-download it on every loop. Example: 3 TVs and 300 MB of new photos and videos a month is about 1 GB. |
+| Supabase database | 500 MB | The schedule, calendar and messages are only text, so this is years of use. |
+| Supabase live updates | 200 connections at once | One for each TV that is switched on. |
+| Supabase "pause" rule | Free projects pause after 7 days with no activity | Every TV checks in once a minute, which counts as activity, so the project stays awake. If every TV is off for over a week (a holiday closure, say), Supabase emails you. Open the project and click **Restore**. TVs keep showing their saved content in the meantime. |
+| Vercel Hobby (the website) | 100 GB of traffic a month | The website is tiny, and photos and videos come from Supabase, not from Vercel. |
+
+> **Business use and Vercel:** Vercel's free **Hobby** plan is meant for personal, non-commercial projects. If your facility is a business, Vercel expects the Pro plan ($20/month). The free alternative that allows business use is **Cloudflare Pages**. Moving the site there takes a developer about 30 minutes: the build is `npm run build` with output folder `dist`, and the rule that sends `/tv/<code>` to `/tv/index.html` has to be recreated. After moving, change each TV's website address in the app menu (hold OK → *Change website*).
+
+---
+
+## 1. Create the Supabase project (5 minutes)
+
+1. Go to **https://supabase.com** → **Start your project**, and sign up (free; "Continue with GitHub" is fine).
+2. Click **New project**:
+   - **Name:** `lobby-tv`
+   - **Database password:** click **Generate a password**, and save it in your password manager. (Lobby TV doesn't need it, but Supabase does if you ever need help.)
+   - **Region:** the one closest to the facility (for example *East US*).
+   - **Plan:** Free.
+3. Click **Create new project** and wait about 2 minutes until the dashboard appears.
+
+## 2. Create the database (2 minutes)
+
+1. In the left menu, open **SQL Editor** → **New query** (or the **+** button).
+2. Open the file [`supabase/migrations/20261204000000_lobby_tv.sql`](supabase/migrations/20261204000000_lobby_tv.sql) on GitHub. Click **Raw**, select everything (Ctrl/Cmd + A), copy it, and paste it into the editor.
+3. Click **Run**. If Supabase warns that the query "has destructive operations", click **Run this query**. (Those lines only remove old copies of the security rules so they can be recreated.)
+4. You should see **Success. No rows returned**.
+
+This creates every table and security rule, a public storage bucket called `media`, a starter slideshow and sports-style calendar categories. It is safe to run again.
+
+## 3. Add the two people who can make changes (5 minutes)
+
+Lobby TV only lets people make changes if their email is on its allow-list. Do both parts below for each person.
+
+**a) Put their emails on the allow-list.** In **SQL Editor** → **New query**, paste this, change the two emails, and click **Run**:
+
+```sql
+insert into public.admin_emails (email) values
+  ('frontdesk@yourfacility.com'),
+  ('owner@yourfacility.com')
+on conflict do nothing;
+```
+
+Write the emails in **lowercase**. To remove someone later, run `delete from public.admin_emails where email = 'them@example.com';`.
+
+**b) Create their logins.** Go to **Authentication** → **Users** → **Add user** → **Create new user**:
+- Type their email and a starting password (8 characters or more).
+- Tick **Auto Confirm User**.
+- Click **Create user**.
+
+They can change the password later under **My Account** on the website.
+
+**c) Turn off public sign-ups.** Go to **Authentication** → **Sign In / Providers**, switch **Allow new users to sign up** off, and click **Save**.
+(Even with it on, a stranger who signed up could change nothing, because they aren't on the allow-list. Turning it off just keeps things tidy.)
+
+**d) Point password emails at your website.** Go to **Authentication** → **URL Configuration**:
+- **Site URL:** `https://lobby-tv-sigma.vercel.app`
+- **Redirect URLs** → **Add URL:** `https://lobby-tv-sigma.vercel.app/**`
+
+> **Forgotten passwords.** The website has a "Forgot password?" link. On the free plan, Supabase's built-in email sender only delivers to people who are members of your Supabase organization. Either invite the front desk to the organization (**Organization settings → Team**), or reset the password yourself in **SQL Editor**:
+> ```sql
+> update auth.users
+> set encrypted_password = extensions.crypt('their-new-password', extensions.gen_salt('bf'))
+> where email = 'frontdesk@yourfacility.com';
+> ```
+
+## 4. Connect the website to the database (5 minutes)
+
+1. In Supabase, open **Project Settings** (the gear icon) → **API Keys**. Copy the **Publishable key**, which starts with `sb_publishable_`.
+   (If you only see "anon" and "service_role" keys, copy the **anon** key instead. It works the same way.)
+2. Still in Project Settings, open **Data API** and copy the **Project URL**, which looks like `https://abcdefghijkl.supabase.co`.
+   (The green **Connect** button at the top of the dashboard shows both values too.)
+3. Go to **https://vercel.com** → project **lobby-tv** → **Settings** → **Environment Variables**. Add these two, ticking all environments (Production, Preview, Development) for each:
+
+   | Key | Value |
+   |---|---|
+   | `VITE_SUPABASE_URL` | the Project URL |
+   | `VITE_SUPABASE_PUBLISHABLE_KEY` | the Publishable key |
+
+4. Go to **Deployments**, open the **⋯** menu on the top deployment and click **Redeploy**. The website reads these values only while it is being built, so this step is required.
+5. After about a minute, open **https://lobby-tv-sigma.vercel.app** and sign in with one of the logins from step 3.
+
+> The publishable key is meant to be public, since every visitor's browser uses it. The database's security rules protect your data. **Never** put the *secret* key (`sb_secret_…` or `service_role`) into Vercel or into the website.
+
+## 5. First look (5 minutes)
+
+1. Sign in. Open **TVs** → **Add a TV**, name it (for example "Front Lobby") and click **Get code**. You get a 6-digit code.
+2. On a computer, open `https://lobby-tv-sigma.vercel.app/tv/<that code>`. That is exactly what the TV will show. Press **F11** for full screen.
+3. Open **Look & Logo** to upload the logo and pick colours, and **Photos & Videos** to upload a few pictures. The TV page updates within seconds.
+
+---
+
+## 6. Put the app on a Fire TV stick (10 minutes per TV)
+
+**Before you start, check the stick:** go to **Settings → My Fire TV → About**. If the software says **Fire OS**, you're good. If it says **Vega OS** (some sticks sold from late 2025, such as the *Fire TV Stick 4K Select*), it can't install apps from outside the Amazon store. Use a Fire OS stick instead (*Fire TV Stick 4K*, *4K Max*, *HD* or *Lite*).
+
+**a) Turn on developer options** (once per stick)
+1. **Settings → My Fire TV → About**.
+2. Highlight the first line (the stick's name, for example *Fire TV Stick 4K*) and press **OK 7 times**, until it says *"You are now a developer"*.
+3. Press **Back**. **Developer Options** now appears under **My Fire TV**.
+
+**b) Install the Downloader app**
+1. On the home screen, open **Find → Search** and type **Downloader**. Pick the orange **Downloader** app (by AFTVnews) → **Get**.
+2. Go to **Settings → My Fire TV → Developer Options → Install unknown apps**, and switch **Downloader** to **ON**.
+   (On older sticks, the setting is called **Apps from Unknown Sources → ON** instead.)
+
+**c) Install Lobby TV**
+1. Open **Downloader**. Allow it to access files if asked.
+2. In the address box type **`lobby-tv-sigma.vercel.app/lobbytv.apk`** and press **Go**.
+3. When the download finishes, choose **Install** → **Done** → **Delete** (this deletes only the downloaded file; the app stays).
+
+**d) Open it and type the TV's code**
+1. Open **Lobby TV** (home screen → **Apps** (the three squares) → move it to the front row if you like).
+2. Type the 6-digit code from the website (**TVs** page) with the on-screen keypad, then choose **OK**.
+3. The slideshow starts. The stick remembers the code from now on.
+
+**e) Make it start by itself after a power cut**
+Hold **OK** on the remote for 2 seconds to open the Lobby TV menu, and look at **"Starts by itself after a power cut"**:
+- **ON:** nothing to do. This is normal on older sticks (Fire OS 7 and earlier).
+- **OFF (fix it):** select it. If a settings screen opens, switch Lobby TV on and press Back. On most newer sticks (Fire OS 8), Amazon hides that screen, so it takes one command from a computer, once:
+  1. On the stick: **Settings → My Fire TV → Developer Options → ADB debugging → ON**. Then find the stick's address under **Settings → My Fire TV → About → Network** (for example `192.168.1.57`).
+  2. On a computer on the **same Wi-Fi**, install Google's free *Android SDK Platform-Tools* (search "platform-tools download"; or on a Mac, `brew install android-platform-tools`). Open a terminal in that folder and run:
+     ```
+     adb connect 192.168.1.57:5555
+     adb shell appops set com.lobbytv.display SYSTEM_ALERT_WINDOW allow
+     adb disconnect
+     ```
+     The first time, the TV asks **"Allow USB debugging?"**. Tick **Always allow** and choose **OK**, then run the command again.
+     (No computer? The free Android phone app **Remote ADB Shell** can run the same command over Wi-Fi.)
+  3. Switch **ADB debugging** back **OFF**. Hold OK in Lobby TV again; it should now say **ON**.
+
+**f) Settings that keep the TV on all day**
+- **Power the stick from its own wall plug** (the adapter in the box), not from the TV's USB port. Then the stick stays on when the TV is off, and it's ready instantly.
+- **The TV's own power saving:** many TVs switch off after about 4 hours without a remote button press. In the TV's menu, turn off **Auto Power Off**, **Eco / Energy saving → Auto power off**, **Sleep timer** and **No-signal power off** (the names vary by brand).
+- On the Fire TV, **Settings → Display & Sounds → Screen Saver → Start Time → Never**. The app already keeps the screen awake; this is a backup.
+- Optional: **Settings → Display & Sounds → HDMI CEC Device Control → ON** lets the Fire TV turn the TV on when the stick starts.
+- Optional: **Settings → Preferences → Featured Content →** turn off video and audio autoplay, so the home screen is silent if it ever shows.
+
+**How the app behaves**
+- Once step 6e shows **ON**, it **opens by itself** when the stick turns on. If someone closes it, it **comes back within 5 minutes**. If it crashes, it restarts in seconds.
+- **Back** doesn't leave the slideshow; it shows a hint instead.
+- **Hold OK for 2 seconds** (or press the ☰ menu button) for the Lobby TV menu: *Reload the screen, Change TV code, Change website, Starts by itself after a power cut, Exit Lobby TV for 30 minutes.*
+- If the Wi-Fi drops, the TV **keeps playing what it already has** and catches up when the internet returns. It never goes blank.
+- It refreshes itself **every night at about 3 AM**, and right away when a new version of the website is published.
+- From the website (**TVs** page) you can see if each TV is online, when it last checked in, and **restart** it remotely.
+
+---
+
+## 7. Keeping it running
+
+**Normal week:** nothing to do. The front desk changes content on the website, and the TVs update within seconds.
+
+**Updating the website:** the code lives in GitHub (`tresterling003/tresterlingiii`, folder `lobby-signage/`). The Vercel project `lobby-tv` builds from that folder.
+- It's live from branch `claude/quirky-turing-ce127v` for now. **Merge that branch into `main`** (open a pull request on GitHub and merge it). After that, every change merged into `main` publishes automatically, and the TVs pick it up by themselves.
+- Until then, other changes to `main` also trigger a `lobby-tv` build that fails, because the folder isn't on `main` yet. A failed build doesn't change the live site.
+
+**Using your own web address** (for example `tv.yourfacility.com`): in Vercel → **lobby-tv** → **Settings → Domains**, add it and follow the DNS instructions. Then:
+- Update the **Site URL** in Supabase (step 3d).
+- On each TV, hold OK → **Change website** and type the new address.
+
+**Updating the Fire TV app:** this is rarely needed, since almost everything lives in the website. If a new `lobbytv.apk` is published, open Downloader on each stick and install it the same way, over the old one. The TV keeps its code.
+
+**Keep the app's signing key safe.** The release key (`lobbytv-release.keystore` and `keystore.properties`) was handed over separately and is **not** in GitHub. Updates to the app must be signed with the same key. If the key is lost, each stick needs Lobby TV uninstalled and the new version installed fresh. That works, but it's a few extra minutes per TV.
+
+---
+
+## 8. Troubleshooting
+
+| What you see | What to do |
+|---|---|
+| Website says it **isn't connected yet** | Step 4 isn't finished. Check both environment variables in Vercel, then **Redeploy**. |
+| Signed in, but it says **"Almost there"** | That email isn't on the allow-list. Do step 3a (lowercase email). Then sign out and in again. |
+| TV says **"Almost ready! No TV in Lobby TV has this code"** | The code was mistyped, or that TV was deleted on the website. Hold OK → **Change TV code**. |
+| TV says **"Waiting for the internet"** | The stick is offline. Check the Wi-Fi under **Settings → Network**. The TV starts by itself when it reconnects. |
+| TV shows the Fire TV home screen after a power cut | Do step 6e ("Starts by itself"). |
+| TV turns itself off after a few hours | Turn off the TV's own auto power off (step 6f). |
+| A video won't upload or is "too big" | Keep clips under 50 MB, about 1 minute of 1080p. The upload screen explains how to shrink one (Canva → MP4 1080p, or the free HandBrake app → "Fast 1080p30"). |
+| An iPhone photo (HEIC) won't upload from a computer | Upload it from the iPhone itself (it converts automatically), or on the iPhone set **Settings → Camera → Formats → Most Compatible**. |
+| Supabase emailed that the project is **paused** | Open the project in Supabase and click **Restore project**. The TVs keep showing their saved content while it is paused. |
+| Storage meter is nearly full | Delete old videos in **Photos & Videos**. Videos take the most space. |
+
+---
+
+## 9. For developers
+
+**Stack.**
+- **Web:** Vite 8 + TypeScript. Admin in React 19 (`index.html`, `src/admin/`); TV page in plain TypeScript (`tv/index.html`, `src/display/`), with code shared in `src/shared/`.
+- **Backend:** Supabase (Postgres, Auth, Storage, Realtime).
+- **Fire TV app:** Kotlin, using only the Android framework (no AndroidX), in `firetv/`.
+
+**Security model.**
+- **Admins:** read and write everything. Row-level security checks `public.is_admin()`, which looks up the signed-in email in `admin_emails`.
+- **TVs:** never sign in and can't read any table. They call two `security definer` functions with their code:
+  - `display_payload(code)` returns everything that screen needs.
+  - `display_ping(code, info)` is a heartbeat that returns the content version.
+- **Media:** in a public bucket, but only admins can upload or delete.
+- **Tests:** `tests/rls.test.mjs` checks all of this.
+
+**How TVs update.**
+- Every admin change bumps `content_version`.
+- TVs listen for that over Realtime, and also ping every 60 s as a fallback.
+- TVs keep the last content in `localStorage`, and media in the Cache Storage.
+- The service worker `/tv/sw.js` caches the page itself, so the TV starts with no internet.
+
+**Run it locally** (needs Node 20+ and Docker):
+
+```bash
+cd lobby-signage
+npm ci
+npx supabase start                 # local Postgres/Auth/Storage in Docker; applies the migration
+npx supabase status -o env         # copy API_URL and PUBLISHABLE_KEY into .env.local:
+#   VITE_SUPABASE_URL=...  VITE_SUPABASE_PUBLISHABLE_KEY=...
+npm run test:rls                   # security tests; also creates the login secretary@example.com / test-password-1
+node tests/seed-demo.mjs           # demo content: TVs 246810 (Front Lobby) and 135791 (Gym Hallway)
+npm run dev                        # http://localhost:5173  and  http://localhost:5173/tv/246810
+```
+
+**Tests:**
+- `npm test` runs the unit tests.
+- `npm run test:rls` runs the database security tests.
+- `npm run build && npm run preview` (in another terminal), then `npm run test:e2e`: browser tests of the TV page and the admin site, using Playwright and Chrome.
+
+The test scripts read the local keys from `npx supabase status` and never point at a real project.
+
+**Build the Fire TV app** (needs JDK 17+ and the Android SDK with platform 35; Gradle 8.14 or the included `./gradlew`):
+
+```bash
+cd lobby-signage/firetv
+echo "sdk.dir=/path/to/Android/sdk" > local.properties
+# keystore.properties next to settings.gradle.kts (never commit it):
+#   storeFile=lobbytv-release.keystore
+#   storePassword=...
+#   keyAlias=lobbytv
+#   keyPassword=...
+./gradlew testDebugUnitTest assembleRelease -PlobbyServerUrl=https://lobby-tv-sigma.vercel.app
+cp app/build/outputs/apk/release/app-release.apk ../public/lobbytv.apk
+```
+
+- `-PlobbyServerUrl` is the website the app opens by default. Leave it out, and the app asks for the address on first start.
+- Before a new release, raise `versionCode` in `app/build.gradle.kts`.
+- To create a new key: `keytool -genkeypair -keystore lobbytv-release.keystore -storetype PKCS12 -alias lobbytv -keyalg RSA -keysize 3072 -validity 36500`.
