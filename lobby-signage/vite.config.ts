@@ -91,6 +91,9 @@ function tvServiceWorker(): Plugin {
 
 export default defineConfig({
   plugins: [react(), tvRoutes(), tvServiceWorker()],
+  // Only these prefixes reach the browser. NEXT_PUBLIC_SUPABASE_* holds just the public project
+  // address and publishable/anon key; never widen this to SUPABASE_ (that would include the secret key).
+  envPrefix: ['VITE_', 'NEXT_PUBLIC_SUPABASE_'],
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
   },
