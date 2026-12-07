@@ -2,6 +2,7 @@
 // big Build / Break / Use / Jump buttons, Fly + Down when flying. Holding Build/Break repeats.
 import nipplejs from 'nipplejs';
 import type { Action } from './input';
+import { ICONS } from '../ui/icons';
 
 export class TouchControls {
   readonly root: HTMLDivElement;
@@ -19,6 +20,7 @@ export class TouchControls {
   private lastY = 0;
   private flyBtn: HTMLButtonElement;
   private downBtn: HTMLButtonElement;
+  private rotBtn: HTMLButtonElement;
   private joy: ReturnType<typeof nipplejs.create>;
 
   constructor(parent: HTMLElement) {
@@ -34,11 +36,13 @@ export class TouchControls {
         <button class="t-btn t-jump" data-a="jump" aria-label="Jump">Jump</button>
         <button class="t-btn t-down" data-a="down" aria-label="Down">Down</button>
         <button class="t-btn t-fly" data-a="fly" aria-label="Fly">Fly</button>
+        <button class="t-btn t-rot" data-a="rotate" aria-label="Rotate">${ICONS.rotate}</button>
       </div>`;
     parent.appendChild(root);
     this.root = root;
     this.flyBtn = root.querySelector('.t-fly')!;
     this.downBtn = root.querySelector('.t-down')!;
+    this.rotBtn = root.querySelector('.t-rot')!;
 
     const joyZone = root.querySelector('.t-joy') as HTMLDivElement;
     this.joy = nipplejs.create({
@@ -125,6 +129,11 @@ export class TouchControls {
     this.flyBtn.classList.toggle('active', flying);
     this.downBtn.classList.toggle('show', flying);
     this.root.classList.toggle('flying', flying);
+  }
+
+  /** Rotate button: only while a kit is selected. */
+  setRotate(show: boolean): void {
+    if (this.rotBtn.classList.contains('show') !== show) this.rotBtn.classList.toggle('show', show);
   }
 
   setVisible(v: boolean): void {

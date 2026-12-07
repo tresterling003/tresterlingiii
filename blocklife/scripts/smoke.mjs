@@ -66,6 +66,54 @@ await step('break + build', async () => {
   await shot('03-built');
 });
 
+await step('kits: money, undo, stack', async () => {
+  const r = await page.evaluate(() => new Promise((res) => {
+    const g = window.__bl;
+    g.setCreative(false);
+    g.player.yaw += Math.PI; g.player.pitch = -0.75; g.selectSlot(0);
+    setTimeout(() => {
+      const out = { plan: { ...g.builder.plan } };
+      const m0 = g.econ.money;
+      out.built = g.doBuild();
+      out.spent = m0 - g.econ.money;
+      const e = g.builder.history.undoStack.at(-1);
+      out.cells = e ? e.blocks.length / 5 : 0;
+      g['undo']();
+      out.refunded = g.econ.money === m0;
+      const b = e.blocks; let restored = true;
+      for (let i = 0; i < b.length; i += 5) if (g.world.getBlock(b[i], b[i + 1], b[i + 2]) !== b[i + 3]) restored = false;
+      out.restored = restored;
+      g.setCreative(true);
+      // tower: place one, then aim at it and check the next floor snaps on top
+      g.hotbar[g.sel] = { kind: 'kit', id: 'tower', mat: 11 };
+      setTimeout(() => {
+        const p0 = { ...g.builder.plan };
+        out.tower = g.doBuild();
+        const fake = { hit: true, x: p0.x, y: p0.y + 3, z: p0.z, nx: 0, ny: 0, nz: -1, dist: 5, id: 11 };
+        g.builder.update(g.hotbar[g.sel], g.player.yaw, fake);
+        out.stack = { stacked: g.builder.plan.stacked, dy: g.builder.plan.y - p0.y };
+        out.tower2 = g.doBuild();
+        res(out);
+      }, 150);
+    }, 200);
+  }));
+  console.log('  kit', JSON.stringify(r));
+  if (!r.built || !(r.spent > 0) || !r.refunded || !r.restored) throw new Error('kit build/undo/money failed');
+  if (!r.tower || !r.stack.stacked || r.stack.dy !== 8 || !r.tower2) throw new Error('tower stacking failed');
+  await sleep(600);
+  await shot('03b-kits');
+});
+
+await step('catalog', async () => {
+  await page.evaluate(() => window.__bl.openCatalog('kits'));
+  await sleep(800);
+  const n = await page.evaluate(() => [...document.querySelectorAll('.cat-card img')].filter((i) => i.src.startsWith('data:image')).length);
+  console.log('  kit thumbnails', n);
+  if (n < 10) throw new Error('missing thumbnails');
+  await shot('06-catalog');
+  await page.evaluate(() => window.__bl.closeUi());
+});
+
 await step('perf sample', async () => {
   await page.evaluate(() => { window.__bl.player.pitch = -0.05; });
   await sleep(2500);

@@ -20,31 +20,56 @@ function hexToRgb(c: number, out: number[]): void {
 
 /** Unit cells (block ids) merged into one geometry; faces between cells are dropped. */
 export function cellsGeometry(cells: { x: number; y: number; z: number; b: number }[]): THREE.BufferGeometry {
-  const occ = new Set<string>();
-  for (const c of cells) occ.add(`${c.x},${c.y},${c.z}`);
-  const pos: number[] = [];
-  const nor: number[] = [];
-  const col: number[] = [];
-  const emi: number[] = [];
-  const idx: number[] = [];
+  const K = (x: number, y: number, z: number) => ((x + 512) * 2048 + (y + 512)) * 2048 + (z + 512);
+  const occ = new Set<number>();
+  for (const c of cells) occ.add(K(c.x, c.y, c.z));
+  let faces = 0;
+  for (const c of cells) for (let f = 0; f < 6; f++) if (!occ.has(K(c.x + FACES[f].n[0], c.y + FACES[f].n[1], c.z + FACES[f].n[2]))) faces++;
+  const pos = new Float32Array(faces * 12);
+  const nor = new Float32Array(faces * 12);
+  const col = new Float32Array(faces * 12);
+  const emi = new Float32Array(faces * 4);
+  const idx = faces * 4 > 65535 ? new Uint32Array(faces * 6) : new Uint16Array(faces * 6);
   const rgb = [0, 0, 0];
+  let v = 0;
+  let i = 0;
   for (const c of cells) {
     const def = BLOCKS[c.b];
     for (let f = 0; f < 6; f++) {
       const F = FACES[f];
-      if (occ.has(`${c.x + F.n[0]},${c.y + F.n[1]},${c.z + F.n[2]}`)) continue;
+      if (occ.has(K(c.x + F.n[0], c.y + F.n[1], c.z + F.n[2]))) continue;
       hexToRgb(def.colors[f === 2 ? 0 : f === 3 ? 2 : 1], rgb);
-      const base = pos.length / 3;
+      const base = v;
       for (const k of F.c) {
-        pos.push(c.x + k[0], c.y + k[1], c.z + k[2]);
-        nor.push(F.n[0], F.n[1], F.n[2]);
-        col.push(rgb[0], rgb[1], rgb[2]);
-        emi.push(def.emissive ? 1 : 0);
+        pos[v * 3] = c.x + k[0];
+        pos[v * 3 + 1] = c.y + k[1];
+        pos[v * 3 + 2] = c.z + k[2];
+        nor[v * 3] = F.n[0];
+        nor[v * 3 + 1] = F.n[1];
+        nor[v * 3 + 2] = F.n[2];
+        col[v * 3] = rgb[0];
+        col[v * 3 + 1] = rgb[1];
+        col[v * 3 + 2] = rgb[2];
+        emi[v] = def.emissive ? 1 : 0;
+        v++;
       }
-      idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      idx[i++] = base;
+      idx[i++] = base + 1;
+      idx[i++] = base + 2;
+      idx[i++] = base;
+      idx[i++] = base + 2;
+      idx[i++] = base + 3;
     }
   }
-  return finish(pos, nor, col, emi, idx);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setAttribute('emissive', new THREE.BufferAttribute(emi, 1));
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
+  g.computeBoundingSphere();
+  g.computeBoundingBox();
+  return g;
 }
 
 export interface BoxSpec {

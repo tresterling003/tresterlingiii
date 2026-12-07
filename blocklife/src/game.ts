@@ -6,6 +6,23 @@ import { Input, type Action } from './engine/input';
 import { TouchControls } from './engine/touch';
 import { Player, EYE } from './engine/player';
 import { newHit, raycast } from './engine/raycast';
+import { Builder } from './build/builder';
+import { KITS } from './build/kits';
+import {
+  MATERIALS,
+  TIER_NAMES,
+  blockItem,
+  fmtMoney,
+  itemName,
+  itemPrice,
+  itemTier,
+  kitItem,
+  sameItem,
+  type Item,
+} from './build/items';
+import { Economy } from './sim/economy';
+import { Catalog, MatPopover, type CatEntry, type CatTab, type MatEntry, type TierInfo } from './ui/catalog';
+import { Thumbs } from './ui/thumbs';
 import { World } from './world/world';
 import { B, BLOCKS } from './world/blocks';
 import { CS, WH } from './world/constants';
@@ -28,7 +45,7 @@ const STEP = 1 / 60;
 const REPEAT_FIRST = 0.32;
 const REPEAT_NEXT = 0.2;
 
-type Item = { kind: 'block'; id: number } | null;
+const START_MONEY = { city: 500, plot: 300 } as const;
 
 export class Game {
   readonly app: HTMLElement;
@@ -46,6 +63,17 @@ export class Game {
   readonly loading: LoadingScreen;
   readonly pause: PauseMenu;
   cfg: WorldConfig | null = null;
+  econ = new Economy(0, true);
+  readonly builder: Builder;
+  readonly thumbs = new Thumbs();
+  readonly catalog: Catalog;
+  readonly matPop: MatPopover;
+  /** Material new kits are built from. */
+  kitMat: number = B.PLASTER;
+  /** Which panel has the input (the world only gets look/move with 'none'). */
+  ui: 'none' | 'catalog' | 'mat' = 'none';
+  private lastToast = '';
+  private lastToastT = 0;
 
   state: 'idle' | 'loading' | 'playing' | 'paused' = 'idle';
   private lastT = 0;
@@ -94,7 +122,7 @@ export class Game {
     this.input = new Input(this.renderer.domElement);
     this.input.onAction = (a) => this.action(a);
     this.input.onLockChange = (locked) => {
-      if (!locked && this.state === 'playing' && !isTouch) this.setPaused(true);
+      if (!locked && this.state === 'playing' && !isTouch && this.ui === 'none') this.setPaused(true);
     };
     if (isTouch) document.body.classList.add('is-touch');
     this.touch = isTouch ? new TouchControls(app) : null;
@@ -102,12 +130,36 @@ export class Game {
     this.hud = new Hud(app);
     this.hud.onSlot = (i) => this.selectSlot(i);
     this.hud.onButton = (b) => this.action(b as Action);
+    this.hud.onMatChip = () => this.openMat();
+    this.builder = new Builder(this.player, this.econ);
+    this.scene.add(this.builder.ghost.mesh);
+    this.catalog = new Catalog(app, {
+      entries: (tab) => this.catalogEntries(tab),
+      materials: () => this.materialEntries(),
+      kitMat: () => this.kitMat,
+      setKitMat: (m) => this.setKitMat(m),
+      tierInfo: () => this.tierInfo(),
+      unlockNext: () => this.unlockNext(),
+      pick: (it) => this.pickItem(it),
+      close: () => this.closeUi(),
+    });
+    this.matPop = new MatPopover(app);
+    this.matPop.onPick = (m) => {
+      this.setKitMat(m);
+      this.closeUi();
+    };
+    this.matPop.onClose = () => this.closeUi();
+    this.thumbs.onReady = () => {
+      this.hotbarDirty = true;
+      this.catalog.refresh();
+    };
     this.hud.setVisible(false);
     this.loading = new LoadingScreen(app);
     this.pause = new PauseMenu(app);
     this.pause.onResume = () => this.setPaused(false);
     this.pause.onQuit = () => this.setPaused(false);
     this.pause.onSettingsChange = (k) => this.applySetting(k);
+    this.pause.toggles = [{ label: 'Creative mode', value: () => this.econ.creative, set: (v) => this.setCreative(v) }];
 
     window.addEventListener('resize', this.resize);
     document.addEventListener('visibilitychange', () => {
@@ -168,8 +220,9 @@ export class Game {
   }
 
   private defaultHotbar(): void {
-    const ids = [B.GRASS, B.DIRT, B.STONE, B.PLANKS, B.LOG, B.GLASS, B.PLASTER, B.BRICK, B.LAMP];
-    this.hotbar = ids.map((id) => ({ kind: 'block' as const, id }));
+    const kits = ['wall', 'window', 'door', 'floor', 'flatroof', 'stairs', 'tree'];
+    this.hotbar = [...kits.map((k) => kitItem(k, this.kitMat)), blockItem(B.PLASTER), blockItem(B.GLASS)];
+    this.sel = 0;
     this.hotbarDirty = true;
   }
 
@@ -185,11 +238,16 @@ export class Game {
       this.scene.remove(this.world.group);
       this.world.dispose();
     }
+    this.closeUi();
+    this.econ = new Economy(START_MONEY[cfg.mode], cfg.creative);
+    this.kitMat = B.PLASTER;
+    this.defaultHotbar();
     const gen = createGenerator(cfg.seed, cfg.mode);
     this.spawn = gen.spawn();
     this.world = new World(cfg.seed, cfg.mode, this.mats);
     this.world.setViewDistance(this.profile.viewChunks * CS);
     this.scene.add(this.world.group);
+    this.builder.setWorld(this.world, this.econ);
     this.player.setPos(this.spawn.x, this.spawn.y + 0.01, this.spawn.z);
     this.player.yaw = this.spawn.yaw;
     this.player.pitch = -0.12;
@@ -210,8 +268,13 @@ export class Game {
     this.touch?.setVisible(true);
     this.player.frozen = false;
     this.hotbarDirty = true;
-    if (!isTouch) this.hud.toast('Click to look around · WASD to move · Left click build · Right click break', '', 4200);
-    else this.hud.toast('Left thumb moves · drag right side to look', '', 3600);
+    if (!isTouch) {
+      this.hud.toast('Click to look around · WASD to move · Left click build · Right click break', '', 4200);
+      this.hud.toast('B opens the catalog · R turns kits · Ctrl+Z undoes', '', 4200);
+    } else {
+      this.hud.toast('Left thumb moves · drag right side to look', '', 3600);
+      this.hud.toast('Tap the grid button for the build catalog', '', 3600);
+    }
   }
 
   setPaused(p: boolean): void {
@@ -232,12 +295,17 @@ export class Game {
   // ---------- actions ----------
 
   private action(a: Action): void {
+    if (this.ui !== 'none' && (a === 'pause' || a === 'catalog')) {
+      this.closeUi();
+      return;
+    }
     if (a === 'pause') {
       if (this.state === 'playing') this.setPaused(true);
       else if (this.state === 'paused') this.setPaused(false);
       return;
     }
     if (this.state !== 'playing') return;
+    if (this.ui !== 'none' && (a === 'build' || a === 'break' || a === 'use' || a === 'rotate' || a === 'jump')) return;
     if (a.startsWith('slot') && a !== 'slotNext' && a !== 'slotPrev') {
       this.selectSlot(Number(a.slice(4)));
       return;
@@ -251,7 +319,8 @@ export class Game {
         break;
       case 'build':
         this.doBuild();
-        this.repeating = 'build';
+        // kits place once per press; blocks repeat while held
+        this.repeating = this.hotbar[this.sel]?.kind === 'block' ? 'build' : null;
         this.repeatT = REPEAT_FIRST;
         break;
       case 'break':
@@ -260,9 +329,29 @@ export class Game {
         this.repeatT = REPEAT_FIRST;
         break;
       case 'fly':
+        if (!this.econ.creative && !this.player.flying) {
+          this.say('Flying is a Creative mode power (the Jetpack upgrade comes later)', 'bad');
+          break;
+        }
         this.player.flying = !this.player.flying;
         this.player.vy = 0;
         this.hud.toast(this.player.flying ? 'Flying on (Space up, Shift down)' : 'Flying off');
+        break;
+      case 'rotate':
+        this.builder.rotate();
+        break;
+      case 'catalog':
+        this.openCatalog();
+        break;
+      case 'undo':
+        this.undo();
+        break;
+      case 'redo':
+        this.redo();
+        break;
+      case 'upgrades':
+        this.say('Upgrades open with the life sim. Tiers unlock in the catalog.', '');
+        this.openCatalog();
         break;
       default:
         break;
@@ -272,32 +361,170 @@ export class Game {
   selectSlot(i: number): void {
     if (i < 0 || i > 8) return;
     this.sel = i;
+    const it = this.hotbar[i];
+    if (it && it.kind === 'kit') this.kitMat = KITS.find((k) => k.id === it.id)?.usesMaterial ? it.mat : this.kitMat;
     this.hotbarDirty = true;
   }
 
-  /** Place the selected block against the targeted face. */
-  private doBuild(): boolean {
-    const w = this.world;
+  /** Build the selected item where the ghost is. */
+  doBuild(): boolean {
     const item = this.hotbar[this.sel];
-    if (!w || !this.hit.hit || !item) return false;
-    const x = this.hit.x + this.hit.nx;
-    const y = this.hit.y + this.hit.ny;
-    const z = this.hit.z + this.hit.nz;
-    if (y < 1 || y >= WH) return false;
-    const cur = w.getBlock(x, y, z);
-    if (cur !== B.AIR && cur !== B.WATER) return false;
-    if (BLOCKS[item.id].solid && this.player.overlapsCell(x, y, z)) return false;
-    w.setBlock(x, y, z, item.id);
+    if (!item) return false;
+    const r = this.builder.build(item);
+    if (!r.ok) {
+      if (r.reason) this.say(r.reason, 'bad');
+      return false;
+    }
+    if (item.kind === 'kit') this.say(r.cost > 0 && !this.econ.creative ? `${r.label} · −${fmtMoney(r.cost)}` : r.label, 'good');
     return true;
   }
 
-  private doBreak(): boolean {
-    const w = this.world;
-    if (!w || !this.hit.hit) return false;
-    const b = w.getBlock(this.hit.x, this.hit.y, this.hit.z);
-    if (!BLOCKS[b] || BLOCKS[b].breakable === false) return false;
-    w.setBlock(this.hit.x, this.hit.y, this.hit.z, B.AIR);
-    return true;
+  doBreak(): boolean {
+    const r = this.builder.breakBlock(this.hit);
+    if (!r.ok && r.reason) this.say(r.reason, 'bad');
+    return r.ok;
+  }
+
+  private undo(): void {
+    const e = this.builder.undo();
+    if (!e) this.say('Nothing to undo');
+    else this.say(e.cost > 0 && !this.econ.creative ? `Undid ${e.label} · +${fmtMoney(e.cost)}` : `Undid ${e.label}`);
+  }
+
+  private redo(): void {
+    const e = this.builder.redo();
+    if (e === 'poor') this.say('Not enough money to redo that', 'bad');
+    else if (!e) this.say('Nothing to redo');
+    else this.say(`Redid ${e.label}`);
+  }
+
+  /** Toast, but never the same message twice in quick succession. */
+  private say(msg: string, kind: '' | 'good' | 'bad' = ''): void {
+    if (msg === this.lastToast && this.time - this.lastToastT < 1.2) return;
+    this.lastToast = msg;
+    this.lastToastT = this.time;
+    this.hud.toast(msg, kind);
+  }
+
+  setCreative(v: boolean): void {
+    this.econ.creative = v;
+    if (this.cfg) this.cfg.creative = v;
+    if (!v) this.player.flying = false;
+    this.hotbarDirty = true;
+    this.catalog.refresh();
+  }
+
+  // ---------- catalog / material picker ----------
+
+  openCatalog(tab?: CatTab): void {
+    if (this.state !== 'playing') return;
+    this.matPop.hide();
+    this.ui = 'catalog';
+    this.repeating = null;
+    this.input.exitLock();
+    this.touch?.reset();
+    const it = this.hotbar[this.sel];
+    if (!tab && it && it.kind === 'block' && this.catalog.tab === 'kits' && !this.catalog.visible) tab = 'blocks';
+    this.catalog.open(tab);
+  }
+
+  private openMat(): void {
+    const it = this.hotbar[this.sel];
+    if (this.state !== 'playing' || !it || it.kind !== 'kit') return;
+    this.catalog.hide();
+    this.ui = 'mat';
+    this.input.exitLock();
+    this.touch?.reset();
+    this.matPop.show(this.materialEntries(), it.mat);
+  }
+
+  closeUi(): void {
+    const was = this.ui;
+    this.catalog.hide();
+    this.matPop.hide();
+    this.ui = 'none';
+    if (was !== 'none' && this.state === 'playing' && !isTouch) this.input.requestLock();
+  }
+
+  private catalogEntries(tab: CatTab): CatEntry[] {
+    const cur = this.hotbar[this.sel];
+    const out: CatEntry[] = [];
+    const add = (item: Item, desc: string, icon: string) => {
+      const tier = itemTier(item);
+      out.push({
+        item,
+        name: item?.kind === 'kit' ? KITS.find((k) => k.id === item.id)!.name : itemName(item),
+        desc,
+        price: fmtMoney(itemPrice(item)),
+        tierName: TIER_NAMES[tier],
+        locked: !this.econ.unlocked(tier),
+        icon,
+        sel: sameItem(item, cur),
+      });
+    };
+    if (tab === 'kits') {
+      for (const k of KITS) {
+        const it = kitItem(k.id, this.kitMat);
+        add(it, k.desc, this.thumbs.get(k.id, this.kitMat) ?? '');
+      }
+    } else if (tab === 'blocks') {
+      for (const d of BLOCKS) if (d && !d.hidden) add(blockItem(d.id), d.name, blockIcon(d.id, 96));
+    }
+    return out;
+  }
+
+  private materialEntries(): MatEntry[] {
+    return MATERIALS.map((id) => ({
+      id,
+      name: BLOCKS[id].name,
+      icon: blockIcon(id, 96),
+      locked: !this.econ.unlocked(BLOCKS[id].tier),
+      tierName: TIER_NAMES[BLOCKS[id].tier],
+    }));
+  }
+
+  private setKitMat(m: number): void {
+    if (!this.econ.unlocked(BLOCKS[m].tier)) {
+      this.say(`${BLOCKS[m].name} unlocks with the ${TIER_NAMES[BLOCKS[m].tier]} tier`, 'bad');
+      return;
+    }
+    this.kitMat = m;
+    const it = this.hotbar[this.sel];
+    if (it && it.kind === 'kit') it.mat = m;
+    this.hotbarDirty = true;
+  }
+
+  private tierInfo(): TierInfo {
+    const n = this.econ.nextTier;
+    return {
+      current: TIER_NAMES[this.econ.tier],
+      next: n ? { name: n.name, cost: fmtMoney(n.cost) } : null,
+      money: fmtMoney(this.econ.money),
+      creative: this.econ.creative,
+      afford: !!n && this.econ.money >= n.cost,
+    };
+  }
+
+  private unlockNext(): void {
+    const n = this.econ.nextTier;
+    if (!n) return;
+    if (this.econ.unlockNext()) {
+      this.say(`${n.name} tier unlocked!`, 'good');
+      this.hotbarDirty = true;
+    } else this.say(`You need ${fmtMoney(n.cost - this.econ.money)} more`, 'bad');
+  }
+
+  private pickItem(item: Item): void {
+    if (!item) return;
+    const i = this.hotbar.findIndex((h) => sameItem(h, item));
+    if (i >= 0) {
+      this.hotbar[i] = item;
+      this.sel = i;
+    } else this.hotbar[this.sel] = item;
+    if (item.kind === 'kit') this.kitMat = item.mat;
+    this.hotbarDirty = true;
+    this.closeUi();
+    this.hud.flashSlotName(itemName(item));
   }
 
   // ---------- frame loop ----------
@@ -338,6 +565,8 @@ export class Game {
       return;
     }
 
+    if (this.thumbs.hasPending) this.thumbs.flush(this.renderer);
+
     // Look
     const sens = 0.0022 * this.settings.sensitivity;
     const tsens = 0.0048 * this.settings.sensitivity;
@@ -350,6 +579,7 @@ export class Game {
       this.touch.lookDX = this.touch.lookDY = 0;
     }
     const p = this.player;
+    if (this.ui !== 'none') ldx = ldy = 0;
     p.yaw -= ldx;
     p.pitch -= this.settings.invertY ? -ldy : ldy;
     p.pitch = Math.max(-1.55, Math.min(1.55, p.pitch));
@@ -360,6 +590,10 @@ export class Game {
     mi.right = Math.max(-1, Math.min(1, this.input.right + (this.touch ? this.touch.right : 0)));
     mi.jump = this.input.jumpHeld || (this.touch?.jumpHeld ?? false);
     mi.down = this.input.downHeld || (this.touch?.downHeld ?? false);
+    if (this.ui !== 'none') {
+      mi.fwd = mi.right = 0;
+      mi.jump = mi.down = false;
+    }
     this.acc += dt;
     let steps = 0;
     while (this.acc >= STEP && steps < 6) {
@@ -373,6 +607,7 @@ export class Game {
 
     w.update(p.x, p.z, 6);
     this.pick();
+    this.builder.update(this.hotbar[this.sel], p.yaw, this.hit);
 
     // Hold-to-repeat build/break
     const holdB = this.input.holdBuild || (this.touch?.holdBuild ?? false);
@@ -427,23 +662,37 @@ export class Game {
     const dz = -Math.cos(p.yaw) * cp;
     const c = this.camera.position;
     raycast(this.probe, c.x, c.y, c.z, dx, dy, dz, this.reach, this.hit);
-    this.highlight.visible = this.hit.hit;
-    if (this.hit.hit) this.highlight.position.set(this.hit.x + 0.5, this.hit.y + 0.5, this.hit.z + 0.5);
+    const it = this.hotbar[this.sel];
+    this.highlight.visible = this.hit.hit && (!it || it.kind !== 'kit');
+    if (this.highlight.visible) this.highlight.position.set(this.hit.x + 0.5, this.hit.y + 0.5, this.hit.z + 0.5);
   }
 
   private updateHud(): void {
+    const cur = this.hotbar[this.sel];
     if (this.hotbarDirty) {
       this.hotbarDirty = false;
-      const items: HotbarItem[] = this.hotbar.map((it) =>
-        it ? { icon: blockIcon(it.id), name: BLOCKS[it.id].name } : { icon: '', name: 'Empty' },
-      );
+      const items: HotbarItem[] = this.hotbar.map((it) => {
+        if (!it) return { icon: '', name: 'Empty' };
+        const icon = it.kind === 'kit' ? this.thumbs.get(it.id, it.mat) ?? blockIcon(it.mat) : it.kind === 'block' ? blockIcon(it.id) : '';
+        return { icon, name: itemName(it), locked: !this.econ.unlocked(itemTier(it)) };
+      });
       this.hud.setHotbar(items, this.sel);
+      const usesMat = cur?.kind === 'kit' && KITS.find((k) => k.id === cur.id)?.usesMaterial;
+      if (usesMat && cur?.kind === 'kit') this.hud.setMatChip(blockIcon(cur.mat), BLOCKS[cur.mat].name);
+      else this.hud.setMatChip(null);
+      this.touch?.setRotate(cur?.kind === 'kit');
     }
-    this.hud.setMoney(0, true);
+    const plan = this.builder.plan;
+    if (plan.active && this.ui === 'none') {
+      if (!plan.valid) this.hud.setPrice(plan.reason, false);
+      else if (plan.locked) this.hud.setPrice(`🔒 ${TIER_NAMES[plan.tier]} tier`, false);
+      else this.hud.setPrice(fmtMoney(plan.price) + (plan.stacked ? ' · stack' : ''), plan.afford);
+    } else this.hud.setPrice(null);
+    this.hud.setMoney(this.econ.money, this.econ.creative);
     this.hud.setClock(this.hours, this.day);
     this.hud.setNeeds([100, 100, 100, 100], false);
     this.hud.setPower(0, 0, 0, false);
-    this.touch?.setFlyState(true, this.player.flying);
+    this.touch?.setFlyState(this.econ.creative || this.player.flying, this.player.flying);
   }
 
   private perf(dt: number): void {

@@ -142,5 +142,7 @@ export const ICONS = {
   fun: svg(`<circle cx="12" cy="12" r="10" fill="#ffc83d"/><circle cx="9" cy="10" r="1.4" fill="#23304a"/><circle cx="15" cy="10" r="1.4" fill="#23304a"/>${P('M7.5 13.5h9a4.5 4.5 0 0 1-9 0z', '#23304a')}`),
   hygiene: svg(`<circle cx="12" cy="12" r="10" fill="#3fa7ff"/>${P('M12 5.5s4.5 4.8 4.5 7.8a4.5 4.5 0 0 1-9 0c0-3 4.5-7.8 4.5-7.8z', '#fff')}`),
   up: svg(P('M12 4l8 8h-5v8H9v-8H4z')),
+  down: svg(P('M7 9.5h10L12 15z')),
+  rotate: svg(P('M12 4a8 8 0 1 0 7.4 5h-2.3A6 6 0 1 1 12 6v3l4.5-4L12 1z')),
   close: svg(P('M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4z')),
 };

@@ -14,7 +14,7 @@ document.addEventListener(
   'touchmove',
   (e) => {
     const t = e.target as HTMLElement;
-    if (!t.closest('.card, .sheet-body, .scroll')) e.preventDefault();
+    if (!t.closest('.card, .sheet-body, .scroll, .mats')) e.preventDefault();
   },
   { passive: false },
 );
@@ -39,6 +39,6 @@ if (!hasWebGL2()) {
     name: 'My Plot',
     mode: (params.get('mode') as 'plot' | 'city') || 'city',
     seed: params.get('seed') || 'maple-12345',
-    creative: true,
+    creative: params.get('creative') !== '0',
   });
 }

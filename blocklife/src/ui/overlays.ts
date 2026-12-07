@@ -71,6 +71,8 @@ export class PauseMenu {
   onQuit: () => void = () => {};
   onSettingsChange: (k: keyof Settings) => void = () => {};
   extraButtons: { label: string; cls?: string; fn: () => void }[] = [];
+  /** World switches shown above the settings (e.g. Creative mode). */
+  toggles: { label: string; value: () => boolean; set: (v: boolean) => void }[] = [];
 
   constructor(parent: HTMLElement) {
     const el = document.createElement('div');
@@ -88,6 +90,7 @@ export class PauseMenu {
         <div class="col">
           <button class="btn go" data-a="resume">Resume</button>
           <div class="row extra"></div>
+          <div class="toggles"></div>
           <details class="settings-details">
             <summary class="btn small" style="width:100%">Settings</summary>
             <div style="margin-top:12px" class="settings-body">${settingsHtml(s, true)}</div>
@@ -108,6 +111,19 @@ export class PauseMenu {
       extra.appendChild(btn);
     }
     if (!this.extraButtons.length) extra.remove();
+    const tg = this.el.querySelector('.toggles') as HTMLElement;
+    for (const t of this.toggles) {
+      const lab = document.createElement('label');
+      lab.className = 'switch';
+      lab.textContent = t.label + ' ';
+      const inp = document.createElement('input');
+      inp.type = 'checkbox';
+      inp.checked = t.value();
+      inp.addEventListener('change', () => t.set(inp.checked));
+      lab.appendChild(inp);
+      tg.appendChild(lab);
+    }
+    if (!this.toggles.length) tg.remove();
     bindSettings(this.el.querySelector('.settings-body')!, s, (k) => this.onSettingsChange(k));
   }
 

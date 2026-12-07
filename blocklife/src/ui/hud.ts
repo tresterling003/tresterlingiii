@@ -28,7 +28,9 @@ export class Hud {
   private needRows: HTMLElement[] = [];
   private last: Record<string, string> = {};
   private slotNameTimer = 0;
+  private matChip: HTMLButtonElement;
   onSlot: (i: number) => void = () => {};
+  onMatChip: () => void = () => {};
   onButton: (name: string) => void = () => {};
 
   constructor(parent: HTMLElement) {
@@ -62,6 +64,7 @@ export class Hud {
       <div class="progress" data-k="progress"><span data-k="progressText"></span><div class="bar"><i data-k="progressBar"></i></div></div>
       <div class="toasts" data-k="toasts"></div>
       <div class="slot-name" data-k="slotName"></div>
+      <button class="mat-chip" data-k="matChip" aria-label="Kit material"><img alt=""><span></span>${ICONS.down}</button>
       <div class="hotbar" data-k="hotbar"></div>`;
     parent.appendChild(r);
     this.root = r;
@@ -81,6 +84,12 @@ export class Hud {
     this.progressText = q('progressText');
     this.toastsEl = q('toasts');
     this.needsEl = q('needs');
+    this.matChip = q('matChip') as HTMLButtonElement;
+    this.matChip.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.matChip.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.onMatChip();
+    });
     const colors = ['#9b8cff', '#ff9f5a', '#ffc83d', '#3fa7ff'];
     r.querySelectorAll<HTMLElement>('.need').forEach((el, i) => {
       this.needRows.push(el);
@@ -175,6 +184,18 @@ export class Hud {
     this.slotName.classList.add('on');
     clearTimeout(this.slotNameTimer);
     this.slotNameTimer = window.setTimeout(() => this.slotName.classList.remove('on'), 1400);
+  }
+
+  /** Material chip above the hotbar (shown while a kit that takes a material is selected). */
+  setMatChip(icon: string | null, name = ''): void {
+    const v = icon ? icon.length + name : '';
+    if (this.last.matChip === v) return;
+    this.last.matChip = v;
+    this.matChip.classList.toggle('on', icon !== null);
+    if (icon) {
+      (this.matChip.querySelector('img') as HTMLImageElement).src = icon;
+      (this.matChip.querySelector('span') as HTMLElement).textContent = name;
+    }
   }
 
   setPrompt(html: string | null): void {
