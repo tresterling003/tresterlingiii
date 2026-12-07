@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { globals, makeVoxelMaterials } from './engine/materials';
 import { Sky } from './engine/sky';
+import { Shadows } from './engine/shadows';
 import { Input, type Action } from './engine/input';
 import { TouchControls } from './engine/touch';
 import { Player, EYE } from './engine/player';
@@ -80,7 +81,12 @@ export class Game {
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
   readonly sky = new Sky();
-  mats = makeVoxelMaterials(true);
+  mats = makeVoxelMaterials(true, false);
+  readonly shadows = new Shadows();
+  /** Dynamic resolution: fraction of the quality's pixel ratio (lowered when frames are slow). */
+  private resScale = 1;
+  private resCool = 0;
+  private fastTime = 0;
   world: World | null = null;
   readonly player = new Player();
   readonly input: Input;
@@ -243,7 +249,7 @@ export class Game {
     this.app.prepend(canvas);
     this.renderer = new THREE.WebGLRenderer({
       canvas,
-      antialias: this.profile.antialias,
+      antialias: true,
       powerPreference: 'high-performance',
       stencil: false,
       alpha: false,
@@ -256,19 +262,26 @@ export class Game {
   private resize = () => {
     const w = window.innerWidth;
     const h = window.innerHeight;
-    this.renderer.setPixelRatio(this.profile.pixelRatio);
+    this.renderer.setPixelRatio(this.pixelRatio());
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderedWhilePaused = false;
   };
 
+  private pixelRatio(): number {
+    return Math.max(0.5, this.profile.pixelRatio * (this.settings.autoRes ? this.resScale : 1));
+  }
+
   applyQuality(): void {
     this.profile = qualityProfile(this.settings.quality);
-    this.renderer.setPixelRatio(this.profile.pixelRatio);
+    this.resScale = 1;
     this.resize();
+    const pr = this.profile;
+    const shadowOn = this.settings.shadows && pr.shadowSize > 0;
+    this.shadows.configure(shadowOn ? pr.shadowSize : 0, pr.shadowRadius, pr.shadowEvery);
     const old = this.mats;
-    this.mats = makeVoxelMaterials(this.profile.patterns);
+    this.mats = makeVoxelMaterials(pr.patterns, shadowOn && pr.softShadows);
     this.world?.setMaterials(this.mats);
     old.opaque.dispose();
     old.trans.dispose();
@@ -280,7 +293,12 @@ export class Game {
 
   private applySetting(k: keyof Settings): void {
     saveSettings(this.settings);
-    if (k === 'quality') this.applyQuality();
+    if (k === 'quality' || k === 'shadows') this.applyQuality();
+    if (k === 'smoothTerrain') this.world?.setSmooth(this.settings.smoothTerrain);
+    if (k === 'autoRes') {
+      this.resScale = 1;
+      this.resize();
+    }
     this.renderedWhilePaused = false;
   }
 
@@ -335,6 +353,7 @@ export class Game {
     const gen = createGenerator(cfg.seed, cfg.mode);
     this.spawn = gen.spawn();
     this.world = new World(cfg.seed, cfg.mode, this.mats);
+    this.world.setSmooth(this.settings.smoothTerrain);
     this.world.setViewDistance(this.profile.viewChunks * CS);
     this.scene.add(this.world.group);
     this.props.setWorld(this.world);
@@ -923,6 +942,7 @@ export class Game {
       this.updateCamera(1);
       this.sky.setTime(this.hours);
       this.sky.update(dt, this.camera.position);
+      this.renderShadows();
       this.renderer.render(this.scene, this.camera);
       return;
     }
@@ -1024,6 +1044,7 @@ export class Game {
 
     this.updateHud();
     this.sky.update(dt, this.camera.position);
+    this.renderShadows();
     this.renderer.render(this.scene, this.camera);
     this.frameMs = performance.now() - t0;
     this.perf(dt);
@@ -1045,6 +1066,16 @@ export class Game {
     let y = WH - 1;
     while (y > 0 && !w.isSolid(Math.floor(x), y, Math.floor(z))) y--;
     this.player.setPos(x, y + 1.001, z);
+  }
+
+  private shadowFocus = new THREE.Vector3();
+  /** Shadow map around the player, shifted a little the way they are looking. */
+  private renderShadows(): void {
+    const c = this.camera.position;
+    const yaw = this.player.yaw;
+    const ahead = this.profile.shadowRadius * 0.3;
+    this.shadowFocus.set(c.x - Math.sin(yaw) * ahead, c.y - 4, c.z - Math.cos(yaw) * ahead);
+    this.shadows.update(this.renderer, this.scene, this.shadowFocus, this.sky.shadowK);
   }
 
   private updateCamera(alpha: number): void {
@@ -1142,6 +1173,44 @@ export class Game {
     this.touch?.setFlyState(this.econ.creative || this.player.flying, this.player.flying);
   }
 
+  /**
+   * Dynamic resolution: render a little softer while frames are slow, and sharpen again once
+   * there is headroom. Only if that is not enough does the quality step down (once).
+   */
+  private adaptResolution(span: number): void {
+    if (this.state !== 'playing') return;
+    this.resCool -= span;
+    const fps = this.fps;
+    if (this.settings.autoRes) {
+      if (fps < 48 && this.resScale > 0.6 && this.resCool <= 0) {
+        this.resScale = Math.max(0.6, this.resScale - 0.1);
+        this.resCool = 1.5;
+        this.fastTime = 0;
+        this.resize();
+      } else if (fps > 57 && this.resScale < 1) {
+        this.fastTime += span;
+        if (this.fastTime > 4 && this.resCool <= 0) {
+          this.resScale = Math.min(1, this.resScale + 0.1);
+          this.resCool = 3;
+          this.fastTime = 0;
+          this.resize();
+        }
+      } else this.fastTime = 0;
+    }
+    const atFloor = !this.settings.autoRes || this.resScale <= 0.6;
+    if (fps < 40 && atFloor && this.settings.quality !== 'low' && !this.settings.autoLowered) {
+      this.lowFpsTime += span;
+      if (this.lowFpsTime > 6) {
+        this.lowFpsTime = 0;
+        this.settings.quality = this.settings.quality === 'high' ? 'med' : 'low';
+        this.settings.autoLowered = true;
+        saveSettings(this.settings);
+        this.applyQuality();
+        this.hud.toast(`Graphics set to ${this.settings.quality === 'med' ? 'Medium' : 'Low'} for smoother play (change in Settings)`, '', 4000);
+      }
+    } else this.lowFpsTime = 0;
+  }
+
   private perf(dt: number): void {
     this.fpsFrames++;
     this.fpsTime += dt;
@@ -1153,21 +1222,11 @@ export class Game {
         const mc = this.world?.meshCounts();
         this.hud.setFps(
           `${this.fps.toFixed(0)} fps  worst ${(this.fpsWorst * 1000).toFixed(0)}ms\n` +
-            `cpu ${this.frameMs.toFixed(1)}ms  draws ${info.calls}\n` +
+            `cpu ${this.frameMs.toFixed(1)}ms  draws ${info.calls}  res ${Math.round(this.pixelRatio() * 100) / 100}x\n` +
             `tris ${(info.triangles / 1000).toFixed(0)}k  chunks ${mc?.visible}/${mc?.chunks}`,
         );
       } else this.hud.setFps(null);
-      // Auto-drop to Low if fps stays under 45.
-      if (this.fps < 45 && this.settings.quality !== 'low' && !this.settings.autoLowered) {
-        this.lowFpsTime += this.fpsTime;
-        if (this.lowFpsTime > 6) {
-          this.settings.quality = 'low';
-          this.settings.autoLowered = true;
-          saveSettings(this.settings);
-          this.applyQuality();
-          this.hud.toast('Graphics set to Low for smoother play (change in Settings)', '', 4000);
-        }
-      } else this.lowFpsTime = 0;
+      this.adaptResolution(this.fpsTime);
       this.fpsFrames = 0;
       this.fpsTime = 0;
       this.fpsWorst = 0;

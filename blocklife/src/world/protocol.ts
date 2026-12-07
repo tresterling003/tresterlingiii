@@ -5,7 +5,8 @@ export type ToWorker =
   | { t: 'init'; seed: string; mode: string }
   | { t: 'gen'; cx: number; cz: number; edits: Uint32Array | null; reply: boolean }
   | { t: 'set'; list: Int32Array }
-  | { t: 'mesh'; cx: number; cz: number; ver: number };
+  | { t: 'mesh'; cx: number; cz: number; ver: number }
+  | { t: 'opts'; smooth: boolean };
 
 export type FromWorker =
   | { t: 'chunk'; cx: number; cz: number; data: Uint8Array }

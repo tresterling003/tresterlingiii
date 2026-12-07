@@ -42,6 +42,8 @@ export const enum Pat {
 }
 
 export const FLAG_EMISSIVE = 8;
+/** Vertex of a smooth (natural) surface: shaded with noise instead of block patterns. */
+export const FLAG_SMOOTH = 16;
 
 /** Prices in the table are per old full-size block; a half-size block costs a quarter. */
 export const VOXEL_PRICE = 0.15;
@@ -63,6 +65,8 @@ export interface BlockDef {
   breakable?: boolean;
   /** Can be used as a kit material. */
   material?: boolean;
+  /** Natural ground or foliage: meshed as a smooth surface instead of cubes. */
+  smooth?: boolean;
 }
 
 const defs: BlockDef[] = [];
@@ -94,13 +98,13 @@ function add(
 }
 
 add(B.AIR, 'air', 'Air', 0, Pat.PLAIN, 0, 0, { solid: false, opaque: false, hidden: true, breakable: false });
-add(B.GRASS, 'grass', 'Grass', [0x79c75a, 0x6db350, 0x8b6a47], Pat.SPECKLE, 1, 0);
-add(B.DIRT, 'dirt', 'Dirt', 0x8d6b48, Pat.SPECKLE, 1, 0);
-add(B.STONE, 'stone', 'Stone', 0x9ba0a8, Pat.SPECKLE, 1, 0);
-add(B.SAND, 'sand', 'Sand', 0xead79c, Pat.SPECKLE, 1, 0);
+add(B.GRASS, 'grass', 'Grass', [0x79c75a, 0x6db350, 0x8b6a47], Pat.SPECKLE, 1, 0, { smooth: true });
+add(B.DIRT, 'dirt', 'Dirt', 0x8d6b48, Pat.SPECKLE, 1, 0, { smooth: true });
+add(B.STONE, 'stone', 'Stone', 0x9ba0a8, Pat.SPECKLE, 1, 0, { smooth: true });
+add(B.SAND, 'sand', 'Sand', 0xead79c, Pat.SPECKLE, 1, 0, { smooth: true });
 add(B.PLANKS, 'planks', 'Wood Planks', 0xc99b5f, Pat.PLANKS, 2, 0, { material: true });
 add(B.LOG, 'log', 'Log', [0xd8b47a, 0x82593a, 0xd8b47a], Pat.RINGS, 2, 0);
-add(B.LEAVES, 'leaves', 'Leaves', 0x55ac48, Pat.SPECKLE, 1, 0);
+add(B.LEAVES, 'leaves', 'Leaves', 0x55ac48, Pat.SPECKLE, 1, 0, { smooth: true });
 add(B.BRICK, 'brick', 'Brick', 0xbd5d46, Pat.BRICK, 3, 1, { material: true });
 add(B.PLASTER, 'plaster', 'White Plaster', 0xf3efe6, Pat.PLAIN, 2, 0, { material: true });
 add(B.CONCRETE, 'concrete', 'Concrete', 0xb8bcc2, Pat.PLAIN, 2, 0, { material: true });
@@ -113,7 +117,7 @@ add(B.METAL, 'metal', 'Metal', 0x95a1ae, Pat.PLAIN, 5, 2, { material: true });
 add(B.GOLD, 'gold', 'Gold', 0xf4c83f, Pat.PLAIN, 25, 3);
 add(B.LAMP, 'lamp', 'Lamp', 0xfff0b0, Pat.PLAIN, 6, 2, { emissive: true });
 add(B.WATER, 'water', 'Water', 0x3f9fe6, Pat.WATER, 2, 3, { solid: false, opaque: false, transparent: true });
-add(B.HEDGE, 'hedge', 'Hedge', 0x3e8f3f, Pat.SPECKLE, 2, 1);
+add(B.HEDGE, 'hedge', 'Hedge', 0x3e8f3f, Pat.SPECKLE, 2, 1, { smooth: true });
 add(B.RED, 'red', 'Red Paint', 0xe45a50, Pat.PLAIN, 2, 1, { material: true });
 add(B.BLUE, 'blue', 'Blue Paint', 0x4c86e2, Pat.PLAIN, 2, 1, { material: true });
 add(B.MINT, 'mint', 'Mint Paint', 0x86dcbc, Pat.PLAIN, 2, 1, { material: true });
@@ -127,6 +131,8 @@ export const BLOCK_COUNT = defs.length;
 export const OPAQUE = new Uint8Array(256);
 export const SOLID = new Uint8Array(256);
 export const TRANSPARENT = new Uint8Array(256);
+/** Natural blocks meshed as a smooth surface. */
+export const SMOOTH = new Uint8Array(256);
 /** Per block, per face-type (top, side, bottom) RGB bytes. */
 export const COLOR_RGB = new Uint8Array(256 * 9);
 export const FLAGS = new Uint8Array(256);
@@ -136,6 +142,7 @@ for (const d of defs) {
   OPAQUE[d.id] = d.opaque ? 1 : 0;
   SOLID[d.id] = d.solid ? 1 : 0;
   TRANSPARENT[d.id] = d.transparent ? 1 : 0;
+  SMOOTH[d.id] = d.smooth ? 1 : 0;
   for (let f = 0; f < 3; f++) {
     const c = d.colors[f];
     COLOR_RGB[d.id * 9 + f * 3] = (c >> 16) & 255;

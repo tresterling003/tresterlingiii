@@ -1,10 +1,11 @@
 // Main-thread world: chunk data (for physics/picking), edits over the seed, the worker pool,
 // the mesh job queue and the chunk meshes.
 import * as THREE from 'three';
+import { SHADOW_LAYER } from '../engine/shadows';
 import { B, OPAQUE, SOLID } from './blocks';
 import { CHUNK_VOL, CS, CS_BITS, CS_MASK, WH, WORLD_CHUNKS, WORLD_SIZE, chunkKey, outsideBlock } from './constants';
 import type { FromWorker, ToWorker } from './protocol';
-import type { MeshBuffers } from './mesher';
+import { PAD, type MeshBuffers } from './mesher';
 import type { WorldMode } from '../gen/types';
 
 const WC = WORLD_CHUNKS;
@@ -93,6 +94,16 @@ export class World {
     }
   }
 
+  /** Smooth natural terrain on/off: tells the workers and re-meshes everything. */
+  setSmooth(on: boolean): void {
+    if (this.smooth === on) return;
+    this.smooth = on;
+    for (const w of this.workers) this.post(w, { t: 'opts', smooth: on });
+    for (const s of this.slots) if (s.hasData) s.ver++;
+  }
+
+  smooth = true;
+
   setViewDistance(blocks: number): void {
     this.viewBlocks = blocks;
   }
@@ -171,8 +182,9 @@ export class World {
     m.set(li, b);
     this.pendingSet.push(x, y, z, b);
     this.markDirty(cx, cz);
-    const ex = lx === 0 ? -1 : lx === CS_MASK ? 1 : 0;
-    const ez = lz === 0 ? -1 : lz === CS_MASK ? 1 : 0;
+    // the smooth surface reads PAD voxels into the neighbours
+    const ex = lx < PAD ? -1 : lx >= CS - PAD ? 1 : 0;
+    const ez = lz < PAD ? -1 : lz >= CS - PAD ? 1 : 0;
     if (ex) this.markDirty(cx + ex, cz);
     if (ez) this.markDirty(cx, cz + ez);
     if (ex && ez) this.markDirty(cx + ex, cz + ez);
@@ -338,6 +350,7 @@ export class World {
       return mesh;
     }
     const m = new THREE.Mesh(g, mat);
+    if (mat === this.mats.opaque) m.layers.enable(SHADOW_LAYER); // glass and water let the sun through
     m.position.set(s.cx * CS, 0, s.cz * CS);
     m.matrixAutoUpdate = false;
     m.updateMatrix();

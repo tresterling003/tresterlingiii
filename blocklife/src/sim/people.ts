@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { boxesGeometry } from '../engine/boxgeo';
 import { makeLitMaterial } from '../engine/materials';
+import { SHADOW_LAYER } from '../engine/shadows';
 import type { World } from '../world/world';
 import { cellKey } from '../world/world';
 import type { Town } from './town';
@@ -56,6 +57,7 @@ export class People {
     for (const m of [this.body, this.head]) {
       m.count = 0;
       m.frustumCulled = false;
+      m.layers.enable(SHADOW_LAYER);
       m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 3).fill(1), 3);
       this.group.add(m);
     }

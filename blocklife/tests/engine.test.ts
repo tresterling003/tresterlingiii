@@ -1,32 +1,77 @@
 import { describe, expect, it } from 'vitest';
-import { Mesher } from '../src/world/mesher';
-import { B } from '../src/world/blocks';
+import { Mesher, octCode } from '../src/world/mesher';
+import { B, FLAG_SMOOTH } from '../src/world/blocks';
 import { CHUNK_VOL, cidx, WH, CS } from '../src/world/constants';
 import { raycast, newHit } from '../src/engine/raycast';
 import { Player, type PhysWorld } from '../src/engine/player';
 import { createGenerator } from '../src/gen';
 
-function meshOf(setup: (c: Uint8Array) => void) {
+function meshOf(setup: (c: Uint8Array) => void, smooth = true) {
   const c = new Uint8Array(CHUNK_VOL);
   setup(c);
   const m = new Mesher();
+  m.smooth = smooth;
   // neighbours are all-air chunks so nothing outside interferes
   const air = new Uint8Array(CHUNK_VOL);
   m.fill(5, 5, (cx, cz) => (cx === 5 && cz === 5 ? c : air));
   return m.mesh();
 }
 
-describe('greedy mesher', () => {
+/** A rolling grass hill that crosses chunk borders. */
+function hillChunk(cx: number, cz: number): Uint8Array {
+  const c = new Uint8Array(CHUNK_VOL);
+  for (let z = 0; z < CS; z++) {
+    for (let x = 0; x < CS; x++) {
+      const wx = cx * CS + x;
+      const wz = cz * CS + z;
+      const h = 12 + Math.round(4 * Math.sin(wx / 7) + 3 * Math.cos(wz / 5));
+      for (let y = 0; y <= h; y++) c[cidx(x, y, z)] = y === h ? B.GRASS : B.DIRT;
+    }
+  }
+  return c;
+}
+
+const UP = octCode(0, 1, 0);
+
+/** Same decode as the shader: 7-bit octahedral normal in bits 2..15 (y is the octahedron's axis). */
+function octDecode(w: number): number[] {
+  const fx = ((w >> 2) & 127) / 63 - 1;
+  const fz = ((w >> 9) & 127) / 63 - 1;
+  let x = fx;
+  const y = 1 - Math.abs(fx) - Math.abs(fz);
+  let z = fz;
+  const t = Math.max(-y, 0);
+  x += x >= 0 ? -t : t;
+  z += z >= 0 ? -t : t;
+  const l = Math.hypot(x, y, z);
+  return [x / l, y / l, z / l];
+}
+
+describe('normal packing', () => {
+  it('round-trips unit normals within a few degrees', () => {
+    let worst = 1;
+    for (let i = 0; i < 500; i++) {
+      const a = Math.acos(1 - 2 * ((i * 0.618034) % 1));
+      const b = i * 2.39996;
+      const n = [Math.sin(a) * Math.cos(b), Math.cos(a), Math.sin(a) * Math.sin(b)];
+      const d = octDecode(octCode(n[0], n[1], n[2]));
+      worst = Math.min(worst, n[0] * d[0] + n[1] * d[1] + n[2] * d[2]);
+    }
+    expect(worst).toBeGreaterThan(Math.cos((3 * Math.PI) / 180));
+  });
+});
+
+describe('cube mesher (built blocks)', () => {
   it('meshes a lone block as 6 quads', () => {
-    const r = meshOf((c) => (c[cidx(4, 10, 4)] = B.STONE));
+    const r = meshOf((c) => (c[cidx(4, 10, 4)] = B.BRICK));
     expect(r.opaque!.pos.length / 4).toBe(24);
     expect(r.opaque!.idx.length).toBe(36);
     expect(r.trans).toBeNull();
   });
 
-  it('merges a flat 16x16 floor into 6 quads', () => {
+  it('merges a flat 32x32 floor into 6 quads', () => {
     const r = meshOf((c) => {
-      for (let z = 0; z < CS; z++) for (let x = 0; x < CS; x++) c[cidx(x, 5, z)] = B.GRASS;
+      for (let z = 0; z < CS; z++) for (let x = 0; x < CS; x++) c[cidx(x, 5, z)] = B.PLASTER;
     });
     expect(CS).toBe(32);
     expect(r.opaque!.idx.length / 6).toBe(6);
@@ -36,14 +81,14 @@ describe('greedy mesher', () => {
 
   it('darkens corners next to walls (ambient occlusion)', () => {
     const r = meshOf((c) => {
-      c[cidx(4, 10, 4)] = B.STONE;
-      c[cidx(5, 11, 4)] = B.STONE; // block sitting diagonally above the +x edge of the top face
+      c[cidx(4, 10, 4)] = B.BRICK;
+      c[cidx(5, 11, 4)] = B.BRICK; // block sitting diagonally above the +x edge of the top face
     });
     const pos = r.opaque!.pos;
     let darkTop = 0;
     for (let v = 0; v < pos.length / 4; v++) {
       const w = pos[v * 4 + 3];
-      if (w >> 2 === 2 && (w & 3) < 3) darkTop++;
+      if ((w & ~3) === UP && (w & 3) < 3) darkTop++;
     }
     expect(darkTop).toBe(2);
   });
@@ -54,15 +99,150 @@ describe('greedy mesher', () => {
     const pos = r.trans!.pos;
     let maxY8 = 0;
     for (let v = 0; v < pos.length / 4; v++) maxY8 = Math.max(maxY8, pos[v * 4 + 1]);
-    expect(maxY8).toBe(9 * 8 - 1);
+    // positions are stored one block up: (y + 1) * 8, minus 1/8 for the surface
+    expect(maxY8).toBe((9 + 1) * 8 - 1);
   });
 
   it('hides faces between two touching opaque blocks', () => {
     const r = meshOf((c) => {
-      c[cidx(4, 10, 4)] = B.STONE;
+      c[cidx(4, 10, 4)] = B.CONCRETE;
       c[cidx(5, 10, 4)] = B.BRICK;
     });
     expect(r.opaque!.idx.length / 6).toBe(10);
+  });
+
+  it('meshes natural blocks as cubes when smooth terrain is off', () => {
+    const r = meshOf((c) => (c[cidx(4, 10, 4)] = B.STONE), false);
+    expect(r.opaque!.idx.length / 6).toBe(6);
+  });
+});
+
+describe('smooth mesher (natural blocks)', () => {
+  it('merges endless flat grass into one fan with an up normal', () => {
+    const flat = new Uint8Array(CHUNK_VOL);
+    for (let y = 0; y <= 5; y++) for (let z = 0; z < CS; z++) for (let x = 0; x < CS; x++) flat[cidx(x, y, z)] = y === 5 ? B.GRASS : B.DIRT;
+    const m = new Mesher();
+    m.fill(5, 5, () => flat);
+    const r = m.mesh();
+    // centre + a vertex at every grid point on the rim: 4 * 32 triangles instead of 2 * 32 * 32
+    expect(r.opaque!.pos.length / 4).toBe(1 + 4 * CS);
+    expect(r.opaque!.idx.length / 3).toBe(4 * CS);
+    const pos = r.opaque!.pos;
+    for (let v = 0; v < pos.length / 4; v++) {
+      expect(pos[v * 4 + 1]).toBe((6 + 1) * 8);
+      expect(pos[v * 4 + 3] & ~3).toBe(UP);
+    }
+    expect(r.minY).toBe(6);
+    expect(r.maxY).toBe(6);
+  });
+
+  it('rounds a lone bump and marks every vertex smooth', () => {
+    const r = meshOf((c) => {
+      for (let z = 0; z < CS; z++) for (let x = 0; x < CS; x++) c[cidx(x, 5, z)] = B.GRASS;
+      c[cidx(10, 6, 10)] = B.GRASS;
+    });
+    const col = r.opaque!.col;
+    const pos = r.opaque!.pos;
+    for (let v = 0; v < col.length / 4; v++) expect(col[v * 4 + 3] & FLAG_SMOOTH).toBe(FLAG_SMOOTH);
+    // the bump's top is lower than a cube would be, but above the ground
+    let top = 0;
+    for (let v = 0; v < pos.length / 4; v++) if (Math.abs(pos[v * 4] / 8 - 1 - 10.5) < 0.6 && Math.abs(pos[v * 4 + 2] / 8 - 1 - 10.5) < 0.6) top = Math.max(top, pos[v * 4 + 1] / 8 - 1);
+    expect(top).toBeGreaterThan(6);
+    expect(top).toBeLessThanOrEqual(7);
+  });
+
+  it('keeps built blocks as cubes, with faces against the smooth ground', () => {
+    const r = meshOf((c) => {
+      for (let y = 0; y <= 5; y++) for (let z = 0; z < CS; z++) for (let x = 0; x < CS; x++) c[cidx(x, y, z)] = B.DIRT;
+      c[cidx(10, 6, 10)] = B.BRICK;
+    });
+    const col = r.opaque!.col;
+    let cubeVerts = 0;
+    for (let v = 0; v < col.length / 4; v++) if (!(col[v * 4 + 3] & FLAG_SMOOTH)) cubeVerts++;
+    // the brick: 5 faces in the air + its bottom on the dirt
+    expect(cubeVerts).toBe(6 * 4);
+  });
+
+  it('winds every triangle to face the way its normals point', () => {
+    const m = new Mesher();
+    m.fill(5, 5, hillChunk);
+    for (const buf of [m.mesh().opaque!]) {
+      const { pos, idx } = buf;
+      const P = (v: number) => [pos[v * 4] / 8, pos[v * 4 + 1] / 8, pos[v * 4 + 2] / 8];
+      let bad = 0;
+      for (let t = 0; t < idx.length; t += 3) {
+        const [a, b, c] = [P(idx[t]), P(idx[t + 1]), P(idx[t + 2])];
+        const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+        const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+        const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        const vn = octDecode(pos[idx[t] * 4 + 3]);
+        if (n[0] * vn[0] + n[1] * vn[1] + n[2] * vn[2] <= 0) bad++;
+      }
+      expect(bad).toBe(0);
+    }
+  });
+
+  it('is watertight: every inner edge is shared by exactly two triangles (no T-junctions)', () => {
+    const m = new Mesher();
+    m.fill(5, 5, (cx, cz) => {
+      const c = hillChunk(cx, cz);
+      // a flat terrace and a bump on it, so merged fans meet sloped quads
+      for (let z = 8; z < 20; z++) for (let x = 8; x < 24; x++) for (let y = 0; y < WH; y++) c[cidx(x, y, z)] = y < 18 ? B.DIRT : y === 18 ? B.GRASS : B.AIR;
+      c[cidx(12, 19, 12)] = B.GRASS;
+      return c;
+    });
+    const { pos, idx } = m.mesh().opaque!;
+    const key = (v: number) => `${pos[v * 4]},${pos[v * 4 + 1]},${pos[v * 4 + 2]}`;
+    const inner = (v: number) => pos[v * 4] >= 16 && pos[v * 4] <= (CS - 1) * 8 && pos[v * 4 + 2] >= 16 && pos[v * 4 + 2] <= (CS - 1) * 8;
+    const edges = new Map<string, number>();
+    for (let t = 0; t < idx.length; t += 3) {
+      for (let e = 0; e < 3; e++) {
+        const a = idx[t + e];
+        const b = idx[t + ((e + 1) % 3)];
+        if (!inner(a) || !inner(b)) continue;
+        const ka = key(a);
+        const kb = key(b);
+        const k = ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`;
+        edges.set(k, (edges.get(k) ?? 0) + 1);
+      }
+    }
+    let bad = 0;
+    for (const n of edges.values()) if (n !== 2) bad++;
+    expect(edges.size).toBeGreaterThan(500);
+    expect(bad).toBe(0);
+  });
+
+  it('agrees with the neighbouring chunk along the border', () => {
+    const chunks = new Map<string, Uint8Array>();
+    const get = (cx: number, cz: number) => {
+      const k = `${cx},${cz}`;
+      if (!chunks.has(k)) chunks.set(k, hillChunk(cx, cz));
+      return chunks.get(k)!;
+    };
+    const verts = (cx: number) => {
+      const m = new Mesher();
+      m.fill(cx, 5, get);
+      const r = m.mesh();
+      const out = new Map<string, number>();
+      const pos = r.opaque!.pos;
+      for (let v = 0; v < pos.length / 4; v++) {
+        const wx = pos[v * 4] + cx * CS * 8;
+        out.set(`${wx},${pos[v * 4 + 1]},${pos[v * 4 + 2]}`, pos[v * 4 + 3]);
+      }
+      return out;
+    };
+    const a = verts(5);
+    const b = verts(6);
+    let shared = 0;
+    let same = 0;
+    for (const [k, w] of a) {
+      const wb = b.get(k);
+      if (wb === undefined) continue;
+      shared++;
+      if (wb === w) same++;
+    }
+    expect(shared).toBeGreaterThan(20);
+    expect(same).toBe(shared);
   });
 });
 

@@ -53,8 +53,13 @@ export class Thumbs {
     const scene = new THREE.Scene();
     const mat = makeLitMaterial();
     // own lighting and no fog, so thumbnails look the same at any time of day
-    const fl = [0.86, 0.72, 1.06, 0.5, 0.95, 0.66];
-    mat.uniforms.uFaceLight = { value: fl.map((v) => new THREE.Vector3(v, v, v)) };
+    mat.uniforms.uSunDir = { value: new THREE.Vector3(-0.45, 0.8, 0.55).normalize() };
+    mat.uniforms.uSunCol = { value: new THREE.Color(0.52, 0.5, 0.46) };
+    mat.uniforms.uSkyCol = { value: new THREE.Color(0.7, 0.72, 0.76) };
+    mat.uniforms.uGroundCol = { value: new THREE.Color(0.44, 0.42, 0.4) };
+    mat.uniforms.uShadowOn = { value: 0 };
+    mat.uniforms.uShadowPass = { value: 0 };
+    mat.uniforms.uShadowMap = { value: null };
     mat.uniforms.uFogNear = { value: 1e5 };
     mat.uniforms.uFogFar = { value: 2e5 };
     mat.uniforms.uNight = { value: 0 };

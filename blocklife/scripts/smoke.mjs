@@ -28,7 +28,7 @@ const step = async (name, fn) => {
   catch (e) { await shot(`FAIL-${name.replace(/\W+/g, '_')}`).catch(() => {}); errors.push(`${name}: ${e.message}`); console.log('✗', name, e.message); }
 };
 const extra = process.env.QS ?? '';
-await page.addInitScript(() => localStorage.setItem('blocklife.settings.v1', JSON.stringify({ quality: 'med', showFps: true, autoLowered: true })));
+await page.addInitScript(() => localStorage.setItem('blocklife.settings.v1', JSON.stringify({ quality: 'med', showFps: true, autoLowered: true, autoRes: false })));
 await page.goto(`http://localhost:${PORT}/?seed=maple-12345${extra}`);
 
 await step('world loads', async () => {

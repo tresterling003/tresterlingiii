@@ -81,12 +81,24 @@ The game now has a goal. **You found a town and grow it**, with some pressure al
 
 Stubbed until later phases: "Save & quit" just resumes (phase 4: saving), residents switch between home and work instead of walking the streets (phase 5), no sound yet (phase 5), tower stacking only knows floors you placed this session.
 
+### Graphics pass ✅
+Less "Minecraft squares", same building blocks.
+
+- **Smooth ground and foliage.** Grass, dirt, sand, stone, leaves and hedges are meshed as one smooth surface (surface nets with relaxation, shared normals across chunk borders, flat ground merged into crack-free fans), so hills roll, trees are round and hedges are soft. Everything you build stays a crisp block. Settings → *Smooth ground* switches back to classic cubes.
+- **Real light.** Every surface is lit by its own normal: a cool sky light from above, warm light bounced off the ground, and the sun, with a soft highlight shoulder so whites don't clip. Dawn, day, dusk and night still follow the clock.
+- **Sun shadows** on Medium and High: one shadow map that follows you (snapped to texels so edges don't crawl), soft 4-tap edges, fading in after sunrise. Buildings, trees, furniture and people cast them; glass and water let the sun through, so sunlight falls through windows onto the floor.
+- **Surfaces without the grid.** No more per-block checkerboard or grid lines: natural ground gets soft noise patches and grain, built materials keep their bricks, planks and tiles. Windows have one frame per pane instead of one per block, and reflect the sky. Water has rippling normals, sky reflections and a sun glint, matching the ocean.
+- **Crisp on every device.** Antialiasing is always on. **Dynamic resolution** renders a little softer while frames are slow and sharpens again when there's headroom; only if that isn't enough does quality step down (once). Settings: *Sun shadows*, *Smooth ground*, *Auto resolution*.
+- The smooth mesher adds a few ms per chunk in the workers (about 6–7 ms per chunk vs 3–4 ms for cubes on a desktop CPU).
+
+Still blocky: stepped roofs (sloped roof pieces would need their own shapes), and the 0.5 m terraces of the terrain show as soft contour lines when the sun is low.
+
 ## Project layout
 ```
 src/
-  engine/   renderer materials, sky, input, touch controls, player physics, DDA raycast
+  engine/   shader materials (lighting), sun shadows, sky, input, touch controls, player physics, DDA raycast
   world/    block registry, chunk constants, main-thread World (data, edits, worker pool, meshes),
-            greedy mesher, worker entry + message protocol
+            mesher (greedy cubes + smooth surface nets), worker entry + message protocol
   gen/      seeded RNG, terrain generators (Startup Plot, Modern City), shared features (trees…)
   build/    kits, builder (placement, ghost, stacking), undo/redo, hotbar items (blueprints in phase 4)
   sim/      economy, furniture defs + instanced renderer, building detection, town sim (residents,

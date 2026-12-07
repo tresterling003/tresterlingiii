@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { boxesGeometry } from '../engine/boxgeo';
 import { makeLitMaterial } from '../engine/materials';
+import { SHADOW_LAYER } from '../engine/shadows';
 import { SOLID } from '../world/blocks';
 import { WH, WORLD_SIZE } from '../world/constants';
 import { cellKey, type World } from '../world/world';
@@ -150,6 +151,7 @@ export class PropManager {
 
   private makeMesh(def: PropDef, cap: number): THREE.InstancedMesh {
     const m = new THREE.InstancedMesh(this.geo(def), this.mat, cap);
+    m.layers.enable(SHADOW_LAYER);
     m.count = 0;
     m.frustumCulled = false;
     return m;

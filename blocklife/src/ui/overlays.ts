@@ -40,6 +40,9 @@ export function settingsHtml(s: Settings, inGame: boolean): string {
       <label class="field">Sound volume
         <input type="range" min="0" max="1" step="0.05" value="${s.volume}" data-s="volume">
       </label>
+      <label class="switch">Sun shadows <input type="checkbox" data-s="shadows" ${s.shadows ? 'checked' : ''}></label>
+      <label class="switch">Smooth ground (off: classic blocks) <input type="checkbox" data-s="smoothTerrain" ${s.smoothTerrain ? 'checked' : ''}></label>
+      <label class="switch">Auto resolution <input type="checkbox" data-s="autoRes" ${s.autoRes ? 'checked' : ''}></label>
       <label class="switch">Show FPS counter <input type="checkbox" data-s="showFps" ${s.showFps ? 'checked' : ''}></label>
       <label class="switch">Invert look up/down <input type="checkbox" data-s="invertY" ${s.invertY ? 'checked' : ''}></label>
       ${inGame ? '' : ''}

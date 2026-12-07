@@ -59,6 +59,10 @@ ctx.onmessage = (e: MessageEvent<ToWorker>) => {
       }
       break;
     }
+    case 'opts': {
+      mesher.smooth = m.smooth;
+      break;
+    }
     case 'mesh': {
       const t0 = performance.now();
       if (!get(m.cx, m.cz)) {

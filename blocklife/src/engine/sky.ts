@@ -76,12 +76,28 @@ uniform float uFogNear;
 uniform float uFogFar;
 uniform vec3 uWater;
 uniform float uTime;
-uniform vec3 uFaceLight[6];
+uniform vec3 uSunDir;
+uniform vec3 uSunCol;
+uniform vec3 uSkyCol;
+uniform vec3 uSkyTop;
 varying float vDist;
 varying vec3 vWorld;
 void main() {
-  float wv = sin(uTime * 1.3 + vWorld.x * 0.85 + vWorld.z * 1.15) * sin(uTime * 0.9 - vWorld.x * 1.05 + vWorld.z * 0.55);
-  vec3 col = uWater * uFaceLight[2] * (0.97 + 0.05 * wv);
+  vec2 p = vWorld.xz;
+  float t = uTime;
+  // the same ripples as the voxel water, calmer with distance so they don't shimmer
+  vec2 g = cos(dot(p, vec2(0.85, 1.15)) + t * 1.3) * vec2(0.85, 1.15) * 0.05
+         + cos(dot(p, vec2(-1.05, 0.55)) - t * 0.9) * vec2(-1.05, 0.55) * 0.045;
+  g *= 1.0 - smoothstep(40.0, 220.0, vDist);
+  vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
+  vec3 V = normalize(cameraPosition - vWorld);
+  float fr = 0.04 + 0.96 * pow(1.0 - max(dot(n, V), 0.0), 5.0);
+  vec3 r = reflect(-V, n);
+  vec3 sky = mix(uFogColor, uSkyTop, smoothstep(-0.05, 0.6, r.y));
+  vec3 col = uWater * (uSkyCol + uSunCol * max(dot(n, uSunDir), 0.0));
+  col = mix(col, sky, fr * 0.85) + uSunCol * pow(max(dot(r, uSunDir), 0.0), 160.0) * 3.0;
+  vec3 e = max(col - 0.8, 0.0);
+  col = min(col, 0.8) + 0.2 * (1.0 - exp(-e * 5.0));
   float fog = smoothstep(uFogNear, uFogFar, vDist);
   gl_FragColor = vec4(mix(col, uFogColor, fog), 1.0);
 }
@@ -116,7 +132,10 @@ function lerpHex(a: number, b: number, t: number, out: THREE.Color): THREE.Color
   return out.copy(ca).lerp(cb, t);
 }
 
-const BASE_FACE = [0.8, 0.72, 1.0, 0.52, 0.9, 0.66];
+const smoothstep = (a: number, b: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
 
 export class Sky {
   readonly group = new THREE.Group();
@@ -134,6 +153,8 @@ export class Sky {
   private tmpS = new THREE.Vector3();
   private tmpP = new THREE.Vector3();
   night = 0;
+  /** How strongly the sun casts shadows right now (0 at night, fading in after sunrise). */
+  shadowK = 0;
 
   constructor() {
     this.skyMat = new THREE.ShaderMaterial({
@@ -181,7 +202,10 @@ export class Sky {
         uFogColor: globals.uFogColor,
         uFogNear: globals.uFogNear,
         uFogFar: globals.uFogFar,
-        uFaceLight: globals.uFaceLight,
+        uSunDir: globals.uSunDir,
+        uSunCol: globals.uSunCol,
+        uSkyCol: globals.uSkyCol,
+        uSkyTop: globals.uSkyTop,
         uTime: globals.uTime,
         uWater: { value: new THREE.Color(0x3a8fd2) },
       },
@@ -206,7 +230,7 @@ export class Sky {
     this.group.add(this.ocean);
   }
 
-  /** Set the time of day in hours [0, 24). Updates sky colours, fog colour and face lighting. */
+  /** Set the time of day in hours [0, 24). Updates sky colours, fog colour and the light. */
   setTime(hours: number): void {
     let i = 0;
     while (i < KEYS.length - 2 && hours >= KEYS[i + 1].t) i++;
@@ -222,27 +246,21 @@ export class Sky {
     const ang = ((hours - 6) / 12) * Math.PI;
     const sd = globals.uSunDir.value;
     sd.set(Math.cos(ang) * 0.85, Math.sin(ang), 0.35).normalize();
+    this.shadowK = smoothstep(0.04, 0.22, sd.y);
     if (sd.y < -0.05) sd.multiplyScalar(-1); // moon light comes from above at night
     this.night = 1 - Math.min(1, Math.max(0, (amb - 0.34) / (0.62 - 0.34)));
     globals.uNight.value = this.night;
     globals.uFogColor.value.copy(this.horizon);
-    // Face lights: ambient (tinted toward the sky at night) + directional sun.
-    const fl = globals.uFaceLight.value;
-    const nx = [1, -1, 0, 0, 0, 0];
-    const ny = [0, 0, 1, -1, 0, 0];
-    const nz = [0, 0, 0, 0, 1, -1];
-    const tintR = 1 - this.night * 0.35;
-    const tintG = 1 - this.night * 0.22;
-    for (let f = 0; f < 6; f++) {
-      const dot = Math.max(0, nx[f] * sd.x + ny[f] * sd.y + nz[f] * sd.z);
-      const base = BASE_FACE[f] * amb;
-      const sun = dot * sunK;
-      fl[f].set(
-        base * tintR + sun * this.sunColor.r,
-        base * tintG + sun * this.sunColor.g,
-        base + sun * this.sunColor.b,
-      );
-    }
+    globals.uSkyTop.value.copy(this.top);
+    // Sky light: white tinted a little towards the sky colour, bluer at night.
+    const sky = globals.uSkyCol.value;
+    sky.setRGB(1, 1, 1).lerp(this.top, 0.2);
+    sky.r *= amb * 0.9 * (1 - this.night * 0.35);
+    sky.g *= amb * 0.9 * (1 - this.night * 0.22);
+    sky.b *= amb * 0.9;
+    // Light bounced off the ground: dimmer and warm.
+    globals.uGroundCol.value.setRGB(amb * 0.58, amb * 0.55, amb * 0.5);
+    globals.uSunCol.value.copy(this.sunColor).multiplyScalar(sunK * 1.6);
   }
 
   update(dt: number, cam: THREE.Vector3): void {
