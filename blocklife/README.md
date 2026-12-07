@@ -34,17 +34,17 @@ URL options for development: `?seed=some-seed` and `?mode=plot|city`.
 ## Progress
 
 ### Phase 1 — Engine ✅
-- 256×64×256 world in 16×16×64 chunks (`Uint8Array`), streamed by view distance.
+- **Half-size blocks** (0.5 m, so twice the detail of a classic voxel game; the player is 3.6 blocks tall). The world is 512×96×512 blocks (256 m across) in 32×32×96 chunks (`Uint8Array`), streamed by view distance.
 - Generation **and** meshing in a pool of Web Workers (1–3 depending on cores). Each worker keeps a mirror of the world, generated from the seed plus edits, so mesh jobs only send coordinates.
 - Greedy meshing with per-vertex ambient occlusion and AO-aware quad flipping. 12-byte packed vertices, one opaque + one transparent mesh per chunk, one shared shader material each. Edited chunks (and border/corner neighbours) jump the queue.
 - Custom shaders: per-block colour variation, procedural patterns (speckle, brick, planks, tile, glass frame, log rings, water shimmer) that keep greedy merging intact, soft block edges, radial fog, emissive lamps.
-- Voxel DDA picking, fixed-timestep physics with swept AABB collision, auto step-up onto 1-block ledges with camera smoothing, flying and swimming.
+- Voxel DDA picking, fixed-timestep physics with swept AABB collision, auto step-up onto 1-block (0.5 m) ledges with camera smoothing, flying and swimming.
 - Startup Plot island: gentle hills, beach, trees, a pond, ocean all around.
 - Desktop (pointer lock) and mobile (nipplejs joystick, look drag, big buttons, hold-to-repeat) controls. No page scroll or zoom; safe areas respected.
 - Sky dome with day colours, sun, drifting toy clouds.
 - FPS counter, Low/Medium/High graphics (view distance, pixel ratio, AA, shader patterns), auto-drop to Low below 45 fps.
 
-Measured in headless Chromium (software GL, so GPU numbers are pessimistic): first playable frame ≈ 0.4–0.6 s, ≈ 1 ms per chunk mesh job, ≈ 60 draw calls and ≈ 28k triangles at Medium, 0.3–1.8 ms of main-thread CPU per frame.
+Measured in headless Chromium (software GL, so GPU numbers are pessimistic) at Medium: first playable frame ≈ 0.6–0.9 s, ≈ 3–4 ms per 32×32 chunk mesh job (off the main thread), ≈ 60–95 draw calls and ≈ 60–100k triangles, 0.5–1.3 ms of main-thread CPU per frame.
 
 ## Project layout
 ```

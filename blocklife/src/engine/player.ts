@@ -18,11 +18,14 @@ export interface MoveInput {
   down: boolean;
 }
 
-export const HALF_W = 0.3;
-export const HEIGHT = 1.8;
-export const EYE = 1.62;
+// Sizes are in blocks; a block is 0.5 m, so the player is 1.8 m tall and 0.6 m wide.
+export const HALF_W = 0.6;
+export const HEIGHT = 3.6;
+export const EYE = 3.24;
 const EPS = 1e-4;
-const GRAVITY = 28;
+const GRAVITY = 56; // 28 m/s²
+/** Highest ledge climbed automatically (1 block = 0.5 m). */
+const STEP_UP = 1.02;
 
 export class Player {
   x = 0;
@@ -41,9 +44,9 @@ export class Player {
   inWater = false;
   /** Camera offset that smooths out step-ups; decays to 0. */
   stepOffset = 0;
-  speed = 4.4;
-  jumpHeight = 1.25;
-  flySpeed = 11;
+  speed = 8.8; // 4.4 m/s
+  jumpHeight = 2.6; // 1.3 m
+  flySpeed = 22;
   frozen = false;
 
   setPos(x: number, y: number, z: number): void {
@@ -77,7 +80,7 @@ export class Player {
 
   /** Move straight up until the box is free (used when a kit is placed over the player). */
   pushUpToFree(w: PhysWorld): void {
-    for (let i = 0; i < 70 && this.collides(w); i++) {
+    for (let i = 0; i < 120 && this.collides(w); i++) {
       this.y = Math.floor(this.y) + 1;
       this.stepOffset -= 1;
     }
@@ -163,15 +166,15 @@ export class Player {
     this.vz += (tz - this.vz) * k;
 
     if (this.flying) {
-      const tvy = (inp.jump ? 1 : 0) * 8 - (inp.down ? 1 : 0) * 8;
+      const tvy = (inp.jump ? 1 : 0) * 16 - (inp.down ? 1 : 0) * 16;
       this.vy += (tvy - this.vy) * (1 - Math.exp(-10 * dt));
     } else if (this.inWater) {
       this.vy -= GRAVITY * 0.3 * dt;
-      if (inp.jump) this.vy = Math.min(this.vy + 30 * dt, 4);
+      if (inp.jump) this.vy = Math.min(this.vy + 60 * dt, 8);
       this.vy *= Math.exp(-2.5 * dt);
     } else {
       this.vy -= GRAVITY * dt;
-      if (this.vy < -45) this.vy = -45;
+      if (this.vy < -90) this.vy = -90;
       if (inp.jump && this.onGround) {
         this.vy = Math.sqrt(2 * GRAVITY * this.jumpHeight);
         this.onGround = false;
@@ -194,8 +197,8 @@ export class Player {
       const bz = this.z;
       this.x = ox;
       this.z = oz;
-      const up = this.sweep(w, 1, 1.02);
-      if (up > 0.98) {
+      const up = this.sweep(w, 1, STEP_UP);
+      if (up > STEP_UP - 0.04) {
         this.y += up;
         const sx = this.sweep(w, 0, wantX);
         this.x += sx;
@@ -246,12 +249,12 @@ export class Player {
     if (this.z < HALF_W) this.z = HALF_W;
     if (this.x > lim) this.x = lim;
     if (this.z > lim) this.z = lim;
-    if (this.y > 90) {
-      this.y = 90;
+    if (this.y > 140) {
+      this.y = 140;
       this.vy = Math.min(this.vy, 0);
     }
-    if (this.y < -10) {
-      this.y = 70;
+    if (this.y < -20) {
+      this.y = 100;
       this.vy = 0;
     }
   }

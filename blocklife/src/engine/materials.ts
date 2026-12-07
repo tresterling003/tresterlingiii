@@ -86,56 +86,56 @@ void main() {
   float detail = clamp(1.6 - fw * 10.0, 0.0, 1.0);
 #ifdef PATTERNS
   if (pat == 1) {
-    // speckle: chunky 8x8 texel noise
-    float s = hash3(floor(vWorld * 8.0 - n * 0.5));
-    col *= 1.0 + (s - 0.5) * 0.16 * detail;
+    // speckle: chunky 4x4 texels per half-size block
+    float s = hash3(floor(vWorld * 4.0 - n * 0.5));
+    col *= 1.0 + (s - 0.5) * 0.14 * detail;
   } else if (pat == 2) {
-    // bricks
-    vec2 b = uv * vec2(2.0, 4.0);
+    // bricks: one brick wide, two courses per block
+    vec2 b = uv * vec2(1.0, 2.0);
     float row = floor(b.y);
     b.x += mod(row, 2.0) * 0.5;
     vec2 fb = fract(b);
-    float m = max(lineAA(min(fb.x, 1.0 - fb.x), 0.05, fw * 2.0), lineAA(min(fb.y, 1.0 - fb.y), 0.07, fw * 4.0));
+    float m = max(lineAA(min(fb.x, 1.0 - fb.x), 0.045, fw), lineAA(min(fb.y, 1.0 - fb.y), 0.08, fw * 2.0));
     col *= 0.93 + 0.14 * hash3(vec3(floor(b), bp.y));
     col = mix(col, vec3(0.86, 0.82, 0.78), m * 0.85 * detail);
   } else if (pat == 3) {
-    // planks
-    float by = uv.y * 4.0;
+    // planks: two boards per block
+    float by = uv.y * 2.0;
     float board = floor(by);
     float f = fract(by);
     col *= 0.94 + 0.1 * hash3(vec3(board, bp.x + bp.z, bp.y));
-    col *= 1.0 - lineAA(min(f, 1.0 - f), 0.05, fw * 4.0) * 0.22 * detail;
+    col *= 1.0 - lineAA(min(f, 1.0 - f), 0.045, fw * 2.0) * 0.22 * detail;
   } else if (pat == 4) {
-    // tiles with grout
-    vec2 t = fract(uv * 2.0);
-    float g = max(lineAA(min(t.x, 1.0 - t.x), 0.035, fw * 2.0), lineAA(min(t.y, 1.0 - t.y), 0.035, fw * 2.0));
+    // tiles with grout: one tile per block
+    vec2 t = fract(uv);
+    float g = max(lineAA(min(t.x, 1.0 - t.x), 0.035, fw), lineAA(min(t.y, 1.0 - t.y), 0.035, fw));
     col = mix(col, col * 0.82, g * detail);
   } else if (pat == 6) {
     if (vFace == 2 || vFace == 3) {
       float r = length(fract(uv) - 0.5);
-      col *= 0.92 + 0.08 * sin(r * 44.0) * detail;
+      col *= 0.92 + 0.08 * sin(r * 30.0) * detail;
       col = mix(col, col * 0.62, smoothstep(0.42, 0.47, r) * detail);
     } else {
-      col *= 0.9 + 0.16 * hash3(vec3(floor(uv.x * 6.0), bp.y * 0.0, bp.x + bp.z)) * detail;
+      col *= 0.9 + 0.16 * hash3(vec3(floor(uv.x * 4.0), 0.0, bp.x + bp.z)) * detail;
     }
   }
 #endif
   if (pat == 5) {
-    // glass: clear pane with a white frame
+    // glass: clear pane with a thin white frame
     vec2 f = abs(fract(uv) - 0.5);
-    float frame = smoothstep(0.405 - fw, 0.43 + fw, max(f.x, f.y));
+    float frame = smoothstep(0.43 - fw, 0.455 + fw, max(f.x, f.y));
     float sheen = smoothstep(0.08, 0.0, abs(fract(uv.x + uv.y * 0.7) - 0.5) - 0.12) * 0.2;
     col = mix(col + sheen, vec3(0.96, 0.98, 1.0), frame);
     alpha = mix(0.26 + sheen, 0.92, frame);
   } else if (pat == 7) {
-    float wv = sin(uTime * 1.3 + uv.x * 1.7 + uv.y * 2.3) * sin(uTime * 0.9 - uv.x * 2.1 + uv.y * 1.1);
+    float wv = sin(uTime * 1.3 + uv.x * 0.85 + uv.y * 1.15) * sin(uTime * 0.9 - uv.x * 1.05 + uv.y * 0.55);
     col *= 0.96 + 0.07 * wv;
     alpha = 0.72;
   }
   // soft block edges give the toy look on merged faces
   vec2 e = abs(fract(uv) - 0.5);
   float edge = smoothstep(0.5 - fw * 1.5 - 0.02, 0.5, max(e.x, e.y));
-  col *= 1.0 - edge * 0.07 * detail;
+  col *= 1.0 - edge * 0.06 * detail;
   vec3 lit = col * vLight * vAO;
   if ((vFlags & 8) != 0) {
     lit = mix(col * 0.95, col * 1.25, uNight);

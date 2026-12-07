@@ -46,7 +46,7 @@ void main() {
   vec3 n = normalize(mat3(modelMatrix * instanceMatrix) * normal);
   vShade = n.y > 0.5 ? 1.0 : (n.y < -0.5 ? 0.78 : 0.9);
   float d = length(world.xz - uCam.xz);
-  vFade = 1.0 - smoothstep(260.0, 380.0, d);
+  vFade = 1.0 - smoothstep(520.0, 760.0, d);
   gl_Position = projectionMatrix * viewMatrix * world;
 }
 `;
@@ -80,7 +80,7 @@ uniform vec3 uFaceLight[6];
 varying float vDist;
 varying vec3 vWorld;
 void main() {
-  float wv = sin(uTime * 1.3 + vWorld.x * 1.7 + vWorld.z * 2.3) * sin(uTime * 0.9 - vWorld.x * 2.1 + vWorld.z * 1.1);
+  float wv = sin(uTime * 1.3 + vWorld.x * 0.85 + vWorld.z * 1.15) * sin(uTime * 0.9 - vWorld.x * 1.05 + vWorld.z * 0.55);
   vec3 col = uWater * uFaceLight[2] * (0.97 + 0.05 * wv);
   float fog = smoothstep(uFogNear, uFogFar, vDist);
   gl_FragColor = vec4(mix(col, uFogColor, fog), 1.0);
@@ -149,7 +149,7 @@ export class Sky {
       side: THREE.BackSide,
       depthWrite: false,
     });
-    this.dome = new THREE.Mesh(new THREE.SphereGeometry(500, 24, 12), this.skyMat);
+    this.dome = new THREE.Mesh(new THREE.SphereGeometry(900, 24, 12), this.skyMat);
     this.dome.renderOrder = -10;
     this.dome.frustumCulled = false;
     this.group.add(this.dome);
@@ -169,7 +169,7 @@ export class Sky {
     let s = 12345;
     const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
     for (let i = 0; i < N; i++) {
-      this.cloudData.push({ x: r() * 800 - 400, z: r() * 800 - 400, y: 92 + r() * 14, sx: 14 + r() * 26, sz: 10 + r() * 18 });
+      this.cloudData.push({ x: r() * 1600 - 800, z: r() * 1600 - 800, y: 190 + r() * 28, sx: 28 + r() * 52, sz: 20 + r() * 36 });
     }
     this.group.add(this.clouds);
 
@@ -186,7 +186,7 @@ export class Sky {
         uWater: { value: new THREE.Color(0x3a8fd2) },
       },
     });
-    const E = 3000;
+    const E = 6000;
     const W = WORLD_SIZE;
     const y = SEA + 0.875;
     const quads: number[][] = [
@@ -252,18 +252,18 @@ export class Sky {
     cc.setRGB(1, 1, 1).lerp(this.horizon, 0.25 + this.night * 0.5);
     for (let i = 0; i < this.cloudData.length; i++) {
       const c = this.cloudData[i];
-      c.x += dt * 1.6;
-      // wrap clouds around the camera in an 800-block square
+      c.x += dt * 3.2;
+      // wrap clouds around the camera in a 1600-block square
       let rx = c.x - cam.x;
       let rz = c.z - cam.z;
-      if (rx > 400) c.x -= 800;
-      else if (rx < -400) c.x += 800;
-      if (rz > 400) c.z -= 800;
-      else if (rz < -400) c.z += 800;
+      if (rx > 800) c.x -= 1600;
+      else if (rx < -800) c.x += 1600;
+      if (rz > 800) c.z -= 1600;
+      else if (rz < -800) c.z += 1600;
       rx = c.x;
       rz = c.z;
       this.tmpP.set(rx, c.y, rz);
-      this.tmpS.set(c.sx, 3, c.sz);
+      this.tmpS.set(c.sx, 6, c.sz);
       this.tmpM.compose(this.tmpP, this.tmpQ, this.tmpS);
       this.clouds.setMatrixAt(i, this.tmpM);
     }

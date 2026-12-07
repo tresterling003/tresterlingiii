@@ -28,6 +28,7 @@ describe('greedy mesher', () => {
     const r = meshOf((c) => {
       for (let z = 0; z < CS; z++) for (let x = 0; x < CS; x++) c[cidx(x, 5, z)] = B.GRASS;
     });
+    expect(CS).toBe(32);
     expect(r.opaque!.idx.length / 6).toBe(6);
     expect(r.minY).toBe(5);
     expect(r.maxY).toBe(6);
@@ -116,7 +117,7 @@ describe('player physics', () => {
     const w = flatWorld(9);
     const p = new Player();
     p.setPos(5.5, 11, 5.5);
-    p.vy = -45;
+    p.vy = -90;
     p.tick(1 / 60, still, w, 1);
     p.tick(1 / 60, still, w, 1);
     expect(p.y).toBeGreaterThanOrEqual(10 - 1e-3);
@@ -125,6 +126,7 @@ describe('player physics', () => {
   it('steps up onto a 1-block ledge', () => {
     const extra: [number, number, number][] = [];
     for (let z = 0; z < 12; z++) for (let x = 8; x < 20; x++) extra.push([x, 10, z]);
+    // player is 1.2 blocks wide: a 1-block ledge (0.5 m) is climbed automatically
     const w = flatWorld(9, extra);
     const p = new Player();
     p.setPos(5.5, 10, 5.5);
@@ -137,15 +139,22 @@ describe('player physics', () => {
   it('is blocked by a 2-block wall', () => {
     const extra: [number, number, number][] = [];
     for (let z = 0; z < 12; z++) for (let y = 10; y < 12; y++) extra.push([8, y, z]);
+    // a 2-block (1 m) wall needs a jump
     const w = flatWorld(9, extra);
     const p = new Player();
     p.setPos(5.5, 10, 5.5);
     p.yaw = -Math.PI / 2;
     for (let i = 0; i < 120; i++) p.tick(1 / 60, { fwd: 1, right: 0, jump: false, down: false }, w, 1);
-    expect(p.x).toBeLessThan(8 - 0.29);
+    expect(p.x).toBeLessThan(8 - 0.59);
     expect(p.y).toBeCloseTo(10, 3);
   });
 });
+
+function same(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
 
 describe('generation', () => {
   it('is deterministic for a seed', () => {
@@ -153,10 +162,10 @@ describe('generation', () => {
     const b = new Uint8Array(CHUNK_VOL);
     createGenerator('abc', 'plot').generate(7, 8, a);
     createGenerator('abc', 'plot').generate(7, 8, b);
-    expect(Buffer.from(a).equals(Buffer.from(b))).toBe(true);
+    expect(same(a, b)).toBe(true);
     const c = new Uint8Array(CHUNK_VOL);
     createGenerator('xyz', 'plot').generate(7, 8, c);
-    expect(Buffer.from(a).equals(Buffer.from(c))).toBe(false);
+    expect(same(a, c)).toBe(false);
   });
 
   it('puts bedrock at the bottom and air at the top', () => {

@@ -43,6 +43,9 @@ export const enum Pat {
 
 export const FLAG_EMISSIVE = 8;
 
+/** Prices in the table are per old full-size block; a half-size block costs a quarter. */
+export const VOXEL_PRICE = 0.25;
+
 export interface BlockDef {
   id: number;
   key: string;

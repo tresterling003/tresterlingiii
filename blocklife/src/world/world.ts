@@ -2,7 +2,7 @@
 // the mesh job queue and the chunk meshes.
 import * as THREE from 'three';
 import { B, OPAQUE, SOLID } from './blocks';
-import { CHUNK_VOL, CS, WH, WORLD_CHUNKS, WORLD_SIZE, chunkKey, outsideBlock } from './constants';
+import { CHUNK_VOL, CS, CS_BITS, CS_MASK, WH, WORLD_CHUNKS, WORLD_SIZE, chunkKey, outsideBlock } from './constants';
 import type { FromWorker, ToWorker } from './protocol';
 import type { MeshBuffers } from './mesher';
 import type { WorldMode } from '../gen/types';
@@ -44,7 +44,7 @@ export class World {
   private workerLoad: number[] = [];
   private results: Extract<FromWorker, { t: 'mesh' }>[] = [];
   private pendingSet: number[] = [];
-  private viewBlocks = 96;
+  private viewBlocks = 192;
   disposed = false;
 
   constructor(
@@ -74,7 +74,8 @@ export class World {
       }
     }
     const hc = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 2 : 2;
-    const n = Math.max(1, Math.min(3, hc - 1));
+    const touch = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0;
+    const n = Math.max(1, Math.min(touch ? 2 : 3, hc - 1));
     for (let i = 0; i < n; i++) {
       const w = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
       w.onmessage = (e: MessageEvent<FromWorker>) => this.onWorker(i, e.data);
@@ -119,17 +120,17 @@ export class World {
   getBlock(x: number, y: number, z: number): number {
     if (y < 0) return B.BEDROCK;
     if (y >= WH) return B.AIR;
-    const cx = x >> 4;
-    const cz = z >> 4;
+    const cx = x >> CS_BITS;
+    const cz = z >> CS_BITS;
     if (cx < 0 || cz < 0 || cx >= WC || cz >= WC) return outsideBlock(y, B.WATER, B.STONE);
     const c = this.data[cx * WC + cz];
     if (!c) return B.BEDROCK; // not loaded yet: treat as solid so nobody falls through
-    return c[(((y << 4) | (z & 15)) << 4) | (x & 15)];
+    return c[(((y << CS_BITS) | (z & CS_MASK)) << CS_BITS) | (x & CS_MASK)];
   }
 
   isLoaded(x: number, z: number): boolean {
-    const cx = x >> 4;
-    const cz = z >> 4;
+    const cx = x >> CS_BITS;
+    const cz = z >> CS_BITS;
     if (cx < 0 || cz < 0 || cx >= WC || cz >= WC) return true;
     return this.data[cx * WC + cz] !== null;
   }
@@ -151,13 +152,13 @@ export class World {
    */
   setBlock(x: number, y: number, z: number, b: number): number {
     if (y < 0 || y >= WH || x < 0 || z < 0 || x >= WORLD_SIZE || z >= WORLD_SIZE) return -1;
-    const cx = x >> 4;
-    const cz = z >> 4;
+    const cx = x >> CS_BITS;
+    const cz = z >> CS_BITS;
     const c = this.data[cx * WC + cz];
     if (!c) return -1;
-    const lx = x & 15;
-    const lz = z & 15;
-    const li = (((y << 4) | lz) << 4) | lx;
+    const lx = x & CS_MASK;
+    const lz = z & CS_MASK;
+    const li = (((y << CS_BITS) | lz) << CS_BITS) | lx;
     const old = c[li];
     if (old === b) return old;
     c[li] = b;
@@ -170,8 +171,8 @@ export class World {
     m.set(li, b);
     this.pendingSet.push(x, y, z, b);
     this.markDirty(cx, cz);
-    const ex = lx === 0 ? -1 : lx === 15 ? 1 : 0;
-    const ez = lz === 0 ? -1 : lz === 15 ? 1 : 0;
+    const ex = lx === 0 ? -1 : lx === CS_MASK ? 1 : 0;
+    const ez = lz === 0 ? -1 : lz === CS_MASK ? 1 : 0;
     if (ex) this.markDirty(cx + ex, cz);
     if (ez) this.markDirty(cx, cz + ez);
     if (ex && ez) this.markDirty(cx + ex, cz + ez);
@@ -201,7 +202,7 @@ export class World {
     let ready = 0;
     let total = 0;
     for (const s of this.slots) {
-      const d = Math.hypot(x - (s.cx * CS + 8), z - (s.cz * CS + 8));
+      const d = Math.hypot(x - (s.cx * CS + CS / 2), z - (s.cz * CS + CS / 2));
       if (d > radius) continue;
       total++;
       if (s.hasData && s.applied > 0) ready++;
@@ -213,8 +214,8 @@ export class World {
     const view = this.viewBlocks;
     // 1. distances + generation requests
     for (const s of this.slots) {
-      s.dist = Math.hypot(px - (s.cx * CS + 8), pz - (s.cz * CS + 8));
-      if (!s.genSent && s.dist < view + 48) this.requestGen(s);
+      s.dist = Math.hypot(px - (s.cx * CS + CS / 2), pz - (s.cz * CS + CS / 2));
+      if (!s.genSent && s.dist < view + CS * 3) this.requestGen(s);
     }
     this.flushEdits();
     // 2. dispatch mesh jobs: priority (edited) chunks first, then nearest first
@@ -230,7 +231,7 @@ export class World {
       for (let i = 0; i < nW; i++) free += Math.max(0, 2 - this.workerLoad[i]);
       if (free <= 0) break;
       for (const s of this.slots) {
-        if (s.inflight >= 0 || s.ver <= s.applied || s.dist > view + 8) continue;
+        if (s.inflight >= 0 || s.ver <= s.applied || s.dist > view + CS / 2) continue;
         if (!best || s.dist < best.dist) {
           if (this.neighboursSent(s)) best = s;
         }
@@ -246,10 +247,10 @@ export class World {
     }
     // 4. visibility + unloading of far meshes
     for (const s of this.slots) {
-      const vis = s.dist < view + 12;
+      const vis = s.dist < view + CS;
       if (s.opaque) s.opaque.visible = vis;
       if (s.trans) s.trans.visible = vis;
-      if (!vis && s.dist > view + 40 && (s.opaque || s.trans)) {
+      if (!vis && s.dist > view + CS * 2.5 && (s.opaque || s.trans)) {
         this.disposeMeshes(s);
         s.applied = 0;
         s.ver = Math.max(s.ver, 1);
@@ -328,8 +329,9 @@ export class World {
     g.setIndex(new THREE.BufferAttribute(buf.idx, 1));
     const cy = (minY + maxY) / 2;
     const hy = (maxY - minY) / 2;
-    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(8, cy, 8), Math.sqrt(128 + hy * hy) + 0.5);
-    g.boundingBox = new THREE.Box3(new THREE.Vector3(0, minY, 0), new THREE.Vector3(16, maxY, 16));
+    const h = CS / 2;
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(h, cy, h), Math.sqrt(2 * h * h + hy * hy) + 0.5);
+    g.boundingBox = new THREE.Box3(new THREE.Vector3(0, minY, 0), new THREE.Vector3(CS, maxY, CS));
     if (mesh) {
       mesh.geometry.dispose();
       mesh.geometry = g;
@@ -361,7 +363,7 @@ export class World {
     for (const s of this.slots) {
       if (s.opaque || s.trans) chunks++;
       if ((s.opaque && s.opaque.visible) || (s.trans && s.trans.visible)) visible++;
-      if (s.ver > s.applied && s.dist < this.viewBlocks + 8) queued++;
+      if (s.ver > s.applied && s.dist < this.viewBlocks + CS / 2) queued++;
     }
     return { chunks, visible, queued };
   }

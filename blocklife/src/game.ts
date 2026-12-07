@@ -8,7 +8,7 @@ import { Player, EYE } from './engine/player';
 import { newHit, raycast } from './engine/raycast';
 import { World } from './world/world';
 import { B, BLOCKS } from './world/blocks';
-import { WH } from './world/constants';
+import { CS, WH } from './world/constants';
 import { createGenerator } from './gen';
 import type { WorldMode } from './gen/types';
 import { Hud, type HotbarItem } from './ui/hud';
@@ -60,7 +60,9 @@ export class Game {
   private hotbarDirty = true;
   private repeatT = 0;
   private repeating: 'build' | 'break' | null = null;
-  private spawn = { x: 128, y: 30, z: 128, yaw: 0 };
+  private spawn = { x: 256, y: 60, z: 256, yaw: 0 };
+  /** Reach in blocks (6 m; Long Arms extends it). */
+  reach = 12;
   private placedSpawn = false;
   // perf
   private fpsFrames = 0;
@@ -79,7 +81,7 @@ export class Game {
     THREE.ColorManagement.enabled = false;
     this.profile = qualityProfile(this.settings.quality);
     this.createRenderer();
-    this.camera = new THREE.PerspectiveCamera(72, 1, 0.1, 1000);
+    this.camera = new THREE.PerspectiveCamera(72, 1, 0.1, 2000);
     this.camera.rotation.order = 'YXZ';
     this.scene.add(this.sky.group);
     this.sky.setTime(this.hours);
@@ -153,9 +155,9 @@ export class Game {
     this.world?.setMaterials(this.mats);
     old.opaque.dispose();
     old.trans.dispose();
-    const view = this.profile.viewChunks * 16;
+    const view = this.profile.viewChunks * CS;
     this.world?.setViewDistance(view);
-    globals.uFogFar.value = view - 6;
+    globals.uFogFar.value = view - 12;
     globals.uFogNear.value = view * 0.5;
   }
 
@@ -186,7 +188,7 @@ export class Game {
     const gen = createGenerator(cfg.seed, cfg.mode);
     this.spawn = gen.spawn();
     this.world = new World(cfg.seed, cfg.mode, this.mats);
-    this.world.setViewDistance(this.profile.viewChunks * 16);
+    this.world.setViewDistance(this.profile.viewChunks * CS);
     this.scene.add(this.world.group);
     this.player.setPos(this.spawn.x, this.spawn.y + 0.01, this.spawn.z);
     this.player.yaw = this.spawn.yaw;
@@ -311,7 +313,7 @@ export class Game {
 
     if (this.state === 'loading' && w) {
       w.update(this.spawn.x, this.spawn.z, 64);
-      const r = w.readiness(this.spawn.x, this.spawn.z, Math.min(56, this.profile.viewChunks * 16));
+      const r = w.readiness(this.spawn.x, this.spawn.z, Math.min(112, this.profile.viewChunks * CS));
       this.loading.set(r.total ? r.ready / r.total : 0, `Building your world… ${r.ready}/${r.total}`);
       if (!this.placedSpawn && w.isLoaded(Math.floor(this.spawn.x), Math.floor(this.spawn.z))) {
         this.placeAtSurface(this.spawn.x, this.spawn.z);
@@ -424,7 +426,7 @@ export class Game {
     const dy = Math.sin(p.pitch);
     const dz = -Math.cos(p.yaw) * cp;
     const c = this.camera.position;
-    raycast(this.probe, c.x, c.y, c.z, dx, dy, dz, 6, this.hit);
+    raycast(this.probe, c.x, c.y, c.z, dx, dy, dz, this.reach, this.hit);
     this.highlight.visible = this.hit.hit;
     if (this.hit.hit) this.highlight.position.set(this.hit.x + 0.5, this.hit.y + 0.5, this.hit.z + 0.5);
   }
