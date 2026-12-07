@@ -1,0 +1,29 @@
+{
+  "name": "blocklife",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "BlockLife - a voxel building + life sim sandbox for the browser",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "smoke": "node scripts/smoke.mjs",
+    "build:live": "tsc --noEmit && vite build --outDir play --emptyOutDir"
+  },
+  "dependencies": {
+    "@fontsource/fredoka": "^5.3.1",
+    "idb-keyval": "^6.3.0",
+    "nipplejs": "^1.0.4",
+    "simplex-noise": "^4.0.3",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "typescript": "5.6",
+    "vite": "5.4",
+    "vitest": "2.1"
+  }
+}
