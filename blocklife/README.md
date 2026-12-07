@@ -16,7 +16,7 @@ npm run build && npm run smoke              # headless Chromium: load, walk, bui
 npm run build && MOBILE=1 npm run smoke     # same, emulating a phone in landscape
 ```
 
-URL options for development: `?seed=some-seed` and `?mode=plot|city`.
+URL options for development: `?seed=some-seed` and `?mode=plot|city` (city is the default until the main menu lands in phase 4).
 
 ## Controls
 

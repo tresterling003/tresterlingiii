@@ -37,7 +37,7 @@ if (!hasWebGL2()) {
   void game.start({
     id: 'dev',
     name: 'My Plot',
-    mode: (params.get('mode') as 'plot' | 'city') || 'plot',
+    mode: (params.get('mode') as 'plot' | 'city') || 'city',
     seed: params.get('seed') || 'maple-12345',
     creative: true,
   });
