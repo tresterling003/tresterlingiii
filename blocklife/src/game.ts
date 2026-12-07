@@ -1,11 +1,11 @@
-// Game: owns the renderer, the loop, the world, the player and the HUD.
+// Game: owns the renderer, the loop, the world, the player, the town and the HUD.
 import * as THREE from 'three';
 import { globals, makeVoxelMaterials } from './engine/materials';
 import { Sky } from './engine/sky';
 import { Input, type Action } from './engine/input';
 import { TouchControls } from './engine/touch';
 import { Player, EYE } from './engine/player';
-import { newHit, raycast } from './engine/raycast';
+import { PROP_BASE, newHit, raycast } from './engine/raycast';
 import { Builder } from './build/builder';
 import { KITS } from './build/kits';
 import {
@@ -17,20 +17,30 @@ import {
   itemPrice,
   itemTier,
   kitItem,
+  propItem,
   sameItem,
   type Item,
 } from './build/items';
 import { Economy } from './sim/economy';
+import { PropManager, type PropInst } from './sim/propmgr';
+import { PROPS, PROP_BY_ID, type Activity, type PropDef } from './sim/props';
+import { GRID_BASE, LEVELS, Town, type DayReport } from './sim/town';
+import type { Unit } from './sim/buildings';
+import { People } from './sim/people';
+import { NEED_NAMES, PlayerNeeds } from './sim/needs';
 import { Catalog, MatPopover, type CatEntry, type CatTab, type MatEntry, type TierInfo } from './ui/catalog';
 import { Thumbs } from './ui/thumbs';
-import { World } from './world/world';
+import { ReportCard, TownPanel, face, type TownTab, type TownView } from './ui/townpanel';
+import { World, cellKey } from './world/world';
 import { B, BLOCKS } from './world/blocks';
 import { CS, WH } from './world/constants';
 import { createGenerator } from './gen';
+import { G, cityLayout } from './gen/city';
+import { seedToInt } from './gen/rng';
 import type { WorldMode } from './gen/types';
 import { Hud, type HotbarItem } from './ui/hud';
 import { blockIcon } from './ui/icons';
-import { LoadingScreen, PauseMenu } from './ui/overlays';
+import { LoadingScreen, PauseMenu, escapeHtml } from './ui/overlays';
 import { isTouch, loadSettings, qualityProfile, saveSettings, type Settings } from './save/settings';
 
 export interface WorldConfig {
@@ -44,8 +54,24 @@ export interface WorldConfig {
 const STEP = 1 / 60;
 const REPEAT_FIRST = 0.32;
 const REPEAT_NEXT = 0.2;
+/** In-game hours per real second: a 24 h day takes 8 minutes. */
+const HOURS_PER_SEC = 24 / 480;
+const START_HOUR = 8;
 
-const START_MONEY = { city: 500, plot: 300 } as const;
+const START_MONEY = { city: 500, plot: 450 } as const;
+/** Your own bed, fridge and desk are free (one of each). */
+const FREEBIES = new Set(['bed', 'fridge', 'desk']);
+
+const UNIT_ICON: Record<Unit['type'], string> = { home: '🏠', shop: '🛒', office: '💼', cafe: '☕', arcade: '🕹️', room: '📦' };
+const UNIT_NAME: Record<Unit['type'], string> = { home: 'Home', shop: 'Shop', office: 'Office', cafe: 'Café', arcade: 'Arcade', room: 'Room' };
+const NEED_HINT = ['Sleep in a bed', 'Eat at a fridge or stove', 'Relax on a sofa, TV or bench', 'Use a shower or toilet'];
+
+interface Doing {
+  prop: number;
+  def: PropDef;
+  use: Activity;
+  t: number;
+}
 
 export class Game {
   readonly app: HTMLElement;
@@ -64,14 +90,20 @@ export class Game {
   readonly pause: PauseMenu;
   cfg: WorldConfig | null = null;
   econ = new Economy(0, true);
+  readonly props = new PropManager();
+  readonly town: Town;
+  readonly people = new People();
+  readonly needs = new PlayerNeeds();
   readonly builder: Builder;
   readonly thumbs = new Thumbs();
   readonly catalog: Catalog;
   readonly matPop: MatPopover;
+  readonly townPanel: TownPanel;
+  readonly report: ReportCard;
   /** Material new kits are built from. */
   kitMat: number = B.PLASTER;
   /** Which panel has the input (the world only gets look/move with 'none'). */
-  ui: 'none' | 'catalog' | 'mat' = 'none';
+  ui: 'none' | 'catalog' | 'mat' | 'town' | 'report' = 'none';
   private lastToast = '';
   private lastToastT = 0;
 
@@ -79,8 +111,17 @@ export class Game {
   private lastT = 0;
   private acc = 0;
   time = 0;
-  hours = 9;
+  /** Game clock in hours since midnight of day 1. */
+  absHours = START_HOUR;
+  hours = START_HOUR;
   day = 1;
+  doing: Doing | null = null;
+  private pendingReports: DayReport[] = [];
+  private needWarned = [false, false, false, false];
+  private ownedTypes = new Set<string>();
+  private ownedVersion = -1;
+  private goalsKey = '';
+  private panelVersion = -1;
   readonly hit = newHit();
   private highlight: THREE.LineSegments;
   hotbar: Item[] = [];
@@ -89,7 +130,7 @@ export class Game {
   private repeatT = 0;
   private repeating: 'build' | 'break' | null = null;
   private spawn = { x: 256, y: 60, z: 256, yaw: 0 };
-  /** Reach in blocks (6 m; Long Arms extends it). */
+  /** Reach in blocks (6 m). */
   reach = 12;
   private placedSpawn = false;
   // perf
@@ -113,6 +154,8 @@ export class Game {
     this.camera.rotation.order = 'YXZ';
     this.scene.add(this.sky.group);
     this.sky.setTime(this.hours);
+    this.scene.add(this.props.group);
+    this.scene.add(this.people.group);
 
     const hlGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(1.004, 1.004, 1.004));
     this.highlight = new THREE.LineSegments(hlGeo, new THREE.LineBasicMaterial({ color: 0x1b2438, transparent: true, opacity: 0.55 }));
@@ -131,7 +174,26 @@ export class Game {
     this.hud.onSlot = (i) => this.selectSlot(i);
     this.hud.onButton = (b) => this.action(b as Action);
     this.hud.onMatChip = () => this.openMat();
-    this.builder = new Builder(this.player, this.econ);
+
+    this.town = new Town({
+      world: { getBlock: (x, y, z) => this.world?.getBlock(x, y, z) ?? B.AIR },
+      props: this.props,
+      econ: () => this.econ,
+      toast: (m, k) => this.say(m, k),
+    });
+    this.town.onReport = (r) => {
+      this.pendingReports.push(r);
+    };
+    this.town.onLevel = () => {
+      this.syncTier();
+      this.hotbarDirty = true;
+      this.catalog.refresh();
+    };
+
+    this.builder = new Builder(this.player, this.econ, this.props);
+    this.builder.priceOf = (it) => (this.isFreebie(it) ? 0 : itemPrice(it));
+    this.builder.onPropPlaced = (p) => this.claimFreebie(p);
+    this.builder.onChange = () => this.town.markDirty();
     this.scene.add(this.builder.ghost.mesh);
     this.catalog = new Catalog(app, {
       entries: (tab) => this.catalogEntries(tab),
@@ -139,7 +201,6 @@ export class Game {
       kitMat: () => this.kitMat,
       setKitMat: (m) => this.setKitMat(m),
       tierInfo: () => this.tierInfo(),
-      unlockNext: () => this.unlockNext(),
       pick: (it) => this.pickItem(it),
       close: () => this.closeUi(),
     });
@@ -149,6 +210,10 @@ export class Game {
       this.closeUi();
     };
     this.matPop.onClose = () => this.closeUi();
+    this.townPanel = new TownPanel(app, () => this.townView());
+    this.townPanel.onClose = () => this.closeUi();
+    this.report = new ReportCard(app);
+    this.report.onClose = () => this.closeUi();
     this.thumbs.onReady = () => {
       this.hotbarDirty = true;
       this.catalog.refresh();
@@ -167,7 +232,7 @@ export class Game {
     });
     this.resize();
     this.applyQuality();
-    this.defaultHotbar();
+    this.defaultHotbar('city');
     requestAnimationFrame(this.frame);
   }
 
@@ -219,9 +284,34 @@ export class Game {
     this.renderedWhilePaused = false;
   }
 
-  private defaultHotbar(): void {
-    const kits = ['wall', 'window', 'door', 'floor', 'flatroof', 'stairs', 'tree'];
-    this.hotbar = [...kits.map((k) => kitItem(k, this.kitMat)), blockItem(B.PLASTER), blockItem(B.GLASS)];
+  private defaultHotbar(mode: WorldMode): void {
+    if (mode === 'plot') {
+      // a fresh plot: a room to live in and your free starter furniture
+      this.hotbar = [
+        kitItem('room', this.kitMat),
+        propItem('bed'),
+        propItem('fridge'),
+        propItem('desk'),
+        kitItem('wall', this.kitMat),
+        kitItem('door', this.kitMat),
+        kitItem('window', this.kitMat),
+        kitItem('floor', this.kitMat),
+        propItem('solar'),
+      ];
+    } else {
+      // the city has empty buildings: furniture first
+      this.hotbar = [
+        propItem('bed'),
+        propItem('toilet'),
+        propItem('fridge'),
+        propItem('desk'),
+        propItem('solar'),
+        kitItem('wall', this.kitMat),
+        kitItem('door', this.kitMat),
+        kitItem('room', this.kitMat),
+        blockItem(B.PLASTER),
+      ];
+    }
     this.sel = 0;
     this.hotbarDirty = true;
   }
@@ -241,24 +331,60 @@ export class Game {
     this.closeUi();
     this.econ = new Economy(START_MONEY[cfg.mode], cfg.creative);
     this.kitMat = B.PLASTER;
-    this.defaultHotbar();
+    this.defaultHotbar(cfg.mode);
     const gen = createGenerator(cfg.seed, cfg.mode);
     this.spawn = gen.spawn();
     this.world = new World(cfg.seed, cfg.mode, this.mats);
     this.world.setViewDistance(this.profile.viewChunks * CS);
     this.scene.add(this.world.group);
+    this.props.setWorld(this.world);
     this.builder.setWorld(this.world, this.econ);
+    this.absHours = START_HOUR;
+    this.doing = null;
+    this.pendingReports = [];
+    this.needWarned = [false, false, false, false];
+    this.town.reset(cfg.mode, seedToInt(cfg.seed), START_HOUR);
+    this.people.reset();
+    this.needs.reset();
+    this.syncTier();
     this.player.setPos(this.spawn.x, this.spawn.y + 0.01, this.spawn.z);
     this.player.yaw = this.spawn.yaw;
     this.player.pitch = -0.12;
     this.player.flying = false;
     this.player.frozen = true;
     this.placedSpawn = false;
+    this.furnished = cfg.mode !== 'city';
     this.loadStart = performance.now();
   }
 
   loadStart = 0;
   loadMs = 0;
+  private furnished = true;
+
+  /** The city's starter house comes with your furniture in it. */
+  private furnishStarterHome(): void {
+    const w = this.world!;
+    const [x0, z0, x1, z1] = cityLayout(seedToInt(this.cfg!.seed)).home.interior;
+    const y = G + 1;
+    // [type, x, z, facing]; the door is in the middle of the north wall (z0 - 1)
+    const plan: [string, number, number, number][] = [
+      ['bed', x0 + 1, z1 - 4, 2],
+      ['lamp', x0 + 4, z1, 2],
+      ['fridge', x1 - 1, z1 - 1, 2],
+      ['desk', x1 - 1, z0 + 5, 3],
+      ['toilet', x0, z0 + 1, 1],
+      ['sofa', x0, z0 + 5, 1],
+      ['plant', x1, z0, 0],
+    ];
+    for (const [type, x, z, f] of plan) {
+      const def = PROP_BY_ID.get(type)!;
+      if (this.props.check(def, x, y, z, f, () => false)) continue;
+      // the floor must really be at y (the generator owns the house)
+      if (!w.isSolid(x, y - 1, z)) continue;
+      this.props.add({ id: this.props.nextId, type, x, y, z, f, paid: 0, owner: 'you' });
+    }
+    this.town.markDirty();
+  }
 
   private finishLoading(): void {
     this.state = 'playing';
@@ -268,12 +394,14 @@ export class Game {
     this.touch?.setVisible(true);
     this.player.frozen = false;
     this.hotbarDirty = true;
+    this.lastT = performance.now();
+    const city = this.cfg?.mode === 'city';
     if (!isTouch) {
-      this.hud.toast('Click to look around · WASD to move · Left click build · Right click break', '', 4200);
-      this.hud.toast('B opens the catalog · R turns kits · Ctrl+Z undoes', '', 4200);
+      this.hud.toast('Click to look around · WASD to move · E uses things · T opens your town', '', 4600);
+      this.hud.toast(city ? 'This is your house. Follow the goals on the left!' : 'Build a room, then put your free bed, fridge and desk in it', '', 4600);
     } else {
-      this.hud.toast('Left thumb moves · drag right side to look', '', 3600);
-      this.hud.toast('Tap the grid button for the build catalog', '', 3600);
+      this.hud.toast('Left thumb moves · drag right side to look', '', 3800);
+      this.hud.toast(city ? 'This is your house. Follow the goals on the left!' : 'Build a room, then put your free bed, fridge and desk in it', '', 4600);
     }
   }
 
@@ -288,15 +416,16 @@ export class Game {
       this.state = 'playing';
       this.pause.hide();
       this.lastT = performance.now();
-      if (!isTouch) this.input.requestLock();
+      if (!isTouch && this.ui === 'none') this.input.requestLock();
     }
   }
 
   // ---------- actions ----------
 
   private action(a: Action): void {
-    if (this.ui !== 'none' && (a === 'pause' || a === 'catalog')) {
-      this.closeUi();
+    if (this.ui !== 'none' && (a === 'pause' || a === 'catalog' || a === 'town')) {
+      // the morning report needs its button; Esc / B / T close the other panels
+      if (this.ui !== 'report' || a === 'pause') this.closeUi();
       return;
     }
     if (a === 'pause') {
@@ -319,18 +448,21 @@ export class Game {
         break;
       case 'build':
         this.doBuild();
-        // kits place once per press; blocks repeat while held
+        // kits and furniture place once per press; blocks repeat while held
         this.repeating = this.hotbar[this.sel]?.kind === 'block' ? 'build' : null;
         this.repeatT = REPEAT_FIRST;
         break;
       case 'break':
         this.doBreak();
-        this.repeating = 'break';
+        this.repeating = this.hit.id >= PROP_BASE ? null : 'break';
         this.repeatT = REPEAT_FIRST;
+        break;
+      case 'use':
+        this.doUse();
         break;
       case 'fly':
         if (!this.econ.creative && !this.player.flying) {
-          this.say('Flying is a Creative mode power (the Jetpack upgrade comes later)', 'bad');
+          this.say('Flying is a Creative mode power (Pause → Creative mode)', 'bad');
           break;
         }
         this.player.flying = !this.player.flying;
@@ -343,15 +475,14 @@ export class Game {
       case 'catalog':
         this.openCatalog();
         break;
+      case 'town':
+        this.openTown();
+        break;
       case 'undo':
         this.undo();
         break;
       case 'redo':
         this.redo();
-        break;
-      case 'upgrades':
-        this.say('Upgrades open with the life sim. Tiers unlock in the catalog.', '');
-        this.openCatalog();
         break;
       default:
         break;
@@ -375,13 +506,18 @@ export class Game {
       if (r.reason) this.say(r.reason, 'bad');
       return false;
     }
-    if (item.kind === 'kit') this.say(r.cost > 0 && !this.econ.creative ? `${r.label} · −${fmtMoney(r.cost)}` : r.label, 'good');
+    if (item.kind === 'kit' || item.kind === 'prop') {
+      const paid = r.cost > 0 && !this.econ.creative;
+      this.say(paid ? `${r.label} · −${fmtMoney(r.cost)}` : item.kind === 'prop' && r.cost === 0 ? `${r.label} · free!` : r.label, 'good');
+    }
     return true;
   }
 
   doBreak(): boolean {
     const r = this.builder.breakBlock(this.hit);
     if (!r.ok && r.reason) this.say(r.reason, 'bad');
+    else if (r.ok && r.cost < 0) this.say(`Picked up ${r.label} · +${fmtMoney(-r.cost)}`);
+    else if (r.ok && this.hit.id >= PROP_BASE) this.say(`Picked up ${r.label}`);
     return r.ok;
   }
 
@@ -414,48 +550,174 @@ export class Game {
     this.catalog.refresh();
   }
 
-  // ---------- catalog / material picker ----------
+  private syncTier(): void {
+    this.econ.tier = Math.min(TIER_NAMES.length - 1, this.town.levelReached - 1);
+  }
 
-  openCatalog(tab?: CatTab): void {
-    if (this.state !== 'playing') return;
-    this.matPop.hide();
-    this.ui = 'catalog';
+  // ---------- your own furniture ----------
+
+  private refreshOwned(): void {
+    if (this.ownedVersion === this.props.version) return;
+    this.ownedVersion = this.props.version;
+    this.ownedTypes.clear();
+    for (const p of this.props.list.values()) if (p.owner === 'you') this.ownedTypes.add(p.type);
+  }
+
+  private isFreebie(it: Item): boolean {
+    if (!it || it.kind !== 'prop' || !FREEBIES.has(it.id)) return false;
+    this.refreshOwned();
+    return !this.ownedTypes.has(it.id);
+  }
+
+  private claimFreebie(p: PropInst): void {
+    if (!FREEBIES.has(p.type) || p.paid !== 0) return;
+    this.refreshOwned();
+    if (this.ownedTypes.has(p.type)) return;
+    p.owner = 'you';
+    this.ownedTypes.add(p.type);
+    this.town.markDirty();
+    this.catalog.refresh();
+  }
+
+  // ---------- using things ----------
+
+  private doUse(): void {
+    if (this.doing) {
+      this.stopDoing('Stopped');
+      return;
+    }
+    if (!this.hit.hit || this.hit.id < PROP_BASE) {
+      this.say('Aim at furniture to use it');
+      return;
+    }
+    const inst = this.props.list.get(this.hit.id - PROP_BASE);
+    if (!inst) return;
+    const def = PROP_BY_ID.get(inst.type)!;
+    const use = def.use;
+    if (!use) {
+      this.say(`${def.name}: ${def.desc}`);
+      return;
+    }
+    if ((use.money ?? 0) < 0 && !this.econ.canAfford(-use.money!)) {
+      this.say(`You need ${fmtMoney(-use.money!)} for that`, 'bad');
+      return;
+    }
+    if ((def.power ?? 0) < 0 && inst.owner !== 'you' && this.town.outage) {
+      this.say('No power! Build a solar panel or generator', 'bad');
+      return;
+    }
+    if (def.role === 'desk' && !this.econ.creative && this.needs.v[0] < 4) {
+      this.say('Too tired to work. Sleep first!', 'bad');
+      return;
+    }
+    this.doing = { prop: inst.id, def, use, t: 0 };
+    this.repeating = null;
+  }
+
+  private stopDoing(msg?: string): void {
+    this.doing = null;
+    this.hud.setProgress(null);
+    if (msg) this.say(msg);
+  }
+
+  private updateDoing(dt: number, moving: boolean): void {
+    const d = this.doing;
+    if (!d) return;
+    if (moving) return this.stopDoing('Stopped');
+    if (!this.props.list.has(d.prop)) return this.stopDoing();
+    if (this.ui !== 'none') return;
+    d.t += dt;
+    this.hud.setProgress(`${d.use.label}…`, Math.min(1, d.t / d.use.secs));
+    if (d.t < d.use.secs) return;
+    this.doing = null;
+    this.hud.setProgress(null);
+    if (d.use.needs) this.needs.apply(d.use.needs);
+    const m = d.use.money ?? 0;
+    if (m > 0) {
+      const earned = Math.round(m * (this.econ.creative ? 1 : this.needs.payMul));
+      this.econ.add(earned);
+      this.town.addWork(earned);
+      this.say(earned < m ? `+${fmtMoney(earned)} (half pay: you're worn out)` : `+${fmtMoney(earned)}`, earned < m ? '' : 'good');
+    } else if (m < 0) {
+      if (!this.econ.add(m)) this.say('Not enough money', 'bad');
+      else this.say(`${d.use.label.replace(/ \(.*\)$/, '')} ✓ · −${fmtMoney(-m)}`, 'good');
+    } else this.say(`${d.use.label} ✓`, 'good');
+    for (let i = 0; i < 4; i++) if (this.needs.v[i] > 35) this.needWarned[i] = false;
+  }
+
+  // ---------- panels ----------
+
+  private takeInput(): void {
     this.repeating = null;
     this.input.exitLock();
     this.touch?.reset();
+  }
+
+  openCatalog(tab?: CatTab): void {
+    if (this.state !== 'playing' || this.ui === 'report') return;
+    this.matPop.hide();
+    this.townPanel.hide();
+    this.ui = 'catalog';
+    this.takeInput();
     const it = this.hotbar[this.sel];
-    if (!tab && it && it.kind === 'block' && this.catalog.tab === 'kits' && !this.catalog.visible) tab = 'blocks';
+    if (!tab && !this.catalog.visible && it) {
+      const want: CatTab =
+        it.kind === 'block' ? 'blocks' : it.kind === 'prop' ? PROP_BY_ID.get(it.id)!.tab : it.kind === 'kit' ? 'kits' : this.catalog.tab;
+      if (this.catalog.tab !== want && (this.catalog.tab === 'kits' || this.catalog.tab === 'blocks' || it.kind === 'prop')) tab = want;
+    }
     this.catalog.open(tab);
+  }
+
+  openTown(tab?: TownTab): void {
+    if (this.state !== 'playing' || this.ui === 'report') return;
+    this.catalog.hide();
+    this.matPop.hide();
+    this.ui = 'town';
+    this.takeInput();
+    this.panelVersion = this.town.version;
+    this.townPanel.open(tab);
   }
 
   private openMat(): void {
     const it = this.hotbar[this.sel];
-    if (this.state !== 'playing' || !it || it.kind !== 'kit') return;
+    if (this.state !== 'playing' || !it || it.kind !== 'kit' || this.ui === 'report') return;
     this.catalog.hide();
+    this.townPanel.hide();
     this.ui = 'mat';
-    this.input.exitLock();
-    this.touch?.reset();
+    this.takeInput();
     this.matPop.show(this.materialEntries(), it.mat);
+  }
+
+  private showReport(r: DayReport): void {
+    this.catalog.hide();
+    this.matPop.hide();
+    this.townPanel.hide();
+    this.ui = 'report';
+    this.takeInput();
+    this.report.show(r, this.econ.creative ? 'Creative' : fmtMoney(this.econ.money), this.town.population, this.town.avgHappy);
   }
 
   closeUi(): void {
     const was = this.ui;
     this.catalog.hide();
     this.matPop.hide();
+    this.townPanel.hide();
+    this.report.hide();
     this.ui = 'none';
-    if (was !== 'none' && this.state === 'playing' && !isTouch) this.input.requestLock();
+    if (was !== 'none' && this.state === 'playing' && !isTouch && !this.pendingReports.length) this.input.requestLock();
   }
 
   private catalogEntries(tab: CatTab): CatEntry[] {
     const cur = this.hotbar[this.sel];
     const out: CatEntry[] = [];
-    const add = (item: Item, desc: string, icon: string) => {
+    const add = (item: Item, name: string, desc: string, icon: string) => {
       const tier = itemTier(item);
+      const free = this.isFreebie(item);
       out.push({
         item,
-        name: item?.kind === 'kit' ? KITS.find((k) => k.id === item.id)!.name : itemName(item),
+        name,
         desc,
-        price: fmtMoney(itemPrice(item)),
+        price: free ? 'Free' : fmtMoney(itemPrice(item)),
         tierName: TIER_NAMES[tier],
         locked: !this.econ.unlocked(tier),
         icon,
@@ -463,12 +725,16 @@ export class Game {
       });
     };
     if (tab === 'kits') {
-      for (const k of KITS) {
-        const it = kitItem(k.id, this.kitMat);
-        add(it, k.desc, this.thumbs.get(k.id, this.kitMat) ?? '');
-      }
+      for (const k of KITS) add(kitItem(k.id, this.kitMat), k.name, k.desc, this.thumbs.get(k.id, this.kitMat) ?? '');
     } else if (tab === 'blocks') {
-      for (const d of BLOCKS) if (d && !d.hidden) add(blockItem(d.id), d.name, blockIcon(d.id, 96));
+      for (const d of BLOCKS) if (d && !d.hidden) add(blockItem(d.id), d.name, d.name, blockIcon(d.id, 96));
+    } else {
+      for (const d of PROPS) {
+        if (d.tab !== tab) continue;
+        const bits: string[] = [d.desc];
+        if (d.power) bits.push(d.power > 0 ? `makes ${d.power} ⚡` : `uses ${-d.power} ⚡`);
+        add(propItem(d.id), d.name, bits.join(' · '), this.thumbs.getProp(d.id) ?? '');
+      }
     }
     return out;
   }
@@ -485,7 +751,7 @@ export class Game {
 
   private setKitMat(m: number): void {
     if (!this.econ.unlocked(BLOCKS[m].tier)) {
-      this.say(`${BLOCKS[m].name} unlocks with the ${TIER_NAMES[BLOCKS[m].tier]} tier`, 'bad');
+      this.say(`${BLOCKS[m].name} unlocks when your town is a ${TIER_NAMES[BLOCKS[m].tier]}`, 'bad');
       return;
     }
     this.kitMat = m;
@@ -495,23 +761,23 @@ export class Game {
   }
 
   private tierInfo(): TierInfo {
-    const n = this.econ.nextTier;
+    const next = this.econ.tier + 1 < TIER_NAMES.length ? { name: TIER_NAMES[this.econ.tier + 1], pop: LEVELS[this.econ.tier + 1].pop } : null;
     return {
       current: TIER_NAMES[this.econ.tier],
-      next: n ? { name: n.name, cost: fmtMoney(n.cost) } : null,
+      next,
+      pop: this.town.population,
       money: fmtMoney(this.econ.money),
       creative: this.econ.creative,
-      afford: !!n && this.econ.money >= n.cost,
     };
   }
 
-  private unlockNext(): void {
-    const n = this.econ.nextTier;
-    if (!n) return;
-    if (this.econ.unlockNext()) {
-      this.say(`${n.name} tier unlocked!`, 'good');
-      this.hotbarDirty = true;
-    } else this.say(`You need ${fmtMoney(n.cost - this.econ.money)} more`, 'bad');
+  /** A few names of what a tier unlocks (for the Town panel). */
+  private unlocksOf(tier: number): string {
+    const names = [...PROPS.filter((p) => p.tier === tier).map((p) => p.name), ...KITS.filter((k) => k.tier === tier).map((k) => k.name)];
+    const mats = MATERIALS.filter((m) => BLOCKS[m].tier === tier).length;
+    if (mats) names.push(`${mats} new material${mats > 1 ? 's' : ''}`);
+    if (!names.length) return 'a big bonus';
+    return names.length > 4 ? `${names.slice(0, 4).join(', ')} and more` : names.join(', ');
   }
 
   private pickItem(item: Item): void {
@@ -525,6 +791,107 @@ export class Game {
     this.hotbarDirty = true;
     this.closeUi();
     this.hud.flashSlotName(itemName(item));
+  }
+
+  // ---------- town view ----------
+
+  private dueText(due: number | null): string | null {
+    if (due === null) return null;
+    const left = due - this.absHours;
+    if (left <= 0) return 'now';
+    return left >= 24 ? `${Math.floor(left / 24)}d ${Math.floor(left % 24)}h` : `${Math.ceil(left)}h`;
+  }
+
+  private unitTitle(u: Unit): string {
+    return `${UNIT_NAME[u.type]}${u.mine ? ' (yours)' : ''}`;
+  }
+
+  private townView(): TownView {
+    const t = this.town;
+    const lvl = t.level;
+    const nx = t.nextLevel;
+    const units = t.units.filter((u) => u.props.length);
+    const living = new Map<number, number>();
+    for (const r of t.residents) {
+      const h = t.homeOf(r);
+      if (h) living.set(h.id, (living.get(h.id) ?? 0) + 1);
+    }
+    const working = new Map<number, number>();
+    for (const r of t.residents) {
+      const j = t.jobOf(r);
+      if (j) working.set(j.id, (working.get(j.id) ?? 0) + 1);
+    }
+    const fc = t.dailyForecast;
+    return {
+      levelName: LEVELS[lvl - 1].name,
+      pop: t.population,
+      next: nx ? { ...nx, unlocks: this.unlocksOf(lvl) } : null,
+      happy: t.avgHappy,
+      money: fmtMoney(this.econ.money),
+      forecast: `${fc < 0 ? '−' : '+'}${fmtMoney(Math.abs(fc))}`,
+      creative: this.econ.creative,
+      goals: t.goals.map((g) => ({ text: g.text, reward: g.reward, due: this.dueText(g.due), story: !!g.story })),
+      demand: t.demand,
+      power: { made: t.made, used: t.used, nightShort: t.nightShort, outage: t.outage, base: GRID_BASE },
+      residents: t.residents.map((r) => {
+        const h = t.homeOf(r);
+        const j = t.jobOf(r);
+        return {
+          name: r.name,
+          happy: r.happy,
+          home: h ? (h.valid ? 'Has a home' : 'Home is broken') : 'No home',
+          job: j ? `works at the ${UNIT_NAME[j.type].toLowerCase()}` : 'no job',
+          note: r.note,
+          shirt: r.shirt,
+        };
+      }),
+      units: units.map((u) => {
+        let detail = '';
+        if (u.type === 'home') {
+          detail = u.mine
+            ? `Your home · comfort ${u.quality}/10`
+            : `${living.get(u.id) ?? 0}/${u.beds} beds taken · comfort ${u.quality}/10`;
+        } else if (u.type === 'room') detail = `${u.props.length} item${u.props.length > 1 ? 's' : ''} · not a building type yet`;
+        else detail = `${working.get(u.id) ?? 0}/${u.jobs} jobs filled`;
+        return {
+          icon: UNIT_ICON[u.type],
+          title: this.unitTitle(u),
+          detail,
+          ok: u.valid,
+          missing: u.missing.join(', '),
+        };
+      }),
+    };
+  }
+
+  private goalsHtml(): string | null {
+    const t = this.town;
+    const max = isTouch ? 2 : 3;
+    const rows = t.goals.slice(0, max).map((g) => {
+      const due = this.dueText(g.due);
+      const soon = g.due !== null && g.due - this.absHours < 12;
+      return `<div class="g${g.story ? '' : ' req'}"><span class="i">${g.story ? '★' : '!'}</span><span>${escapeHtml(g.text)}</span><span class="d${
+        soon ? ' soon' : ''
+      }">${due ?? ''}</span></div>`;
+    });
+    const more = t.goals.length > max ? `<div class="lv">+${t.goals.length - max} more · T for all</div>` : '';
+    const nx = t.nextLevel;
+    const lv = nx
+      ? `<div class="lv">${escapeHtml(LEVELS[t.level - 1].name)} → ${escapeHtml(nx.name)}: ${t.population}/${nx.pop} residents<div class="bar"><i style="width:${Math.round(
+          Math.min(1, t.population / nx.pop) * 100,
+        )}%"></i></div></div>`
+      : '';
+    if (!rows.length && !lv) return null;
+    return rows.join('') + more + lv;
+  }
+
+  // ---------- testing hooks ----------
+
+  /** Jump the clock forward (used by the smoke test). */
+  skipHours(n: number): void {
+    this.town.rescan(this.absHours);
+    this.absHours += n;
+    this.town.update(0, this.absHours);
   }
 
   // ---------- frame loop ----------
@@ -546,8 +913,15 @@ export class Game {
         this.placeAtSurface(this.spawn.x, this.spawn.z);
         this.placedSpawn = true;
       }
-      if (r.total && r.ready >= r.total && this.placedSpawn) this.finishLoading();
+      if (r.total && r.ready >= r.total && this.placedSpawn) {
+        if (!this.furnished) {
+          this.furnished = true;
+          this.furnishStarterHome();
+        }
+        this.finishLoading();
+      }
       this.updateCamera(1);
+      this.sky.setTime(this.hours);
       this.sky.update(dt, this.camera.position);
       this.renderer.render(this.scene, this.camera);
       return;
@@ -594,16 +968,38 @@ export class Game {
       mi.fwd = mi.right = 0;
       mi.jump = mi.down = false;
     }
+    const creative = this.econ.creative;
+    const speedMul = creative ? 1 : this.needs.speedMul;
     this.acc += dt;
     let steps = 0;
     while (this.acc >= STEP && steps < 6) {
-      p.tick(STEP, mi, w, 1);
+      p.tick(STEP, mi, w, speedMul);
       this.acc -= STEP;
       steps++;
     }
     if (steps === 6) this.acc = 0;
     p.smooth(dt);
     this.updateCamera(this.acc / STEP);
+
+    // Clock, town and needs (the morning report stops the clock until it is closed)
+    if (this.ui !== 'report') {
+      const scale = this.doing && this.ui === 'none' ? (this.doing.use.timeScale ?? 1) : 1;
+      this.absHours += dt * HOURS_PER_SEC * scale;
+      this.town.update(dt, this.absHours);
+      this.syncTier();
+      if (!creative) this.needs.update(dt);
+      this.updateDoing(dt, mi.fwd !== 0 || mi.right !== 0 || mi.jump);
+      if (!creative) this.warnNeeds();
+    }
+    if (this.pendingReports.length && this.ui !== 'report') this.showReport(this.pendingReports.shift()!);
+    this.hours = ((this.absHours % 24) + 24) % 24;
+    this.day = Math.floor(this.absHours / 24) + 1;
+    this.sky.setTime(this.hours);
+    this.people.update(dt, this.town, w, this.absHours);
+    if (this.ui === 'town' && this.panelVersion !== this.town.version) {
+      this.panelVersion = this.town.version;
+      this.townPanel.refresh();
+    }
 
     w.update(p.x, p.z, 6);
     this.pick();
@@ -621,7 +1017,7 @@ export class Game {
     } else if (this.repeating === 'break' && holdK) {
       this.repeatT -= dt;
       if (this.repeatT <= 0) {
-        this.doBreak();
+        if (this.hit.id < PROP_BASE) this.doBreak();
         this.repeatT = REPEAT_NEXT;
       }
     } else this.repeating = null;
@@ -632,6 +1028,17 @@ export class Game {
     this.frameMs = performance.now() - t0;
     this.perf(dt);
   };
+
+  private warnNeeds(): void {
+    const v = this.needs.v;
+    for (let i = 0; i < 4; i++) {
+      if (v[i] < 20 && !this.needWarned[i]) {
+        this.needWarned[i] = true;
+        const name = NEED_NAMES[i];
+        this.say(`Low ${name}! ${NEED_HINT[i]}${i < 2 ? ' (you move and earn less)' : ''}`, 'bad');
+      } else if (v[i] > 35) this.needWarned[i] = false;
+    }
+  }
 
   private placeAtSurface(x: number, z: number): void {
     const w = this.world!;
@@ -650,8 +1057,14 @@ export class Game {
   }
 
   private probe = (x: number, y: number, z: number): number => {
-    const b = this.world!.getBlock(x, y, z);
-    return b === B.AIR || b === B.WATER ? 0 : b;
+    const w = this.world!;
+    const b = w.getBlock(x, y, z);
+    if (b !== B.AIR && b !== B.WATER) return b;
+    if (w.propCells.size) {
+      const id = w.propCells.get(cellKey(x, y, z));
+      if (id !== undefined) return PROP_BASE + id;
+    }
+    return 0;
   };
 
   private pick(): void {
@@ -663,8 +1076,25 @@ export class Game {
     const c = this.camera.position;
     raycast(this.probe, c.x, c.y, c.z, dx, dy, dz, this.reach, this.hit);
     const it = this.hotbar[this.sel];
-    this.highlight.visible = this.hit.hit && (!it || it.kind !== 'kit');
+    this.highlight.visible = this.hit.hit && this.hit.id < PROP_BASE && (!it || it.kind === 'block' || it.kind === 'tool');
     if (this.highlight.visible) this.highlight.position.set(this.hit.x + 0.5, this.hit.y + 0.5, this.hit.z + 0.5);
+  }
+
+  /** What the crosshair is on, if it is furniture. */
+  private promptHtml(): string | null {
+    if (this.doing || this.ui !== 'none' || !this.hit.hit || this.hit.id < PROP_BASE) return null;
+    const inst = this.props.list.get(this.hit.id - PROP_BASE);
+    if (!inst) return null;
+    const def = PROP_BY_ID.get(inst.type)!;
+    const key = isTouch ? 'Use' : 'E';
+    let h = def.use ? `<kbd>${key}</kbd>${escapeHtml(def.use.label)} · ${escapeHtml(def.name)}` : `${escapeHtml(def.name)}`;
+    const u = this.town.unitOfProp.get(inst.id);
+    if (u) {
+      h += `<br><small>${UNIT_ICON[u.type]} ${escapeHtml(this.unitTitle(u))}${
+        u.valid ? ' ✓' : u.missing.length ? ` · needs ${escapeHtml(u.missing.join(', '))}` : ''
+      }</small>`;
+    } else if (def.tab !== 'power' && def.role !== 'bench') h += `<br><small>Not inside a building yet</small>`;
+    return h;
   }
 
   private updateHud(): void {
@@ -673,25 +1103,42 @@ export class Game {
       this.hotbarDirty = false;
       const items: HotbarItem[] = this.hotbar.map((it) => {
         if (!it) return { icon: '', name: 'Empty' };
-        const icon = it.kind === 'kit' ? this.thumbs.get(it.id, it.mat) ?? blockIcon(it.mat) : it.kind === 'block' ? blockIcon(it.id) : '';
+        const icon =
+          it.kind === 'kit'
+            ? this.thumbs.get(it.id, it.mat) ?? blockIcon(it.mat)
+            : it.kind === 'block'
+              ? blockIcon(it.id)
+              : it.kind === 'prop'
+                ? this.thumbs.getProp(it.id) ?? ''
+                : '';
         return { icon, name: itemName(it), locked: !this.econ.unlocked(itemTier(it)) };
       });
       this.hud.setHotbar(items, this.sel);
       const usesMat = cur?.kind === 'kit' && KITS.find((k) => k.id === cur.id)?.usesMaterial;
       if (usesMat && cur?.kind === 'kit') this.hud.setMatChip(blockIcon(cur.mat), BLOCKS[cur.mat].name);
       else this.hud.setMatChip(null);
-      this.touch?.setRotate(cur?.kind === 'kit');
+      this.touch?.setRotate(cur?.kind === 'kit' || cur?.kind === 'prop');
     }
     const plan = this.builder.plan;
     if (plan.active && this.ui === 'none') {
       if (!plan.valid) this.hud.setPrice(plan.reason, false);
-      else if (plan.locked) this.hud.setPrice(`🔒 ${TIER_NAMES[plan.tier]} tier`, false);
+      else if (plan.locked) this.hud.setPrice(`🔒 Unlocks at ${TIER_NAMES[plan.tier]}`, false);
+      else if (plan.kind === 'prop' && plan.price === 0 && !this.econ.creative) this.hud.setPrice('Free', true);
       else this.hud.setPrice(fmtMoney(plan.price) + (plan.stacked ? ' · stack' : ''), plan.afford);
     } else this.hud.setPrice(null);
+    this.hud.setPrompt(this.promptHtml());
     this.hud.setMoney(this.econ.money, this.econ.creative);
     this.hud.setClock(this.hours, this.day);
-    this.hud.setNeeds([100, 100, 100, 100], false);
-    this.hud.setPower(0, 0, 0, false);
+    this.hud.setNeeds(this.needs.v, !this.econ.creative);
+    const t = this.town;
+    this.hud.setTown(t.population, t.population ? face(t.avgHappy) : '', true);
+    const anyPower = t.used > 0 || t.made > GRID_BASE;
+    this.hud.setPower(t.made, t.used, t.outage ? 'power cut!' : t.nightShort ? 'short at night' : '', anyPower);
+    const gk = `${t.version}:${Math.floor(this.absHours)}:${isTouch}`;
+    if (gk !== this.goalsKey) {
+      this.goalsKey = gk;
+      this.hud.setGoals(this.goalsHtml());
+    }
     this.touch?.setFlyState(this.econ.creative || this.player.flying, this.player.flying);
   }
 

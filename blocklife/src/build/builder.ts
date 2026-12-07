@@ -10,6 +10,9 @@ import { CARVE, KIT_BY_ID, facingFromYaw, kitTemplate, kitToWorld, type KitDef }
 import { Ghost } from './ghost';
 import { History, type HistoryEntry, type HistoryTarget } from './history';
 import { TIER_NAMES, fmtMoney, itemPrice, itemTier, type Item } from './items';
+import { boxesGeometry } from '../engine/boxgeo';
+import { PROP_BY_ID, footprint, rotatedBoxes } from '../sim/props';
+import type { PropInst, PropManager } from '../sim/propmgr';
 
 /** A kit, turned to one facing: offsets from the anchor. */
 interface Oriented {
@@ -36,7 +39,7 @@ export interface Placed {
 
 export interface Plan {
   active: boolean;
-  kind: 'block' | 'kit';
+  kind: 'block' | 'kit' | 'prop';
   x: number;
   y: number;
   z: number;
@@ -106,11 +109,17 @@ export class Builder implements HistoryTarget {
   world: World | null = null;
   private player: Player;
   private econ: Economy;
+  private props: PropManager;
   onChange: () => void = () => {};
+  /** Price hook (free starter items). */
+  priceOf: (it: Item) => number = itemPrice;
+  /** Called after a prop is placed by the player (marks freebies, ownership). */
+  onPropPlaced: (p: PropInst) => void = () => {};
 
-  constructor(player: Player, econ: Economy) {
+  constructor(player: Player, econ: Economy, props: PropManager) {
     this.player = player;
     this.econ = econ;
+    this.props = props;
   }
 
   setWorld(w: World | null, econ: Economy): void {
@@ -131,7 +140,7 @@ export class Builder implements HistoryTarget {
     const p = this.plan;
     const w = this.world;
     p.active = false;
-    if (!w || !item || !hit.hit || hit.id >= PROP_BASE || (item.kind !== 'block' && item.kind !== 'kit')) {
+    if (!w || !item || !hit.hit || (item.kind !== 'block' && item.kind !== 'kit' && item.kind !== 'prop')) {
       this.ghost.hide();
       return;
     }
@@ -142,7 +151,7 @@ export class Builder implements HistoryTarget {
     p.x = hit.x + hit.nx;
     p.y = hit.y + hit.ny;
     p.z = hit.z + hit.nz;
-    p.price = itemPrice(item);
+    p.price = this.priceOf(item);
     p.tier = itemTier(item);
     p.locked = !this.econ.unlocked(p.tier);
     p.afford = this.econ.canAfford(p.price);
@@ -155,6 +164,34 @@ export class Builder implements HistoryTarget {
       else if (cur !== B.AIR && cur !== B.WATER) this.invalid('Something is in the way');
       else if (BLOCKS[item.id].solid && this.player.overlapsCell(p.x, p.y, p.z)) this.invalid("You're standing there");
       this.ghost.setCells(`b${item.id}`, () => [{ x: 0, y: 0, z: 0, b: item.id }]);
+    } else if (item.kind === 'prop') {
+      const def = PROP_BY_ID.get(item.id)!;
+      p.kind = 'prop';
+      p.f = (facingFromYaw(yaw) + this.rot) & 3;
+      const f = p.f;
+      const [W, D] = footprint(def, f);
+      let x0 = p.x - ((W - 1) >> 1);
+      let z0 = p.z - ((D - 1) >> 1);
+      let y = p.y;
+      if (hit.ny === 0) {
+        // against a wall: back flush with it, then down onto the floor
+        if (hit.nx === 1) x0 = p.x;
+        else if (hit.nx === -1) x0 = p.x - W + 1;
+        if (hit.nz === 1) z0 = p.z;
+        else if (hit.nz === -1) z0 = p.z - D + 1;
+        const cx = x0 + (W >> 1);
+        const cz = z0 + (D >> 1);
+        for (let k = 0; k < 10 && y > 1 && !w.isSolid(cx, y - 1, cz); k++) y--;
+      }
+      p.x = x0;
+      p.y = y;
+      p.z = z0;
+      if (hit.ny === -1) this.invalid('Put it on a floor');
+      else {
+        const r = this.props.check(def, x0, y, z0, f, (x, yy, z) => this.player.overlapsCell(x, yy, z));
+        if (r) this.invalid(r);
+      }
+      this.ghost.setGeo(`p${def.id}:${f}`, () => boxesGeometry(rotatedBoxes(def, f)));
     } else {
       const kit = KIT_BY_ID.get(item.id)!;
       p.kind = 'kit';
@@ -215,6 +252,15 @@ export class Builder implements HistoryTarget {
     if (!this.econ.add(-p.price)) return { ok: false, reason: `You need ${fmtMoney(p.price - this.econ.money)} more` };
     const blocks: number[] = [];
     let label: string;
+    if (item.kind === 'prop') {
+      const def = PROP_BY_ID.get(item.id)!;
+      const inst: PropInst = { id: this.props.nextId, type: def.id, x: p.x, y: p.y, z: p.z, f: p.f, paid: p.price };
+      this.props.add(inst);
+      this.onPropPlaced(inst);
+      this.history.push({ label: def.name, blocks: [], props: [{ op: 'add', prop: { ...inst } }], cost: p.price });
+      this.afterChange();
+      return { ok: true, label: def.name, cost: p.price };
+    }
     if (item.kind === 'block') {
       blocks.push(p.x, p.y, p.z, w.getBlock(p.x, p.y, p.z), item.id);
       w.setBlock(p.x, p.y, p.z, item.id);
@@ -246,10 +292,20 @@ export class Builder implements HistoryTarget {
     return { ok: true, label, cost: p.price };
   }
 
-  /** Remove the targeted block. Blocks give no refund (Undo does). */
+  /** Remove the targeted block (no refund; Undo does that) or pick up a prop (75% back). */
   breakBlock(hit: RayHit): BuildResult {
     const w = this.world;
-    if (!w || !hit.hit || hit.id >= PROP_BASE) return { ok: false, reason: '' };
+    if (!w || !hit.hit) return { ok: false, reason: '' };
+    if (hit.id >= PROP_BASE) {
+      const pr = this.props.remove(hit.id - PROP_BASE);
+      if (!pr) return { ok: false, reason: '' };
+      const refund = Math.round(pr.paid * 0.75 * 100) / 100;
+      this.econ.add(refund);
+      const name = PROP_BY_ID.get(pr.type)!.name;
+      this.history.push({ label: `Pick up ${name}`, blocks: [], props: [{ op: 'remove', prop: pr }], cost: -refund });
+      this.onChange();
+      return { ok: true, label: name, cost: -refund };
+    }
     const b = w.getBlock(hit.x, hit.y, hit.z);
     if (b === B.AIR || BLOCKS[b]?.breakable === false) return { ok: false, reason: "That can't be broken" };
     w.setBlock(hit.x, hit.y, hit.z, B.AIR);
@@ -270,11 +326,11 @@ export class Builder implements HistoryTarget {
   setBlockRaw(x: number, y: number, z: number, b: number): void {
     this.world?.setBlock(x, y, z, b);
   }
-  addPropRaw(): void {
-    /* props arrive in phase 3 */
+  addPropRaw(p: PropInst): void {
+    this.props.add({ ...p });
   }
-  removePropRaw(): void {
-    /* props arrive in phase 3 */
+  removePropRaw(id: number): void {
+    this.props.remove(id);
   }
   addMoney(delta: number): boolean {
     return this.econ.add(delta);

@@ -39,6 +39,122 @@ await step('world loads', async () => {
   await shot('01-spawn');
 });
 
+// Plot only: build a room on the grass, put the free bed, fridge and desk in it, and the first
+// story goal ("Move in") completes.
+if (extra.includes('mode=plot')) await step('plot: room + free furniture', async () => {
+  const r = await page.evaluate(() => new Promise((res) => {
+    const g = window.__bl;
+    g.setCreative(false);
+    const out = { goal0: g.town.goals[0]?.kind, money0: g.econ.money };
+    // flat spot 12 blocks north of the player, on top of the ground
+    const px = Math.floor(g.player.x), pz = Math.floor(g.player.z) - 14;
+    let gy = 90; while (gy > 1 && !g.world.isSolid(px, gy, pz)) gy--;
+    g.player.yaw = 0; g.player.pitch = -0.4;
+    g.hotbar[g.sel] = { kind: 'kit', id: 'room', mat: 9 };
+    const ground = { hit: true, x: px, y: gy, z: pz, nx: 0, ny: 1, nz: 0, dist: 6, id: 1 };
+    g.builder.update(g.hotbar[g.sel], 0, ground);
+    const kp = { ...g.builder.plan };
+    out.room = g.doBuild() ? 'ok' : kp.reason;
+    const ax = kp.x, ay = kp.y, az = kp.z;
+    // room interior for facing 0: x ax-4..ax+5, z az-10..az-1, floor at ay-1
+    const place = (id, x, z) => {
+      g.hotbar[g.sel] = { kind: 'prop', id };
+      g.builder.update(g.hotbar[g.sel], 0, { hit: true, x, y: ay - 1, z, nx: 0, ny: 1, nz: 0, dist: 3, id: 5 });
+      const plan = { ...g.builder.plan };
+      return g.doBuild() ? `${id}:${plan.price}` : `${id}:${plan.reason}`;
+    };
+    out.placed = [place('bed', ax - 2, az - 7), place('fridge', ax + 4, az - 8), place('desk', ax + 3, az - 3)].join(',');
+    out.owned = [...g.props.list.values()].filter((p) => p.owner === 'you').map((p) => p.type).join(',');
+    out.spent = out.money0 - g.econ.money;
+    g.town.rescan(g.absHours);
+    g.town.checkGoals(g.absHours);
+    const u = g.town.units.find((x) => x.mine);
+    out.unit = u ? `${u.type} enclosed=${u.enclosed} missing=${u.missing}` : 'none';
+    out.goalNow = g.town.goals[0]?.kind;
+    out.money1 = g.econ.money;
+    g.player.setPos(ax + 0.5, ay, az - 1.5); g.player.yaw = 0.3; g.player.pitch = -0.3;
+    setTimeout(() => res(out), 800);
+  }));
+  console.log('  plot', JSON.stringify(r));
+  await shot('07-plot-room');
+  if (r.room !== 'ok') throw new Error('room kit failed');
+  if (r.owned !== 'bed,fridge,desk') throw new Error('freebies not owned');
+  if (r.goalNow === 'setup') throw new Error('setup goal did not complete');
+  await page.evaluate(() => { const g = window.__bl; const s = g.spawn; g.player.setPos(s.x, s.y + 0.01, s.z); g.player.yaw = s.yaw; g.player.pitch = -0.12; });
+  await sleep(300);
+});
+
+// City only: your furnished house, working at the desk, furnishing the house next door for a
+// resident, then the morning report and the Town panel.
+if (!extra.includes('mode=plot')) await step('town: work, resident, report', async () => {
+  const r = await page.evaluate(() => new Promise((res) => {
+    const g = window.__bl;
+    g.setCreative(false);
+    g.player.flying = false;
+    const out = {};
+    const mine = [...g.props.list.values()].filter((p) => p.owner === 'you');
+    out.starter = mine.map((p) => p.type).join(',');
+    const myUnit = g.town.units.find((u) => u.mine);
+    out.myHome = myUnit ? `${myUnit.type} enclosed=${myUnit.enclosed} valid=${myUnit.valid} q=${myUnit.quality} missing=${myUnit.missing}` : 'none';
+    const bed = mine.find((p) => p.type === 'bed');
+    const X0 = bed.x - 1, Z1 = bed.z + 4, Z0 = Z1 - 13, y = bed.y;
+    // stand inside, looking at the bed
+    g.player.setPos(X0 + 7.5, y, Z0 + 3.5); g.player.yaw = Math.PI * 0.85; g.player.pitch = -0.35;
+    // work one hour at the desk
+    const desk = mine.find((p) => p.type === 'desk');
+    const m0 = g.econ.money, h0 = g.absHours;
+    Object.assign(g.hit, { hit: true, id: 65536 + desk.id });
+    g['doUse']();
+    out.working = !!g.doing;
+    const t0 = performance.now();
+    const waitWork = () => {
+      if (g.doing && performance.now() - t0 < 15000) return setTimeout(waitWork, 200);
+      out.earned = g.econ.money - m0;
+      out.hoursPassed = +(g.absHours - h0).toFixed(2);
+      // furnish the house next door (31 blocks east)
+      const nx = X0 + 31;
+      const place = (id, x, z) => {
+        g.hotbar[g.sel] = { kind: 'prop', id };
+        g.builder.update(g.hotbar[g.sel], 0, { hit: true, x, y: y - 1, z, nx: 0, ny: 1, nz: 0, dist: 3, id: 5 });
+        const plan = { ...g.builder.plan };
+        return g.doBuild() ? 'ok' : plan.reason;
+      };
+      out.placed = [place('bed', nx + 3, Z0 + 9), place('toilet', nx + 10, Z0 + 3), place('fridge', nx + 10, Z0 + 9)].join(',');
+      g.skipHours(3);
+      const u = g.town.units.find((x) => !x.mine && x.type === 'home');
+      out.nextDoor = u ? `valid=${u.valid} beds=${u.beds} missing=${u.missing}` : 'none';
+      out.pop = g.town.population;
+      out.goals = g.town.goals.map((x) => x.text).join(' | ');
+      setTimeout(() => res(out), 600);
+    };
+    setTimeout(waitWork, 500);
+  }));
+  console.log('  town', JSON.stringify(r));
+  await shot('07-home');
+  if (!r.starter.includes('bed') || !r.myHome.startsWith('home')) throw new Error('starter home missing');
+  if (!(r.earned > 0)) throw new Error('work paid nothing');
+  if (r.pop < 1) throw new Error('nobody moved in');
+  // jump to the next morning: the report shows and the clock stops
+  const rep = await page.evaluate(() => new Promise((res) => {
+    const g = window.__bl;
+    const h = g.absHours, next = Math.ceil((h - 6) / 24) * 24 + 6;
+    g.skipHours(next - h + 0.01);
+    setTimeout(() => res({ ui: g.ui, money: g.econ.money, day: g.day }), 500);
+  }));
+  console.log('  report', JSON.stringify(rep));
+  await shot('08-report');
+  if (rep.ui !== 'report') throw new Error('no morning report');
+  await page.evaluate(() => { window.__bl.closeUi(); window.__bl.openTown('people'); });
+  await sleep(500);
+  await shot('09-town-people');
+  await page.evaluate(() => { window.__bl.townPanel.open('buildings'); });
+  await sleep(300);
+  await shot('09b-town-buildings');
+  // back outside for the movement tests
+  await page.evaluate(() => { const g = window.__bl; g.closeUi(); const s = g.spawn; g.player.setPos(s.x, s.y + 0.01, s.z); g.player.yaw = s.yaw; g.player.pitch = -0.12; });
+  await sleep(300);
+});
+
 await step('walk + jump', async () => {
   const before = await page.evaluate(() => [window.__bl.player.x, window.__bl.player.z]);
   await page.keyboard.down('KeyW'); await sleep(1200); await page.keyboard.press('Space'); await sleep(600); await page.keyboard.up('KeyW');
@@ -60,7 +176,7 @@ await step('break + build', async () => {
   console.log('  broke', JSON.stringify(r));
   if (!r.h.hit || r.after !== 0) throw new Error('break failed');
   await sleep(300);
-  const b = await page.evaluate(() => { const g = window.__bl; g.selectSlot(7); return new Promise((res) => setTimeout(() => res(g['doBuild']()), 100)); });
+  const b = await page.evaluate(() => { const g = window.__bl; g.hotbar[g.sel] = { kind: 'block', id: 9 }; return new Promise((res) => setTimeout(() => res(g['doBuild']()), 100)); });
   if (!b) throw new Error('build failed');
   await sleep(400);
   await shot('03-built');
@@ -70,7 +186,7 @@ await step('kits: money, undo, stack', async () => {
   const r = await page.evaluate(() => new Promise((res) => {
     const g = window.__bl;
     g.setCreative(false);
-    g.player.yaw += Math.PI; g.player.pitch = -0.75; g.selectSlot(0);
+    g.player.yaw += Math.PI; g.player.pitch = -0.75; g.hotbar[g.sel] = { kind: 'kit', id: 'wall', mat: 9 };
     setTimeout(() => {
       const out = { plan: { ...g.builder.plan } };
       const m0 = g.econ.money;
@@ -111,6 +227,9 @@ await step('catalog', async () => {
   console.log('  kit thumbnails', n);
   if (n < 10) throw new Error('missing thumbnails');
   await shot('06-catalog');
+  await page.evaluate(() => window.__bl.openCatalog('home'));
+  await sleep(800);
+  await shot('06b-catalog-home');
   await page.evaluate(() => window.__bl.closeUi());
 });
 

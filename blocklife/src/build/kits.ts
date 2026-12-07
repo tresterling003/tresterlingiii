@@ -224,7 +224,7 @@ export const KITS: KitDef[] = [
   {
     id: 'room',
     name: 'Full Room',
-    tier: 1,
+    tier: 0,
     desc: '6 × 6 m with door, windows and roof',
     usesMaterial: true,
     defaultMat: B.PLASTER,
@@ -244,7 +244,7 @@ export const KITS: KitDef[] = [
   {
     id: 'house',
     name: 'Full House',
-    tier: 2,
+    tier: 1,
     desc: '8 × 8 m house: porch, chimney, peaked roof',
     usesMaterial: true,
     defaultMat: B.BRICK,
@@ -337,7 +337,7 @@ export const KITS: KitDef[] = [
   {
     id: 'tower',
     name: 'Tower Floor',
-    tier: 3,
+    tier: 2,
     desc: 'Glass skyscraper level (8 × 8 × 4 m). Aim at the top of one to stack.',
     usesMaterial: false,
     defaultMat: B.GLASS,

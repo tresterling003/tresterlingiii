@@ -7,7 +7,7 @@ export type Action =
   | 'rotate'
   | 'fly'
   | 'catalog'
-  | 'upgrades'
+  | 'town'
   | 'undo'
   | 'redo'
   | 'pause'
@@ -120,8 +120,8 @@ export class Input {
       case 'KeyB':
         this.onAction('catalog');
         break;
-      case 'KeyU':
-        this.onAction('upgrades');
+      case 'KeyT':
+        this.onAction('town');
         break;
       case 'Space':
         this.onAction('jump');

@@ -5,7 +5,7 @@ import type { Item } from '../build/items';
 import { ICONS } from './icons';
 import { escapeHtml } from './overlays';
 
-export type CatTab = 'kits' | 'blocks' | 'home' | 'tech';
+export type CatTab = 'kits' | 'blocks' | 'home' | 'work' | 'power';
 
 export interface CatEntry {
   item: Item;
@@ -28,10 +28,10 @@ export interface MatEntry {
 
 export interface TierInfo {
   current: string;
-  next: { name: string; cost: string } | null;
+  next: { name: string; pop: number } | null;
+  pop: number;
   money: string;
   creative: boolean;
-  afford: boolean;
 }
 
 export interface CatalogHost {
@@ -40,7 +40,6 @@ export interface CatalogHost {
   kitMat(): number;
   setKitMat(m: number): void;
   tierInfo(): TierInfo;
-  unlockNext(): void;
   pick(item: Item): void;
   close(): void;
 }
@@ -49,7 +48,8 @@ const TABS: [CatTab, string][] = [
   ['kits', 'Kits'],
   ['blocks', 'Blocks'],
   ['home', 'Home'],
-  ['tech', 'Tech'],
+  ['work', 'Work'],
+  ['power', 'Power'],
 ];
 
 export class Catalog {
@@ -67,7 +67,7 @@ export class Catalog {
     el.innerHTML = `
       <div class="sheet" role="dialog" aria-label="Build catalog">
         <div class="sheet-top">
-          <div class="tabs">${TABS.map(([k, l]) => `<button class="tab" data-tab="${k}">${l}</button>`).join('')}</div>
+          <div class="tabs five">${TABS.map(([k, l]) => `<button class="tab" data-tab="${k}">${l}</button>`).join('')}</div>
           <button class="btn icon-btn small" data-close aria-label="Close">${ICONS.close}</button>
         </div>
         <div class="sheet-head"></div>
@@ -82,7 +82,7 @@ export class Catalog {
       if (e.target === el) this.host.close();
     });
     el.addEventListener('click', (e) => {
-      const t = (e.target as HTMLElement).closest('[data-tab],[data-close],[data-i],[data-m],[data-unlock]') as HTMLElement | null;
+      const t = (e.target as HTMLElement).closest('[data-tab],[data-close],[data-i],[data-m]') as HTMLElement | null;
       if (!t) return;
       if (t.dataset.tab) {
         this.tab = t.dataset.tab as CatTab;
@@ -94,9 +94,6 @@ export class Catalog {
         if (en) this.host.pick(en.item);
       } else if (t.dataset.m !== undefined) {
         this.host.setKitMat(Number(t.dataset.m));
-        this.render();
-      } else if (t.dataset.unlock !== undefined) {
-        this.host.unlockNext();
         this.render();
       }
     });
@@ -127,10 +124,9 @@ export class Catalog {
     let head = `<div class="tier-banner">`;
     if (ti.creative) head += `<span><b>Creative</b> · everything is free and unlocked</span>`;
     else {
-      head += `<span>Tier <b>${ti.current}</b> · ${ti.money}</span>`;
-      if (ti.next)
-        head += `<button class="btn gold small" data-unlock ${ti.afford ? '' : 'disabled'}>${ICONS.lock} Unlock ${ti.next.name} · ${ti.next.cost}</button>`;
-      else head += `<span class="sub">All tiers unlocked</span>`;
+      head += `<span><b>${ti.current}</b> · ${ti.money}</span>`;
+      if (ti.next) head += `<span class="sub">${ICONS.lock} ${ti.pop}/${ti.next.pop} residents unlocks ${ti.next.name} items</span>`;
+      else head += `<span class="sub">Everything unlocked</span>`;
     }
     head += `</div>`;
     if (this.tab === 'kits') {
@@ -148,9 +144,7 @@ export class Catalog {
     this.head.innerHTML = head;
     this.entries = this.host.entries(this.tab);
     if (!this.entries.length) {
-      this.body.innerHTML = `<div class="empty">${
-        this.tab === 'home' ? 'Beds, sofas, fridges and more move in with the life sim.' : 'Computers, server racks and power arrive with the life sim.'
-      }</div>`;
+      this.body.innerHTML = `<div class="empty">Nothing here yet.</div>`;
       return;
     }
     this.body.innerHTML = `<div class="cat-grid">${this.entries

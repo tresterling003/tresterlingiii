@@ -1,10 +1,12 @@
 // Undo / redo of building actions (last 30). Each entry records block changes, prop changes
 // and the money spent, so undo refunds exactly what the action cost.
 
+import type { PropInst } from '../sim/propmgr';
+
 export interface PropChange {
   /** 'add' = the action placed this prop; 'remove' = the action removed it. */
   op: 'add' | 'remove';
-  prop: { id: number; type: string; x: number; y: number; z: number; rot: number };
+  prop: PropInst;
 }
 
 export interface HistoryEntry {

@@ -39,6 +39,6 @@ if (!hasWebGL2()) {
     name: 'My Plot',
     mode: (params.get('mode') as 'plot' | 'city') || 'city',
     seed: params.get('seed') || 'maple-12345',
-    creative: params.get('creative') !== '0',
+    creative: params.get('creative') === '1',
   });
 }

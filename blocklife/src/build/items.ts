@@ -1,6 +1,7 @@
 // Things that can sit in a hotbar slot, plus tiers, materials and price formatting.
 import { B, BLOCKS, VOXEL_PRICE } from '../world/blocks';
 import { KIT_BY_ID, kitTemplate } from './kits';
+import { PROP_BY_ID } from '../sim/props';
 
 export type Item =
   | { kind: 'block'; id: number }
@@ -10,8 +11,9 @@ export type Item =
   | { kind: 'tool'; id: 'copy' }
   | null;
 
-export const TIER_NAMES = ['Starter', 'Home', 'Tech', 'Mega'];
-export const TIER_COST = [0, 400, 1500, 5000];
+/** Unlock tiers are named after the town level that unlocks them. */
+export const TIER_NAMES = ['Hamlet', 'Village', 'Town', 'City'];
+export const TIER_POP = [0, 4, 12, 30];
 
 /** Blocks a kit can be built from, in picker order. */
 export const MATERIALS: number[] = [
@@ -45,10 +47,15 @@ export function kitItem(id: string, mat?: number): Item {
   return k ? { kind: 'kit', id, mat: mat ?? k.defaultMat } : null;
 }
 
+export function propItem(id: string): Item {
+  return PROP_BY_ID.has(id) ? { kind: 'prop', id } : null;
+}
+
 /** Price of one placement of an item, in dollars. */
 export function itemPrice(it: Item): number {
   if (!it) return 0;
   if (it.kind === 'block') return blockPrice(it.id);
+  if (it.kind === 'prop') return PROP_BY_ID.get(it.id)?.price ?? 0;
   if (it.kind === 'kit') {
     const k = KIT_BY_ID.get(it.id);
     return k ? kitTemplate(k, it.mat).price : 0;
@@ -64,6 +71,7 @@ export function blockPrice(id: number): number {
 export function itemTier(it: Item): number {
   if (!it) return 0;
   if (it.kind === 'block') return BLOCKS[it.id]?.tier ?? 0;
+  if (it.kind === 'prop') return PROP_BY_ID.get(it.id)?.tier ?? 0;
   if (it.kind === 'kit') {
     const k = KIT_BY_ID.get(it.id);
     if (!k) return 0;
@@ -75,6 +83,7 @@ export function itemTier(it: Item): number {
 export function itemName(it: Item): string {
   if (!it) return 'Empty';
   if (it.kind === 'block') return BLOCKS[it.id]?.name ?? 'Block';
+  if (it.kind === 'prop') return PROP_BY_ID.get(it.id)?.name ?? 'Item';
   if (it.kind === 'kit') {
     const k = KIT_BY_ID.get(it.id);
     if (!k) return 'Kit';

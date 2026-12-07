@@ -1,7 +1,8 @@
 // 3D thumbnails for kits: rendered in one batch into an offscreen atlas with the game's own
 // renderer, read back once, cut into data URLs and cached.
 import * as THREE from 'three';
-import { cellsGeometry } from '../engine/boxgeo';
+import { boxesGeometry, cellsGeometry } from '../engine/boxgeo';
+import { PROP_BY_ID, rotatedBoxes } from '../sim/props';
 import { makeLitMaterial } from '../engine/materials';
 import { KIT_BY_ID } from '../build/kits';
 import { oriented } from '../build/builder';
@@ -23,6 +24,14 @@ export class Thumbs {
   /** Thumbnail URL if rendered; otherwise queue it and return undefined. */
   get(kitId: string, mat: number): string | undefined {
     const key = Thumbs.key(kitId, mat);
+    const u = this.urls.get(key);
+    if (!u) this.pending.add(key);
+    return u;
+  }
+
+  /** Thumbnail for a prop model (same batch renderer). */
+  getProp(id: string): string | undefined {
+    const key = `p:${id}`;
     const u = this.urls.get(key);
     if (!u) this.pending.add(key);
     return u;
@@ -62,9 +71,16 @@ export class Thumbs {
     rt.scissorTest = true;
     keys.forEach((key, i) => {
       const [id, m] = key.split(':');
-      const kit = KIT_BY_ID.get(id);
-      if (!kit) return;
-      const geo = cellsGeometry(oriented(kit, Number(m), 0).solid); // facing 0: the front faces +z, toward the camera
+      let geo: THREE.BufferGeometry;
+      if (id === 'p') {
+        const def = PROP_BY_ID.get(m);
+        if (!def) return;
+        geo = boxesGeometry(rotatedBoxes(def, 0));
+      } else {
+        const kit = KIT_BY_ID.get(id);
+        if (!kit) return;
+        geo = cellsGeometry(oriented(kit, Number(m), 0).solid); // facing 0: the front faces +z, toward the camera
+      }
       mesh.geometry = geo;
       const s = geo.boundingSphere!;
       const dist = (s.radius / Math.sin(THREE.MathUtils.degToRad(cam.fov / 2))) * 1.02;

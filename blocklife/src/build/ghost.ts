@@ -26,11 +26,16 @@ export class Ghost {
 
   /** Swap geometry only when the key (item + facing + material) changes. Cells are anchor offsets. */
   setCells(key: string, cells: Cells): void {
+    this.setGeo(key, () => cellsGeometry(cells()));
+  }
+
+  /** Same, for any geometry (prop models). */
+  setGeo(key: string, make: () => THREE.BufferGeometry): void {
     if (key === this.key) return;
     this.key = key;
     let g = this.cache.get(key);
     if (g) this.cache.delete(key);
-    else g = cellsGeometry(cells());
+    else g = make();
     this.cache.set(key, g); // most recent last
     while (this.cache.size > 12) {
       const [k, old] = this.cache.entries().next().value as [string, THREE.BufferGeometry];

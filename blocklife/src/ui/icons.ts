@@ -143,6 +143,8 @@ export const ICONS = {
   hygiene: svg(`<circle cx="12" cy="12" r="10" fill="#3fa7ff"/>${P('M12 5.5s4.5 4.8 4.5 7.8a4.5 4.5 0 0 1-9 0c0-3 4.5-7.8 4.5-7.8z', '#fff')}`),
   up: svg(P('M12 4l8 8h-5v8H9v-8H4z')),
   down: svg(P('M7 9.5h10L12 15z')),
+  home: svg(P('M12 3 2 11.5h3V21h5.5v-6h3v6H19v-9.5h3z')),
+  people: svg(`<circle cx="8" cy="8" r="3.2" fill="#3fa7ff"/><circle cx="16.5" cy="9" r="2.7" fill="#9b8cff"/>${P('M2.5 19c0-3.4 2.5-6 5.5-6s5.5 2.6 5.5 6z', '#3fa7ff')}${P('M12.5 19c.3-3 2-5 4-5s3.8 2 4 5z', '#9b8cff')}`),
   rotate: svg(P('M12 4a8 8 0 1 0 7.4 5h-2.3A6 6 0 1 1 12 6v3l4.5-4L12 1z')),
   close: svg(P('M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4z')),
 };

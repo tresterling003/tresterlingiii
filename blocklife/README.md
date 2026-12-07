@@ -1,6 +1,7 @@
 # BlockLife
 
-A chill 3D sandbox for the browser: Minecraft-style voxel building plus Sims-style life sim.
+A 3D town builder for the browser: Minecraft-style voxel building plus a Sims-style life sim, with a purpose. You found a town,
+furnish homes and workplaces, and grow it from a Hamlet to a Metropolis while keeping residents happy and the books balanced.
 Built with Vite + TypeScript + three.js. Smooth play on phones and desktop is the #1 priority.
 
 ## Run it
@@ -11,13 +12,13 @@ npm install
 npm run dev          # http://localhost:5173 (also on your LAN, so you can open it on a phone)
 npm run build        # type-check + production build in dist/
 npm run preview      # serve the production build
-npm test             # unit tests (mesher, DDA picking, physics, generation)
-npm run build && npm run smoke              # headless Chromium: load, walk, build kits, undo, catalog, perf
+npm test             # unit tests (mesher, DDA picking, physics, generation, building detection, town sim)
+npm run build && npm run smoke              # headless Chromium: load, town (work, resident, report), walk, build, undo, catalog, perf
 npm run build && MOBILE=1 npm run smoke     # same, emulating a phone in landscape
 npm run build && QS='&mode=plot' npm run smoke   # same on the Startup Plot
 ```
 
-URL options for development: `?seed=some-seed`, `?mode=plot|city` (city is the default until the main menu lands in phase 4) and `?creative=0` to play with money and tiers. Creative mode can also be switched in the pause menu.
+URL options for development: `?seed=some-seed`, `?mode=plot|city` (city is the default until the main menu lands in phase 4) and `?creative=1` to start in Creative mode (free, everything unlocked, flying, no needs). Creative mode can also be switched in the pause menu.
 
 ## Controls
 
@@ -25,13 +26,14 @@ URL options for development: `?seed=some-seed`, `?mode=plot|city` (city is the d
 |---|---|---|
 | Move | WASD / arrows | Left thumb: floating joystick |
 | Look | Mouse (click to lock the pointer) | Drag on the right side |
-| Build / Break | Left click / right click (hold to repeat) | Build / Break buttons (hold to repeat) |
-| Use | E | Use |
+| Build / Break (or pick up furniture, 75% back) | Left click / right click (hold to repeat) | Build / Break buttons (hold to repeat) |
+| Use furniture (sleep, eat, work…) | E (aim at it) | Use |
 | Jump / fly up | Space | Jump |
 | Fly toggle / down | F / Shift | Fly / Down |
 | Hotbar | 1–9, mouse wheel | Tap a slot |
 | Build catalog | B (or the grid button) | Grid button |
-| Rotate a kit | R | ⟳ button (shows while a kit is selected) |
+| Town panel (goals, people, buildings) | T (or the house button, or tap the goals) | House button / goals |
+| Rotate a kit or furniture | R | ⟳ button (shows while a kit or furniture is selected) |
 | Kit material | Material chip above the hotbar, or the catalog | same |
 | Undo / Redo | Ctrl+Z / Ctrl+Y (or the arrow buttons) | Arrow buttons |
 | Pause | Esc | ❚❚ button |
@@ -61,7 +63,23 @@ Measured in headless Chromium (software GL, so GPU numbers are pessimistic) at M
 - Modern City: a 6×6 road grid with asphalt, dashed centre lines, curbs, zebra crossings and lamp posts with arms; houses with hedges, flower beds and mailboxes; apartment blocks with balconies and lobbies; shop rows with striped awnings and lit signs; glass office towers; a central park with a two-tier fountain and a pond. You start on the sidewalk outside your own house (gold mailbox).
 - Default hotbar: wall, window wall, door wall, floor, flat roof, stairs, tree, plaster, glass.
 
-Stubbed until later phases: Home and Tech tabs are empty (props come in phase 3), the Upgrades button opens the catalog, Use does nothing yet, "Save & quit" just resumes (phase 4), tower stacking only knows floors you placed this session.
+(Phase 3 replaced the paid tier unlocks with town levels, and the Home / Tech tabs with Home / Work / Power furniture.)
+
+### Phase 3 — Grow the town ✅
+The game now has a goal. **You found a town and grow it**, with some pressure along the way.
+
+- **Furniture** (26 pieces in Home / Work / Power tabs, each a little box model with a 3D thumbnail): beds, toilet, fridge, stove, shower, sofa, TV, tables, chairs, lamps, plants, bookshelf, hot tub; computer desk, shop counter and shelf, café counter and tables, park bench, arcade, server rack, statue; solar panel, generator, wind turbine. Ghost preview, R to turn, snaps against walls and down onto the floor, right-click picks it up for 75% back, undo/redo.
+- **Buildings are recognised from what you put in them.** Furniture inside walls and a roof makes a building (each tower floor is its own): bed + toilet + fridge/stove = **home**, computer desks = **office**, counter + shelf = **shop**, café counter + café table = **café**, arcade machines = **arcade**, a bench near trees = **park**. Aim at furniture to see what its building still needs.
+- **Residents** move into free beds in homes (one every couple of hours while the town is doing well), take jobs at desks and counters, and wander around their home or go to work from 8 to 5. Each has a happiness score from their home's comfort (decor, sofa, windows, space), having a job, a shop and something fun within 60 m, power, and whether the town is in debt or broke a promise. Two unhappy mornings in a row and they move out.
+- **Town levels**: Hamlet → Village (4 residents) → Town (12) → City (30) → Metropolis (60). Each level pays a bonus and unlocks the next tier of furniture, kits and materials.
+- **Goals**: story goals guide the start (move in, work, build a home for someone, give them a job, open a shop, reach Village). After that, residents make **timed requests** (a job, a shop nearby, something fun, more comfort, power at night, spare beds) with rewards. Miss the deadline and they get upset. Up to three at once, shown on the left of the screen and in the Town panel.
+- **Day/night clock**: a day lasts 8 real minutes. Each **morning report** (6 AM, the clock stops while it's open) adds up rent, taxes, shop/café/arcade takings, office and server income, minus upkeep and generator fuel. Money can go negative (debt makes everyone unhappy).
+- **Power**: the old town grid gives 4 ⚡; beyond that, solar works only in daylight, wind varies, generators are steady but cost fuel. Workplaces draw power during work hours, homes all the time. Short at night or in a power cut: residents are unhappy and powered things stop working.
+- **Your needs**: energy, hunger, fun and hygiene drain over time. Use furniture to refill them: sleep (skips about 6 hours), eat, relax, shower. Below 20, you move slower and earn half pay. **Working at your desk** pays $12 and takes an in-game hour.
+- **Two starts**: Modern City gives you a furnished house next to empty houses, shops and offices to fill. Startup Plot gives you $450 and your bed, fridge and desk free: build a room and move in.
+- Town panel (T): goals, demand bars (homes, jobs, shops, fun), money forecast, power, residents with their moods and complaints, and every building with what it's missing.
+
+Stubbed until later phases: "Save & quit" just resumes (phase 4: saving), residents switch between home and work instead of walking the streets (phase 5), no sound yet (phase 5), tower stacking only knows floors you placed this session.
 
 ## Project layout
 ```
@@ -71,8 +89,9 @@ src/
             greedy mesher, worker entry + message protocol
   gen/      seeded RNG, terrain generators (Startup Plot, Modern City), shared features (trees…)
   build/    kits, builder (placement, ghost, stacking), undo/redo, hotbar items (blueprints in phase 4)
-  sim/      economy (money, tiers); phase 3: props, needs, power, upgrades, day/night
-  ui/       HUD, catalog sheet, material picker, 3D kit thumbnails, overlays, icons, styles
+  sim/      economy, furniture defs + instanced renderer, building detection, town sim (residents,
+            goals, power, morning report), little people, player needs
+  ui/       HUD, catalog sheet, material picker, 3D thumbnails, Town panel, morning report, overlays, icons, styles
   save/     settings (phase 4: IndexedDB worlds, autosave, export/import)
 tests/      vitest unit tests
 scripts/    smoke.mjs (Playwright)
