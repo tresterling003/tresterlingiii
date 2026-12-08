@@ -2143,6 +2143,237 @@ select {
   margin-top: 10px;
 }
 
+/* ------------------------------------------------------- best picture sizes */
+
+.size-details {
+  margin: 0 0 16px;
+}
+.size-guide table {
+  width: 100%;
+  max-width: 720px;
+  margin: 10px 0 6px;
+  border-collapse: collapse;
+  background: #fff;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.size-guide th,
+.size-guide td {
+  padding: 8px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+.size-guide th {
+  font-size: 0.82rem;
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.size-guide tr.in-use td:first-child {
+  font-weight: 700;
+}
+.size-guide tr:not(.in-use) td {
+  color: var(--ink-2);
+}
+.size-guide td strong {
+  font-size: 1.05rem;
+  white-space: nowrap;
+}
+.size-pic {
+  display: inline-flex;
+  vertical-align: middle;
+  width: 40px;
+  height: 22.5px;
+  margin-right: 10px;
+  border-radius: 3px;
+  background: var(--navy);
+  padding: 2px;
+}
+.size-pic span {
+  flex: 1 1 auto;
+  border-radius: 2px;
+  background: linear-gradient(160deg, #6d8fb3, #3f6e3a);
+}
+.size-pic.dashboard span {
+  flex: 0 0 72.5%;
+}
+.size-tips {
+  margin: 8px 0 4px;
+  padding-left: 20px;
+  color: var(--ink-2);
+}
+.size-tips li {
+  margin: 3px 0;
+}
+.size-guide.compact table {
+  max-width: 520px;
+}
+
+/* ------------------------------------------------- clock, date & weather card */
+
+.clock-shows {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 28px;
+  margin-bottom: 14px;
+}
+.weather-place {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  margin-bottom: 16px;
+  border-radius: 12px;
+  background: var(--bg);
+}
+.weather-current,
+.weather-find,
+.weather-unit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.weather-find input {
+  width: 130px;
+}
+.weather-unit .field-hint {
+  margin: 0;
+}
+.weather-place .note,
+.weather-place p {
+  margin: 0;
+}
+
+.spot-tv {
+  position: relative;
+  display: flex;
+  aspect-ratio: 16 / 9;
+  max-width: 560px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #0b1f3a;
+  border: 3px solid #222;
+}
+.spot-area {
+  position: relative;
+  flex: 1 1 auto;
+  background: linear-gradient(160deg, #6d8fb3 0%, #3f6a8f 45%, #2b4a2f 46%, #3f6e3a 100%);
+}
+.spot-tv.dash .spot-area {
+  flex: 0 0 72.5%;
+}
+.spot-tv.panel-left .spot-area {
+  order: 2;
+}
+.spot {
+  position: absolute;
+  min-width: 26%;
+  padding: 5px 8px;
+  border: 2px dashed rgba(255, 255, 255, 0.75);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.25);
+  color: rgba(255, 255, 255, 0.85);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.spot:hover {
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+}
+.spot.on {
+  border: 2px solid var(--gold);
+  background: rgba(0, 0, 0, 0.7);
+  color: var(--gold);
+  box-shadow: 0 0 0 3px rgba(255, 184, 28, 0.35);
+}
+.spot-top-left { top: 7%; left: 4%; }
+.spot-top-center { top: 7%; left: 37%; }
+.spot-top-right { top: 7%; right: 4%; }
+.spot-bottom-left { bottom: 7%; left: 4%; }
+.spot-bottom-center { bottom: 7%; left: 37%; }
+.spot-bottom-right { bottom: 7%; right: 4%; }
+.spot-panel {
+  flex: 1 1 auto;
+  border: 0;
+  border-left: 4px solid var(--gold);
+  background: #13294b;
+  color: rgba(255, 255, 255, 0.8);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 8px;
+}
+.spot-tv.panel-left .spot-panel {
+  border-left: 0;
+  border-right: 4px solid var(--gold);
+}
+.spot-panel:hover {
+  color: #fff;
+}
+.spot-panel.on {
+  color: var(--gold);
+  box-shadow: inset 0 0 0 3px var(--gold);
+}
+
+.clock-style {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+}
+.clock-style .muted {
+  margin: 0;
+}
+.style-presets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 8px;
+}
+.style-preset {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 8px;
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  font: inherit;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+.style-preset:hover {
+  border-color: var(--blue);
+}
+.style-sample {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  padding: 10px 0;
+  border-radius: 8px;
+  background: linear-gradient(160deg, #6d8fb3, #3f6e3a);
+}
+.style-sample span {
+  padding: 3px 10px;
+  border-radius: 6px;
+  font-weight: 800;
+  font-size: 1.1rem;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+}
+.clock-style-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 4px 14px;
+}
+.color-row.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.clock-style input[type='range'] {
+  width: 100%;
+  max-width: 360px;
+}
+
 /* ============================================================ tablet / phone */
 
 @media (max-width: 1180px) {

@@ -16,6 +16,19 @@ Every change shows on the TVs **within a few seconds**. Nothing you do here can 
 - **Add other slide** gives you a **Text slide** (a big headline and message) and a **Week schedule slide**.
 - **Videos:** keep each clip **under about 1 minute** (50 MB). If one is too big, the website tells you how to shrink it.
 
+### Picture sizes (so nothing looks squished or cut off)
+Design your slides at the size of the picture space on your TVs:
+
+| TV layout | Design at |
+|---|---|
+| With the side panel (the usual) | **1392 × 1080 px** |
+| Full screen | **1920 × 1080 px** |
+
+- **In Canva:** Create a design → **Custom size** → type the size → Download as PNG or JPG.
+- Keep words and logos about **60 px in from the edges**, and leave the corner where the clock box sits clear.
+- Pictures are never stretched. A different shape shows a bit smaller with blurred edges, or tap the slide and pick **Fill the screen** to fill it (the edges get trimmed).
+- **Photos & Videos** shows these sizes too. When you upload a picture that won't fill the TVs, the website tells you.
+
 ### Today's schedule (the list beside the slideshow)
 **Today's Schedule** → fill in **Starts** and **What** (and **Where**, if you like) → **Add**.
 The item happening right now is highlighted **NOW** on the TV. To plan ahead, use **Next day**.
@@ -34,6 +47,15 @@ It covers **every TV** straight away and stays until you tap **Turn off alert**.
 
 ### Logo, colours and layout
 **Look & Logo**: the preview shows exactly what the TV will look like. Nothing changes on the TVs until you press **Save**.
+- **Side panel on the:** put the panel (logo, clock, schedule) on the **Left** or **Right**.
+
+### Clock, date & weather
+**Look & Logo** → **Clock, date & weather**:
+- Switch **Time**, **Date** and **Weather** on or off.
+- **Weather for:** type the facility's **ZIP code** → **Find**, or tap **Use this device's location**. Choose **°F** or **°C**.
+- **Where it goes:** click a spot on the little TV picture: top or bottom, left, middle or right. Or keep it **In the side panel**.
+- **How it looks:** start from a style (**Dark glass**, **Team colors**, **Light**, **Text only**), then change the size, **In a row** or **Stacked**, the corners, the box and text colours, and **Box strength** (how see-through the box is).
+- Press **Save**.
 
 ### TVs
 **TVs** shows each TV, marked **On** or **Off**, with the time it last checked in.

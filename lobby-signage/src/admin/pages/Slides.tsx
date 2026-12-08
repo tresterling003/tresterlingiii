@@ -42,7 +42,8 @@ import { go, useApp } from '../App';
 import { MediaPicker } from '../components/MediaPicker';
 import { dateState, formatLoop, slideKindLabel, slideSeconds, slideTitle, thumbUrl } from '../components/slideInfo';
 import { TvPreview } from '../components/TvPreview';
-import { Button, Card, Empty, ErrorNote, Field, IconButton, Loading, Modal, Segmented, Stepper, Toggle, useFeedback, useLoad } from '../ui';
+import { fitHint, layoutsInUse } from '../sizes';
+import { Button, Card, Empty, ErrorNote, Field, FieldGroup, IconButton, Loading, Modal, Segmented, Stepper, Toggle, useFeedback, useLoad } from '../ui';
 
 export function SlidesPage({ playlistId }: { playlistId: string | null }) {
   const { playlists, screens } = useApp();
@@ -375,6 +376,7 @@ function SlideEditor({
   onDelete: () => Promise<void>;
 }) {
   const { fail, confirm } = useFeedback();
+  const { settings, screens } = useApp();
   const kind = slide?.kind ?? 'text';
   const isVideo = slide?.media?.kind === 'video';
   const [seconds, setSeconds] = useState(slide ? slideSeconds(slide, defaultSeconds) : 10);
@@ -476,7 +478,7 @@ function SlideEditor({
       )}
 
       {kind === 'media' && (
-        <Field label="Picture size">
+        <FieldGroup label="Picture size" hint={fitHint(slide?.media?.width ?? null, slide?.media?.height ?? null, layoutsInUse(settings, screens)) ?? undefined}>
           <Segmented
             label="Picture size"
             value={fit}
@@ -486,7 +488,7 @@ function SlideEditor({
               { value: 'cover', label: 'Fill the screen (edges may be cut)' },
             ]}
           />
-        </Field>
+        </FieldGroup>
       )}
 
       <Toggle checked={useDates} onChange={setUseDates} label="Only show between certain dates" />

@@ -124,6 +124,19 @@ export function Field({ label, hint, children, className }: { label: ReactNode; 
   );
 }
 
+/** Like Field, for a row of buttons (Segmented etc.): a group, not a <label>, so the label and hint don't become the first button's name. */
+export function FieldGroup({ label, hint, children, className }: { label: string; hint?: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <div className={`field${className ? ` ${className}` : ''}`} role="group" aria-label={label}>
+      <span className="field-label" aria-hidden>
+        {label}
+      </span>
+      {children}
+      {hint && <span className="field-hint">{hint}</span>}
+    </div>
+  );
+}
+
 export function Toggle({
   checked,
   onChange,
@@ -355,4 +368,16 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[] = []) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
   return { ...state, reload, setData: (data: T) => setState({ data, error: null, loading: false }) };
+}
+
+export function ColorField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <label className="color-field">
+      <input type="color" value={value} onChange={(e) => onChange(e.target.value.toUpperCase())} />
+      <span>
+        <strong>{label}</strong>
+        <small>{value.toUpperCase()}</small>
+      </span>
+    </label>
+  );
 }

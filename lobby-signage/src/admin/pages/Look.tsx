@@ -5,9 +5,10 @@ import { browserTimeZone } from '../../shared/time';
 import type { Layout, Settings } from '../../shared/types';
 import { friendly, removeFiles, saveSettings } from '../api';
 import { useApp } from '../App';
+import { CLOCK_KEYS, ClockSettings } from '../components/ClockSettings';
 import { TvPreview } from '../components/TvPreview';
 import { newId, prepareImage, uploadWithProgress } from '../files';
-import { Button, Card, Field, Stepper, useFeedback } from '../ui';
+import { Button, Card, ColorField, Field, FieldGroup, Segmented, Stepper, useFeedback } from '../ui';
 
 const PRESETS: { name: string; colors: [string, string, string] }[] = [
   { name: 'Navy & Gold', colors: ['#0B1F3A', '#1D4E89', '#FFB81C'] },
@@ -30,22 +31,46 @@ const US_ZONES: [string, string][] = [
   ['Pacific/Honolulu', 'Hawaii'],
 ];
 
-type Draft = Pick<
-  Settings,
-  'facility_name' | 'tagline' | 'logo_path' | 'primary_color' | 'secondary_color' | 'accent_color' | 'layout' | 'timezone' | 'default_image_seconds'
->;
+const KEYS = [
+  'facility_name',
+  'tagline',
+  'logo_path',
+  'primary_color',
+  'secondary_color',
+  'accent_color',
+  'layout',
+  'panel_side',
+  'timezone',
+  'default_image_seconds',
+  ...CLOCK_KEYS,
+] as const;
 
-const pick = (s: Settings): Draft => ({
-  facility_name: s.facility_name,
-  tagline: s.tagline,
-  logo_path: s.logo_path,
-  primary_color: s.primary_color,
-  secondary_color: s.secondary_color,
-  accent_color: s.accent_color,
-  layout: s.layout,
-  timezone: s.timezone,
-  default_image_seconds: s.default_image_seconds,
-});
+type Draft = Pick<Settings, (typeof KEYS)[number]>;
+
+/** Starting values for anything an older database doesn't have yet. */
+const DEFAULTS: Partial<Draft> = {
+  panel_side: 'right',
+  clock_show_time: true,
+  clock_show_date: true,
+  clock_show_weather: true,
+  clock_position: 'panel',
+  clock_size: 'medium',
+  clock_arrangement: 'row',
+  clock_bg_color: '#000000',
+  clock_bg_opacity: 60,
+  clock_text_color: '#FFFFFF',
+  clock_shape: 'rounded',
+  weather_place: '',
+  weather_lat: null,
+  weather_lon: null,
+  temp_unit: 'F',
+};
+
+const pick = (s: Settings): Draft => {
+  const out: Record<string, unknown> = {};
+  for (const key of KEYS) out[key] = s[key] === undefined ? DEFAULTS[key] : s[key];
+  return out as Draft;
+};
 
 export function LookPage() {
   const { settings, setSettings, screens } = useApp();
@@ -191,7 +216,7 @@ export function LookPage() {
             <div className="layout-cards">
               {(
                 [
-                  ['dashboard', 'With sidebar', 'Slides on the left; clock, today\'s schedule and upcoming events on the right.', <LayoutDashboard key="d" size={30} />],
+                  ['dashboard', 'With sidebar', 'Slides on one side; clock, today\'s schedule and upcoming events in a panel on the other.', <LayoutDashboard key="d" size={30} />],
                   ['fullscreen', 'Full screen', 'Slides fill the whole TV. Good for hallways or small TVs.', <Maximize key="f" size={30} />],
                 ] as [Layout, string, string, ReactNode][]
               ).map(([value, title, text, icon]) => (
@@ -215,7 +240,26 @@ export function LookPage() {
               ))}
             </div>
             <p className="muted small">This is the usual layout. Each TV can be changed on the TVs page.</p>
+            <FieldGroup label="Side panel on the" hint="For TVs with the sidebar layout.">
+              <Segmented
+                label="Side panel on the"
+                value={draft.panel_side}
+                onChange={(v) => set({ panel_side: v })}
+                options={[
+                  { value: 'left', label: 'Left' },
+                  { value: 'right', label: 'Right' },
+                ]}
+              />
+            </FieldGroup>
           </Card>
+
+          <ClockSettings
+            draft={draft}
+            set={set}
+            layout={previewScreen?.layout ?? draft.layout}
+            panelSide={draft.panel_side}
+            brand={{ primary: draft.primary_color, accent: draft.accent_color }}
+          />
 
           <Card title="Other settings">
             <Field label="Show each picture for" hint="Unless you set a different time on a slide. Videos always play to the end.">
@@ -256,17 +300,5 @@ export function LookPage() {
         </Button>
       </div>
     </div>
-  );
-}
-
-function ColorField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
-  return (
-    <label className="color-field">
-      <input type="color" value={value} onChange={(e) => onChange(e.target.value.toUpperCase())} />
-      <span>
-        <strong>{label}</strong>
-        <small>{value.toUpperCase()}</small>
-      </span>
-    </label>
   );
 }

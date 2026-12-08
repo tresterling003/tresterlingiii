@@ -110,13 +110,96 @@ async function waitFor(page, fn, arg, timeout = 20000) {
     await db.from('announcements').delete().eq('text', 'Back online test message');
   });
 
+  await step('clock box: weather in the panel, then moved onto the pictures and restyled', async () => {
+    // A stand-in for the weather service, so the test doesn't depend on the internet.
+    await context.route('https://api.weather.gov/**', (route) => {
+      const url = route.request().url();
+      const body = url.includes('/points/')
+        ? { properties: { forecastHourly: 'https://api.weather.gov/gridpoints/FWD/89,104/forecast/hourly', relativeLocation: { properties: { city: 'Dallas', state: 'TX' } } } }
+        : {
+            properties: {
+              periods: [
+                { startTime: new Date(Date.now() - 600000).toISOString(), endTime: new Date(Date.now() + 3000000).toISOString(), isDaytime: true, temperature: 48, temperatureUnit: 'F', shortForecast: 'Mostly Clear' },
+              ],
+            },
+          };
+      return route.fulfill({ status: 200, contentType: 'application/geo+json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) });
+    });
+    try {
+      await db.from('settings').update({ weather_lat: 32.7767, weather_lon: -96.797, weather_place: 'Dallas, TX', clock_position: 'panel' }).eq('id', 1);
+      await waitFor(page, () => {
+        const w = document.querySelector('.sb-weather');
+        return w && !w.classList.contains('hidden') && /48°/.test(w.textContent) && /Mostly Clear/.test(w.textContent);
+      });
+      assert.equal(await page.isVisible('.clock-box'), false, 'no box on the pictures while it is in the panel');
+
+      await db
+        .from('settings')
+        .update({
+          clock_position: 'bottom-left',
+          clock_arrangement: 'stack',
+          clock_size: 'large',
+          clock_bg_color: '#FFFFFF',
+          clock_bg_opacity: 80,
+          clock_text_color: '#0B1F3A',
+          clock_shape: 'pill',
+          panel_side: 'left',
+        })
+        .eq('id', 1);
+      await waitFor(page, () => document.querySelector('.stage.panel-left .clock-box.at-bottom-left.arr-stack.size-large.shape-pill:not(.hidden)'));
+      assert.equal(await page.isVisible('.sb-clock'), false, 'the panel gives the clock space to the schedule');
+      const box = await page.evaluate(() => {
+        const el = document.querySelector('.clock-box');
+        const area = document.querySelector('.media-area').getBoundingClientRect();
+        const r = el.getBoundingClientRect();
+        const cs = getComputedStyle(el);
+        return { text: el.textContent, bg: cs.backgroundColor, color: cs.color, inside: r.left >= area.left && r.bottom <= area.bottom && r.right <= area.right, areaLeft: area.left };
+      });
+      assert.match(box.text, /48°/);
+      assert.match(box.text, /Mostly Clear/);
+      assert.match(box.text, /(AM|PM)/);
+      assert.equal(box.bg, 'rgba(255, 255, 255, 0.8)');
+      assert.equal(box.color, 'rgb(11, 31, 58)');
+      assert.ok(box.inside, 'the box sits inside the picture area');
+      assert.equal(box.areaLeft, 528, 'pictures move right when the panel is on the left');
+      await page.waitForTimeout(1200);
+      await page.screenshot({ path: path.join(SHOTS, 'tv-clock-box.png') });
+
+      await db.from('settings').update({ clock_show_time: false, clock_show_date: false, clock_show_weather: false }).eq('id', 1);
+      await waitFor(page, () => document.querySelector('.clock-box.hidden'));
+    } finally {
+      await db
+        .from('settings')
+        .update({
+          clock_show_time: true,
+          clock_show_date: true,
+          clock_show_weather: true,
+          clock_position: 'panel',
+          clock_arrangement: 'row',
+          clock_size: 'medium',
+          clock_bg_color: '#000000',
+          clock_bg_opacity: 60,
+          clock_text_color: '#FFFFFF',
+          clock_shape: 'rounded',
+          panel_side: 'right',
+          weather_lat: null,
+          weather_lon: null,
+          weather_place: '',
+        })
+        .eq('id', 1);
+      await context.unroute('https://api.weather.gov/**');
+    }
+    await waitFor(page, () => document.querySelector('.stage:not(.panel-left)') && !document.querySelector('.sb-clock').classList.contains('hidden'));
+  });
+
   await step('full-screen layout for the hallway TV', async () => {
     const p2 = await context.newPage();
     await p2.goto(`${BASE}/tv/135791`);
     await waitFor(p2, () => document.querySelector('.stage.layout-fullscreen') && document.querySelector('.slide-layer.current .slide'));
     assert.equal(await p2.isVisible('.sidebar'), false);
     assert.equal(await p2.isVisible('.ticker'), false);
-    assert.ok(await p2.isVisible('.corner-clock'));
+    assert.ok(await p2.isVisible('.clock-box.at-top-right'), 'the clock box shows at the top right');
+    assert.match(await p2.textContent('.clock-box'), /(AM|PM)/);
     await p2.waitForTimeout(1500);
     await p2.screenshot({ path: path.join(SHOTS, 'tv-fullscreen.png') });
     await p2.close();

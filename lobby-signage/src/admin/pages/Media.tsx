@@ -4,7 +4,9 @@ import { publicFileUrl } from '../../shared/env';
 import type { Media } from '../../shared/types';
 import { addSlides, deleteMedia, listMedia, mediaUsage } from '../api';
 import { useApp } from '../App';
+import { SizeGuide } from '../components/SizeGuide';
 import { formatBytes, formatDuration } from '../files';
+import { layoutsInUse, shapeAdvice } from '../sizes';
 import { Button, Empty, ErrorNote, Loading, Modal, Segmented, useFeedback, useLoad } from '../ui';
 
 /** Supabase free plan: 1 GB of file storage. */
@@ -45,6 +47,11 @@ export function MediaPage() {
       </header>
 
       {media.data && <StorageMeter used={used} />}
+
+      <details className="help-details size-details" open>
+        <summary>Best picture sizes, so nothing gets squished or cut off</summary>
+        <SizeGuide />
+      </details>
 
       <Segmented
         label="Show"
@@ -123,11 +130,12 @@ function StorageMeter({ used }: { used: number }) {
 }
 
 function MediaDetails({ media, usedIn, onClose, onChanged }: { media: Media; usedIn: number; onClose: () => void; onChanged: () => void }) {
-  const { playlists } = useApp();
+  const { playlists, settings, screens } = useApp();
   const { toast, fail, confirm } = useFeedback();
   const [busy, setBusy] = useState(false);
   const [playlistId, setPlaylistId] = useState(playlists[0]?.id ?? '');
   const url = publicFileUrl(media.storage_path);
+  const advice = shapeAdvice(media.width, media.height, layoutsInUse(settings, screens), media.kind === 'video' ? 'video' : 'picture');
 
   const add = async () => {
     if (!playlistId) return;
@@ -204,6 +212,7 @@ function MediaDetails({ media, usedIn, onClose, onChanged }: { media: Media; use
         {new Date(media.created_at).toLocaleDateString()}
         {usedIn ? ` · used in ${usedIn} slide${usedIn === 1 ? '' : 's'}` : ' · not in any slideshow'}
       </p>
+      {advice ? <p className="note">{advice}</p> : media.width ? <p className="ok-text small">This one is the right shape. It fills your TVs.</p> : null}
     </Modal>
   );
 }

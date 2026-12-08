@@ -12,31 +12,33 @@
  *            app versions, but only when it can safely come back.
  */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { clockConfig, effectivePosition, pictureArea } from '../shared/clock';
 import { APP_VERSION, SUPABASE_KEY, SUPABASE_URL, publicFileUrl } from '../shared/env';
 import { isActiveOn } from '../shared/schedule';
 import { browserTimeZone, zonedNow, type ZonedNow } from '../shared/time';
 import type { DisplayPayload, DisplayPayloadResult, Layout, PayloadItem, Settings } from '../shared/types';
 import { AlertOverlay } from './alert';
 import { applyBrand } from './brand';
+import { ClockBox } from './clockbox';
 import { h, withTimeout } from './dom';
 import { MediaCache } from './media-cache';
 import { Player } from './player';
 import { Sidebar } from './sidebar';
 import { hasScheduleContent, mediaUrl, type RenderContext } from './slides';
 import { Ticker } from './ticker';
+import { WeatherFeed } from './weather-feed';
 
 const PING_EVERY_MS = 60_000;
 const SAFETY_REFRESH_MS = 15 * 60_000;
 const SHOW_OFFLINE_AFTER_MS = 2 * 60_000;
-const SIDEBAR_WIDTH = 528;
-const TICKER_HEIGHT = 72;
 
 const storageKey = (code: string) => `lobbytv.payload.${code}`;
 
 export class DisplayApp {
   private readonly stage: HTMLElement;
   private readonly mediaArea: HTMLElement;
-  private readonly cornerClock: HTMLElement;
+  private readonly clockBox = new ClockBox();
+  private readonly weather: WeatherFeed;
   private readonly notice: HTMLElement;
   private readonly netStatus: HTMLElement;
   private readonly sidebar = new Sidebar();
@@ -74,8 +76,8 @@ export class DisplayApp {
   ) {
     this.stage = stage;
     this.mediaArea = h('div', { class: 'media-area' });
-    this.cornerClock = h('div', { class: 'corner-clock condensed' });
-    this.mediaArea.appendChild(this.cornerClock);
+    this.mediaArea.appendChild(this.clockBox.root);
+    this.weather = new WeatherFeed(() => this.updateClocks(), !preview);
     this.notice = h('div', { class: 'notice hidden' });
     this.netStatus = h('div', { class: 'net-status hidden', text: 'Offline – showing saved content' });
     stage.append(this.mediaArea, this.sidebar.root, this.ticker.root, this.alert.root, this.notice, this.netStatus);
@@ -307,9 +309,20 @@ export class DisplayApp {
     const messages = this.tickerMessages(z);
     const layout = this.payload.screen.layout === 'fullscreen' ? 'fullscreen' : 'dashboard';
     const showTicker = this.payload.screen.show_ticker && messages.length > 0;
-    this.stage.className = `stage layout-${layout}${showTicker ? ' has-ticker' : ''}`;
-    this.areaWidth = layout === 'dashboard' ? 1920 - SIDEBAR_WIDTH : 1920;
-    this.areaHeight = showTicker ? 1080 - TICKER_HEIGHT : 1080;
+    const cfg = clockConfig(this.payload.settings);
+    this.stage.className = [
+      'stage',
+      `layout-${layout}`,
+      showTicker ? 'has-ticker' : '',
+      layout === 'dashboard' && cfg.panelSide === 'left' ? 'panel-left' : '',
+      `clock-${effectivePosition(cfg, layout)}`,
+    ]
+      .filter(Boolean)
+      .join(' ');
+    const area = pictureArea(layout, showTicker);
+    this.areaWidth = area.width;
+    this.areaHeight = area.height;
+    this.weather.configure(cfg.showWeather ? cfg.weatherLat : null, cfg.showWeather ? cfg.weatherLon : null);
     this.ticker.update(showTicker ? messages : [], this.payload.settings.ticker_speed || 'normal');
   }
 
@@ -414,14 +427,7 @@ export class DisplayApp {
     if (!force && key === this.lastMinuteKey) return;
     this.lastMinuteKey = key;
 
-    const { time, ampm } = (() => {
-      const h24 = Math.floor(z.minutes / 60);
-      const m = String(z.minutes % 60).padStart(2, '0');
-      return { time: `${h24 % 12 === 0 ? 12 : h24 % 12}:${m}`, ampm: h24 < 12 ? 'AM' : 'PM' };
-    })();
-    this.cornerClock.textContent = time;
-    this.cornerClock.appendChild(h('small', { text: ampm }));
-    this.sidebar.updateClock(z);
+    this.updateClocks(z);
     this.sidebar.updateSchedule(this.payload, z, force);
     if (dateChanged && !force) {
       this.updateLayout(); // ticker messages with start/end dates
@@ -429,6 +435,19 @@ export class DisplayApp {
     }
     this.updateNetStatus();
     if (!force) this.maybeDailyReload(z);
+  }
+
+  /** The clock, date & weather: in the side panel or in the box on top of the pictures. */
+  private updateClocks(z: ZonedNow = this.zoned()): void {
+    if (!this.payload) return;
+    const layout = this.payload.screen.layout === 'fullscreen' ? 'fullscreen' : 'dashboard';
+    const cfg = clockConfig(this.payload.settings);
+    const position = effectivePosition(cfg, layout);
+    const weather = this.weather.current();
+    this.clockBox.update(position, cfg, z, weather);
+    const resized = this.sidebar.updateClock(z, cfg, weather, layout === 'dashboard' && position === 'panel');
+    // The schedule lists get more or less room when the clock part of the panel appears, goes or changes.
+    if (resized) this.sidebar.updateSchedule(this.payload, z, true);
   }
 
   private maybeDailyReload(z: ZonedNow): void {

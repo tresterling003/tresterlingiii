@@ -19,7 +19,8 @@ Free, ad-free lobby screens for the facility. The front desk changes everything 
 - **Look & Logo:** name, logo, colours, layout and time zone, with a live preview that is the real TV page.
 
 **TV page** (`/tv/<code>`, designed for 1920×1080)
-- **Layout:** the slideshow with crossfades on the left (about 70%), and a sidebar with the logo, a large clock and date, today's schedule with **NOW**, and the next 7 days. It can also show full screen.
+- **Layout:** the slideshow with crossfades (about 70%), and a side panel (left or right) with the logo, a large clock, date and weather, today's schedule with **NOW**, and the next 7 days. It can also show full screen.
+- **Clock, date & weather box:** shown in the side panel, or moved onto the pictures (six spots), with its own size, colors, see-through level and corners. Weather comes from the US National Weather Service (free, no key).
 - **Updates:** within seconds, using Supabase Realtime plus a once-a-minute check-in.
 - **Offline:** the page, its data and all media are saved on the TV. If the internet drops, it keeps playing and is never blank.
 - **Light on the Fire TV:** preloads the next slide, hides the cursor and stays awake. It reloads itself nightly.

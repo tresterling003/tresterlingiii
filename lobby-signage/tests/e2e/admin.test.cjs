@@ -405,6 +405,57 @@ const plusDays = (iso, n) => {
     }, 20000);
   });
 
+  await step('clock, date & weather: find a ZIP, move the box, restyle it, save', async () => {
+    const fake = (body) => ({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) });
+    await context.route('https://api.zippopotam.us/**', (route) =>
+      route.fulfill(fake({ places: [{ 'place name': 'Dallas', latitude: '32.7904', longitude: '-96.8044', 'state abbreviation': 'TX' }] })),
+    );
+    await context.route('https://api.weather.gov/**', (route) =>
+      route.fulfill(
+        fake(
+          route.request().url().includes('/points/')
+            ? { properties: { forecastHourly: 'https://api.weather.gov/gridpoints/FWD/89,104/forecast/hourly', relativeLocation: { properties: { city: 'Dallas', state: 'TX' } } } }
+            : { properties: { periods: [{ startTime: new Date(Date.now() - 6e5).toISOString(), endTime: new Date(Date.now() + 3e6).toISOString(), isDaytime: true, temperature: 61, temperatureUnit: 'F', shortForecast: 'Sunny' }] } },
+        ),
+      ),
+    );
+    try {
+      await go(page, 'look');
+      await page.getByLabel('ZIP code').fill('75201');
+      await page.getByRole('button', { name: 'Find' }).click();
+      await page.getByText('Right now: 61°F, Sunny').waitFor();
+      await page.getByRole('button', { name: 'Bottom middle' }).click();
+      await page.getByRole('radio', { name: 'Stacked' }).click();
+      await page.getByRole('radio', { name: 'Round', exact: true }).click();
+      await page.getByRole('button', { name: /Light/ }).click();
+      await page.getByRole('radio', { name: 'Left', exact: true }).click();
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await page.getByText('Saved.').first().waitFor();
+      const { data } = await db.from('settings').select('*').eq('id', 1).single();
+      assert.equal(data.weather_place, 'Dallas, TX');
+      assert.equal(data.weather_lat, 32.7904);
+      assert.equal(data.clock_position, 'bottom-center');
+      assert.equal(data.clock_arrangement, 'stack');
+      assert.equal(data.clock_shape, 'pill');
+      assert.equal(data.clock_bg_color, '#FFFFFF');
+      assert.equal(data.panel_side, 'left');
+    } finally {
+      await db
+        .from('settings')
+        .update({ clock_position: 'panel', clock_arrangement: 'row', clock_shape: 'rounded', clock_bg_color: '#000000', clock_bg_opacity: 60, clock_text_color: '#FFFFFF', panel_side: 'right', weather_lat: null, weather_lon: null, weather_place: '' })
+        .eq('id', 1);
+      await context.unroute('https://api.zippopotam.us/**');
+      await context.unroute('https://api.weather.gov/**');
+    }
+  });
+
+  await step('photos & videos: shows the best picture sizes', async () => {
+    await go(page, 'media');
+    const guide = await page.textContent('.size-guide');
+    assert.match(guide, /1392 × 1080 px/);
+    assert.match(guide, /1920 × 1080 px/);
+  });
+
   await step('photos & videos: shows space used, deletes a file everywhere', async () => {
     await go(page, 'media');
     await page.locator('.storage-meter').waitFor();

@@ -4,6 +4,12 @@ export type AlertStyle = 'urgent' | 'info';
 export type SlideKind = 'media' | 'schedule' | 'text';
 export type MediaKind = 'image' | 'video';
 export type Fit = 'contain' | 'cover';
+export type ClockPosition = 'panel' | 'top-left' | 'top-center' | 'top-right' | 'bottom-left' | 'bottom-center' | 'bottom-right';
+export type ClockSize = 'small' | 'medium' | 'large';
+export type ClockArrangement = 'row' | 'stack';
+export type ClockShape = 'square' | 'rounded' | 'pill';
+export type PanelSide = 'left' | 'right';
+export type TempUnit = 'F' | 'C';
 
 export interface Settings {
   id?: number;
@@ -21,6 +27,22 @@ export interface Settings {
   alert_text: string;
   alert_style: AlertStyle;
   alert_started_at: string | null;
+  /* Clock, date & weather box */
+  clock_show_time: boolean;
+  clock_show_date: boolean;
+  clock_show_weather: boolean;
+  clock_position: ClockPosition;
+  clock_size: ClockSize;
+  clock_arrangement: ClockArrangement;
+  clock_bg_color: string;
+  clock_bg_opacity: number;
+  clock_text_color: string;
+  clock_shape: ClockShape;
+  panel_side: PanelSide;
+  weather_place: string;
+  weather_lat: number | null;
+  weather_lon: number | null;
+  temp_unit: TempUnit;
   updated_at?: string;
 }
 

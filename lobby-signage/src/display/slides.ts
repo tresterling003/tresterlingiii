@@ -1,4 +1,5 @@
 /* Builds what goes on screen for each kind of slide. */
+import { fillsArea } from '../shared/clock';
 import { publicFileUrl } from '../shared/env';
 import { daySchedule, rowStatuses, type ScheduleRow } from '../shared/schedule';
 import { addDays, formatMonthDay, formatTimeRange, relativeDayLabel, type ZonedNow } from '../shared/time';
@@ -58,12 +59,10 @@ async function prepareMedia(item: PayloadItem, ctx: RenderContext, layer: HTMLEl
     backdrop.style.backgroundImage = `url("${media.blur}")`;
   }
 
-  // Fill the area edge-to-edge when the picture is (nearly) the same shape, or when asked to.
-  let cover = item.fit === 'cover';
-  if (!cover && media.width && media.height) {
-    const ratio = media.width / media.height / (ctx.areaWidth / ctx.areaHeight);
-    cover = ratio > 0.96 && ratio < 1.04;
-  }
+  // Fill the area edge to edge when asked to, or when the picture is close to the area's shape
+  // (then only a thin sliver is trimmed, instead of the picture shrinking with bars around it).
+  const cover =
+    item.fit === 'cover' || (!!media.width && !!media.height && fillsArea(media.width, media.height, { width: ctx.areaWidth, height: ctx.areaHeight }));
   const className = `slide-media${cover ? ' cover' : ''}`;
   const el = h('div', { class: 'slide' }, backdrop);
   layer.appendChild(el);

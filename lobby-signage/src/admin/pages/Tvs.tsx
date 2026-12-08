@@ -7,6 +7,7 @@ import { createScreen, deleteScreen, restartScreen, updateScreen } from '../api'
 import { useApp } from '../App';
 import { isOnline, useScreenStatus } from '../components/useScreenStatus';
 import { Button, Card, Empty, Field, Modal, Toggle, useFeedback } from '../ui';
+import { designSize, sizeText } from '../sizes';
 
 export function TvsPage() {
   const { screens, playlists, reloadScreens } = useApp();
@@ -124,7 +125,7 @@ function TvCard({ screen, status, now, onChanged }: { screen: Screen; status: Sc
         </select>
       </Field>
 
-      <Field label="Layout">
+      <Field label="Layout" hint={`Best picture size for this TV: ${sizeText(designSize(screen.layout ?? settings.layout))}`}>
         <select value={layoutValue} onChange={(e) => void save({ layout: e.target.value === 'default' ? null : (e.target.value as Layout) })}>
           <option value="default">Usual ({settings.layout === 'dashboard' ? 'with sidebar' : 'full screen'})</option>
           <option value="dashboard">With sidebar</option>

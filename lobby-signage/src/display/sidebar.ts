@@ -1,4 +1,5 @@
 /* Right-hand column of the dashboard layout: logo, clock, today's schedule, coming up. */
+import type { ClockConfig } from '../shared/clock';
 import { daySchedule, rowStatuses, type ScheduleRow } from '../shared/schedule';
 import {
   addDays,
@@ -10,6 +11,8 @@ import {
   type ZonedNow,
 } from '../shared/time';
 import type { DisplayPayload, Settings } from '../shared/types';
+import { formatTemp, type WeatherReading } from '../shared/weather';
+import { weatherIcon } from './clockbox';
 import { clear, h } from './dom';
 
 export class Sidebar {
@@ -19,6 +22,10 @@ export class Sidebar {
   private readonly tagline: HTMLElement;
   private readonly time: HTMLElement;
   private readonly date: HTMLElement;
+  private readonly weather: HTMLElement;
+  private readonly clock: HTMLElement;
+  private clockKey = '';
+  private clockShape = 'truetruefalse';
   private readonly today: HTMLElement;
   private readonly upcoming: HTMLElement;
   private readonly todayHeading: HTMLElement;
@@ -30,6 +37,8 @@ export class Sidebar {
     this.tagline = h('div', { class: 'sb-tagline' });
     this.time = h('div', { class: 'sb-time condensed' });
     this.date = h('div', { class: 'sb-date condensed' });
+    this.weather = h('div', { class: 'sb-weather condensed' });
+    this.clock = h('div', { class: 'sb-clock' }, this.time, this.date, this.weather);
     this.today = h('div', { class: 'sb-list' });
     this.upcoming = h('div', { class: 'sb-list' });
     this.todayHeading = h('div', { class: 'sb-heading condensed', text: "Today's Schedule" });
@@ -37,7 +46,7 @@ export class Sidebar {
       'aside',
       { class: 'sidebar' },
       h('div', { class: 'sb-brand' }, this.logo, h('div', { class: 'sb-brand-text' }, this.name, this.tagline)),
-      h('div', { class: 'sb-clock' }, this.time, this.date),
+      this.clock,
       h('section', { class: 'sb-section today' }, this.todayHeading, this.today),
       h('section', { class: 'sb-section upcoming' }, h('div', { class: 'sb-heading condensed', text: 'Coming Up' }), this.upcoming),
     );
@@ -56,14 +65,35 @@ export class Sidebar {
     }
   }
 
-  updateClock(now: ZonedNow): void {
+  /** The clock part of the panel. Hidden when the box was moved onto the pictures (`inPanel` false). */
+  /** Returns true when the clock part changed which lines it shows (so the lists below get a different height). */
+  updateClock(now: ZonedNow, cfg: ClockConfig, weather: WeatherReading | null, inPanel: boolean): boolean {
+    const showWeather = inPanel && cfg.showWeather && !!weather;
+    const showTime = inPanel && cfg.showTime;
+    const showDate = inPanel && cfg.showDate;
+    const key = JSON.stringify([showTime, showDate, now.date, now.minutes, showWeather ? [weather!.tempF, weather!.icon, weather!.text, cfg.tempUnit] : null]);
+    if (key === this.clockKey) return false;
+    const shape = `${showTime}${showDate}${showWeather}`;
+    const resized = shape !== this.clockShape;
+    this.clockShape = shape;
+    this.clockKey = key;
+    this.clock.classList.toggle('hidden', !showTime && !showDate && !showWeather);
+    this.time.classList.toggle('hidden', !showTime);
+    this.date.classList.toggle('hidden', !showDate);
+    this.weather.classList.toggle('hidden', !showWeather);
     const { time, ampm } = clockParts(now.minutes);
-    if (this.time.dataset.value !== `${time}${ampm}`) {
-      this.time.dataset.value = `${time}${ampm}`;
-      clear(this.time);
-      this.time.append(time, h('small', { text: ampm }));
-    }
+    clear(this.time);
+    this.time.append(time, h('small', { text: ampm }));
     this.date.textContent = formatDateLong(now.date);
+    clear(this.weather);
+    if (showWeather) {
+      this.weather.append(
+        weatherIcon(weather!.icon, 'sb-weather-icon'),
+        h('span', { class: 'sb-weather-temp', text: formatTemp(weather!.tempF, cfg.tempUnit) }),
+        h('span', { class: 'sb-weather-text', text: weather!.text }),
+      );
+    }
+    return resized;
   }
 
   /** Re-draws both lists (cheap; called once a minute and whenever content changes). */

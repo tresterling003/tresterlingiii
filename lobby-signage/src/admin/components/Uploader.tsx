@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { addSlides, friendly, insertMedia, removeFiles } from '../api';
 import { useApp } from '../App';
 import { formatBytes, newId, prepareFile, uploadWithProgress } from '../files';
+import { layoutsInUse, shapeAdvice } from '../sizes';
+import { SizeGuide } from './SizeGuide';
 import { Button, Modal, Toggle, useFeedback } from '../ui';
 
 type Status = 'waiting' | 'preparing' | 'uploading' | 'done' | 'error';
@@ -19,7 +21,7 @@ interface Job {
 }
 
 export function Uploader({ initialPlaylistId, onClose }: { initialPlaylistId?: string | null; onClose: () => void }) {
-  const { playlists } = useApp();
+  const { playlists, settings, screens } = useApp();
   const { toast } = useFeedback();
   const [jobs, setJobs] = useState<Job[]>([]);
   const [addToSlideshow, setAddToSlideshow] = useState(true);
@@ -28,8 +30,8 @@ export function Uploader({ initialPlaylistId, onClose }: { initialPlaylistId?: s
   const input = useRef<HTMLInputElement>(null);
   const running = useRef(false);
   const queue = useRef<Job[]>([]);
-  const target = useRef({ addToSlideshow, playlistId });
-  target.current = { addToSlideshow, playlistId };
+  const target = useRef({ addToSlideshow, playlistId, layouts: layoutsInUse(settings, screens) });
+  target.current = { addToSlideshow, playlistId, layouts: layoutsInUse(settings, screens) };
 
   const patch = useCallback((id: string, change: Partial<Job>) => {
     setJobs((list) => list.map((j) => (j.id === id ? { ...j, ...change } : j)));
@@ -53,7 +55,8 @@ export function Uploader({ initialPlaylistId, onClose }: { initialPlaylistId?: s
         const uploaded: string[] = [];
         try {
           const prepared = await prepareFile(job.file);
-          patch(job.id, { status: 'uploading', warnings: prepared.warnings, progress: 0 });
+          const shape = shapeAdvice(prepared.width, prepared.height, target.current.layouts, prepared.kind === 'video' ? 'video' : 'picture');
+          patch(job.id, { status: 'uploading', warnings: shape ? [...prepared.warnings, shape] : prepared.warnings, progress: 0 });
           const id = newId();
           const path = `media/${id}.${prepared.ext}`;
           const thumbPath = `thumbs/${id}.jpg`;
@@ -233,8 +236,8 @@ export function Uploader({ initialPlaylistId, onClose }: { initialPlaylistId?: s
         <summary>Tips for great-looking slides</summary>
         <ul>
           <li>
-            Design slides at <strong>1920 × 1080</strong> (Canva: "Presentation (16:9)"). Download as <strong>PNG</strong> or{' '}
-            <strong>JPG</strong>.
+            Design slides at the size for your TVs:
+            <SizeGuide compact />
           </li>
           <li>
             Videos from Canva or PowerPoint: export as <strong>MP4, 1080p</strong>. PowerPoint: File → Export → MP4.
