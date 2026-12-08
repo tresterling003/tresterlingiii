@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { countdownDays, readDesign } from '../../shared/design';
+import { readLayers } from '../../shared/layers';
 import { isActiveOn } from '../../shared/schedule';
 import { zonedNow } from '../../shared/time';
 import type { Fit, Layout, PlaylistItem } from '../../shared/types';
@@ -45,6 +46,7 @@ import { go, useApp } from '../App';
 import { MediaPicker } from '../components/MediaPicker';
 import { DesignFields, IconGlyph, SlidePreview, TemplateFields, TemplatePicker, type DesignState } from '../components/SlideDesigner';
 import { dateState, formatLoop, slideKindLabel, slideSeconds, slideTitle, thumbUrl } from '../components/slideInfo';
+import { TextLayersEditor } from '../components/TextLayers';
 import { TvPreview } from '../components/TvPreview';
 import { fitHint, layoutsInUse } from '../sizes';
 import { Button, Card, Empty, ErrorNote, Field, FieldGroup, IconButton, Loading, Modal, Segmented, Stepper, Toggle, useFeedback, useLoad } from '../ui';
@@ -396,6 +398,11 @@ function designProblem(state: DesignState, today: string): string | null {
       return (countdownDays(d, today) ?? 0) < 0 ? 'That day has passed. Pick a day that is still coming.' : null;
     case 'quote':
       return state.body.trim() ? null : 'Type the quote.';
+    case 'score':
+      if (!d.away) return 'Type the other team.';
+      return d.homeScore && d.awayScore ? null : 'Type both scores.';
+    case 'spotlight':
+      return state.title.trim() ? null : 'Type their name.';
     default:
       return state.title.trim() ? null : 'Type a headline.';
   }
@@ -445,6 +452,8 @@ function SlideEditor({
   const [end, setEnd] = useState(slide?.end_date ?? '');
   const [busy, setBusy] = useState(false);
   const thumb = slide ? thumbUrl(slide) : null;
+  const layerCount = readLayers(state.design).length;
+  const hasLayers = layerCount > 0;
   const badDates = useDates && start && end && end < start;
 
   const buildPatch = (): SlidePatch => {
@@ -453,7 +462,10 @@ function SlideEditor({
       end_date: useDates && end ? end : null,
     };
     if (!isVideo) patch.duration_seconds = kind === 'media' && seconds === defaultSeconds && !slide?.duration_seconds ? null : seconds;
-    if (kind === 'media') patch.fit = fit;
+    if (kind === 'media') {
+      patch.fit = fit;
+      patch.design = cleanDesign({ layers: state.design.layers });
+    }
     if (kind === 'text') {
       patch.title = title.trim();
       patch.body = body.trim();
@@ -511,7 +523,7 @@ function SlideEditor({
     <Modal
       title={slide ? slideTitle(slide) : 'New text slide'}
       onClose={onClose}
-      xl={designed}
+      xl
       footer={
         <>
           {slide && (
@@ -533,10 +545,9 @@ function SlideEditor({
         </>
       }
     >
-      {thumb && <img className="editor-thumb" src={thumb} alt="" />}
+      {thumb && kind === 'media' && !slide?.media && <img className="editor-thumb" src={thumb} alt="" />}
 
-      {designed ? (
-        <div className="designer">
+      <div className="designer">
           {kind === 'text' && (
             <div className="designer-templates">
               <span className="field-label">Template</span>
@@ -551,13 +562,15 @@ function SlideEditor({
               layout={layout}
               images={images.data}
               screenCode={screenCode}
+              media={slide?.media ?? null}
+              fit={fit}
+              seconds={isVideo ? slideSeconds(slide!, defaultSeconds) : seconds}
             />
             <p className="muted small">Exactly how the TVs will show it.</p>
           </div>
           <div className="designer-fields">
-            {kind === 'text' ? (
-              <TemplateFields state={state} set={setDesignState} />
-            ) : (
+            {kind === 'text' && <TemplateFields state={state} set={setDesignState} />}
+            {kind === 'schedule' && (
               <>
                 <p className="muted">Shows the next 7 days from the Calendar and Today's Schedule, filling the whole screen.</p>
                 <Field label="Heading (optional)">
@@ -565,16 +578,22 @@ function SlideEditor({
                 </Field>
               </>
             )}
-            <details className="design-details" open={kind === 'text'}>
-              <summary>Design: icon, background, colors, font</summary>
-              <DesignFields kind={kind} state={state} set={setDesignState} settings={settings} images={images.data} />
+            {designed && (
+              <details className="design-details" open={kind === 'text'}>
+                <summary>Design: icon, background, colors, font</summary>
+                <DesignFields kind={kind} state={state} set={setDesignState} settings={settings} images={images.data} />
+              </details>
+            )}
+            <details className="design-details text-on-top" open={kind === 'media' || hasLayers}>
+              <summary>
+                Text on top: words and animations
+                {hasLayers && <span className="count-pill">{layerCount}</span>}
+              </summary>
+              <TextLayersEditor design={state.design} onChange={(design) => setDesignState({ design })} settings={settings} />
             </details>
             {renderTiming()}
           </div>
         </div>
-      ) : (
-        renderTiming()
-      )}
     </Modal>
   );
 
@@ -626,6 +645,14 @@ function cleanDesign(design: DesignState['design']): DesignState['design'] {
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(design)) {
     if (value === undefined || value === null) continue;
+    if (key === 'layers') {
+      // Empty boxes are dropped; empty colors/fonts mean "the usual", so they are left out.
+      const layers = readLayers(design).map((layer) =>
+        Object.fromEntries(Object.entries(layer).filter(([, v]) => v !== '')),
+      );
+      if (layers.length) out.layers = layers;
+      continue;
+    }
     if (typeof value === 'string') out[key] = value.trim();
     else out[key] = value;
   }

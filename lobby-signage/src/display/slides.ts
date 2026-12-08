@@ -1,6 +1,6 @@
 /* Builds what goes on screen for each kind of slide. */
 import { fillsArea } from '../shared/clock';
-import { readDesign } from '../shared/design';
+import { readDesign, templateInfo } from '../shared/design';
 import { headingFont } from '../shared/fonts';
 import { iconMarkup } from '../shared/icons';
 import { publicFileUrl } from '../shared/env';
@@ -9,6 +9,7 @@ import { addDays, formatMonthDay, formatTimeRange, relativeDayLabel, type ZonedN
 import type { DisplayPayload, PayloadItem } from '../shared/types';
 import { alpha, brandColors, contrast, fontsReady, LIGHT_BG, mix, textOn } from './brand';
 import { fitText, h, withTimeout } from './dom';
+import { buildLayers, type BuiltLayers } from './layers';
 import { buildTextSlide } from './text-slide';
 
 /** Where slides get their files: the TV's own saved copies (or, in the admin preview, straight from the web). */
@@ -32,7 +33,8 @@ export interface PreparedSlide {
   video: HTMLVideoElement | null;
   /** How long to show it; null = until the video ends. */
   durationMs: number | null;
-  start(): void;
+  /** leadMs: how long the slide transition takes, so text animations begin as it lands. */
+  start(leadMs?: number): void;
   dispose(): void;
 }
 
@@ -49,6 +51,7 @@ export function mediaUrl(item: PayloadItem): string | null {
 /** A text slide's background picture, when it uses one. */
 export function backgroundUrl(item: PayloadItem): string | null {
   if (item.kind !== 'text' || !item.bg || !item.bg.path) return null;
+  if (templateInfo(item.template).sidePhoto) return publicFileUrl(item.bg.path);
   return readDesign(item.design, item.template).background === 'photo' ? publicFileUrl(item.bg.path) : null;
 }
 
@@ -66,6 +69,16 @@ function loadImage(img: HTMLImageElement, src: string, ms: number): Promise<void
 
 function seconds(value: number | null | undefined, fallback: number): number {
   return Math.max(3, Math.min(600, value && value > 0 ? value : fallback)) * 1000;
+}
+
+/** "Text on top": drawn over the slide, measured and fitted once its fonts are in. */
+async function addLayers(item: PayloadItem, ctx: RenderContext, el: HTMLElement): Promise<BuiltLayers | null> {
+  const built = buildLayers(item.design, ctx.payload.settings, ctx.areaWidth, ctx.areaHeight);
+  if (!built) return null;
+  el.appendChild(built.el);
+  await fontsReady(built.families);
+  built.fit();
+  return built;
 }
 
 /** Builds a slide inside `layer` (already in the page, still invisible) and waits until it is ready to show. */
@@ -108,12 +121,14 @@ async function prepareMedia(item: PayloadItem, ctx: RenderContext, layer: HTMLEl
     }
     const durationMs = seconds(item.duration, ctx.payload.settings.default_image_seconds || 10);
     const motion = ctx.payload.settings.photo_motion === true;
+    const layers = await addLayers(item, ctx, el);
     return {
       key: item.id,
       el,
       video: null,
       durationMs,
-      start() {
+      start(leadMs = 0) {
+        layers?.start(durationMs, leadMs);
         if (!motion) return;
         // Slow zoom ("Ken Burns"), toward a different spot each time.
         const spots = ['50% 50%', '30% 35%', '70% 35%', '35% 70%', '65% 65%'];
@@ -123,6 +138,7 @@ async function prepareMedia(item: PayloadItem, ctx: RenderContext, layer: HTMLEl
         img.style.animation = `kb-zoom ${durationMs + 1500}ms linear forwards`;
       },
       dispose() {
+        layers?.dispose();
         img.removeAttribute('src');
         revoke();
         el.remove();
@@ -156,12 +172,15 @@ async function prepareMedia(item: PayloadItem, ctx: RenderContext, layer: HTMLEl
     throw error;
   }
   video.oncanplay = null;
+  const layers = await addLayers(item, ctx, el);
+  const videoMs = media.duration && media.duration > 0 ? media.duration * 1000 : 30_000;
   return {
     key: item.id,
     el,
     video,
     durationMs: null,
-    start() {
+    start(leadMs = 0) {
+      layers?.start(videoMs, leadMs);
       try {
         video.currentTime = 0;
       } catch {
@@ -171,6 +190,7 @@ async function prepareMedia(item: PayloadItem, ctx: RenderContext, layer: HTMLEl
       if (playing && typeof playing.catch === 'function') playing.catch(() => undefined);
     },
     dispose() {
+      layers?.dispose();
       video.pause();
       video.onerror = null;
       video.removeAttribute('src');
@@ -214,13 +234,18 @@ async function prepareText(item: PayloadItem, ctx: RenderContext, layer: HTMLEle
   await fontsReady([built.headFamily, headingFont(ctx.payload.settings.font_heading).family]);
   built.fit();
   const el = built.el;
+  const layers = await addLayers(item, ctx, el);
+  const durationMs = seconds(item.duration, 10);
   return {
     key: item.id,
     el,
     video: null,
-    durationMs: seconds(item.duration, 10),
-    start() {},
+    durationMs,
+    start(leadMs = 0) {
+      layers?.start(durationMs, leadMs);
+    },
     dispose() {
+      layers?.dispose();
       if (photo) photo.removeAttribute('src');
       revoke();
       el.remove();
@@ -354,7 +379,21 @@ async function prepareSchedule(item: PayloadItem, ctx: RenderContext, layer: HTM
     if (items.length > 1) items[items.length - 1].remove();
     else lastDay.remove();
   }
-  return simpleSlide(item.id, el, seconds(item.duration, 15));
+  const layers = await addLayers(item, ctx, el);
+  const durationMs = seconds(item.duration, 15);
+  return {
+    key: item.id,
+    el,
+    video: null,
+    durationMs,
+    start(leadMs = 0) {
+      layers?.start(durationMs, leadMs);
+    },
+    dispose() {
+      layers?.dispose();
+      el.remove();
+    },
+  };
 }
 
 /** The schedule slide's background choice: team colors (the original), dark, light or a color of your own. */

@@ -192,7 +192,7 @@ export class Player {
     // Put the new slide at its starting point (no animation), then let it move in.
     incoming.className = 'slide-layer incoming still';
     void incoming.offsetWidth;
-    slide.start();
+    slide.start(Math.round(ms * 0.55));
     incoming.classList.remove('still');
     incoming.classList.add('visible');
     if (outgoing !== incoming) outgoing.classList.add('leaving');

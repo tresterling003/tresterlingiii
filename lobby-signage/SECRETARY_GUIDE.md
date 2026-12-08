@@ -22,10 +22,20 @@ Every change shows on the TVs **within a few seconds**. Nothing you do here can 
 
 ### Designed text slides (no Canva needed)
 **Slideshow** → **Add other slide** → **Designed text slide**. Pick a template, fill in the boxes, and the preview shows exactly what the TV will show.
-- **Templates:** **Headline**, **Centered**, **Split**, **Game Day** (us vs. them, when and where), **Big Number** (a score or record), **Countdown** (days to a big day; it hides itself after that day), **Quote** and **Poster** (one of your photos behind the words).
+- **Templates:** **Headline**, **Centered**, **Split**, **Game Day** (us vs. them, when and where), **Big Number** (a score or record), **Countdown** (days to a big day; it hides itself after that day), **Quote**, **Poster** (one of your photos behind the words), **Big Type** (a few huge words, poster style), **Spotlight** (an athlete's name and number, with their photo), **Final Score** (scoreboard style, winner in bold) and **Clean** (calm, simple, lots of space).
 - **Design** (under the boxes): an **icon** (sports balls, trophy, megaphone, weather and more), **your logo**, the **background** (team colors, dark, light, highlight color, any color code, or a photo), a **pattern**, the **font**, and your own **text and highlight colors**.
 - **Colors:** click the swatch to pick one, or type an exact code like **#0B1F3A** in the box next to it.
 - The **Week schedule slide** can be styled too: background, font and an icon.
+
+### Words on top of a photo or video (with animations)
+Open any slide (a photo, a video, a designed slide or the week schedule) and use **Text on top**. No After Effects needed.
+1. Tap a starting point: **Big headline**, **Small label**, **Caption**, **Name tag**, **Big number**, **End credits** or **Ticker**.
+2. Type your words. Press Enter for a new line.
+3. Pick an **Animation**: **Fade in**, **Rise up**, **Slide in**, **Line by line**, **Word by word**, **Typewriter**, **Pop**, **Focus** (comes into focus), **Wipe** (a color bar reveals it), **Liquid morph** (wobbles into shape), **End credits roll** (rolls up the screen) or **Ticker** (scrolls across, over and over).
+4. Pick **Where** (the 3 × 3 grid), the **Size**, when it **Starts** (seconds after the slide comes on), and what's **Behind the text** (a shade on the photo, a dark box, a color box, a side bar or a highlighter marker). You can also pick a font and your own colors.
+- Up to **6** text boxes per slide. Use the arrows to change which one is on top, the copy button to duplicate one, and the bin to remove it.
+- **End credits:** one name per line. End a line with **:** to make it a heading (e.g. **Seniors:**), and leave an empty line for a gap. They roll for as long as the slide shows, so give the slide more seconds for a long list.
+- Tap **Play the animation again** under the preview to watch it from the start.
 
 ### Picture sizes (so nothing looks squished or cut off)
 Design your slides at the size of the picture space on your TVs:

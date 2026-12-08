@@ -20,11 +20,17 @@ export interface TemplateInfo {
   name: string;
   description: string;
   /** Which boxes the editor shows (title and body are the slide's own columns). */
-  fields: Partial<Record<'kicker' | 'title' | 'body' | 'home' | 'away' | 'when' | 'where' | 'number' | 'date', TemplateField>>;
+  fields: Partial<
+    Record<'kicker' | 'title' | 'body' | 'home' | 'away' | 'home_score' | 'away_score' | 'when' | 'where' | 'number' | 'date', TemplateField>
+  >;
   defaults: SlideDesign;
   /** Set when the template has its own fixed alignment (then the choice is hidden). */
   fixedAlign?: 'left' | 'center';
   noIcon?: boolean;
+  /** Has no pattern choice (the look is the template's own). */
+  noPattern?: boolean;
+  /** Uses a photo of its own (beside the text), whatever the background is. */
+  sidePhoto?: boolean;
 }
 
 export const TEMPLATES: TemplateInfo[] = [
@@ -124,6 +130,66 @@ export const TEMPLATES: TemplateInfo[] = [
     },
     defaults: { pattern: 'none', align: 'left', background: 'photo', dim: 45 },
   },
+  {
+    id: 'bigtype',
+    name: 'Big Type',
+    description: 'Giant words that fill the screen, campaign-poster style.',
+    fields: {
+      kicker: { label: 'Small label (optional)', placeholder: 'e.g. Raider Basketball', max: 40 },
+      title: { label: 'The big words', placeholder: 'e.g. Pack the gym', max: 60, hint: 'Short works best. Each line, or each word, gets its own row.' },
+      body: { label: 'Small print (optional)', placeholder: 'e.g. Friday · 7 PM · Wear blue', max: 160 },
+    },
+    defaults: { pattern: 'none', align: 'left', background: 'dark', caps: true },
+    fixedAlign: 'left',
+    noIcon: true,
+    noPattern: true,
+  },
+  {
+    id: 'spotlight',
+    name: 'Spotlight',
+    description: 'An athlete or coach: photo, name, number and what they did.',
+    fields: {
+      kicker: { label: 'Small label above', placeholder: 'Athlete of the Week', max: 40 },
+      title: { label: 'Name', placeholder: 'e.g. Jordan Smith', max: 60 },
+      number: { label: 'Jersey number (optional)', placeholder: 'e.g. 23', max: 4 },
+      body: { label: 'What they did (optional)', placeholder: 'e.g. 31 points and 12 rebounds against Wilmer-Hutchins', max: 200 },
+    },
+    defaults: { kicker: 'Athlete of the Week', pattern: 'none', align: 'left', background: 'team' },
+    fixedAlign: 'left',
+    noIcon: true,
+    noPattern: true,
+    sidePhoto: true,
+  },
+  {
+    id: 'score',
+    name: 'Final Score',
+    description: 'The result, scoreboard style, winner in bold.',
+    fields: {
+      kicker: { label: 'Top label', placeholder: 'Final', max: 40 },
+      title: { label: 'Team or sport (optional)', placeholder: 'e.g. Varsity Girls Basketball', max: 120 },
+      home: { label: 'Us', placeholder: 'e.g. Raiders', max: 40, hint: 'Leave empty to use your facility name.' },
+      home_score: { label: 'Our score', placeholder: 'e.g. 56', max: 4 },
+      away: { label: 'Opponent', placeholder: 'e.g. Wildcats', max: 40 },
+      away_score: { label: 'Their score', placeholder: 'e.g. 48', max: 4 },
+      when: { label: 'Note (optional)', placeholder: 'e.g. District opener · Dec 12', max: 60 },
+    },
+    defaults: { icon: 'trophy', kicker: 'Final', logo: true, pattern: 'none', align: 'left', background: 'dark' },
+    fixedAlign: 'left',
+    noPattern: true,
+  },
+  {
+    id: 'minimal',
+    name: 'Clean',
+    description: 'Lots of space, one clear message. Calm and modern.',
+    fields: {
+      kicker: { label: 'Small label above (optional)', placeholder: 'e.g. New this season', max: 40 },
+      title: { label: 'Headline', placeholder: 'e.g. Water bottle refill stations are here.', max: 120 },
+      body: { label: 'Message (optional)', placeholder: 'e.g. By the north doors and in the weight room.', max: 300 },
+    },
+    defaults: { pattern: 'none', align: 'center', background: 'light', caps: false },
+    fixedAlign: 'center',
+    noPattern: true,
+  },
 ];
 
 export function templateInfo(id: unknown): TemplateInfo {
@@ -179,6 +245,8 @@ export interface Design {
   where: string;
   number: string;
   date: string;
+  homeScore: string;
+  awayScore: string;
 }
 
 export function readDesign(raw: unknown, template: SlideTemplate | undefined): Design {
@@ -197,7 +265,7 @@ export function readDesign(raw: unknown, template: SlideTemplate | undefined): D
     textColor: typeof d.text_color === 'string' && HEX.test(d.text_color) ? d.text_color : '',
     accentColor: typeof d.accent_color === 'string' && HEX.test(d.accent_color) ? d.accent_color : '',
     dim: Math.max(0, Math.min(90, dim)),
-    pattern: oneOf(d.pattern, ['stripes', 'lines', 'dots', 'none'] as const, 'none'),
+    pattern: info.noPattern ? 'none' : oneOf(d.pattern, ['stripes', 'lines', 'dots', 'none'] as const, 'none'),
     font: HEADING_FONTS.some((f) => f.id === d.font) ? (d.font as HeadingFont) : '',
     caps: typeof d.caps === 'boolean' ? d.caps : null,
     home: text(d.home, 40),
@@ -206,6 +274,8 @@ export function readDesign(raw: unknown, template: SlideTemplate | undefined): D
     where: text(d.where, 60),
     number: text(d.number, 12),
     date: typeof d.date === 'string' && DATE.test(d.date) ? d.date : '',
+    homeScore: text(d.home_score, 4),
+    awayScore: text(d.away_score, 4),
   };
 }
 
@@ -229,6 +299,11 @@ export function textSlideReady(item: { title: string; body: string; template?: S
     }
     case 'quote':
       return !!item.body;
+    case 'bigtype':
+    case 'spotlight':
+      return !!item.title;
+    case 'score':
+      return !!(d.away && d.homeScore && d.awayScore);
     default:
       return !!(item.title || item.body);
   }
@@ -239,6 +314,7 @@ export function textSlideName(item: { title: string; body: string; template?: Sl
   const template = templateInfo(item.template);
   const d = readDesign(item.design, template.id);
   if (template.id === 'game' && d.away) return `${d.home || 'Game'} vs ${d.away}`;
+  if (template.id === 'score' && d.away) return `${d.home || 'Final'} ${d.homeScore}–${d.awayScore} ${d.away}`;
   if (template.id === 'stat' && d.number) return `${d.number}${item.title ? ` · ${item.title}` : ''}`;
   if (template.id === 'quote' && item.body) return `“${item.body.length > 48 ? `${item.body.slice(0, 46)}…` : item.body}”`;
   return item.title || item.body.slice(0, 60) || template.name;

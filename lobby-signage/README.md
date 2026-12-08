@@ -10,7 +10,7 @@ Free, ad-free lobby screens for the facility. The front desk changes everything 
 ## What it does
 
 **Admin website** (password login, built for phones and computers)
-- **Slideshow:** photos, videos, designed text slides (8 templates: Headline, Centered, Split, Game Day, Big Number, Countdown, Quote, Poster; with about 70 icons, backgrounds, patterns, fonts and colors, and a live preview) and a styled week-schedule slide. Make a copy of any slide. Drag to reorder; set how long each picture shows; switch slides on and off; give them start and end dates. You can have several slideshows.
+- **Slideshow:** photos, videos, designed text slides (12 templates: Headline, Centered, Split, Game Day, Big Number, Countdown, Quote, Poster, Big Type, Spotlight, Final Score, Clean; with about 70 icons, backgrounds, patterns, fonts and colors, and a live preview) and a styled week-schedule slide. **Text on top** of any slide (up to 6 boxes) with animations: fade, rise, slide, line by line, word by word, typewriter, pop, focus, wipe, liquid morph, end credits and ticker. Make a copy of any slide. Drag to reorder; set how long each picture shows; switch slides on and off; give them start and end dates. You can have several slideshows.
 - **Photos & Videos:** upload by dragging files in or from the camera roll, with a progress bar. Photos are shrunk in the browser before upload. Warnings in plain words for files that are too big or in the wrong format, with how to fix them. A storage meter.
 - **Schedule:** *Today's list* (times, titles and places; on the TV the current item is marked **NOW**; copy another day's entries) and the *Calendar* (events with date, times, place and a coloured category, and weekly repeats).
 - **Messages & Alerts:** a scrolling ticker, and an **urgent alert** that takes over every TV at once.
@@ -47,7 +47,7 @@ Free, ad-free lobby screens for the facility. The front desk changes everything 
 
 - TVs never sign in, and can't read any table. They only call two locked-down functions with their code.
 - Only emails on the `admin_emails` allow-list can change anything. Admins add people with invite links ([`api/join.ts`](api/join.ts), a Vercel Function that sets the password with the server key; [`supabase/migrations/20261209000000_people.sql`](supabase/migrations/20261209000000_people.sql)).
-- Schema, security rules and storage: [`supabase/migrations/20261204000000_lobby_tv.sql`](supabase/migrations/20261204000000_lobby_tv.sql). Fonts, transitions, panel styles and slide designs: [`supabase/migrations/20261210000000_designs.sql`](supabase/migrations/20261210000000_designs.sql) (designs are a checked `jsonb` column, read safely by [`src/shared/design.ts`](src/shared/design.ts)).
+- Schema, security rules and storage: [`supabase/migrations/20261204000000_lobby_tv.sql`](supabase/migrations/20261204000000_lobby_tv.sql). Fonts, transitions, panel styles and slide designs: [`supabase/migrations/20261210000000_designs.sql`](supabase/migrations/20261210000000_designs.sql) (designs are a checked `jsonb` column, read safely by [`src/shared/design.ts`](src/shared/design.ts)). Text on top lives in `design.layers`, checked by [`src/shared/layers.ts`](src/shared/layers.ts) and drawn on the TV by [`src/display/layers.ts`](src/display/layers.ts) (CSS animations, Web Animations for credits and tickers, an SVG filter for the liquid morph).
 
 ## Develop and test
 

@@ -204,7 +204,29 @@ await check('slide designs and look settings reach the TV; bad values are refuse
 
     const { error: badTemplate } = await admin.from('playlist_items').insert({ ...base, template: 'marquee' });
     assert.ok(badTemplate, 'unknown template must be refused');
-    const { error: bigDesign } = await admin.from('playlist_items').insert({ ...base, design: { kicker: 'x'.repeat(5000) } });
+    for (const template of ['bigtype', 'spotlight', 'score', 'minimal']) {
+      const { error: newTemplate } = await admin.from('playlist_items').insert({ ...base, template, design: { away: 'Wildcats', home_score: '56', away_score: '48' } });
+      assert.ifError(newTemplate);
+    }
+    // Text on top of a picture: a few words with animations, kept in design.layers.
+    const credits = Array.from({ length: 80 }, (_, i) => `Player number ${i + 1}`).join('\n');
+    const layers = [
+      { id: 'a1', text: 'PACK\nTHE GYM', style: 'headline', anim: 'stack', pos: 'bl', size: 120, delay: 0, box: 'shade' },
+      { id: 'a2', text: credits, style: 'credits', anim: 'credits', pos: 'bc', size: 100, delay: 1, box: 'none' },
+    ];
+    const { data: pic, error: picErr } = await admin
+      .from('playlist_items')
+      .insert({ playlist_id: screen.playlist_id, kind: 'media', media_id: media.id, position: 9998, title: 'RLS design test', design: { layers } })
+      .select()
+      .single();
+    assert.ifError(picErr);
+    const { data: withLayers } = await anon.rpc('display_payload', { p_code: screen.code });
+    const shownPic = withLayers.items.find((i) => i.id === pic.id);
+    assert.equal(shownPic.design.layers.length, 2);
+    assert.equal(shownPic.design.layers[0].anim, 'stack');
+    assert.equal(shownPic.media.path, photo.storage_path);
+
+    const { error: bigDesign } = await admin.from('playlist_items').insert({ ...base, design: { kicker: 'x'.repeat(17000) } });
     assert.ok(bigDesign, 'oversized design must be refused');
     const { error: listDesign } = await admin.from('playlist_items').insert({ ...base, design: ['x'] });
     assert.ok(listDesign, 'a design must be an object');

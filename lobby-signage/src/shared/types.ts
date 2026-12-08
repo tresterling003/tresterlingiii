@@ -16,7 +16,19 @@ export type Transition = 'fade' | 'push' | 'rise' | 'zoom' | 'sweep' | 'cut' | '
 export type TransitionSpeed = 'slow' | 'normal' | 'fast';
 export type PanelStyle = 'classic' | 'solid' | 'gradient' | 'dark' | 'light';
 export type HeadingStyle = 'slash' | 'underline' | 'block' | 'plain';
-export type SlideTemplate = 'classic' | 'center' | 'split' | 'game' | 'stat' | 'countdown' | 'quote' | 'poster';
+export type SlideTemplate =
+  | 'classic'
+  | 'center'
+  | 'split'
+  | 'game'
+  | 'stat'
+  | 'countdown'
+  | 'quote'
+  | 'poster'
+  | 'bigtype'
+  | 'spotlight'
+  | 'score'
+  | 'minimal';
 export type SlideBackground = 'team' | 'solid' | 'accent' | 'light' | 'dark' | 'photo';
 export type SlidePattern = 'stripes' | 'lines' | 'dots' | 'none';
 
@@ -49,6 +61,11 @@ export interface SlideDesign {
   number?: string;
   /* Countdown: YYYY-MM-DD */
   date?: string;
+  /* Final score */
+  home_score?: string;
+  away_score?: string;
+  /** "Text on top": text boxes over the slide, any kind of slide (see shared/layers.ts). */
+  layers?: unknown[];
 }
 
 export interface Settings {

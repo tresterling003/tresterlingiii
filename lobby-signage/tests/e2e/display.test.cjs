@@ -205,6 +205,56 @@ async function waitFor(page, fn, arg, timeout = 20000) {
     await p2.close();
   });
 
+  await step('text on top: typewriter words, a ticker and end credits play over a slide', async () => {
+    const { data: playlist } = await db.from('playlists').insert({ name: 'E2E Layers' }).select().single();
+    const { data: screen } = await db.from('screens').insert({ name: 'E2E Layers TV', playlist_id: playlist.id, layout: 'fullscreen' }).select().single();
+    const layers = [
+      { id: 'a', text: 'E2E BIG WORDS', style: 'headline', anim: 'type', pos: 'ml', size: 100, delay: 0, box: 'none' },
+      { id: 'b', text: 'Go Raiders  ·  Pack the gym', style: 'text', anim: 'ticker', pos: 'bc', size: 100, delay: 0, box: 'solid' },
+      { id: 'c', text: 'Varsity:\nJordan Smith\nAlex Johnson\n\nCoaches:\nCoach Lee', style: 'credits', anim: 'credits', pos: 'mr', size: 100, delay: 0.5, box: 'none' },
+      { id: 'd', text: 'Liquid', style: 'title', anim: 'liquid', pos: 'tc', size: 100, delay: 0, box: 'none' },
+    ];
+    await db.from('playlist_items').insert({
+      playlist_id: playlist.id,
+      kind: 'text',
+      position: 0,
+      title: 'E2E Layers',
+      template: 'bigtype',
+      duration_seconds: 20,
+      design: { layers },
+    });
+    const p4 = await context.newPage();
+    try {
+      await p4.goto(`${BASE}/tv/${screen.code}`);
+      // The liquid morph starts warped (an SVG filter)...
+      await waitFor(p4, () => {
+        const go = document.querySelector('.slide-layer.current .tl.go');
+        return go && Array.from(go.querySelectorAll('.tl-box')).some((b) => b.style.filter.indexOf('url(') >= 0);
+      });
+      // Typewriter: one span per letter, all shown by the end.
+      const letters = await p4.locator('.slide-layer.current .tl-c').count();
+      assert.equal(letters, 'E2E BIG WORDS'.replace(/ /g, '').length + 2, 'a span per letter and space');
+      // The ticker and the credits are moving.
+      await waitFor(p4, () => {
+        const track = document.querySelector('.slide-layer.current .tl-ticker-track');
+        const roll = document.querySelector('.slide-layer.current .tl-roll-inner');
+        return track && roll && track.getAnimations().some((a) => a.playState === 'running') && roll.getAnimations().some((a) => a.playState === 'running');
+      });
+      const x1 = await p4.evaluate(() => document.querySelector('.slide-layer.current .tl-ticker-track').getBoundingClientRect().left);
+      await p4.waitForTimeout(800);
+      const x2 = await p4.evaluate(() => document.querySelector('.slide-layer.current .tl-ticker-track').getBoundingClientRect().left);
+      assert.ok(x2 < x1, `ticker moves left (${x1} -> ${x2})`);
+      assert.equal(await p4.locator('.slide-layer.current .tl-roll-head').count(), 2);
+      // ...then settles, and the filter is taken off so the words are sharp.
+      await waitFor(p4, () => Array.from(document.querySelectorAll('.slide-layer.current .tl-box')).every((b) => !b.style.filter), null, 8000);
+      await p4.screenshot({ path: path.join(SHOTS, 'tv-text-on-top.png') });
+    } finally {
+      await p4.close();
+      await db.from('screens').delete().eq('id', screen.id);
+      await db.from('playlists').delete().eq('id', playlist.id);
+    }
+  });
+
   await step('an unknown code shows a friendly setup screen, not an error', async () => {
     const p3 = await context.newPage();
     await p3.goto(`${BASE}/tv/999999`);

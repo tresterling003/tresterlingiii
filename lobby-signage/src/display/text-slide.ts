@@ -1,5 +1,6 @@
 /*
- * Text slide templates: Headline, Centered, Split, Game Day, Big Number, Countdown, Quote, Poster.
+ * Text slide templates: Headline, Centered, Split, Game Day, Big Number, Countdown, Quote, Poster,
+ * Big Type, Spotlight, Final Score and Clean.
  * Each is plain HTML and CSS (see the "text slide templates" part of display.css), drawn at the
  * size of the picture area. Text is always set as text, never as HTML.
  */
@@ -105,7 +106,8 @@ export function buildTextSlide(item: PayloadItem, opts: TextSlideOptions): Built
   const colors = slideColors(d, s);
   const k = Math.max(0.7, Math.min(1.25, Math.min(opts.areaWidth / 1392, opts.areaHeight / 1080)));
   const px = (n: number) => Math.round(n * k);
-  const photo = d.background === 'photo' ? opts.photo : null;
+  const info = templateInfo(template);
+  const photo = d.background === 'photo' && !info.sidePhoto ? opts.photo : null;
 
   const el = h('div', {
     class: `slide ts ts-${template} bg-${d.background}${photo ? ' has-photo' : ''} align-${d.align}`,
@@ -115,6 +117,8 @@ export function buildTextSlide(item: PayloadItem, opts: TextSlideOptions): Built
     '--ts-text': colors.text,
     '--ts-body': alpha(colors.text, 0.86),
     '--ts-faint': alpha(colors.text, 0.08),
+    '--ts-line': alpha(colors.text, 0.16),
+    '--ts-muted': alpha(colors.text, 0.62),
     '--ts-hi': colors.hi,
     '--ts-hi-text': colors.hiText,
     '--ts-on-hi': colors.onHi,
@@ -128,6 +132,9 @@ export function buildTextSlide(item: PayloadItem, opts: TextSlideOptions): Built
   // Background, photo, pattern
   const bg = h('div', { class: 'ts-bg' });
   bg.style.background = colors.background;
+  // Clean: flat, quiet backgrounds instead of gradients.
+  if (template === 'minimal' && d.background === 'light') bg.style.background = '#f5f5f7';
+  if (template === 'minimal' && d.background === 'dark') bg.style.background = '#000000';
   el.appendChild(bg);
   if (photo) {
     photo.className = 'ts-photo';
@@ -153,7 +160,8 @@ export function buildTextSlide(item: PayloadItem, opts: TextSlideOptions): Built
 
   const title = item.title ? h('h1', { class: 'ts-title condensed', text: item.title }) : null;
   const body = item.body ? h('p', { class: 'ts-body', text: item.body }) : null;
-  const corner = d.logo && template !== 'center' && template !== 'split' && template !== 'game' ? logoImg(opts.logoSrc, 'ts-logo-corner') : null;
+  const ownLogo = ['center', 'split', 'game', 'bigtype', 'spotlight', 'score', 'minimal'];
+  const corner = d.logo && ownLogo.indexOf(template) < 0 ? logoImg(opts.logoSrc, 'ts-logo-corner') : null;
   const fits: (() => void)[] = [];
   const fitTitle = (el: HTMLElement | null, max: number, min: number) => {
     if (el) fits.push(() => fitText(el, px(max), px(min), 4));
@@ -245,6 +253,117 @@ export function buildTextSlide(item: PayloadItem, opts: TextSlideOptions): Built
       const cite = item.title ? h('div', { class: 'ts-cite condensed', text: `— ${item.title}` }) : null;
       el.append(h('div', { class: 'ts-content' }, h('div', { class: 'ts-quote-mark', text: '“' }), quote, cite));
       fits.push(() => fitText(quote, px(96), px(40), 3));
+      break;
+    }
+    case 'bigtype': {
+      // Short words, one per row, as big as the row allows; every other row outlined.
+      let rows = item.title.split('\n').map((r) => r.trim()).filter(Boolean);
+      if (rows.length === 1) {
+        const words = rows[0].split(/\s+/);
+        if (words.length > 1 && rows[0].length > 9) rows = words;
+      }
+      while (rows.length > 4) {
+        // Too many rows: join the two shortest neighbours.
+        let best = 0;
+        for (let i = 1; i < rows.length - 1; i++) if (rows[i].length + rows[i + 1].length < rows[best].length + rows[best + 1].length) best = i;
+        rows.splice(best, 2, `${rows[best]} ${rows[best + 1]}`);
+      }
+      const lines = rows.map((r, i) => h('div', { class: `ts-bt-line condensed${i % 2 === 1 ? ' outline' : ''}`, text: r }));
+      const words = h('div', { class: 'ts-bt-words' }, lines);
+      const top = h(
+        'div',
+        { class: 'ts-bt-top' },
+        d.kicker ? h('div', { class: 'ts-bt-label', text: d.kicker }) : h('span'),
+        d.logo ? logoImg(opts.logoSrc, 'ts-bt-logo') : null,
+      );
+      const foot = item.body ? h('div', { class: 'ts-bt-foot' }, h('span', { class: 'ts-bt-rule' }), h('span', { text: item.body })) : null;
+      el.append(h('div', { class: 'ts-bt' }, top, words, foot));
+      fits.push(() => {
+        const width = words.clientWidth;
+        const height = words.clientHeight;
+        const rowMax = height / Math.max(1, lines.length) / 0.9;
+        for (const line of lines) {
+          line.style.fontSize = '100px';
+          const natural = line.scrollWidth || 1;
+          const size = Math.max(px(40), Math.min(rowMax, (100 * width) / natural, px(520)));
+          line.style.fontSize = `${Math.floor(size)}px`;
+        }
+      });
+      break;
+    }
+    case 'spotlight': {
+      const side = h('div', { class: `ts-sp-art${opts.photo ? ' has-photo' : ''}` });
+      if (opts.photo) {
+        opts.photo.className = 'ts-sp-photo';
+        side.append(opts.photo, h('div', { class: 'ts-sp-fade' }));
+        (side.lastChild as HTMLElement).style.background = `linear-gradient(90deg, ${colors.base} 0%, ${alpha(colors.base, 0.6)} 18%, ${alpha(colors.base, 0)} 45%)`;
+      } else if (d.number) {
+        side.appendChild(h('div', { class: 'ts-sp-ghost condensed', text: d.number }));
+      } else if (d.logo && opts.logoSrc) {
+        side.appendChild(h('img', { class: 'ts-sp-ghost-logo', src: opts.logoSrc, alt: '' }));
+      }
+      const parts = item.title.trim().split(/\s+/);
+      const first = parts.length > 1 ? parts.slice(0, -1).join(' ') : '';
+      const last = parts[parts.length - 1] || '';
+      const name = h(
+        'h1',
+        { class: 'ts-sp-name condensed' },
+        first ? h('span', { class: 'ts-sp-first', text: first }) : null,
+        h('span', { class: 'ts-sp-last', text: last }),
+      );
+      const num = d.number && opts.photo ? h('div', { class: 'ts-sp-num condensed', text: `#${d.number.replace(/^#/, '')}` }) : null;
+      const label = d.kicker ? h('div', { class: 'ts-sp-label' }, h('span', { class: 'ts-sp-rule' }), h('span', { text: d.kicker })) : null;
+      el.append(side, h('div', { class: 'ts-content ts-sp-content' }, label, num, name, body));
+      fits.push(() => {
+        // Tight lines let tall fonts spill past the box a little, so only width and the height limit count here.
+        const limit = px(460);
+        let size = px(170);
+        name.style.fontSize = `${size}px`;
+        while (size > px(60) && (name.scrollWidth > name.clientWidth + 2 || name.offsetHeight >= limit - 1)) {
+          size -= 4;
+          name.style.fontSize = `${size}px`;
+        }
+      });
+      fitBody(body);
+      break;
+    }
+    case 'score': {
+      const hs = parseInt(d.homeScore, 10);
+      const as = parseInt(d.awayScore, 10);
+      const decided = Number.isFinite(hs) && Number.isFinite(as) && hs !== as;
+      const teamRow = (nameText: string, score: string, won: boolean, logo: HTMLElement | null) =>
+        h(
+          'div',
+          { class: `ts-sc-row${decided ? (won ? ' won' : ' lost') : ''}` },
+          logo || h('div', { class: 'ts-sc-badge condensed', text: (nameText.trim()[0] || '?').toUpperCase() }),
+          h('div', { class: 'ts-sc-name condensed', text: nameText }),
+          h('div', { class: 'ts-sc-score condensed', text: score }),
+          h('div', { class: 'ts-sc-mark' }),
+        );
+      const home = teamRow(d.home || s.facility_name || 'Home', d.homeScore, decided && hs > as, d.logo ? logoImg(opts.logoSrc, 'ts-sc-logo') : null);
+      const away = teamRow(d.away || 'Opponent', d.awayScore, decided && as > hs, null);
+      const top = h(
+        'div',
+        { class: 'ts-sc-top' },
+        h('div', { class: 'ts-sc-final condensed', text: d.kicker || 'Final' }),
+        item.title ? h('div', { class: 'ts-sc-sport condensed' }, icon(d.icon, 'ts-sport-icon'), h('span', { text: item.title })) : null,
+      );
+      const note = d.when ? h('div', { class: 'ts-sc-note', text: d.when }) : null;
+      el.append(h('div', { class: 'ts-sc' }, top, h('div', { class: 'ts-sc-board' }, home, away), note));
+      for (const n of [home, away]) {
+        const nameEl = n.querySelector('.ts-sc-name') as HTMLElement;
+        fits.push(() => fitText(nameEl, px(120), px(48), 4));
+      }
+      break;
+    }
+    case 'minimal': {
+      const label = d.kicker ? h('div', { class: 'ts-mn-label', text: d.kicker }) : null;
+      const head = item.title ? h('h1', { class: 'ts-mn-title', text: item.title }) : null;
+      const text = item.body ? h('p', { class: 'ts-mn-body', text: item.body }) : null;
+      const top = d.logo && opts.logoSrc ? logoImg(opts.logoSrc, 'ts-mn-logo') : icon(d.icon, 'ts-mn-icon', 1.75);
+      el.append(h('div', { class: 'ts-content' }, top, label, head, text));
+      if (head) fits.push(() => fitText(head, px(104), px(48), 4));
+      if (text) fits.push(() => fitText(text, px(44), px(28), 2));
       break;
     }
     case 'poster': {

@@ -2,14 +2,16 @@
  * The text slide designer: pick a template, fill in its boxes, choose an icon, background,
  * colors and font, and see the slide exactly as the TVs will show it.
  */
-import { Check, ChevronDown, ChevronUp, ImageOff } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, ImageOff, RotateCcw } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { pictureArea } from '../../shared/clock';
 import { BACKGROUNDS, PATTERNS, readDesign, TEMPLATES, templateInfo } from '../../shared/design';
 import { publicFileUrl } from '../../shared/env';
 import { HEADING_FONTS, headingFont } from '../../shared/fonts';
 import { ICONS, iconMarkup } from '../../shared/icons';
+import { readLayers } from '../../shared/layers';
 import type {
+  Fit,
   ItineraryItem,
   Layout,
   Media,
@@ -22,7 +24,7 @@ import type {
   SlideTemplate,
 } from '../../shared/types';
 import { previewData } from '../api';
-import { ColorField, Field, FieldGroup, Segmented, Toggle } from '../ui';
+import { Button, ColorField, Field, FieldGroup, Segmented, Toggle } from '../ui';
 
 /* ------------------------------------------------------------------ icons */
 
@@ -83,6 +85,46 @@ export function IconPicker({ value, onChange }: { value: string; onChange: (id: 
 
 function TemplateThumb({ id }: { id: SlideTemplate }) {
   switch (id) {
+    case 'bigtype':
+      return (
+        <span className="tt tt-bigtype">
+          <b className="tt-big">PACK</b>
+          <b className="tt-big outline">THE</b>
+          <b className="tt-big">GYM</b>
+        </span>
+      );
+    case 'spotlight':
+      return (
+        <span className="tt tt-spotlight">
+          <span className="tt-col">
+            <b className="tt-kbar" />
+            <b className="tt-word">SMITH</b>
+            <b className="tt-line" />
+          </span>
+          <b className="tt-photo" />
+        </span>
+      );
+    case 'score':
+      return (
+        <span className="tt tt-score">
+          <b className="tt-row">
+            <i>US</i>
+            <em>56</em>
+          </b>
+          <b className="tt-row lost">
+            <i>THEM</i>
+            <em>48</em>
+          </b>
+        </span>
+      );
+    case 'minimal':
+      return (
+        <span className="tt tt-minimal">
+          <b className="tt-line small" />
+          <b className="tt-line big" />
+          <b className="tt-line" />
+        </span>
+      );
     case 'center':
       return (
         <span className="tt tt-center">
@@ -196,7 +238,7 @@ export function TemplateFields({ state, set }: { state: DesignState; set: (patch
   const d = readDesign(state.design, state.template);
   const setDesign = (patch: Partial<SlideDesign>) => set({ design: { ...state.design, ...patch } });
   const f = info.fields;
-  const input = (key: 'kicker' | 'home' | 'away' | 'when' | 'where' | 'number', value: string) => {
+  const input = (key: 'kicker' | 'home' | 'away' | 'home_score' | 'away_score' | 'when' | 'where' | 'number', value: string) => {
     const field = f[key]!;
     return (
       <Field label={field.label} hint={field.hint}>
@@ -208,11 +250,24 @@ export function TemplateFields({ state, set }: { state: DesignState; set: (patch
     <div className="template-fields">
       <p className="muted small template-about">{info.description}</p>
       {f.kicker && input('kicker', state.design.kicker ?? '')}
-      {f.home && (
-        <div className="row-2">
-          {input('home', d.home)}
-          {f.away && input('away', d.away)}
-        </div>
+      {f.home && f.home_score ? (
+        <>
+          <div className="row-score">
+            {input('home', d.home)}
+            {input('home_score', d.homeScore)}
+          </div>
+          <div className="row-score">
+            {input('away', d.away)}
+            {f.away_score && input('away_score', d.awayScore)}
+          </div>
+        </>
+      ) : (
+        f.home && (
+          <div className="row-2">
+            {input('home', d.home)}
+            {f.away && input('away', d.away)}
+          </div>
+        )
       )}
       {f.number && input('number', d.number)}
       {f.date && (
@@ -264,7 +319,8 @@ export function DesignFields({
   const d = readDesign(state.design, state.template);
   const setDesign = (patch: Partial<SlideDesign>) => set({ design: { ...state.design, ...patch } });
   const schedule = kind === 'schedule';
-  const backgrounds = BACKGROUNDS.filter((b) => !schedule || ['team', 'dark', 'light', 'solid'].includes(b.id));
+  const allowed: SlideBackground[] | null = schedule ? ['team', 'dark', 'light', 'solid'] : info.sidePhoto ? ['team', 'dark', 'light', 'solid', 'accent'] : null;
+  const backgrounds = BACKGROUNDS.filter((b) => !allowed || allowed.includes(b.id));
   const [ownColors, setOwnColors] = useState(Boolean(d.textColor || d.accentColor));
   const themeFont = headingFont(settings.font_heading);
 
@@ -310,8 +366,13 @@ export function DesignFields({
       {d.background === 'solid' && (
         <ColorField label="Background color" value={d.bgColor || settings.secondary_color} onChange={(bg_color) => setDesign({ bg_color })} />
       )}
-      {d.background === 'photo' && (
+      {d.background === 'photo' && !info.sidePhoto && (
         <PhotoChoice images={images} value={d.bg} dim={d.dim} onPick={(bg) => setDesign({ bg })} onDim={(dim) => setDesign({ dim })} />
+      )}
+      {info.sidePhoto && (
+        <FieldGroup label="Their photo (optional)" hint="Shown on the right. Without one, the slide shows the jersey number big instead.">
+          <PhotoChoice images={images} value={d.bg} dim={d.dim} onPick={(bg) => setDesign({ bg: bg === d.bg ? '' : bg })} />
+        </FieldGroup>
       )}
 
       {!info.fixedAlign && !schedule && (
@@ -327,7 +388,7 @@ export function DesignFields({
           />
         </FieldGroup>
       )}
-      {!schedule && (
+      {!schedule && !info.noPattern && (
         <FieldGroup label="Pattern">
           <Segmented
             label="Pattern"
@@ -403,7 +464,8 @@ function PhotoChoice({
   value: string;
   dim: number;
   onPick: (id: string) => void;
-  onDim: (dim: number) => void;
+  /** Leave out to hide the "darken" slider. */
+  onDim?: (dim: number) => void;
 }) {
   if (!images) return <p className="muted small">Loading your photos…</p>;
   if (images.length === 0)
@@ -429,12 +491,14 @@ function PhotoChoice({
           </button>
         ))}
       </div>
-      {!value && <p className="muted small">Pick a photo. Until then the slide uses your team colors.</p>}
-      <label className="range-field">
-        <span>Darken the photo so the text stands out</span>
-        <input type="range" min={0} max={90} step={5} value={dim} onChange={(e) => onDim(Number(e.target.value))} />
-        <span className="muted small">{dim}%</span>
-      </label>
+      {!value && onDim && <p className="muted small">Pick a photo. Until then the slide uses your team colors.</p>}
+      {onDim && (
+        <label className="range-field">
+          <span>Darken the photo so the text stands out</span>
+          <input type="range" min={0} max={90} step={5} value={dim} onChange={(e) => onDim(Number(e.target.value))} />
+          <span className="muted small">{dim}%</span>
+        </label>
+      )}
     </div>
   );
 }
@@ -449,6 +513,9 @@ export function SlidePreview({
   layout,
   images,
   screenCode,
+  media = null,
+  fit = 'contain',
+  seconds = 10,
 }: {
   kind: SlideKind;
   state: DesignState;
@@ -456,7 +523,12 @@ export function SlidePreview({
   layout: Layout;
   images: Media[] | null;
   screenCode: string | null;
+  /** The picture or video of a photo/video slide. */
+  media?: Media | null;
+  fit?: Fit;
+  seconds?: number;
 }) {
+  const [replay, setReplay] = useState(0);
   const box = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const [scale, setScale] = useState(0.3);
@@ -487,22 +559,34 @@ export function SlidePreview({
   }, [kind, screenCode]);
 
   const d = readDesign(state.design, state.template);
-  const photo = d.background === 'photo' && d.bg ? images?.find((m) => m.id === d.bg) : null;
+  const photo = (d.background === 'photo' || templateInfo(state.template).sidePhoto) && d.bg ? images?.find((m) => m.id === d.bg) : null;
   const item: PayloadItem = {
     id: 'preview',
     kind,
-    duration: 10,
+    duration: seconds,
     start_date: null,
     end_date: null,
     title: state.title,
     body: state.body,
-    fit: 'contain',
+    fit,
     template: state.template,
     design: state.design,
     bg: photo ? { path: photo.storage_path, width: photo.width, height: photo.height } : null,
-    media: null,
+    media: media
+      ? {
+          id: media.id,
+          kind: media.kind,
+          path: media.storage_path,
+          mime: media.mime_type,
+          width: media.width,
+          height: media.height,
+          duration: media.duration_seconds,
+          size: media.size_bytes,
+          blur: media.blur,
+        }
+      : null,
   };
-  const message = JSON.stringify({ type: 'lobbytv:slide', item, settings, layout, events: calendar?.events ?? [], itinerary: calendar?.itinerary ?? [] });
+  const message = JSON.stringify({ type: 'lobbytv:slide', item, settings, layout, events: calendar?.events ?? [], itinerary: calendar?.itinerary ?? [], replay });
 
   useEffect(() => {
     if (!loaded) return;
@@ -510,11 +594,19 @@ export function SlidePreview({
     return () => clearTimeout(t);
   }, [message, loaded]);
 
+  const moving = readLayers(state.design).some((l) => l.anim !== 'none');
   return (
-    <div className="slide-preview" ref={box} style={{ aspectRatio: `${area.width} / ${area.height}` }}>
-      <div className="slide-preview-inner" style={{ width: area.width, height: area.height, transform: `scale(${scale})` }}>
-        <iframe ref={frame} title="Slide preview" src="/tv/?slide=1" width={area.width} height={area.height} tabIndex={-1} onLoad={() => setLoaded(true)} />
+    <>
+      <div className="slide-preview" ref={box} style={{ aspectRatio: `${area.width} / ${area.height}` }}>
+        <div className="slide-preview-inner" style={{ width: area.width, height: area.height, transform: `scale(${scale})` }}>
+          <iframe ref={frame} title="Slide preview" src="/tv/?slide=1" width={area.width} height={area.height} tabIndex={-1} onLoad={() => setLoaded(true)} />
+        </div>
       </div>
-    </div>
+      {moving && (
+        <Button variant="ghost" className="replay" icon={<RotateCcw size={16} />} onClick={() => setReplay((n) => n + 1)}>
+          Play the animation again
+        </Button>
+      )}
+    </>
   );
 }

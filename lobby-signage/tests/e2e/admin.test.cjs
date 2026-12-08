@@ -297,6 +297,53 @@ const plusDays = (iso, n) => {
     }, 20000);
   });
 
+  await step('puts animated text and end credits on top of a photo, and the TV gets them', async () => {
+    const row = page.locator('.slide-row', { hasText: 'e2e-phone-photo' });
+    await row.getByRole('button', { name: 'Edit', exact: true }).click();
+    const preview = page.frameLocator('.slide-preview iframe');
+    await preview.locator('.slide img, .slide-image img, img').first().waitFor({ timeout: 15000 });
+    await page.locator('.preset-chip', { hasText: 'Big headline' }).click();
+    await page.locator('.layer-body textarea').fill('E2E PACK\nTHE GYM');
+    await page.locator('.layer-body').getByLabel('Animation').selectOption('liquid');
+    await page.getByRole('radio', { name: 'Top right' }).click();
+    await page.getByRole('radio', { name: 'Dark box' }).click();
+    await preview.locator('.tl-zone.c-r.r-t .tl-box', { hasText: 'E2E PACK' }).waitFor({ timeout: 15000 });
+    await page.locator('.preset-chip', { hasText: 'End credits' }).click();
+    await preview.locator('.tl-roll .tl-roll-head', { hasText: 'Varsity Basketball' }).waitFor({ timeout: 15000 });
+    assert.equal(await page.locator('.layer-card').count(), 2);
+    await page.screenshot({ path: path.join(SHOTS, 'admin-text-on-top.png') });
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.locator('.modal').waitFor({ state: 'detached' });
+
+    const item = await eventually(async () => {
+      const r = await one(db.from('playlist_items').select('*').eq('media_id', photoId).single());
+      return r.design && r.design.layers && r.design.layers.length === 2 ? r : null;
+    });
+    const [headline, credits] = item.design.layers;
+    assert.equal(headline.text, 'E2E PACK\nTHE GYM');
+    assert.equal(headline.anim, 'liquid');
+    assert.equal(headline.pos, 'tr');
+    assert.equal(headline.box, 'glass');
+    assert.ok(!('color' in headline), 'empty colors are not saved');
+    assert.equal(credits.anim, 'credits');
+    assert.equal(item.fit, 'cover', 'the rest of the slide is unchanged');
+    await eventually(async () => {
+      const p = await tvPayload();
+      const shown = p && p.items.find((i) => i.media && i.media.id === photoId);
+      return shown && shown.design.layers && shown.design.layers.length === 2;
+    }, 20000);
+
+    // Removing the words takes them off again.
+    await row.getByRole('button', { name: 'Edit', exact: true }).click();
+    await page.getByRole('button', { name: 'Remove this text' }).first().click();
+    await page.getByRole('button', { name: 'Remove this text' }).first().click();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await eventually(async () => {
+      const r = await one(db.from('playlist_items').select('design').eq('media_id', photoId).single());
+      return !r.design.layers;
+    });
+  });
+
   await step("today's schedule: add, edit and delete an entry", async () => {
     await go(page, 'today');
     await page.locator('.add-item input[type=time]').nth(0).fill('09:00');
