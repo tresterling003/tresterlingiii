@@ -28,13 +28,19 @@ export class MediaCache {
   private pumping = false;
   private onChange: () => void = () => {};
   private storageEstimate: { usage?: number; quota?: number } = {};
+  private loaded: Promise<void> | null = null;
 
   constructor(enabled: boolean) {
     this.enabled = enabled && typeof caches !== 'undefined' && typeof URL.createObjectURL === 'function';
   }
 
-  async init(onChange: () => void): Promise<void> {
+  init(onChange: () => void): Promise<void> {
     this.onChange = onChange;
+    if (!this.loaded) this.loaded = this.load();
+    return this.loaded;
+  }
+
+  private async load(): Promise<void> {
     if (!this.enabled) return;
     try {
       const cache = await caches.open(CACHE_NAME);
@@ -66,6 +72,8 @@ export class MediaCache {
    */
   async sync(urls: string[], prune: boolean): Promise<void> {
     if (!this.enabled) return;
+    // Know what is already saved first, or a restart with no internet would try to download it all again.
+    if (this.loaded) await this.loaded;
     this.wanted = Array.from(new Set(urls));
     this.queue = this.wanted.filter((url) => !this.ready.has(url));
     if (prune) {
@@ -107,8 +115,11 @@ export class MediaCache {
           this.onChange();
         } catch (error) {
           console.warn('[lobbytv] download failed', url, error);
+          if (!navigator.onLine) {
+            this.queue.unshift(url); // not the file's fault; try again when the internet is back
+            break;
+          }
           this.failedUntil.set(url, Date.now() + RETRY_AFTER_MS);
-          if (!navigator.onLine) break; // no point hammering while offline
         }
       }
     } finally {
