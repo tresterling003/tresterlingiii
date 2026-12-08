@@ -61,6 +61,7 @@ ctx.onmessage = (e: MessageEvent<ToWorker>) => {
     }
     case 'opts': {
       mesher.smooth = m.smooth;
+      mesher.detailAngle = m.detail;
       break;
     }
     case 'mesh': {

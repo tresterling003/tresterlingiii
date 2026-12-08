@@ -91,14 +91,21 @@ Less "Minecraft squares", same building blocks.
 - **Crisp on every device.** Antialiasing is always on. **Dynamic resolution** renders a little softer while frames are slow and sharpens again when there's headroom; only if that isn't enough does quality step down (once). Settings: *Sun shadows*, *Smooth ground*, *Auto resolution*.
 - The smooth mesher adds a few ms per chunk in the workers (about 6–7 ms per chunk vs 3–4 ms for cubes on a desktop CPU).
 
-Still blocky: stepped roofs (sloped roof pieces would need their own shapes), and the 0.5 m terraces of the terrain show as soft contour lines when the sun is low.
+Still blocky after this pass: stepped roofs (fixed in the detail pass below), and the 0.5 m terraces of the terrain show as soft contour lines when the sun is low.
+
+### Detail pass ✅
+- **Rounder ground and trees.** Where the smooth surface curves, the mesher adds points along the bend (curved-surface interpolation from the shared normals), so tree crowns, hedges and hilltops are round instead of faceted. Flat ground costs nothing extra, and both sides of a chunk border add the same points, so no cracks. The amount follows the quality setting: off on Low, some on Medium, the most on High.
+- **Sloped roofs.** Roof blocks that step diagonally are drawn as real slopes: the notch above each step and the one below it are filled with a slanted surface, with end caps at the gables and a flat ridge on top. The stair faces underneath aren't drawn. Collision and building still use the blocks; it's only how they look.
+- **Rounded block edges.** The outer edges of anything built catch the light like toy bricks: the mesher marks which edges of each face are real outer edges, and the shader bends the normal over a thin band there. Edges against other blocks, the ground or a roof slope stay flat, so there's no grid, and the effect fades out in the distance before it could shimmer.
+- **Faces on people.** Residents have eyes that blink, brows and a mouth that follow their mood (a smile when happy, a straight mouth when fine, a frown with sad brows when unhappy, cross brows when a request was missed), plus a nose, ears, hair (short or long, in 8 colours), trousers, a belt, sleeves and shoes. Arms and legs swing as they walk and heads turn while they stand. Everyone is still one draw call: the shader does the posing and picks the face.
+- Cost: meshing a city chunk takes about the same time as before (the slopes add about 4% more triangles). Rounder surfaces add about 1 ms per chunk on hilly ground and 1.5–2× the triangles where ground and trees curve.
 
 ## Project layout
 ```
 src/
   engine/   shader materials (lighting), sun shadows, sky, input, touch controls, player physics, DDA raycast
   world/    block registry, chunk constants, main-thread World (data, edits, worker pool, meshes),
-            mesher (greedy cubes + smooth surface nets), worker entry + message protocol
+            mesher (greedy cubes with outer-edge flags, roof slopes, smooth surface nets), worker entry + message protocol
   gen/      seeded RNG, terrain generators (Startup Plot, Modern City), shared features (trees…)
   build/    kits, builder (placement, ghost, stacking), undo/redo, hotbar items (blueprints in phase 4)
   sim/      economy, furniture defs + instanced renderer, building detection, town sim (residents,

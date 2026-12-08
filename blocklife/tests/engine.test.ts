@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Mesher, octCode } from '../src/world/mesher';
-import { B, FLAG_SMOOTH } from '../src/world/blocks';
+import { B, FLAG_OCT, FLAG_SMOOTH } from '../src/world/blocks';
 import { CHUNK_VOL, cidx, WH, CS } from '../src/world/constants';
 import { raycast, newHit } from '../src/engine/raycast';
 import { Player, type PhysWorld } from '../src/engine/player';
@@ -47,6 +47,37 @@ function octDecode(w: number): number[] {
   return [x / l, y / l, z / l];
 }
 
+const FACES = [
+  [1, 0, 0],
+  [-1, 0, 0],
+  [0, 1, 0],
+  [0, -1, 0],
+  [0, 0, 1],
+  [0, 0, -1],
+];
+
+/** A vertex's normal, decoded like the shader does: cube face index, or octahedral when FLAG_OCT. */
+function normalOf(buf: { pos: Uint16Array; col: Uint8Array }, v: number): number[] {
+  const w = buf.pos[v * 4 + 3];
+  return buf.col[v * 4 + 3] & FLAG_OCT ? octDecode(w) : FACES[(w >> 2) & 7];
+}
+
+/** Triangles whose winding disagrees with their first vertex's normal. */
+function badWinding(buf: { pos: Uint16Array; col: Uint8Array; idx: Uint16Array | Uint32Array }): number {
+  const { pos, idx } = buf;
+  const P = (v: number) => [pos[v * 4] / 8, pos[v * 4 + 1] / 8, pos[v * 4 + 2] / 8];
+  let bad = 0;
+  for (let t = 0; t < idx.length; t += 3) {
+    const [a, b, c] = [P(idx[t]), P(idx[t + 1]), P(idx[t + 2])];
+    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const vn = normalOf(buf, idx[t]);
+    if (n[0] * vn[0] + n[1] * vn[1] + n[2] * vn[2] <= 0) bad++;
+  }
+  return bad;
+}
+
 describe('normal packing', () => {
   it('round-trips unit normals within a few degrees', () => {
     let worst = 1;
@@ -88,7 +119,7 @@ describe('cube mesher (built blocks)', () => {
     let darkTop = 0;
     for (let v = 0; v < pos.length / 4; v++) {
       const w = pos[v * 4 + 3];
-      if ((w & ~3) === UP && (w & 3) < 3) darkTop++;
+      if (((w >> 2) & 7) === 2 && (w & 3) < 3) darkTop++;
     }
     expect(darkTop).toBe(2);
   });
@@ -109,6 +140,68 @@ describe('cube mesher (built blocks)', () => {
       c[cidx(5, 10, 4)] = B.BRICK;
     });
     expect(r.opaque!.idx.length / 6).toBe(10);
+  });
+
+  it('flags the outer edges of each face, and not edges that touch other blocks', () => {
+    const lone = meshOf((c) => (c[cidx(4, 10, 4)] = B.BRICK)).opaque!;
+    for (let v = 0; v < lone.pos.length / 4; v++) expect((lone.pos[v * 4 + 3] >> 7) & 15).toBe(15);
+    // a block standing on a slab: its side faces have no bottom edge, the slab's top only outer edges
+    const r = meshOf((c) => {
+      for (let z = 2; z < 7; z++) for (let x = 2; x < 7; x++) c[cidx(x, 9, z)] = B.CONCRETE;
+      c[cidx(4, 10, 4)] = B.BRICK;
+    }).opaque!;
+    let sides = 0;
+    for (let v = 0; v < r.pos.length / 4; v++) {
+      const w = r.pos[v * 4 + 3];
+      const face = (w >> 2) & 7;
+      const [x, y, z] = [r.pos[v * 4] / 8 - 1, r.pos[v * 4 + 1] / 8 - 1, r.pos[v * 4 + 2] / 8 - 1];
+      if (face !== 2 && face !== 3 && y >= 10 && x >= 4 && x <= 5 && z >= 4 && z <= 5) {
+        sides++;
+        // the side faces' bottom edge (towards -y) must not be flagged: which bit is -y depends on the axis
+        const d = face >> 1;
+        const u = (d + 1) % 3;
+        const minusY = u === 1 ? 8 : 1;
+        expect((w >> 7) & minusY).toBe(0);
+      }
+    }
+    expect(sides).toBe(16);
+    // a quad's corner index runs 0..3 around it
+    const corners = new Set<number>();
+    for (let v = 0; v < 4; v++) corners.add((lone.pos[v * 4 + 3] >> 5) & 3);
+    expect(corners.size).toBe(4);
+  });
+
+  it('turns stepped roof blocks into slopes', () => {
+    // a little gable roof: two diagonal chains of roof blocks meeting at a two-block ridge, 6 deep
+    const roof = (c: Uint8Array) => {
+      for (let z = 4; z < 10; z++) {
+        for (let i = 0; i < 5; i++) {
+          c[cidx(4 + i, 10 + i, z)] = B.ROOF;
+          c[cidx(13 - i, 10 + i, z)] = B.ROOF;
+        }
+      }
+    };
+    const r = meshOf(roof).opaque!;
+    expect(badWinding(r)).toBe(0);
+    let up = 0;
+    let down = 0;
+    let flatTop = 0;
+    for (let v = 0; v < r.pos.length / 4; v++) {
+      const n = normalOf(r, v);
+      if (Math.abs(Math.abs(n[0]) - Math.SQRT1_2) < 0.05 && Math.abs(n[1] - Math.SQRT1_2) < 0.05) up++;
+      if (Math.abs(Math.abs(n[0]) - Math.SQRT1_2) < 0.05 && Math.abs(n[1] + Math.SQRT1_2) < 0.05) down++;
+      if (!(r.col[v * 4 + 3] & FLAG_OCT) && ((r.pos[v * 4 + 3] >> 2) & 7) === 2) flatTop++;
+    }
+    // 4 notches above and 4 below each chain, 6 deep: slanted quads instead of stair steps
+    expect(up).toBe(2 * 4 * 6 * 4);
+    expect(down).toBe(2 * 4 * 6 * 4);
+    // the only flat tops left: the ridge (one merged quad) and the eaves' lowest blocks have none
+    expect(flatTop).toBe(4);
+    // same blocks with nothing diagonal: no slopes
+    const flat = meshOf((c) => {
+      for (let z = 4; z < 10; z++) for (let x = 4; x < 14; x++) c[cidx(x, 10, z)] = B.ROOF;
+    }).opaque!;
+    for (let v = 0; v < flat.pos.length / 4; v++) expect(flat.col[v * 4 + 3] & FLAG_OCT).toBe(0);
   });
 
   it('meshes natural blocks as cubes when smooth terrain is off', () => {
@@ -166,20 +259,7 @@ describe('smooth mesher (natural blocks)', () => {
   it('winds every triangle to face the way its normals point', () => {
     const m = new Mesher();
     m.fill(5, 5, hillChunk);
-    for (const buf of [m.mesh().opaque!]) {
-      const { pos, idx } = buf;
-      const P = (v: number) => [pos[v * 4] / 8, pos[v * 4 + 1] / 8, pos[v * 4 + 2] / 8];
-      let bad = 0;
-      for (let t = 0; t < idx.length; t += 3) {
-        const [a, b, c] = [P(idx[t]), P(idx[t + 1]), P(idx[t + 2])];
-        const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-        const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-        const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-        const vn = octDecode(pos[idx[t] * 4 + 3]);
-        if (n[0] * vn[0] + n[1] * vn[1] + n[2] * vn[2] <= 0) bad++;
-      }
-      expect(bad).toBe(0);
-    }
+    expect(badWinding(m.mesh().opaque!)).toBe(0);
   });
 
   it('is watertight: every inner edge is shared by exactly two triangles (no T-junctions)', () => {
@@ -210,6 +290,22 @@ describe('smooth mesher (natural blocks)', () => {
     for (const n of edges.values()) if (n !== 2) bad++;
     expect(edges.size).toBeGreaterThan(500);
     expect(bad).toBe(0);
+  });
+
+  it('adds points only where the surface bends', () => {
+    const tris = (angle: number, gen: (cx: number, cz: number) => Uint8Array) => {
+      const m = new Mesher();
+      m.detailAngle = angle;
+      m.fill(5, 5, gen);
+      return m.mesh().opaque!.idx.length / 3;
+    };
+    const flat = () => {
+      const c = new Uint8Array(CHUNK_VOL);
+      for (let y = 0; y <= 5; y++) for (let z = 0; z < CS; z++) for (let x = 0; x < CS; x++) c[cidx(x, y, z)] = B.GRASS;
+      return c;
+    };
+    expect(tris(14, hillChunk)).toBeGreaterThan(tris(0, hillChunk) * 1.1);
+    expect(tris(14, flat)).toBe(tris(0, flat));
   });
 
   it('agrees with the neighbouring chunk along the border', () => {

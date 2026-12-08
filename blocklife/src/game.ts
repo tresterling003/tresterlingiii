@@ -283,6 +283,7 @@ export class Game {
     const old = this.mats;
     this.mats = makeVoxelMaterials(pr.patterns, shadowOn && pr.softShadows);
     this.world?.setMaterials(this.mats);
+    this.world?.setMeshOptions(this.settings.smoothTerrain, pr.detailAngle);
     old.opaque.dispose();
     old.trans.dispose();
     const view = this.profile.viewChunks * CS;
@@ -294,7 +295,7 @@ export class Game {
   private applySetting(k: keyof Settings): void {
     saveSettings(this.settings);
     if (k === 'quality' || k === 'shadows') this.applyQuality();
-    if (k === 'smoothTerrain') this.world?.setSmooth(this.settings.smoothTerrain);
+    if (k === 'smoothTerrain') this.world?.setMeshOptions(this.settings.smoothTerrain, this.profile.detailAngle);
     if (k === 'autoRes') {
       this.resScale = 1;
       this.resize();
@@ -353,7 +354,7 @@ export class Game {
     const gen = createGenerator(cfg.seed, cfg.mode);
     this.spawn = gen.spawn();
     this.world = new World(cfg.seed, cfg.mode, this.mats);
-    this.world.setSmooth(this.settings.smoothTerrain);
+    this.world.setMeshOptions(this.settings.smoothTerrain, this.profile.detailAngle);
     this.world.setViewDistance(this.profile.viewChunks * CS);
     this.scene.add(this.world.group);
     this.props.setWorld(this.world);

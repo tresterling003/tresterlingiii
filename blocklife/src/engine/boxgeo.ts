@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { BLOCKS } from '../world/blocks';
 
 // face: normal, 4 corners (CCW from outside)
-const FACES: { n: [number, number, number]; c: [number, number, number][] }[] = [
+export const BOX_FACES: { n: [number, number, number]; c: [number, number, number][] }[] = [
   { n: [1, 0, 0], c: [[1, 0, 1], [1, 0, 0], [1, 1, 0], [1, 1, 1]] },
   { n: [-1, 0, 0], c: [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]] },
   { n: [0, 1, 0], c: [[0, 1, 1], [1, 1, 1], [1, 1, 0], [0, 1, 0]] },
@@ -11,6 +11,7 @@ const FACES: { n: [number, number, number]; c: [number, number, number][] }[] = 
   { n: [0, 0, 1], c: [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]] },
   { n: [0, 0, -1], c: [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]] },
 ];
+const FACES = BOX_FACES;
 
 function hexToRgb(c: number, out: number[]): void {
   out[0] = ((c >> 16) & 255) / 255;

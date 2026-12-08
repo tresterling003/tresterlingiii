@@ -1,17 +1,20 @@
-// Chunk mesher, run inside the mesh workers. Two passes:
-//  1. Built blocks: greedy-merged cube faces with per-vertex ambient occlusion (0fps.net).
-//  2. Natural ground and foliage (grass, dirt, sand, stone, leaves, hedges): a smooth surface.
-//     Surface nets over the solid/empty field, one relaxation step, normals and colours shared
-//     between neighbouring quads, and flat areas merged back into big quads.
+// Chunk mesher, run inside the mesh workers. Three passes:
+//  1. Built blocks: greedy-merged cube faces with per-vertex ambient occlusion (0fps.net), and
+//     which edges of each merged quad are outer (convex) edges, so the shader can round them.
+//  2. Roof slopes: where roof blocks step diagonally, the notches above and below the steps are
+//     filled with slanted quads (and end caps), and the stair faces they cover are left out.
+//  3. Natural ground and foliage (grass, dirt, sand, stone, leaves, hedges): a smooth surface.
+//     Surface nets over the solid/empty field, relaxation, normals and colours shared between
+//     neighbouring quads, extra points where it curves, and flat areas merged into fans.
 // Everything is preallocated and reused between jobs.
 //
 // Vertex format (12 bytes):
 //   position: Uint16 x4 = ((x+1)*8, (y+1)*8, (z+1)*8, w)   chunk-local, 1/8 block units, offset by
 //             one block so smooth vertices just outside the chunk stay positive.
-//             w = ao (2 bits) | octahedral normal u (7 bits) << 2 | v (7 bits) << 9
-//             (glass stores the quad corner 0..3 in the ao bits so it can draw one frame per pane)
-//   color:    Uint8 x4 = (r, g, b, flags)   flags: pattern (3 bits) | emissive 8 | smooth 16
-import { B, COLOR_RGB, FLAGS, FLAG_SMOOTH, OPAQUE, SMOOTH, TRANSPARENT } from './blocks';
+//             cube faces:      w = ao (2) | face 0..5 (3) << 2 | quad corner 0..3 (2) << 5 | outer edges (4) << 7
+//             FLAG_OCT verts:  w = ao (2) | octahedral normal u (7) << 2 | v (7) << 9
+//   color:    Uint8 x4 = (r, g, b, flags)   flags: pattern (3 bits) | emissive 8 | smooth 16 | oct 32
+import { B, COLOR_RGB, FLAGS, FLAG_OCT, FLAG_SMOOTH, OPAQUE, SMOOTH, TRANSPARENT } from './blocks';
 import { CS, WH, outsideBlock } from './constants';
 
 export interface MeshBuffers {
@@ -66,10 +69,36 @@ export function octCode(nx: number, ny: number, nz: number): number {
   return (Math.round((u + 1) * 63) << 2) | (Math.round((v + 1) * 63) << 9);
 }
 
-const FACE_OCT = [octCode(1, 0, 0), octCode(-1, 0, 0), octCode(0, 1, 0), octCode(0, -1, 0), octCode(0, 0, 1), octCode(0, 0, -1)];
-const UP_OCT = FACE_OCT[2];
-/** Glass: corner index in the ao bits. */
-const GLASS_AO = 0 | (1 << 2) | (2 << 4) | (3 << 6);
+/** Unit normal of the octahedral code in bits 2..15 of w (inverse of octCode). */
+export function octDecode(w: number, out: Float64Array): void {
+  const fx = ((w >> 2) & 127) / 63 - 1;
+  const fz = ((w >> 9) & 127) / 63 - 1;
+  let x = fx;
+  const y = 1 - Math.abs(fx) - Math.abs(fz);
+  let z = fz;
+  const t = Math.max(-y, 0);
+  x += x >= 0 ? -t : t;
+  z += z >= 0 ? -t : t;
+  const l = Math.hypot(x, y, z) || 1;
+  out[0] = x / l;
+  out[1] = y / l;
+  out[2] = z / l;
+}
+
+/** Phong tessellation shape factor (0 = flat midpoints, 1 = fully on the tangent planes). */
+const PHONG = 0.75;
+const NA = new Float64Array(3);
+const NB = new Float64Array(3);
+const NS = new Float64Array(3);
+
+const UP_OCT = octCode(0, 1, 0);
+/** Cube face index of an axis direction. */
+function faceOf(dx: number, dy: number, dz: number): number {
+  return dx ? (dx > 0 ? 0 : 1) : dy ? (dy > 0 ? 2 : 3) : dz > 0 ? 4 : 5;
+}
+const SQRT1_2 = Math.SQRT1_2;
+/** supp bit: this empty cell is filled by a roof slope. Bits 0..5 are cube faces to leave out. */
+const NOTCH = 64;
 
 // Surface nets lookup: for each 8-corner inside mask, the average of the crossing edge midpoints.
 // Corner c of a cell is the voxel at (+(c & 1), +((c >> 1) & 1), +((c >> 2) & 1)).
@@ -251,6 +280,12 @@ export class Mesher {
   readonly pad = new Uint8Array(PX * PX * PY);
   /** Mesh natural blocks as a smooth surface (off: everything is cubes). */
   smooth = true;
+  /**
+   * Extra detail on the smooth surface: an edge whose end normals differ by more than about
+   * `detailAngle` degrees gets a midpoint (0 = off). Decided per edge from the stored vertices,
+   * so both quads at an edge, and both chunks at a border, agree.
+   */
+  detailAngle = 14;
   private mask = new Int32Array(WH * CS);
   private opaque = new Builder();
   private trans = new Builder();
@@ -267,6 +302,13 @@ export class Mesher {
   private nq = 0;
   private flatMask = new Uint8Array(CS * CS * WH);
   private colMask = new Uint8Array(PX);
+  private mids = new Map<number, number>();
+  /** Cube faces left out of the sweep (bit per face), set by the roof slopes; cleared per job. */
+  private supp = new Uint8Array(PX * PX * PY);
+  private suppIdx = new Int32Array(PX * PX * PY);
+  private nSupp = 0;
+  private ring = new Int32Array(8);
+  private splitCos = 2;
 
   /**
    * Copy the chunk and its 8 neighbours' borders into the padded volume.
@@ -344,6 +386,7 @@ export class Mesher {
       this.hi[1] = maxY + 1;
       this.hi[2] = CS;
       if (this.hi[1] > this.lo[1]) {
+        this.slopes(this.lo[1], this.hi[1]);
         for (let d = 0; d < 3; d++) {
           this.sweep(d, 1);
           this.sweep(d, -1);
@@ -375,6 +418,8 @@ export class Mesher {
     const du = this.hi[u] - loU;
     const dv = this.hi[v] - loV;
     const nOff = dir * st0;
+    const supp = this.supp;
+    const faceBit = 1 << (d * 2 + (dir > 0 ? 0 : 1));
     for (let s = this.lo[d]; s < this.hi[d]; s++) {
       let n = 0;
       let any = false;
@@ -392,7 +437,7 @@ export class Mesher {
           // built blocks show their faces against smooth neighbours: the smooth surface can dip below
           if (OPAQUE[a]) visible = OPAQUE[b] === 0 || sm[b] === 1;
           else visible = b !== a && OPAQUE[b] === 0;
-          if (!visible) {
+          if (!visible || supp[pi] & faceBit) {
             mask[n++] = 0;
             continue;
           }
@@ -410,7 +455,7 @@ export class Mesher {
             const a3 = vao(um, vp, OPAQUE[pad[f - stU + stV]]);
             ao = a0 | (a1 << 2) | (a2 << 4) | (a3 << 6);
           } else if (a === B.GLASS) {
-            ao = GLASS_AO;
+            ao = 0xff;
           } else if (a === B.WATER && pad[pi + SY] !== B.WATER) {
             surf = 1;
           }
@@ -474,7 +519,8 @@ export class Mesher {
     const g = COLOR_RGB[ci + 1];
     const bl = COLOR_RGB[ci + 2];
     const fl = FLAGS[block];
-    const oct = FACE_OCT[face];
+    const edges = OPAQUE[block] ? this.outerEdges(d, u, v, s, iu, jv, w, h) : 0;
+    const wf = (face << 2) | (edges << 7);
     // quad top (in y) for lowering water surfaces
     const topY = d === 1 ? plane : u === 1 ? iu + w : jv + h;
     const p = this.p;
@@ -487,7 +533,7 @@ export class Mesher {
       p[v] = cv;
       let y8 = (p[1] + 1) * 8;
       if (surf && face !== 3 && p[1] === topY) y8 -= 1;
-      bld.vert((p[0] + 1) * 8, y8, (p[2] + 1) * 8, ((ao >> (c * 2)) & 3) | oct, r, g, bl, fl);
+      bld.vert((p[0] + 1) * 8, y8, (p[2] + 1) * 8, ((ao >> (c * 2)) & 3) | wf | (c << 5), r, g, bl, fl);
       if (y8 < this.minY8) this.minY8 = y8;
       if (y8 > this.maxY8) this.maxY8 = y8;
     }
@@ -532,6 +578,213 @@ export class Mesher {
       idx[t++] = c0;
       idx[t++] = c3;
       idx[t++] = c2;
+    }
+    bld.ni = t;
+  }
+
+  /**
+   * Which edges of a merged quad are outer (convex) edges: every block along the edge has open
+   * space beyond it, so the surface turns away there. Bits: 1 = v-min edge (c0-c1), 2 = u-max
+   * (c1-c2), 4 = v-max (c2-c3), 8 = u-min (c3-c0).
+   */
+  private outerEdges(d: number, u: number, v: number, s: number, iu: number, jv: number, w: number, h: number): number {
+    const pad = this.pad;
+    const stD = d === 0 ? SX : d === 1 ? SY : SZ;
+    const stU = u === 0 ? SX : u === 1 ? SY : SZ;
+    const stV = v === 0 ? SX : v === 1 ? SY : SZ;
+    const supp = this.supp;
+    const base = ORIGIN + s * stD + iu * stU + jv * stV;
+    let edges = 15;
+    for (let i = 0; i < w && edges; i++) {
+      const a = base + i * stU - stV;
+      const b = base + i * stU + h * stV;
+      if (OPAQUE[pad[a]] || supp[a] & NOTCH) edges &= ~1;
+      if (OPAQUE[pad[b]] || supp[b] & NOTCH) edges &= ~4;
+    }
+    for (let j = 0; j < h && edges; j++) {
+      const a = base + j * stV - stU;
+      const b = base + j * stV + w * stU;
+      if (OPAQUE[pad[a]] || supp[a] & NOTCH) edges &= ~8;
+      if (OPAQUE[pad[b]] || supp[b] & NOTCH) edges &= ~2;
+    }
+    return edges;
+  }
+
+  // ---------------- roof slopes ----------------
+
+  private mark(pi: number, bits: number): void {
+    if (!this.supp[pi]) this.suppIdx[this.nSupp++] = pi;
+    this.supp[pi] |= bits;
+  }
+
+  private suppress(x: number, y: number, z: number, face: number): void {
+    if (x < 0 || x >= CS || z < 0 || z >= CS || y < 0 || y >= WH) return;
+    this.mark(pidx(x, y, z), 1 << face);
+  }
+
+  /**
+   * Find roof blocks that step diagonally (b, and n one up and one over) and turn the stairs into
+   * a slope: the empty notch above b (upper) and the one beside b under n (lower) each get a
+   * slanted quad along their diagonal, and the cube faces those slants cover are suppressed for
+   * the sweep. Collision still uses the blocks.
+   */
+  private slopes(yLo: number, yHi: number): void {
+    const pad = this.pad;
+    for (let i = 0; i < this.nSupp; i++) this.supp[this.suppIdx[i]] = 0;
+    this.nSupp = 0;
+    const R = B.ROOF;
+    // one block further out than the faces we draw: outerEdges needs to know which cells just
+    // outside the chunk are slope fill (NOTCH), so edges next to a slope stay sharp
+    for (let y = Math.max(0, yLo - 1); y <= Math.min(WH - 2, yHi); y++) {
+      for (let z = -2; z <= CS + 1; z++) {
+        for (let x = -2; x <= CS + 1; x++) {
+          if (pad[pidx(x, y, z)] !== R) continue;
+          for (let k = 0; k < 4; k++) {
+            const dx = k === 0 ? 1 : k === 1 ? -1 : 0;
+            const dz = k === 2 ? 1 : k === 3 ? -1 : 0;
+            if (pad[pidx(x + dx, y + 1, z + dz)] !== R) continue;
+            if (pad[pidx(x, y + 1, z)] === 0) {
+              this.mark(pidx(x, y + 1, z), NOTCH);
+              this.suppress(x, y, z, 2);
+              this.suppress(x + dx, y + 1, z + dz, faceOf(-dx, 0, -dz));
+              if (x >= 0 && x < CS && z >= 0 && z < CS) this.notch(x, y + 1, z, dx, dz, true, x, y, z);
+            }
+            if (pad[pidx(x + dx, y, z + dz)] === 0) {
+              this.mark(pidx(x + dx, y, z + dz), NOTCH);
+              this.suppress(x, y, z, faceOf(dx, 0, dz));
+              this.suppress(x + dx, y + 1, z + dz, 3);
+              const lx = x + dx;
+              const lz = z + dz;
+              if (lx >= 0 && lx < CS && lz >= 0 && lz < CS) this.notch(lx, y, lz, dx, dz, false, x, y, z);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  /** Is the cell at offset (ex, ez) from notch cell (cx, cy, cz) filled the same way? */
+  private sameNotch(
+    cx: number,
+    cy: number,
+    cz: number,
+    ex: number,
+    ez: number,
+    bx: number,
+    by: number,
+    bz: number,
+    dx: number,
+    dz: number,
+  ): boolean {
+    const pad = this.pad;
+    return (
+      pad[pidx(cx + ex, cy, cz + ez)] === 0 &&
+      pad[pidx(bx + ex, by, bz + ez)] === B.ROOF &&
+      pad[pidx(bx + dx + ex, by + 1, bz + dz + ez)] === B.ROOF
+    );
+  }
+
+  /** Slanted fill of one notch cell (+ end caps where the slope ends sideways). */
+  private notch(
+    cx: number,
+    cy: number,
+    cz: number,
+    dx: number,
+    dz: number,
+    upper: boolean,
+    bx: number,
+    by: number,
+    bz: number,
+  ): void {
+    const bld = this.opaque;
+    bld.ensure(10, 12);
+    const alongX = dx !== 0;
+    const dd = alongX ? dx : dz;
+    const c = alongX ? cx : cz; // cell coordinate along the slope
+    const e = alongX ? cz : cx; // and across it
+    const lo = dd > 0 ? c : c + 1; // low edge of the diagonal (towards b)
+    const hi = dd > 0 ? c + 1 : c;
+    const pt = (a: number, y: number, ee: number): [number, number, number] => (alongX ? [a, y, ee] : [ee, y, a]);
+    const ci = B.ROOF * 9 + (upper ? 0 : 6);
+    const r = COLOR_RGB[ci];
+    const g = COLOR_RGB[ci + 1];
+    const b = COLOR_RGB[ci + 2];
+    const fl = FLAGS[B.ROOF];
+    // the slant: from the low edge at the bottom of the cell to the high edge at the top
+    const nx = (upper ? -dx : dx) * SQRT1_2;
+    const ny = (upper ? 1 : -1) * SQRT1_2;
+    const nz = (upper ? -dz : dz) * SQRT1_2;
+    this.poly(
+      [pt(lo, cy, e), pt(lo, cy, e + 1), pt(hi, cy + 1, e + 1), pt(hi, cy + 1, e)],
+      nx,
+      ny,
+      nz,
+      3 | octCode(nx, ny, nz),
+      r,
+      g,
+      b,
+      fl | FLAG_OCT,
+    );
+    // end caps: the triangle of the fill, on each side where the neighbour isn't filled too
+    const ex = alongX ? 0 : 1;
+    const ez = alongX ? 1 : 0;
+    for (const side of [-1, 1]) {
+      const ox = ex * side;
+      const oz = ez * side;
+      if (OPAQUE[this.pad[pidx(cx + ox, cy, cz + oz)]]) continue;
+      if (this.sameNotch(cx, cy, cz, ox, oz, bx, by, bz, dx, dz)) continue;
+      const ee = side > 0 ? e + 1 : e;
+      const tri: [number, number, number][] = upper
+        ? [pt(lo, cy, ee), pt(hi, cy, ee), pt(hi, cy + 1, ee)]
+        : [pt(lo, cy, ee), pt(hi, cy + 1, ee), pt(lo, cy + 1, ee)];
+      this.poly(
+        tri,
+        ox,
+        0,
+        oz,
+        3 | (faceOf(ox, 0, oz) << 2),
+        COLOR_RGB[B.ROOF * 9 + 3],
+        COLOR_RGB[B.ROOF * 9 + 4],
+        COLOR_RGB[B.ROOF * 9 + 5],
+        fl,
+      );
+    }
+  }
+
+  /** A flat convex polygon (3 or 4 corners, block units), wound to face (nx, ny, nz). */
+  private poly(
+    pts: [number, number, number][],
+    nx: number,
+    ny: number,
+    nz: number,
+    w: number,
+    r: number,
+    g: number,
+    b: number,
+    fl: number,
+  ): void {
+    const bld = this.opaque;
+    const [p0, p1, p2] = pts;
+    const ux = p1[0] - p0[0];
+    const uy = p1[1] - p0[1];
+    const uz = p1[2] - p0[2];
+    const vx = p2[0] - p0[0];
+    const vy = p2[1] - p0[1];
+    const vz = p2[2] - p0[2];
+    const flip = (uy * vz - uz * vy) * nx + (uz * vx - ux * vz) * ny + (ux * vy - uy * vx) * nz < 0;
+    const base = bld.nv;
+    for (const p of pts) {
+      const y8 = (p[1] + 1) * 8;
+      if (y8 < this.minY8) this.minY8 = y8;
+      if (y8 > this.maxY8) this.maxY8 = y8;
+      bld.vert((p[0] + 1) * 8, y8, (p[2] + 1) * 8, w, r, g, b, fl);
+    }
+    const idx = bld.idx;
+    let t = bld.ni;
+    for (let i = 1; i + 1 < pts.length; i++) {
+      idx[t++] = base;
+      idx[t++] = base + (flip ? i + 1 : i);
+      idx[t++] = base + (flip ? i : i + 1);
     }
     bld.ni = t;
   }
@@ -594,6 +847,8 @@ export class Mesher {
     const yc1 = Math.min(WH + P - 2, maxY + 3, smHi + 1 + RELAX);
     cellVert.fill(-1);
     sv.n = 0;
+    this.mids.clear();
+    this.splitCos = this.detailAngle > 0 ? Math.cos((this.detailAngle * Math.PI) / 180) : 2;
 
     // 1. a vertex in every cell that straddles a surface (built surfaces too: they steady the
     //    relaxation next to sidewalks and walls, but only natural quads are drawn)
@@ -790,46 +1045,72 @@ export class Mesher {
         if (y > flatHi) flatHi = y;
         continue;
       }
-      bld.ensure(4, 6);
+      bld.ensure(9, 24);
       const o0 = this.outVert(q0);
       const o1 = this.outVert(q1);
       const o2 = this.outVert(q2);
       const o3 = this.outVert(q3);
-      // split along the shorter diagonal
-      const d02 = (sv.sx[q2] - sv.sx[q0]) ** 2 + (sv.sy[q2] - sv.sy[q0]) ** 2 + (sv.sz[q2] - sv.sz[q0]) ** 2;
-      const d13 = (sv.sx[q3] - sv.sx[q1]) ** 2 + (sv.sy[q3] - sv.sy[q1]) ** 2 + (sv.sz[q3] - sv.sz[q1]) ** 2;
+      const m0 = this.edgeMid(o0, o1);
+      const m1 = this.edgeMid(o1, o2);
+      const m2 = this.edgeMid(o2, o3);
+      const m3 = this.edgeMid(o3, o0);
       const idx = bld.idx;
       let t = bld.ni;
-      if (d02 <= d13) {
-        if (dir > 0) {
+      if (m0 < 0 && m1 < 0 && m2 < 0 && m3 < 0) {
+        // split along the shorter diagonal
+        const d02 = (sv.sx[q2] - sv.sx[q0]) ** 2 + (sv.sy[q2] - sv.sy[q0]) ** 2 + (sv.sz[q2] - sv.sz[q0]) ** 2;
+        const d13 = (sv.sx[q3] - sv.sx[q1]) ** 2 + (sv.sy[q3] - sv.sy[q1]) ** 2 + (sv.sz[q3] - sv.sz[q1]) ** 2;
+        if (d02 <= d13) {
+          if (dir > 0) {
+            idx[t++] = o0;
+            idx[t++] = o1;
+            idx[t++] = o2;
+            idx[t++] = o0;
+            idx[t++] = o2;
+            idx[t++] = o3;
+          } else {
+            idx[t++] = o0;
+            idx[t++] = o2;
+            idx[t++] = o1;
+            idx[t++] = o0;
+            idx[t++] = o3;
+            idx[t++] = o2;
+          }
+        } else if (dir > 0) {
           idx[t++] = o0;
           idx[t++] = o1;
-          idx[t++] = o2;
-          idx[t++] = o0;
+          idx[t++] = o3;
+          idx[t++] = o1;
           idx[t++] = o2;
           idx[t++] = o3;
         } else {
           idx[t++] = o0;
-          idx[t++] = o2;
+          idx[t++] = o3;
           idx[t++] = o1;
-          idx[t++] = o0;
+          idx[t++] = o1;
           idx[t++] = o3;
           idx[t++] = o2;
         }
-      } else if (dir > 0) {
-        idx[t++] = o0;
-        idx[t++] = o1;
-        idx[t++] = o3;
-        idx[t++] = o1;
-        idx[t++] = o2;
-        idx[t++] = o3;
       } else {
-        idx[t++] = o0;
-        idx[t++] = o3;
-        idx[t++] = o1;
-        idx[t++] = o1;
-        idx[t++] = o3;
-        idx[t++] = o2;
+        // a curved quad: fan from a rounded centre through the corners and edge midpoints
+        const c = this.faceCentre(o0, o1, o2, o3);
+        const ring = this.ring;
+        let n = 0;
+        ring[n++] = o0;
+        if (m0 >= 0) ring[n++] = m0;
+        ring[n++] = o1;
+        if (m1 >= 0) ring[n++] = m1;
+        ring[n++] = o2;
+        if (m2 >= 0) ring[n++] = m2;
+        ring[n++] = o3;
+        if (m3 >= 0) ring[n++] = m3;
+        for (let i = 0; i < n; i++) {
+          const a = ring[i];
+          const b = ring[i + 1 < n ? i + 1 : 0];
+          idx[t++] = c;
+          idx[t++] = dir > 0 ? a : b;
+          idx[t++] = dir > 0 ? b : a;
+        }
       }
       bld.ni = t;
     }
@@ -856,7 +1137,7 @@ export class Mesher {
           const r = COLOR_RGB[ci];
           const g = COLOR_RGB[ci + 1];
           const b = COLOR_RGB[ci + 2];
-          const fl = (FLAGS[s] & 7) | FLAG_SMOOTH;
+          const fl = (FLAGS[s] & 7) | FLAG_SMOOTH | FLAG_OCT;
           const y8 = (y + 2) * 8;
           // A fan from the centre through every grid point on the rim, so the rim has a vertex
           // wherever a neighbouring quad does (no T-junction cracks), counter-clockwise from above.
@@ -887,6 +1168,104 @@ export class Mesher {
     }
   }
 
+  /**
+   * Midpoint of a smooth edge, or -1 when the surface is nearly flat along it. Phong
+   * tessellation: the average of the midpoint projected onto both ends' tangent planes, so
+   * curved surfaces bulge into rounder shapes. Worked out from the stored (quantised) vertices
+   * only, so it comes out the same in both chunks at a border.
+   */
+  private edgeMid(a: number, b: number): number {
+    if (this.splitCos > 1) return -1;
+    const key = a < b ? a * 2097152 + b : b * 2097152 + a;
+    const got = this.mids.get(key);
+    if (got !== undefined) return got;
+    const bld = this.opaque;
+    const pos = bld.pos;
+    const col = bld.col;
+    const wa = pos[a * 4 + 3];
+    const wb = pos[b * 4 + 3];
+    octDecode(wa, NA);
+    octDecode(wb, NB);
+    if (NA[0] * NB[0] + NA[1] * NB[1] + NA[2] * NB[2] >= this.splitCos) {
+      this.mids.set(key, -1);
+      return -1;
+    }
+    const ax = pos[a * 4];
+    const ay = pos[a * 4 + 1];
+    const az = pos[a * 4 + 2];
+    const bx = pos[b * 4];
+    const by = pos[b * 4 + 1];
+    const bz = pos[b * 4 + 2];
+    const mx = (ax + bx) / 2;
+    const my = (ay + by) / 2;
+    const mz = (az + bz) / 2;
+    const da = (mx - ax) * NA[0] + (my - ay) * NA[1] + (mz - az) * NA[2];
+    const db = (mx - bx) * NB[0] + (my - by) * NB[1] + (mz - bz) * NB[2];
+    const k = PHONG * 0.5;
+    const y8 = Math.round(my - k * (da * NA[1] + db * NB[1]));
+    if (y8 < this.minY8) this.minY8 = y8;
+    if (y8 > this.maxY8) this.maxY8 = y8;
+    const v = bld.vert(
+      Math.round(mx - k * (da * NA[0] + db * NB[0])),
+      y8,
+      Math.round(mz - k * (da * NA[2] + db * NB[2])),
+      (((wa & 3) + (wb & 3) + 1) >> 1) | octCode(NA[0] + NB[0], NA[1] + NB[1], NA[2] + NB[2]),
+      (col[a * 4] + col[b * 4] + 1) >> 1,
+      (col[a * 4 + 1] + col[b * 4 + 1] + 1) >> 1,
+      (col[a * 4 + 2] + col[b * 4 + 2] + 1) >> 1,
+      col[a * 4 + 3],
+    );
+    this.mids.set(key, v);
+    return v;
+  }
+
+  /** Rounded centre of a curved quad (Phong tessellation over its four corners). */
+  private faceCentre(o0: number, o1: number, o2: number, o3: number): number {
+    const bld = this.opaque;
+    const pos = bld.pos;
+    const col = bld.col;
+    const cx = (pos[o0 * 4] + pos[o1 * 4] + pos[o2 * 4] + pos[o3 * 4]) / 4;
+    const cy = (pos[o0 * 4 + 1] + pos[o1 * 4 + 1] + pos[o2 * 4 + 1] + pos[o3 * 4 + 1]) / 4;
+    const cz = (pos[o0 * 4 + 2] + pos[o1 * 4 + 2] + pos[o2 * 4 + 2] + pos[o3 * 4 + 2]) / 4;
+    let ox = 0;
+    let oy = 0;
+    let oz = 0;
+    let ao = 0;
+    let r = 0;
+    let g = 0;
+    let b = 0;
+    NS[0] = NS[1] = NS[2] = 0;
+    for (const o of [o0, o1, o2, o3]) {
+      const w = pos[o * 4 + 3];
+      octDecode(w, NA);
+      const d = (cx - pos[o * 4]) * NA[0] + (cy - pos[o * 4 + 1]) * NA[1] + (cz - pos[o * 4 + 2]) * NA[2];
+      ox += d * NA[0];
+      oy += d * NA[1];
+      oz += d * NA[2];
+      NS[0] += NA[0];
+      NS[1] += NA[1];
+      NS[2] += NA[2];
+      ao += w & 3;
+      r += col[o * 4];
+      g += col[o * 4 + 1];
+      b += col[o * 4 + 2];
+    }
+    const k = PHONG / 4;
+    const y8 = Math.round(cy - k * oy);
+    if (y8 < this.minY8) this.minY8 = y8;
+    if (y8 > this.maxY8) this.maxY8 = y8;
+    return bld.vert(
+      Math.round(cx - k * ox),
+      y8,
+      Math.round(cz - k * oz),
+      ((ao + 2) >> 2) | octCode(NS[0], NS[1], NS[2]),
+      (r + 2) >> 2,
+      (g + 2) >> 2,
+      (b + 2) >> 2,
+      col[o0 * 4 + 3],
+    );
+  }
+
   /** Output vertex for a smooth-pass vertex (created once, then shared). */
   private outVert(v: number): number {
     const sv = this.sv;
@@ -904,7 +1283,7 @@ export class Mesher {
       Math.round(sv.cr[v]),
       Math.round(sv.cg[v]),
       Math.round(sv.cb[v]),
-      1 | FLAG_SMOOTH,
+      1 | FLAG_SMOOTH | FLAG_OCT,
     );
     sv.out[v] = o;
     return o;

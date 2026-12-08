@@ -95,14 +95,20 @@ export class World {
   }
 
   /** Smooth natural terrain on/off: tells the workers and re-meshes everything. */
-  setSmooth(on: boolean): void {
-    if (this.smooth === on) return;
-    this.smooth = on;
-    for (const w of this.workers) this.post(w, { t: 'opts', smooth: on });
+  /**
+   * Mesh options: natural blocks as a smooth surface (off: cubes), and how finely curved parts of
+   * it are split (degrees, 0 = off). Every loaded chunk is remeshed when they change.
+   */
+  setMeshOptions(smooth: boolean, detail: number): void {
+    if (this.smooth === smooth && this.detail === detail) return;
+    this.smooth = smooth;
+    this.detail = detail;
+    for (const w of this.workers) this.post(w, { t: 'opts', smooth, detail });
     for (const s of this.slots) if (s.hasData) s.ver++;
   }
 
   smooth = true;
+  detail = 14;
 
   setViewDistance(blocks: number): void {
     this.viewBlocks = blocks;

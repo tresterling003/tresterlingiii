@@ -117,7 +117,9 @@ out vec2 vQuad;
 out float vAO;
 out float vDist;
 flat out int vFlags;
+flat out int vEdges;
 const float AOC[4] = float[4](0.46, 0.64, 0.82, 1.0);
+const vec3 FACES[6] = vec3[6](vec3(1, 0, 0), vec3(-1, 0, 0), vec3(0, 1, 0), vec3(0, -1, 0), vec3(0, 0, 1), vec3(0, 0, -1));
 // 7-bit octahedral normal in bits 2..15 of w (y is the octahedron's axis); see mesher.ts octCode
 vec3 octDecode(int w) {
   vec2 f = vec2(float((w >> 2) & 127), float((w >> 9) & 127)) / 63.0 - 1.0;
@@ -133,13 +135,22 @@ void main() {
   vec4 mv = viewMatrix * world;
   gl_Position = projectionMatrix * mv;
   vWorld = world.xyz;
-  vNormal = octDecode(w);
   vColor = color.rgb;
-  int a = w & 3;
-  vAO = AOC[a];
-  // glass stores the quad corner (0..3, counter-clockwise) in the AO bits
-  vQuad = vec2(a == 1 || a == 2 ? 1.0 : 0.0, a >= 2 ? 1.0 : 0.0);
+  vAO = AOC[w & 3];
   vFlags = int(color.a * 255.0 + 0.5);
+  int c = 0;
+  if ((vFlags & 32) != 0) {
+    // smooth ground and roof slopes carry their own normal
+    vNormal = octDecode(w);
+    vEdges = 0;
+  } else {
+    // cube faces: face index, quad corner (0..3, counter-clockwise) and which quad edges are outer edges
+    int f = (w >> 2) & 7;
+    vNormal = FACES[f];
+    c = (w >> 5) & 3;
+    vEdges = ((w >> 7) & 15) | (f << 4);
+  }
+  vQuad = vec2(c == 1 || c == 2 ? 1.0 : 0.0, c >= 2 ? 1.0 : 0.0);
   vDist = length(mv.xyz);
 }
 `;
@@ -155,6 +166,7 @@ in vec2 vQuad;
 in float vAO;
 in float vDist;
 flat in int vFlags;
+flat in int vEdges;
 uniform vec3 uFogColor;
 uniform float uFogNear;
 uniform float uFogFar;
@@ -179,6 +191,9 @@ float noise(vec3 p) {
 vec3 skyReflect(vec3 r) {
   return mix(uFogColor, uSkyTop, smoothstep(-0.05, 0.6, r.y));
 }
+vec3 axis(int i) {
+  return vec3(float(i == 0), float(i == 1), float(i == 2));
+}
 void main() {
   if (uShadowPass > 0.5) {
     fragColor = vec4(1.0);
@@ -186,6 +201,12 @@ void main() {
   }
   int pat = vFlags & 7;
   vec3 n = normalize(vNormal);
+  // screen derivatives, taken here where every pixel of the 2x2 block still runs
+  vec3 dpx = dFdx(vWorld);
+  vec3 dpy = dFdy(vWorld);
+  vec2 dqx = dFdx(vQuad);
+  vec2 dqy = dFdy(vQuad);
+  float px = length(dpx) + length(dpy);
   vec3 V = normalize(cameraPosition - vWorld);
   vec3 col = vColor;
   float alpha = 1.0;
@@ -248,15 +269,34 @@ void main() {
     }
 #endif
   }
+  if ((vEdges & 15) != 0) {
+    // rounded outer edges: bend the normal towards the outside over a thin band along each outer
+    // edge of the merged quad, fading out where the band gets thinner than a couple of pixels
+    int dd = vEdges >> 5;
+    vec3 U = axis((dd + 1) % 3);
+    vec3 W = axis((dd + 2) % 3);
+    // quad size along its two axes, from how world position and quad coordinate change per pixel
+    float su = (dot(dpx, U) * dqx.x + dot(dpy, U) * dqy.x) / max(dqx.x * dqx.x + dqy.x * dqy.x, 1e-12);
+    float sv = (dot(dpx, W) * dqx.y + dot(dpy, W) * dqy.y) / max(dqx.y * dqx.y + dqy.y * dqy.y, 1e-12);
+    vec2 size = abs(vec2(su, sv));
+    vec2 d0 = vQuad * size;
+    vec2 d1 = (1.0 - vQuad) * size;
+    const float BW = 0.11;
+    float fade = clamp(BW / max(px, 1e-5) - 0.8, 0.0, 1.0);
+    vec3 bend = vec3(0.0);
+    vec4 k = 1.0 - smoothstep(vec4(0.0), vec4(BW), vec4(d0.y, d1.x, d1.y, d0.x));
+    k *= k;
+    if ((vEdges & 1) != 0) bend -= W * k.x;
+    if ((vEdges & 2) != 0) bend += U * k.y;
+    if ((vEdges & 4) != 0) bend += W * k.z;
+    if ((vEdges & 8) != 0) bend -= U * k.w;
+    n = normalize(n + bend * fade);
+  }
   float sh = 1.0;
   if (pat == 5) {
     // glass: one frame around each pane of the merged quad, with mullions about every 4 blocks
     ao = 1.0;
     if (dot(n, V) < 0.0) n = -n;
-    vec3 dpx = dFdx(vWorld);
-    vec3 dpy = dFdy(vWorld);
-    vec2 dqx = dFdx(vQuad);
-    vec2 dqy = dFdy(vQuad);
     float det = dqx.x * dqy.y - dqx.y * dqy.x;
     vec2 size = abs(det) > 1e-9
       ? vec2(length((dqy.y * dpx - dqx.y * dpy) / det), length((dqx.x * dpy - dqy.x * dpx) / det))
@@ -265,7 +305,6 @@ void main() {
     vec2 d = min(vQuad, 1.0 - vQuad) * size;
     vec2 pq = fract(vQuad * panes);
     vec2 dm = min(pq, 1.0 - pq) * size / panes;
-    float px = length(dpx) + length(dpy);
     float frame = 1.0 - smoothstep(0.13, 0.13 + px, min(d.x, d.y));
     float bar = 1.0 - smoothstep(0.07, 0.07 + px, min(dm.x, dm.y));
     float f = max(frame, bar);
@@ -416,5 +455,123 @@ export function makeLitMaterial(opts: { opacity?: number; tint?: number; tintMix
     },
     transparent: opts.transparent ?? false,
     depthWrite: opts.depthWrite ?? true,
+  });
+}
+
+// ---------- Residents: one instanced mesh, limbs swung and faces picked in the vertex shader ----------
+
+const personVS = `
+attribute vec3 color;
+// part: 0 body, 1/2 left/right leg, 3/4 left/right arm, 5 head; slot: 0 own colour, 1 shirt,
+// 2 skin, 3 hair, 4 trousers; show: which expression or style a piece belongs to (0 = always)
+attribute vec3 aPart;
+attribute vec3 iSkin;
+attribute vec3 iHair;
+attribute vec3 iPants;
+// walk phase, walk amount 0..1, head turn, look: mood (0 happy, 1 ok, 2 sad, 3 upset) + 4 blink + 8 long hair
+attribute vec4 iAnim;
+varying vec3 vColor;
+varying vec3 vNormal;
+varying vec3 vWorld;
+varying float vDist;
+vec3 rotX(vec3 p, float a) {
+  float c = cos(a), s = sin(a);
+  return vec3(p.x, p.y * c - p.z * s, p.y * s + p.z * c);
+}
+vec3 rotY(vec3 p, float a) {
+  float c = cos(a), s = sin(a);
+  return vec3(p.x * c + p.z * s, p.y, -p.x * s + p.z * c);
+}
+bool shown(float show, float mood, float blink, float longHair) {
+  if (show < 0.5) return true;
+  if (show < 1.5) return mood < 0.5;
+  if (show < 2.5) return mood > 0.5 && mood < 1.5;
+  if (show < 3.5) return mood > 1.5;
+  if (show < 4.5) return mood < 1.5;
+  if (show < 5.5) return mood > 1.5 && mood < 2.5;
+  if (show < 6.5) return mood > 2.5;
+  if (show < 7.5) return blink < 0.5;
+  if (show < 8.5) return blink > 0.5;
+  return longHair > 0.5;
+}
+void main() {
+  float flags = iAnim.w;
+  float longHair = step(8.0, flags);
+  flags -= longHair * 8.0;
+  float blink = step(4.0, flags);
+  float mood = flags - blink * 4.0;
+  vec3 p = position;
+  vec3 nrm = normal;
+  float part = aPart.x;
+  if (!shown(aPart.z, mood, blink, longHair)) p = vec3(0.0, 1.5, 0.0);
+  if (part > 0.5 && part < 4.5) {
+    // legs swing from the hip, arms (the other way) from the shoulder
+    bool leg = part < 2.5;
+    float side = (part < 1.5 || part > 3.5) ? 1.0 : -1.0;
+    float a = sin(iAnim.x) * iAnim.y * side * (leg ? 0.55 : -0.6);
+    vec3 piv = vec3(0.0, leg ? 1.32 : 2.3, 0.0);
+    p = rotX(p - piv, a) + piv;
+    nrm = rotX(nrm, a);
+  } else if (part > 4.5) {
+    vec3 piv = vec3(0.0, 2.5, 0.0);
+    p = rotY(p - piv, iAnim.z) + piv;
+    nrm = rotY(nrm, iAnim.z);
+  }
+  mat4 m = modelMatrix * instanceMatrix;
+  vec4 world = m * vec4(p, 1.0);
+  vNormal = normalize(mat3(m) * nrm);
+  vWorld = world.xyz;
+  float slot = aPart.y;
+  vec3 tint = slot < 0.5 ? vec3(1.0) : slot < 1.5 ? instanceColor : slot < 2.5 ? iSkin : slot < 3.5 ? iHair : iPants;
+  vColor = color * tint;
+  vec4 mv = viewMatrix * world;
+  vDist = length(mv.xyz);
+  gl_Position = projectionMatrix * mv;
+}
+`;
+
+const personFS = `
+uniform vec3 uFogColor;
+uniform float uFogNear;
+uniform float uFogFar;
+uniform float uShadowPass;
+varying vec3 vColor;
+varying vec3 vNormal;
+varying vec3 vWorld;
+varying float vDist;
+${LIGHT}
+void main() {
+  if (uShadowPass > 0.5) {
+    gl_FragColor = vec4(1.0);
+    return;
+  }
+  vec3 n = normalize(vNormal);
+  float ndl = max(dot(n, uSunDir), 0.0);
+  vec3 lit = tone(shade(vColor, n, 1.0, sunShadow(vWorld, n, ndl)));
+  float fog = smoothstep(uFogNear, uFogFar, vDist);
+  gl_FragColor = vec4(mix(lit, uFogColor, fog), 1.0);
+}
+`;
+
+export function makePersonMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    vertexShader: personVS,
+    fragmentShader: personFS,
+    uniforms: {
+      uSunDir: globals.uSunDir,
+      uSunCol: globals.uSunCol,
+      uSkyCol: globals.uSkyCol,
+      uGroundCol: globals.uGroundCol,
+      uFogColor: globals.uFogColor,
+      uFogNear: globals.uFogNear,
+      uFogFar: globals.uFogFar,
+      uNight: globals.uNight,
+      uShadowOn: globals.uShadowOn,
+      uShadowPass: globals.uShadowPass,
+      uShadowMap: globals.uShadowMap,
+      uShadowMatrix: globals.uShadowMatrix,
+      uShadowTexel: globals.uShadowTexel,
+      uShadowBias: globals.uShadowBias,
+    },
   });
 }

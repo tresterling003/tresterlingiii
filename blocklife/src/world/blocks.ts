@@ -44,6 +44,8 @@ export const enum Pat {
 export const FLAG_EMISSIVE = 8;
 /** Vertex of a smooth (natural) surface: shaded with noise instead of block patterns. */
 export const FLAG_SMOOTH = 16;
+/** The vertex's w carries an octahedral normal (smooth surfaces, roof slopes) instead of a cube face. */
+export const FLAG_OCT = 32;
 
 /** Prices in the table are per old full-size block; a half-size block costs a quarter. */
 export const VOXEL_PRICE = 0.15;

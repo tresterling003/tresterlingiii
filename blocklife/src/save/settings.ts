@@ -74,6 +74,8 @@ export interface QualityProfile {
   shadowRadius: number;
   shadowEvery: number;
   softShadows: boolean;
+  /** Curved parts of the smooth ground get extra points where they bend more than this (degrees, 0 = off). */
+  detailAngle: number;
 }
 
 export function qualityProfile(q: Quality): QualityProfile {
@@ -88,6 +90,7 @@ export function qualityProfile(q: Quality): QualityProfile {
         shadowRadius: 0,
         shadowEvery: 1,
         softShadows: false,
+        detailAngle: 0,
       };
     case 'med':
       return {
@@ -98,6 +101,7 @@ export function qualityProfile(q: Quality): QualityProfile {
         shadowRadius: 44,
         shadowEvery: isTouch ? 2 : 1,
         softShadows: true,
+        detailAngle: 20,
       };
     case 'high':
     default:
@@ -109,6 +113,7 @@ export function qualityProfile(q: Quality): QualityProfile {
         shadowRadius: isTouch ? 56 : 72,
         shadowEvery: 1,
         softShadows: true,
+        detailAngle: 12,
       };
   }
 }
