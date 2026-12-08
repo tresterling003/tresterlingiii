@@ -214,6 +214,52 @@ async function waitFor(page, fn, arg, timeout = 20000) {
     await p3.close();
   });
 
+  await step('in a normal browser: a hint to click for full screen, which then hides', async () => {
+    // A window smaller than the screen, like Chrome with its address bar showing.
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, screen: { width: 1920, height: 1080 } });
+    const p = await ctx.newPage();
+    p.on('pageerror', (e) => errors.push(e.message));
+    await p.goto(`${BASE}/tv/246810`);
+    await p.locator('.fs-hint:not(.hidden)').waitFor({ timeout: 10000 });
+    assert.match(await p.textContent('.fs-hint'), /Click anywhere/);
+    assert.match(await p.textContent('.fs-hint'), /F11/);
+    await p.screenshot({ path: path.join(SHOTS, 'tv-fullscreen-hint.png') });
+    await p.mouse.click(640, 360);
+    await p.locator('.fs-hint.hidden').waitFor({ state: 'attached' });
+    await p.waitForFunction(() => !!document.fullscreenElement, null, { timeout: 5000 }).catch(() => undefined);
+
+    // The page remembers its code: /tv/ goes straight back to this screen.
+    await p.goto(`${BASE}/tv/`);
+    await p.waitForURL(/\/tv\/246810$/);
+    await p.goto(`${BASE}/tv/?change=1`);
+    assert.equal(await p.inputValue('.code-entry input'), '246810');
+
+    const manifest = await (await p.request.get(`${BASE}/tv/manifest.webmanifest`)).json();
+    assert.equal(manifest.start_url, '/tv/');
+    assert.equal(manifest.scope, '/tv/');
+    assert.equal(manifest.display, 'fullscreen');
+    assert.equal(await p.getAttribute('link[rel=manifest]', 'href'), '/tv/manifest.webmanifest');
+    await ctx.close();
+  });
+
+  await step('no full-screen hint in the Fire TV app or the admin preview', async () => {
+    const ctx = await browser.newContext({
+      viewport: { width: 1280, height: 720 },
+      screen: { width: 1920, height: 1080 },
+      userAgent: 'Mozilla/5.0 (Linux; Android 9; AFTSS) AppleWebKit/537.36 Chrome/120 Safari/537.36 LobbyTV/1.0.0',
+    });
+    const p = await ctx.newPage();
+    await p.goto(`${BASE}/tv/246810`);
+    await p.waitForSelector('.sb-name');
+    await p.waitForTimeout(2500);
+    assert.equal(await p.locator('.fs-hint:not(.hidden)').count(), 0, 'hint showed in the Fire TV app');
+    await p.goto(`${BASE}/tv/246810?preview=1`);
+    await p.waitForSelector('.sb-name');
+    await p.waitForTimeout(2500);
+    assert.equal(await p.locator('.fs-hint').count(), 0, 'hint showed in the preview');
+    await ctx.close();
+  });
+
   await step('no script errors on the page', async () => {
     assert.deepEqual(errors, []);
   });

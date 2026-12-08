@@ -430,8 +430,11 @@ const plusDays = (iso, n) => {
       await page.getByRole('button', { name: /Light/ }).click();
       await page.getByRole('radio', { name: 'Left', exact: true }).click();
       await page.getByRole('button', { name: 'Save', exact: true }).click();
-      await page.getByText('Saved.').first().waitFor();
-      const { data } = await db.from('settings').select('*').eq('id', 1).single();
+      // (An earlier "Saved." toast may still be showing, so wait for the database itself.)
+      const data = await eventually(async () => {
+        const row = await one(db.from('settings').select('*').eq('id', 1).single());
+        return row.weather_place === 'Dallas, TX' && row;
+      });
       assert.equal(data.weather_place, 'Dallas, TX');
       assert.equal(data.weather_lat, 32.7904);
       assert.equal(data.clock_position, 'bottom-center');
@@ -472,6 +475,121 @@ const plusDays = (iso, n) => {
     assert.equal((await one(db.from('playlist_items').select('id').eq('media_id', photoId))).length, 0, 'slide removed too');
   });
 
+  await step('menu is grouped, and Schedule holds both Today and Calendar', async () => {
+    await go(page, '');
+    const titles = await page.locator('.side-nav .nav-group-title').allTextContents();
+    assert.deepEqual(titles, ["What's on the TVs", 'Setup']);
+    await page.locator('.side-nav a', { hasText: 'Schedule' }).click();
+    await page.waitForURL(/#\/today$/);
+    await page.locator('.sub-tabs a', { hasText: 'Calendar' }).click();
+    await page.waitForURL(/#\/calendar$/);
+    assert.equal(await page.locator('.side-nav a.active').textContent(), 'Schedule');
+    await page.locator('.sub-tabs a', { hasText: "Today's list" }).click();
+    await page.waitForURL(/#\/today$/);
+  });
+
+  await step('getting started checklist on Home can be hidden', async () => {
+    await go(page, '');
+    const card = page.locator('.getting-started');
+    await card.waitFor();
+    assert.match(await card.textContent(), /of 6 done/);
+    assert.ok(await card.locator('li.done', { hasText: 'Add your TV' }).isVisible());
+    assert.ok(await card.locator('li:not(.done)', { hasText: 'Put Lobby TV on your phone' }).isVisible());
+    await card.getByRole('button', { name: 'How?' }).click();
+    await page.locator('.modal').getByText('Add to Home Screen', { exact: true }).waitFor();
+    await page.locator('.modal').getByRole('button', { name: 'Later' }).click();
+    await page.screenshot({ path: path.join(SHOTS, 'admin-home-checklist.png') });
+    await card.getByRole('button', { name: 'Hide this list' }).click();
+    await card.waitFor({ state: 'detached' });
+    await page.reload();
+    await page.waitForSelector('.quick-actions');
+    assert.equal(await page.locator('.getting-started').count(), 0);
+  });
+
+  await step('TVs: "Put it on a screen" explains each kind of device', async () => {
+    await go(page, 'tvs');
+    await page.locator('.tv-card').first().getByRole('button', { name: 'Put it on a screen' }).click();
+    const modal = page.locator('.modal');
+    await modal.getByRole('tab', { name: 'Computer' }).click();
+    await modal.getByText('Install page as app').waitFor();
+    assert.match(await modal.locator('.guide-command').textContent(), /chrome\.exe" --kiosk --noerrdialogs http:\/\/127\.0\.0\.1:4173\/tv\/\d{6}$/);
+    await page.screenshot({ path: path.join(SHOTS, 'admin-screen-guide.png') });
+    await modal.getByRole('tab', { name: 'Smart TV browser' }).click();
+    await modal.getByText('Web Browser').waitFor();
+    await modal.getByRole('tab', { name: /Roku/ }).click();
+    await modal.getByText('Fire TV stick', { exact: false }).first().waitFor();
+    await modal.getByRole('button', { name: 'Done' }).click();
+  });
+
+  await step('People: invite by link, join with a password, reset it, remove', async () => {
+    const NEWBIE = 'e2e-coach@example.com';
+    const dropUser = async () => {
+      const users = await db.auth.admin.listUsers({ perPage: 200 });
+      const old = users.data.users.find((u) => u.email === NEWBIE);
+      if (old) await db.auth.admin.deleteUser(old.id);
+      await db.from('admin_emails').delete().eq('email', NEWBIE);
+    };
+    await dropUser();
+    try {
+      await go(page, 'people');
+      await page.getByLabel('Their email').fill(NEWBIE);
+      await page.getByRole('button', { name: 'Make invite link' }).click();
+      const message = await page.locator('.invite-message').inputValue();
+      const link = /(http\S+#\/join\/[0-9a-f]{40})/.exec(message)[1];
+      assert.match(message, new RegExp(`sign-in email is ${NEWBIE}`));
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: path.join(SHOTS, 'admin-invite-ready.png') });
+      await page.locator('.modal').getByRole('button', { name: 'Done' }).click();
+      await page.locator('.people-list li', { hasText: NEWBIE }).getByText(/Invited · link works until/).waitFor();
+
+      // The new person opens the link on their phone.
+      const ctx = await browser.newContext({ ...devices['iPhone 13'] });
+      const p = await ctx.newPage();
+      p.on('pageerror', (e) => errors.push(e.message));
+      await p.goto(link);
+      await p.getByText(`Choose a password for ${NEWBIE}`).waitFor();
+      await p.screenshot({ path: path.join(SHOTS, 'admin-join.png') });
+      const pw = p.locator('input[autocomplete=new-password]');
+      await pw.nth(0).fill('short');
+      await pw.nth(1).fill('short');
+      assert.ok(await p.getByRole('button', { name: 'Join Lobby TV' }).isDisabled());
+      await pw.nth(0).fill('coach-password-1');
+      await pw.nth(1).fill('coach-password-1');
+      await p.getByRole('button', { name: 'Join Lobby TV' }).click();
+      await p.waitForSelector('.shell', { timeout: 15000 });
+      await p.locator('.home .page-header h1').waitFor();
+      await p.goto(link);
+      await p.getByText('This link has already been used').waitFor();
+      await ctx.close();
+
+      await page.reload();
+      await page.locator('.people-list li', { hasText: NEWBIE }).getByText(/Joined/).waitFor();
+
+      // Forgot the password: anyone on the list can make a reset link.
+      await page.locator('.people-list li', { hasText: NEWBIE }).getByRole('button', { name: 'Password reset link' }).click();
+      const reset = /(http\S+#\/join\/[0-9a-f]{40})/.exec(await page.locator('.invite-message').inputValue())[1];
+      await page.locator('.modal').getByRole('button', { name: 'Done' }).click();
+      const ctx2 = await browser.newContext();
+      const p2 = await ctx2.newPage();
+      await p2.goto(reset);
+      await p2.getByText(`Choose a new password for ${NEWBIE}`).waitFor();
+      await p2.locator('input[autocomplete=new-password]').nth(0).fill('coach-password-2');
+      await p2.locator('input[autocomplete=new-password]').nth(1).fill('coach-password-2');
+      await p2.getByRole('button', { name: 'Save and sign in' }).click();
+      await p2.waitForSelector('.shell', { timeout: 15000 });
+      await ctx2.close();
+
+      // Removing them takes their access away.
+      await page.locator('.people-list li', { hasText: NEWBIE }).getByRole('button', { name: 'Remove' }).click();
+      await page.locator('.modal').getByRole('button', { name: 'Remove' }).click();
+      await page.locator('.people-list li', { hasText: NEWBIE }).waitFor({ state: 'detached' });
+      assert.equal((await one(db.from('admin_emails').select('email').eq('email', NEWBIE))).length, 0);
+      assert.equal(await page.locator('.people-list li', { hasText: EMAIL }).getByRole('button', { name: 'Remove' }).count(), 0);
+    } finally {
+      await dropUser();
+    }
+  });
+
   await step('changing the password works (and back)', async () => {
     await go(page, 'account');
     await page.getByLabel('New password').fill('another-password-2');
@@ -506,7 +624,12 @@ const plusDays = (iso, n) => {
     await signIn(p);
     assert.ok(await p.isVisible('.tab-bar'));
     assert.equal(await p.isVisible('.side-nav'), false);
+    const tabs = await p.locator('.tab-bar a').allTextContents();
+    assert.deepEqual(tabs, ['Home', 'Slideshow', 'Schedule', 'Messages']);
     await p.getByRole('button', { name: 'More' }).click();
+    await p.locator('.more-sheet a', { hasText: 'People' }).waitFor();
+    await p.waitForTimeout(400); // let the sheet finish sliding up
+    await p.screenshot({ path: path.join(SHOTS, 'admin-phone-more.png') });
     await p.locator('.more-sheet a', { hasText: 'TVs' }).click();
     await p.locator('.top-bar', { hasText: 'TVs' }).waitFor();
     await p.goto(`${BASE}/#/slides`);

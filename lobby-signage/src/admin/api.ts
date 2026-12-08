@@ -41,6 +41,7 @@ export function friendly(error: unknown): FriendlyError {
     return new FriendlyError("This account isn't allowed to make changes.", 'Ask the owner to add your email to the admin list.');
   }
   if (raw?.code === '23514') return new FriendlyError('Something in the form is not allowed (too long or empty).', message);
+  if (raw?.code === '22023') return new FriendlyError(message);
   if (/time zone/i.test(message)) return new FriendlyError('That time zone is not recognized.');
   return new FriendlyError('Something went wrong.', message || undefined);
 }
@@ -58,8 +59,57 @@ export async function isAdmin(): Promise<boolean> {
   return Boolean(data(await sb.rpc('is_admin')));
 }
 
-export async function listAdmins(): Promise<string[]> {
-  return data(await sb.from('admin_emails').select('email').order('email')).map((r: { email: string }) => r.email);
+/* ------------------------------------------------------------------- people */
+
+export interface Person {
+  email: string;
+  added_at: string;
+  joined: boolean;
+  last_sign_in_at: string | null;
+  invite_expires_at: string | null;
+  is_you: boolean;
+}
+
+export async function listPeople(): Promise<Person[]> {
+  return data(await sb.rpc('admin_people')) as Person[];
+}
+
+/** Adds the person (if new) and returns their invite link: it works once, for 7 days. */
+export async function createInviteLink(email: string): Promise<string> {
+  const code = data(await sb.rpc('create_invite', { p_email: email })) as string;
+  return `${window.location.origin}/#/join/${code}`;
+}
+
+export async function removePerson(email: string): Promise<void> {
+  data(await sb.rpc('remove_person', { p_email: email }));
+}
+
+export interface InviteInfo {
+  status: 'ok' | 'used' | 'expired' | 'removed' | 'invalid';
+  email?: string;
+  has_account?: boolean;
+}
+
+export async function inviteInfo(code: string): Promise<InviteInfo> {
+  if (!/^[0-9a-f]{40}$/.test(code)) return { status: 'invalid' };
+  return data(await sb.rpc('invite_info', { p_code: code })) as InviteInfo;
+}
+
+/** Sets the password for an invite link (server side, /api/join). Returns the email to sign in with. */
+export async function joinWithInvite(code: string, password: string): Promise<string> {
+  let response: Response;
+  try {
+    response = await fetch('/api/join', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code, password }),
+    });
+  } catch (e) {
+    throw friendly(e);
+  }
+  const body = (await response.json().catch(() => ({}))) as { email?: string; error?: string };
+  if (!response.ok || !body.email) throw new FriendlyError(body.error || 'Lobby TV could not finish this. Please try again in a minute.');
+  return body.email;
 }
 
 /* ----------------------------------------------------------------- settings */
@@ -131,6 +181,12 @@ export async function listSlides(playlistId: string): Promise<SlideWithMedia[]> 
       .order('position')
       .order('created_at'),
   ) as SlideWithMedia[];
+}
+
+export async function countSlides(): Promise<number> {
+  const { count, error } = await sb.from('playlist_items').select('id', { count: 'exact', head: true });
+  if (error) throw friendly(error);
+  return count ?? 0;
 }
 
 export async function addSlides(playlistId: string, slides: Partial<PlaylistItem>[]): Promise<void> {

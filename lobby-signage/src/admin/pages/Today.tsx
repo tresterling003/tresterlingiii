@@ -6,6 +6,7 @@ import type { ItineraryItem } from '../../shared/types';
 import { clearItinerary, copyItinerary, deleteItinerary, listCategories, listEvents, listItinerary, saveItinerary } from '../api';
 import { go, useApp } from '../App';
 import { Button, Card, Empty, ErrorNote, Field, IconButton, Loading, Modal, useFeedback, useLoad } from '../ui';
+import { ScheduleTabs } from '../components/ScheduleTabs';
 
 const hhmm = (t: string | null) => (t ? t.slice(0, 5) : '');
 
@@ -50,6 +51,7 @@ export function TodayPage() {
 
   return (
     <div className="page">
+      <ScheduleTabs current="today" />
       <header className="page-header">
         <div>
           <h1>Today's Schedule</h1>

@@ -1,10 +1,10 @@
-import { Copy, ExternalLink, Plus, RotateCw, Trash2, Tv, WifiOff } from 'lucide-react';
+import { ExternalLink, MonitorPlay, Plus, RotateCw, Trash2, Tv, WifiOff } from 'lucide-react';
 import { useState } from 'react';
-import { displayUrl } from '../../shared/env';
 import { timeAgo } from '../../shared/time';
 import type { Layout, Screen, ScreenStatus } from '../../shared/types';
 import { createScreen, deleteScreen, restartScreen, updateScreen } from '../api';
 import { useApp } from '../App';
+import { ScreenGuide } from '../components/ScreenGuide';
 import { isOnline, useScreenStatus } from '../components/useScreenStatus';
 import { Button, Card, Empty, Field, Modal, Toggle, useFeedback } from '../ui';
 import { designSize, sizeText } from '../sizes';
@@ -20,7 +20,10 @@ export function TvsPage() {
       <header className="page-header">
         <div>
           <h1>TVs</h1>
-          <p className="intro">Each TV has its own 6-digit code. Type the code into the Lobby TV app on the Fire TV stick once, and it remembers it.</p>
+          <p className="intro">
+            Each TV has its own 6-digit code. Press <strong>Put it on a screen</strong> for step-by-step help with a Fire TV stick, a
+            computer or a smart TV.
+          </p>
         </div>
         <div className="page-actions">
           <Button variant="primary" big icon={<Plus size={22} />} onClick={() => setAdding(true)}>
@@ -52,7 +55,7 @@ export function TvsPage() {
           defaultPlaylist={playlists[0]?.id ?? null}
         />
       )}
-      {created && <SetupSteps screen={created} onClose={() => setCreated(null)} />}
+      {created && <ScreenGuide screen={created} onClose={() => setCreated(null)} intro={<p className="guide-new">“{created.name}” is added. Now put it on the TV:</p>} />}
     </div>
   );
 }
@@ -156,8 +159,8 @@ function TvCard({ screen, status, now, onChanged }: { screen: Screen; status: Sc
         >
           {pendingRestart ? 'Restarting…' : 'Restart TV'}
         </Button>
-        <Button variant="ghost" onClick={() => setSteps(true)}>
-          Setup steps
+        <Button variant="ghost" icon={<MonitorPlay size={18} />} onClick={() => setSteps(true)}>
+          Put it on a screen
         </Button>
         <Button
           variant="ghost"
@@ -183,7 +186,7 @@ function TvCard({ screen, status, now, onChanged }: { screen: Screen; status: Sc
           Remove
         </Button>
       </div>
-      {steps && <SetupSteps screen={screen} onClose={() => setSteps(false)} />}
+      {steps && <ScreenGuide screen={screen} onClose={() => setSteps(false)} />}
     </Card>
   );
 }
@@ -235,45 +238,6 @@ function AddTv({ onClose, onCreated, defaultPlaylist }: { onClose: () => void; o
           </select>
         </Field>
       )}
-    </Modal>
-  );
-}
-
-function SetupSteps({ screen, onClose }: { screen: Screen; onClose: () => void }) {
-  const { toast } = useFeedback();
-  const url = displayUrl(screen.code);
-  return (
-    <Modal title={`Set up “${screen.name}”`} onClose={onClose} footer={<Button variant="primary" onClick={onClose}>Done</Button>}>
-      <div className="big-code" aria-label={`Code ${screen.code.split('').join(' ')}`}>
-        {screen.code.slice(0, 3)} {screen.code.slice(3)}
-      </div>
-      <ol className="steps">
-        <li>Turn on the TV and open the <strong>Lobby TV</strong> app on the Fire TV stick.</li>
-        <li>
-          Type the code <strong>{screen.code}</strong> with the remote, then press <strong>OK</strong>.
-        </li>
-        <li>That's it. The TV remembers the code, and starts by itself after a power cut.</li>
-      </ol>
-      <p className="muted small">
-        Lobby TV app not on the stick yet? Install the free <strong>Downloader</strong> app from the Fire TV store, open it
-        and type <strong>{window.location.host}/lobbytv.apk</strong> (full steps: SETUP.md, “Put the app on a Fire TV”).
-      </p>
-      <p className="muted small">
-        No Fire TV stick? Any computer or smart TV browser can show it: open{' '}
-        <a href={url} target="_blank" rel="noreferrer">
-          {url}
-        </a>{' '}
-        and press F for full screen.
-        <button
-          type="button"
-          className="link-btn"
-          onClick={() => {
-            void navigator.clipboard?.writeText(url).then(() => toast('Link copied.'));
-          }}
-        >
-          <Copy size={14} /> Copy link
-        </button>
-      </p>
     </Modal>
   );
 }

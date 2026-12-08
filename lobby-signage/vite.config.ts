@@ -3,6 +3,8 @@ import react from '@vitejs/plugin-react';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { handleJoin, serverEnv } from './api/join';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const pkg = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')) as { version: string };
@@ -27,6 +29,49 @@ function tvRoutes(): Plugin {
         rewrite(req);
         next();
       });
+    },
+  };
+}
+
+/**
+ * /api/join on the local dev and preview servers (Vercel runs api/join.ts as a function).
+ * Uses SUPABASE_URL and SUPABASE_SECRET_KEY from the environment, like Vercel does.
+ */
+function apiRoutes(): Plugin {
+  const join = (req: IncomingMessage, res: ServerResponse, next: () => void) => {
+    if ((req.url || '').split('?')[0] !== '/api/join') return next();
+    const send = (status: number, body: unknown) => {
+      res.statusCode = status;
+      res.setHeader('Content-Type', 'application/json');
+      res.setHeader('Cache-Control', 'no-store');
+      res.end(JSON.stringify(body));
+    };
+    if (req.method !== 'POST') return send(405, { error: 'Use POST.' });
+    let raw = '';
+    req.setEncoding('utf8');
+    req.on('data', (chunk: string) => {
+      raw += chunk;
+    });
+    req.on('end', () => {
+      let input: unknown = null;
+      try {
+        input = JSON.parse(raw);
+      } catch {
+        return send(400, { error: 'Send JSON.' });
+      }
+      handleJoin(input, serverEnv(process.env)).then(
+        (result) => send(result.status, result.body),
+        () => send(502, { error: 'Lobby TV could not finish this. Please try again in a minute.' }),
+      );
+    });
+  };
+  return {
+    name: 'lobbytv-api-routes',
+    configureServer(server) {
+      server.middlewares.use(join);
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(join);
     },
   };
 }
@@ -90,7 +135,7 @@ function tvServiceWorker(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), tvRoutes(), tvServiceWorker()],
+  plugins: [react(), tvRoutes(), apiRoutes(), tvServiceWorker()],
   // Only these prefixes reach the browser. NEXT_PUBLIC_SUPABASE_* holds just the public project
   // address and publishable/anon key; never widen this to SUPABASE_ (that would include the secret key).
   envPrefix: ['VITE_', 'NEXT_PUBLIC_SUPABASE_'],

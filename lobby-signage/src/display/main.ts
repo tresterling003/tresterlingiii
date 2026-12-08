@@ -7,6 +7,7 @@ import './display.css';
 import { IS_CONFIGURED } from '../shared/env';
 import { DisplayApp } from './app';
 import { h } from './dom';
+import { setUpFullscreen } from './fullscreen';
 
 const STAGE_W = 1920;
 const STAGE_H = 1080;
@@ -33,21 +34,29 @@ function fitStage(stage: HTMLElement): void {
   window.addEventListener('resize', fit);
 }
 
-/** In a normal browser, F or a double-click toggles full screen. */
-function fullscreenShortcuts(): void {
-  const toggle = () => {
-    const doc = document as Document & { webkitFullscreenElement?: Element };
-    if (doc.fullscreenElement || doc.webkitFullscreenElement) void document.exitFullscreen?.();
-    else void document.documentElement.requestFullscreen?.().catch(() => undefined);
-  };
-  window.addEventListener('dblclick', toggle);
-  window.addEventListener('keydown', (event) => {
-    if (event.key === 'f' || event.key === 'F') toggle();
-  });
+/** This screen's code, remembered so /tv/ (and the installed app) opens it again. */
+const LAST_CODE_KEY = 'lobbytv.code';
+
+function savedCode(): string | null {
+  try {
+    const code = localStorage.getItem(LAST_CODE_KEY);
+    return code && /^[0-9]{6}$/.test(code) ? code : null;
+  } catch {
+    return null;
+  }
+}
+
+function rememberCode(code: string): void {
+  try {
+    localStorage.setItem(LAST_CODE_KEY, code);
+  } catch {
+    // private browsing: nothing to remember
+  }
 }
 
 function showCodeEntry(): void {
   const input = h('input', { inputmode: 'numeric', maxlength: '6', autocomplete: 'off', placeholder: '000000', 'aria-label': 'Screen code' });
+  input.value = savedCode() || '';
   const form = h(
     'form',
     null,
@@ -55,6 +64,7 @@ function showCodeEntry(): void {
     h('p', { text: 'Type the 6-digit screen code shown in Lobby TV → TVs.' }),
     input,
     h('button', { type: 'submit', text: 'Start this screen' }),
+    h('p', { class: 'code-entry-tip', text: 'Tip: this screen remembers its code, so next time just open this address.' }),
   );
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -81,12 +91,22 @@ const stage = document.getElementById('stage') as HTMLElement;
 fitStage(stage);
 const params = new URLSearchParams(window.location.search);
 const preview = params.has('preview');
-if (!preview) fullscreenShortcuts();
 
 if (!IS_CONFIGURED) {
   showNotConfigured(stage);
 } else {
   const code = screenCode();
-  if (!code) showCodeEntry();
-  else void new DisplayApp(code, preview, stage).start();
+  const lastCode = savedCode();
+  if (code) {
+    if (!preview) {
+      rememberCode(code);
+      setUpFullscreen(stage);
+    }
+    void new DisplayApp(code, preview, stage).start();
+  } else if (lastCode && !params.has('change')) {
+    // /tv/ on a screen that has been set up before (or the installed app): straight to its slides.
+    window.location.replace(`/tv/${lastCode}`);
+  } else {
+    showCodeEntry();
+  }
 }

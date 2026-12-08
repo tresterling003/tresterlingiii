@@ -1,7 +1,10 @@
 # Lobby TV: quick guide for the front desk
 
 **Website:** https://lobby-tv-sigma.vercel.app. Sign in with your email and password. It works on your phone and on the computer.
-**Tip:** on your phone, choose **Share → Add to Home Screen** to get a Lobby TV button on your phone's home screen.
+**Tip:** on your phone, choose **Share → Add to Home Screen** (iPhone) or **⋮ → Add to Home screen** (Android) to get a Lobby TV button on your phone's home screen.
+
+**The menu:** **Home**, then *What's on the TVs* (**Slideshow**, **Schedule**, **Messages & Alerts**, **Photos & Videos**), then *Setup* (**TVs**, **Look & Logo**, **People**, **My Account**). On a phone the first four are tabs along the bottom; the rest are under **More**.
+New here? **Home** has a **Getting started** list that walks you through the first steps.
 
 Every change shows on the TVs **within a few seconds**. Nothing you do here can break the TVs.
 
@@ -30,12 +33,12 @@ Design your slides at the size of the picture space on your TVs:
 - **Photos & Videos** shows these sizes too. When you upload a picture that won't fill the TVs, the website tells you.
 
 ### Today's schedule (the list beside the slideshow)
-**Today's Schedule** → fill in **Starts** and **What** (and **Where**, if you like) → **Add**.
+**Schedule** → **Today's list** → fill in **Starts** and **What** (and **Where**, if you like) → **Add**.
 The item happening right now is highlighted **NOW** on the TV. To plan ahead, use **Next day**.
 **Copy entries from another day** repeats a normal day in one tap.
 
 ### Calendar (the "Upcoming" list and the calendar slide)
-**Calendar** → **Add event** → name, date, start and end time (or **All day**), place and **category** (the colour).
+**Schedule** → **Calendar** → **Add event** → name, date, start and end time (or **All day**), place and **category** (the colour).
 Tick **Repeats every week** for things like Tuesday practice.
 
 ### Scrolling messages
@@ -60,7 +63,18 @@ It covers **every TV** straight away and stays until you tap **Turn off alert**.
 ### TVs
 **TVs** shows each TV, marked **On** or **Off**, with the time it last checked in.
 - **Restart TV** fixes a TV that looks stuck.
-- **Setup steps** shows a TV's 6-digit code, which you need when setting up a new TV.
+- **Put it on a screen** shows a TV's 6-digit code and step-by-step help for what's plugged into it: a **Fire TV stick**, a **computer**, or a **smart TV's web browser**. **Copy these steps** to send them to whoever sets up the TV.
+
+### Showing it on a computer without the address bar
+Open the TV link (**TVs → Put it on a screen → Computer**) and **click anywhere**: it fills the screen.
+- To keep it that way, **install it as an app**: in Chrome, menu **⋮ → Cast, save, and share → Install page as app** (Edge: **⋯ → Apps → Install this site as an app**). Then open **Lobby TV** from the Start menu or Dock, and press **F11** (Mac: **Control+Command+F**).
+- Or just press **F11**. School and work computers sometimes block installing apps; F11 always works.
+- The TV page remembers its code: next time, `lobby-tv-sigma.vercel.app/tv` opens the same screen.
+
+### People (who can make changes)
+**People** → type their email → **Make invite link** → **Share…** or **Copy message** and send it to them. They open it, choose a password and they're in. Links work once, for 7 days.
+- Someone forgot their password? Click **Password reset link** next to their name and send it to them.
+- **Remove** takes someone's access away straight away.
 
 ---
 

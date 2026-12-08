@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { timeAgo, zonedNow } from '../../shared/time';
 import { go, useApp } from '../App';
 import { AlertControl } from '../components/AlertControl';
+import { GettingStarted } from '../components/GettingStarted';
 import { TvPreview } from '../components/TvPreview';
 import { isOnline, useScreenStatus } from '../components/useScreenStatus';
 import { Button, Card, Empty } from '../ui';
@@ -28,6 +29,8 @@ export function HomePage() {
           <p className="intro">What would you like to change on the TVs?</p>
         </div>
       </header>
+
+      <GettingStarted statuses={statuses} />
 
       <div className="home-alert">
         <AlertControl />

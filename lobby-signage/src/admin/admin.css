@@ -2686,3 +2686,310 @@ select {
     flex: 1;
   }
 }
+
+/* ------------------------------------------------------- grouped menu */
+
+.side-nav nav {
+  gap: 14px;
+  overflow-y: auto;
+}
+.nav-group {
+  display: grid;
+  gap: 2px;
+}
+.nav-group-title,
+.more-group-title {
+  display: block;
+  padding: 0 12px 4px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.55;
+}
+.more-group {
+  display: grid;
+}
+.more-group + .more-group {
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.more-group-title {
+  padding: 4px 14px 2px;
+  color: var(--ink-2);
+  opacity: 0.8;
+}
+
+/* Schedule: Today's list | Calendar */
+.sub-tabs {
+  display: inline-flex;
+  justify-self: start;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: #e6ebf3;
+}
+.sub-tabs a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: 9px;
+  color: var(--ink-2);
+  font-weight: 600;
+  text-decoration: none;
+}
+.sub-tabs a.active {
+  background: #fff;
+  color: var(--blue);
+  box-shadow: 0 1px 3px rgba(11, 31, 58, 0.12);
+}
+
+/* ------------------------------------------------------ getting started */
+
+.getting-started .progress {
+  height: 8px;
+  border-radius: 99px;
+  background: #e6ebf3;
+  overflow: hidden;
+}
+.getting-started .progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--green);
+  transition: width 0.3s;
+}
+.checklist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.checklist li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.checklist li:last-child {
+  border-bottom: 0;
+}
+.checklist .check-icon {
+  flex: none;
+  color: var(--line-2);
+}
+.checklist li.done .check-icon {
+  color: var(--green);
+}
+.checklist li.done strong {
+  color: var(--ink-2);
+  text-decoration: line-through;
+  text-decoration-color: rgba(74, 86, 104, 0.4);
+}
+.checklist-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+}
+.checklist .btn {
+  flex: none;
+}
+.phone-steps {
+  display: grid;
+  gap: 12px;
+}
+
+/* --------------------------------------------------------------- people */
+
+.invite-form {
+  display: grid;
+  gap: 12px;
+}
+.invite-form .btn {
+  justify-self: start;
+}
+.people-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.people-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.people-list li:last-child {
+  border-bottom: 0;
+}
+.person-main {
+  display: grid;
+  min-width: 0;
+}
+.person-main strong {
+  overflow-wrap: anywhere;
+}
+.person-main .badge {
+  margin-left: 8px;
+}
+.person-status {
+  font-size: 0.88rem;
+  color: var(--ink-2);
+}
+.person-status.tone-ok {
+  color: var(--green);
+}
+.person-status.tone-wait {
+  color: var(--gold-dark);
+}
+.person-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.invite-message {
+  width: 100%;
+  font: inherit;
+  font-size: 0.95rem;
+  line-height: 1.45;
+  padding: 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: #f8fafc;
+  resize: vertical;
+}
+.share-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.join-form {
+  display: grid;
+  gap: 14px;
+}
+.join-lead {
+  margin: 0;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+/* --------------------------------------------------- put it on a screen */
+
+.guide-new {
+  margin: 0;
+  font-weight: 600;
+  color: var(--green);
+}
+.guide-code {
+  display: grid;
+  gap: 4px;
+}
+.guide-code .big-code {
+  font-size: 3rem;
+  padding: 4px;
+}
+.guide-question {
+  margin: 4px 0 0;
+  font-weight: 600;
+}
+.device-picker {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.device-picker button {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 12px 6px;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.device-picker button.active {
+  border-color: var(--blue);
+  background: #edf3fb;
+  color: var(--blue);
+}
+.guide-body {
+  display: grid;
+  gap: 10px;
+}
+.guide-body .steps {
+  margin: 0;
+}
+.guide-body a {
+  overflow-wrap: anywhere;
+}
+.guide-best {
+  margin: 0;
+  font-weight: 600;
+  color: var(--green);
+}
+.guide-h {
+  margin: 6px 0 0;
+  font-size: 1.1rem;
+}
+.guide-options {
+  display: grid;
+  gap: 10px;
+}
+.guide-option {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #f8fafc;
+}
+.guide-option ul {
+  margin: 6px 0 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 6px;
+}
+.guide-command {
+  display: block;
+  margin: 6px 0 2px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--navy);
+  color: #fff;
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+kbd {
+  display: inline-block;
+  padding: 0 6px;
+  border: 1px solid var(--line-2);
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  background: #fff;
+  font: inherit;
+  font-size: 0.85em;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+@media (max-width: 900px) {
+  .device-picker {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .checklist li {
+    flex-wrap: wrap;
+  }
+  .checklist .btn {
+    margin-left: 36px;
+  }
+}

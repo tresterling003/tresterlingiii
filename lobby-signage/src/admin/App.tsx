@@ -1,17 +1,5 @@
 import type { Session } from '@supabase/supabase-js';
-import {
-  CalendarDays,
-  ClipboardList,
-  Ellipsis,
-  House,
-  Images,
-  LogOut,
-  Megaphone,
-  Palette,
-  Tv,
-  UserRound,
-  Library,
-} from 'lucide-react';
+import { CalendarDays, Ellipsis, House, Images, LogOut, Megaphone, Palette, Tv, UserRound, Library, Users } from 'lucide-react';
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { IS_CONFIGURED } from '../shared/env';
 import type { Playlist, Screen, Settings } from '../shared/types';
@@ -20,10 +8,12 @@ import { Uploader } from './components/Uploader';
 import { AccountPage } from './pages/Account';
 import { CalendarPage } from './pages/Calendar';
 import { HomePage } from './pages/Home';
+import { JoinPage } from './pages/Join';
 import { LoginPage } from './pages/Login';
 import { LookPage } from './pages/Look';
 import { MediaPage } from './pages/Media';
 import { MessagesPage } from './pages/Messages';
+import { PeoplePage } from './pages/People';
 import { SlidesPage } from './pages/Slides';
 import { TodayPage } from './pages/Today';
 import { TvsPage } from './pages/Tvs';
@@ -31,24 +21,64 @@ import { Button, ErrorNote, FeedbackProvider, Loading } from './ui';
 
 /* ------------------------------------------------------------------ routing */
 
-export type Route = '' | 'slides' | 'today' | 'calendar' | 'messages' | 'media' | 'tvs' | 'look' | 'account';
+export type Route = '' | 'slides' | 'today' | 'calendar' | 'messages' | 'media' | 'tvs' | 'look' | 'people' | 'account';
 
-const NAV: { route: Route; label: string; short?: string; icon: ReactNode }[] = [
-  { route: '', label: 'Home', icon: <House size={22} /> },
-  { route: 'slides', label: 'Slideshow', icon: <Images size={22} /> },
-  { route: 'today', label: "Today's Schedule", short: 'Today', icon: <ClipboardList size={22} /> },
-  { route: 'calendar', label: 'Calendar', icon: <CalendarDays size={22} /> },
-  { route: 'messages', label: 'Messages & Alerts', short: 'Messages', icon: <Megaphone size={22} /> },
-  { route: 'media', label: 'Photos & Videos', icon: <Library size={22} /> },
-  { route: 'tvs', label: 'TVs', icon: <Tv size={22} /> },
-  { route: 'look', label: 'Look & Logo', icon: <Palette size={22} /> },
-  { route: 'account', label: 'My Account', icon: <UserRound size={22} /> },
+interface NavItem {
+  route: Route;
+  label: string;
+  short?: string;
+  icon: ReactNode;
+  /** Other pages that belong to this menu item (Schedule = Today + Calendar). */
+  also?: Route[];
+}
+
+const NAV_GROUPS: { title?: string; items: NavItem[] }[] = [
+  { items: [{ route: '', label: 'Home', icon: <House size={22} /> }] },
+  {
+    title: "What's on the TVs",
+    items: [
+      { route: 'slides', label: 'Slideshow', icon: <Images size={22} /> },
+      { route: 'today', label: 'Schedule', icon: <CalendarDays size={22} />, also: ['calendar'] },
+      { route: 'messages', label: 'Messages & Alerts', short: 'Messages', icon: <Megaphone size={22} /> },
+      { route: 'media', label: 'Photos & Videos', icon: <Library size={22} /> },
+    ],
+  },
+  {
+    title: 'Setup',
+    items: [
+      { route: 'tvs', label: 'TVs', icon: <Tv size={22} /> },
+      { route: 'look', label: 'Look & Logo', icon: <Palette size={22} /> },
+      { route: 'people', label: 'People', icon: <Users size={22} /> },
+      { route: 'account', label: 'My Account', icon: <UserRound size={22} /> },
+    ],
+  },
 ];
-const TABS: Route[] = ['', 'slides', 'today', 'calendar'];
+const NAV: NavItem[] = NAV_GROUPS.flatMap((g) => g.items);
+/** Bottom tabs on a phone; everything else is under More. */
+const TABS: Route[] = ['', 'slides', 'today', 'messages'];
+
+const navFor = (route: Route) => NAV.find((n) => n.route === route || n.also?.includes(route));
+const ROUTES: string[] = NAV.flatMap((n) => [n.route, ...(n.also ?? [])]);
 
 function readRoute(): { route: Route; param: string } {
   const [route = '', param = ''] = window.location.hash.replace(/^#\/?/, '').split('/');
-  return { route: (NAV.some((n) => n.route === route) ? route : '') as Route, param: decodeURIComponent(param) };
+  return { route: (ROUTES.includes(route) ? route : '') as Route, param: decodeURIComponent(param) };
+}
+
+/** An invite or password reset link: /#/join/<code>. */
+function joinCode(): string | null {
+  const m = /^#\/?join\/([^/?]+)/.exec(window.location.hash);
+  return m ? decodeURIComponent(m[1]) : null;
+}
+
+function useJoinCode() {
+  const [code, setCode] = useState(joinCode);
+  useEffect(() => {
+    const on = () => setCode(joinCode());
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
+  }, []);
+  return code;
 }
 
 export function go(route: Route, param?: string) {
@@ -95,9 +125,14 @@ export function App() {
   if (!IS_CONFIGURED) return <NotConfigured />;
   return (
     <FeedbackProvider>
-      <AuthGate />
+      <Entry />
     </FeedbackProvider>
   );
+}
+
+function Entry() {
+  const code = useJoinCode();
+  return code ? <JoinPage code={code} /> : <AuthGate />;
 }
 
 function NotConfigured() {
@@ -161,7 +196,7 @@ function AuthGate() {
           <h1>Almost there</h1>
           <p>
             You're signed in as <strong>{session.user.email}</strong>, but this account isn't on the list of people who can change
-            the TVs yet. Ask the person who set up Lobby TV to add your email (SETUP.md, step 3).
+            the TVs yet. Ask someone who already uses Lobby TV to invite you: <strong>People → Make invite link</strong>.
           </p>
           <Button icon={<LogOut size={20} />} onClick={() => sb.auth.signOut()}>
             Sign out
@@ -212,6 +247,7 @@ function Shell({ email }: { email: string }) {
     );
   if (!settings) return <Loading />;
 
+  const current = navFor(route);
   const data: AppData = {
     email,
     settings,
@@ -239,6 +275,8 @@ function Shell({ email }: { email: string }) {
         return <TvsPage />;
       case 'look':
         return <LookPage />;
+      case 'people':
+        return <PeoplePage />;
       case 'account':
         return <AccountPage />;
       default:
@@ -259,12 +297,17 @@ function Shell({ email }: { email: string }) {
               <small>{settings.facility_name}</small>
             </span>
           </a>
-          <nav>
-            {NAV.map((n) => (
-              <a key={n.route} href={`#/${n.route}`} className={route === n.route ? 'active' : ''}>
-                {n.icon}
-                <span>{n.label}</span>
-              </a>
+          <nav aria-label="Main">
+            {NAV_GROUPS.map((group, i) => (
+              <div className="nav-group" key={group.title ?? i}>
+                {group.title && <span className="nav-group-title">{group.title}</span>}
+                {group.items.map((n) => (
+                  <a key={n.route} href={`#/${n.route}`} className={current?.route === n.route ? 'active' : ''}>
+                    {n.icon}
+                    <span>{n.label}</span>
+                  </a>
+                ))}
+              </div>
             ))}
           </nav>
           <div className="side-foot">
@@ -276,22 +319,27 @@ function Shell({ email }: { email: string }) {
           <span className="brand-mark" aria-hidden>
             <Tv size={20} />
           </span>
-          <strong>{NAV.find((n) => n.route === route)?.label ?? 'Lobby TV'}</strong>
+          <strong>{current?.label ?? 'Lobby TV'}</strong>
         </header>
 
         <main className="main">{page}</main>
 
-        <nav className="tab-bar" aria-label="Main">
+        <nav className="tab-bar" aria-label="Tabs">
           {TABS.map((r) => {
-            const n = NAV.find((x) => x.route === r)!;
+            const n = navFor(r)!;
             return (
-              <a key={r} href={`#/${r}`} className={route === r ? 'active' : ''}>
+              <a key={r} href={`#/${r}`} className={!moreOpen && current?.route === n.route ? 'active' : ''}>
                 {n.icon}
                 <span>{n.short ?? n.label}</span>
               </a>
             );
           })}
-          <button type="button" className={moreOpen || !TABS.includes(route) ? 'active' : ''} onClick={() => setMoreOpen((v) => !v)}>
+          <button
+            type="button"
+            className={moreOpen || (current && !TABS.includes(current.route)) ? 'active' : ''}
+            aria-expanded={moreOpen}
+            onClick={() => setMoreOpen((v) => !v)}
+          >
             <Ellipsis size={22} />
             <span>More</span>
           </button>
@@ -300,12 +348,21 @@ function Shell({ email }: { email: string }) {
         {moreOpen && (
           <div className="more-sheet-backdrop" onClick={() => setMoreOpen(false)}>
             <div className="more-sheet" onClick={(e) => e.stopPropagation()}>
-              {NAV.filter((n) => !TABS.includes(n.route)).map((n) => (
-                <a key={n.route} href={`#/${n.route}`} className={route === n.route ? 'active' : ''}>
-                  {n.icon}
-                  <span>{n.label}</span>
-                </a>
-              ))}
+              {NAV_GROUPS.map((group, i) => {
+                const items = group.items.filter((n) => !TABS.includes(n.route));
+                if (!items.length) return null;
+                return (
+                  <div className="more-group" key={group.title ?? i}>
+                    {group.title && <span className="more-group-title">{group.title}</span>}
+                    {items.map((n) => (
+                      <a key={n.route} href={`#/${n.route}`} className={current?.route === n.route ? 'active' : ''}>
+                        {n.icon}
+                        <span>{n.label}</span>
+                      </a>
+                    ))}
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}

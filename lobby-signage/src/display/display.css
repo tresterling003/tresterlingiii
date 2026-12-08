@@ -709,3 +709,45 @@ html, body {
   font-size: 26px;
   font-weight: 700;
 }
+.code-entry p.code-entry-tip { margin: 22px 0 0; font-size: 17px; color: rgba(255, 255, 255, 0.65); }
+
+/* ---------------------------------------- full screen hint (normal browsers only) */
+
+.fs-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 120px;
+  z-index: 60;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: 1100px;
+  padding: 26px 40px;
+  border-radius: 22px;
+  background: rgba(5, 10, 20, 0.88);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+  color: #fff;
+  font-family: 'Barlow', Arial, sans-serif;
+  text-align: center;
+  animation: fs-hint-in 0.3s ease-out;
+}
+.fs-hint strong { font-family: 'Barlow Condensed', Arial, sans-serif; font-size: 44px; font-weight: 700; letter-spacing: 0.5px; }
+.fs-hint span { font-size: 26px; color: rgba(255, 255, 255, 0.78); }
+.fs-hint .fs-install {
+  margin-top: 8px;
+  padding: 14px 34px;
+  border: 0;
+  border-radius: 999px;
+  background: #ffb81c;
+  color: #0b0f19;
+  font-family: inherit;
+  font-size: 26px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.fs-hint .fs-install.hidden { display: none; }
+body.fs-cursor, body.fs-cursor * { cursor: auto !important; }
+body.fs-cursor .fs-install { cursor: pointer !important; }
+@keyframes fs-hint-in { from { opacity: 0; transform: translate(-50%, 16px); } to { opacity: 1; transform: translate(-50%, 0); } }

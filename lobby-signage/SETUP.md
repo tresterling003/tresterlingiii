@@ -56,26 +56,19 @@ Each time the website is published (a production deployment), it first checks th
 
 This runs **once per email**. Later deployments don't touch the login, the password or the time zone. You can delete these three variables now; nothing else uses them.
 
-## 3. Add the second person who can make changes (5 minutes)
+## 3. Add the other people who can make changes (1 minute each)
 
-Lobby TV only lets people make changes if their email is on its allow-list. Open the Supabase dashboard (see step 1) and do both parts below for each person.
+Do this on the website; there's nothing to do in Supabase.
 
-**a) Put their email on the allow-list.** In **SQL Editor** → **New query**, paste this, change the email, and click **Run**:
+1. Sign in and open **People** (on a phone: **More → People**).
+2. Type their email and click **Make invite link**.
+3. Click **Share…**, **Copy message** or **Email it**, and send it to them. The message has the link and a few words on what to do.
+4. They open the link, choose a password and are signed in straight away. No confirmation email is involved, so nothing lands in spam.
 
-```sql
-insert into public.admin_emails (email) values
-  ('frontdesk@yourfacility.com')
-on conflict do nothing;
-```
-
-Write the email in **lowercase**. To remove someone later, run `delete from public.admin_emails where email = 'them@example.com';`.
-
-**b) Create their login.** Go to **Authentication** → **Users** → **Add user** → **Create new user**:
-- Type their email and a starting password (8 characters or more).
-- Tick **Auto Confirm User**.
-- Click **Create user**.
-
-They can change the password later under **My Account** on the website.
+Links work **once**, for **7 days**. The People list shows who has joined and whose link is still open.
+- **Forgot a password?** Anyone on the list clicks **Password reset link** next to that person and sends it to them.
+- **Removing someone:** click **Remove**. Their access stops at once. (You can't remove yourself, or the last person.)
+- Only send a link to the person it is for: whoever opens it chooses the password for that email.
 
 ## 4. Tidy up Supabase's sign-in settings (3 minutes)
 
@@ -86,19 +79,14 @@ They can change the password later under **My Account** on the website.
 - **Site URL:** `https://lobby-tv-sigma.vercel.app`
 - **Redirect URLs** → **Add URL:** `https://lobby-tv-sigma.vercel.app/**`
 
-> **Forgotten passwords.** The website has a "Forgot password?" link. On the free plan, Supabase's built-in email sender only delivers to people who are members of your Supabase organization. Either invite the front desk to the organization (**Organization settings → Team**), or reset the password yourself in **SQL Editor**:
-> ```sql
-> update auth.users
-> set encrypted_password = extensions.crypt('their-new-password', extensions.gen_salt('bf'))
-> where email = 'frontdesk@yourfacility.com';
-> ```
+> **Forgotten passwords.** The easiest way: someone else on the **People** page makes a **Password reset link**. (The sign-in page also has a "Forgot password?" link, but on the free plan Supabase's built-in email sender only delivers to members of your Supabase organization.)
 
-> **About the keys.** Only the Supabase address and the *publishable* key are built into the website. They are meant to be public, since every visitor's browser uses them, and the database's security rules protect your data. Vercel also holds the *secret* key, but only the publishing step uses it (to create the first login). It never reaches the website or a browser.
+> **About the keys.** Only the Supabase address and the *publishable* key are built into the website. They are meant to be public, since every visitor's browser uses them, and the database's security rules protect your data. Vercel also holds the *secret* key. Only the publishing step (to set up the database and the first login) and the small invite function `/api/join` (to set a password from an invite link) use it, on Vercel's servers. It never reaches the website or a browser.
 
 ## 5. First look (5 minutes)
 
 1. Sign in. Open **TVs** → **Add a TV**, name it (for example "Front Lobby") and click **Get code**. You get a 6-digit code.
-2. On a computer, open `https://lobby-tv-sigma.vercel.app/tv/<that code>`. That is exactly what the TV will show. Press **F11** for full screen.
+2. On a computer, open `https://lobby-tv-sigma.vercel.app/tv/<that code>`. That is exactly what the TV will show. Click anywhere on it for full screen. (**TVs → Put it on a screen** has step-by-step help for a Fire TV stick, a computer or a smart TV, including how to make the address bar go away for good.)
 3. Open **Look & Logo** to upload the logo and pick colours, and **Photos & Videos** to upload a few pictures. The TV page updates within seconds.
 
 ---
@@ -182,7 +170,7 @@ Hold **OK** on the remote for 2 seconds to open the Lobby TV menu, and look at *
 | What you see | What to do |
 |---|---|
 | Website says it **isn't connected yet** | Supabase isn't connected to the Vercel project (step 1). Connect it, then **Redeploy** the top deployment under **Deployments**. |
-| Signed in, but it says **"Almost there"** | That email isn't on the allow-list. Do step 3a (lowercase email). Then sign out and in again. |
+| Signed in, but it says **"Almost there"** | That email isn't on the People list. Someone on the list invites them (step 3); they open the link. |
 | TV says **"Almost ready! No TV in Lobby TV has this code"** | The code was mistyped, or that TV was deleted on the website. Hold OK → **Change TV code**. |
 | TV says **"Waiting for the internet"** | The stick is offline. Check the Wi-Fi under **Settings → Network**. The TV starts by itself when it reconnects. |
 | TV shows the Fire TV home screen after a power cut | Do step 6e ("Starts by itself"). |
@@ -207,6 +195,7 @@ Hold **OK** on the remote for 2 seconds to open the Lobby TV menu, and look at *
   - `display_payload(code)` returns everything that screen needs.
   - `display_ping(code, info)` is a heartbeat that returns the content version.
 - **Media:** in a public bucket, but only admins can upload or delete.
+- **People:** admins call `create_invite(email)`, `admin_people()` and `remove_person(email)`. Invite codes are stored only as a SHA-256 hash in `lobby_private.invites` (not reachable through the API), work once and expire after 7 days. The join page reads `invite_info(code)`; the password is set by the Vercel Function `api/join.ts`, which alone can call `invite_for_join` / `invite_used` (granted to `service_role`) and uses the Auth admin API with `SUPABASE_SECRET_KEY` (or `SUPABASE_SERVICE_ROLE_KEY`).
 - **Tests:** `tests/rls.test.mjs` checks all of this.
 
 **How TVs update.**
@@ -232,10 +221,13 @@ node tests/seed-demo.mjs           # demo content: TVs 246810 (Front Lobby) and 
 npm run dev                        # http://localhost:5173  and  http://localhost:5173/tv/246810
 ```
 
+Invite links need the server key on the local server too (Vite serves `/api/join` in dev and preview):
+`SUPABASE_URL=<API_URL> SUPABASE_SECRET_KEY=<SECRET_KEY> npm run dev` (values from `npx supabase status -o env`).
+
 **Tests:**
 - `npm test` runs the unit tests.
 - `npm run test:rls` runs the database security tests.
-- `npm run build && npm run preview` (in another terminal), then `npm run test:e2e`: browser tests of the TV page and the admin site, using Playwright and Chrome.
+- `npm run build && npm run preview` (in another terminal, with `SUPABASE_URL` and `SUPABASE_SECRET_KEY` set as above), then `npm run test:e2e`: browser tests of the TV page and the admin site, using Playwright and Chrome.
 
 The test scripts read the local keys from `npx supabase status` and never point at a real project.
 

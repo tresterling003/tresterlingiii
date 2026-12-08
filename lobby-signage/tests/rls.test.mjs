@@ -126,6 +126,58 @@ await check('TV check-in records "last seen" without changing the content versio
   assert.equal(v2.version, v1.version);
 });
 
+await check('invites: only admins make links; only the server can use them', async () => {
+  const INVITEE = 'rls-invitee@example.com';
+  await service.from('admin_emails').delete().eq('email', INVITEE);
+
+  for (const [who, client] of [['anon', anon], ['non-admin', stranger]]) {
+    const made = await client.rpc('create_invite', { p_email: INVITEE });
+    assert.ok(made.error, `${who} could make an invite`);
+    const people = await client.rpc('admin_people');
+    assert.ok(people.error, `${who} could list people`);
+    const removed = await client.rpc('remove_person', { p_email: 'secretary@example.com' });
+    assert.ok(removed.error, `${who} could remove someone`);
+  }
+
+  const { data: code, error } = await admin.rpc('create_invite', { p_email: `  ${INVITEE.toUpperCase()} ` });
+  assert.ifError(error);
+  assert.match(code, /^[0-9a-f]{40}$/);
+  const { data: list } = await service.from('admin_emails').select('email').eq('email', INVITEE);
+  assert.equal(list.length, 1, 'invitee was added to the admin list');
+
+  // The join page may look a link up; nobody but the server may use it.
+  const info = await anon.rpc('invite_info', { p_code: code });
+  assert.equal(info.data.status, 'ok');
+  assert.equal(info.data.email, INVITEE);
+  assert.equal((await anon.rpc('invite_info', { p_code: 'nope' })).data.status, 'invalid');
+  for (const client of [anon, stranger, admin]) {
+    assert.ok((await client.rpc('invite_for_join', { p_code: code })).error, 'invite_for_join was callable from a browser');
+    assert.ok((await client.rpc('invite_used', { p_code: code })).error, 'invite_used was callable from a browser');
+  }
+  const forJoin = await service.rpc('invite_for_join', { p_code: code });
+  assert.ifError(forJoin.error);
+  assert.equal(forJoin.data[0].email, INVITEE);
+
+  // A newer link replaces the old one.
+  const { data: code2 } = await admin.rpc('create_invite', { p_email: INVITEE });
+  assert.equal((await service.rpc('invite_for_join', { p_code: code })).data.length, 0, 'old link still worked');
+  assert.equal((await service.rpc('invite_for_join', { p_code: code2 })).data.length, 1);
+
+  const people = await admin.rpc('admin_people');
+  assert.ifError(people.error);
+  const row = people.data.find((p) => p.email === INVITEE);
+  assert.equal(row.joined, false);
+  assert.ok(row.invite_expires_at);
+  assert.equal(people.data.find((p) => p.email === 'secretary@example.com').is_you, true);
+
+  // Bad input, removing yourself, and removing someone.
+  assert.ok((await admin.rpc('create_invite', { p_email: 'not-an-email' })).error);
+  assert.ok((await admin.rpc('remove_person', { p_email: 'secretary@example.com' })).error, 'admin removed themselves');
+  assert.ifError((await admin.rpc('remove_person', { p_email: INVITEE })).error);
+  assert.equal((await service.rpc('invite_for_join', { p_code: code2 })).data.length, 0, 'link still worked after removal');
+  assert.equal((await anon.rpc('invite_info', { p_code: code2 })).data.status, 'invalid');
+});
+
 await check('anonymous visitors cannot call admin-only functions', async () => {
   const { error } = await anon.rpc('new_screen_code');
   assert.ok(error, 'new_screen_code should not be callable by anon');

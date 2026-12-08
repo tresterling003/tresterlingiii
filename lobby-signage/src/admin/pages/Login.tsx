@@ -71,8 +71,8 @@ export function LoginPage() {
         )}
         {resetSent && (
           <div className="note note-ok">
-            If this email can use Lobby TV, a link to set a new password is on its way. Nothing after 10 minutes? Ask the owner to reset
-            it for you.
+            If this email can use Lobby TV, a link to set a new password is on its way. Nothing after 10 minutes? Ask someone on your team
+            for a <strong>password reset link</strong> (they find it under People).
           </div>
         )}
 

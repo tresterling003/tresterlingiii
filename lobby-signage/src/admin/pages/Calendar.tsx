@@ -16,6 +16,7 @@ import type { CalendarEvent, Category } from '../../shared/types';
 import { deleteCategory, deleteEvent, listCategories, listEvents, saveCategory, saveEvent, skipOccurrence, type EventDraft } from '../api';
 import { useApp } from '../App';
 import { Button, Card, Empty, ErrorNote, Field, IconButton, Loading, Modal, Segmented, Toggle, useFeedback, useLoad } from '../ui';
+import { ScheduleTabs } from '../components/ScheduleTabs';
 
 const DAY_LETTERS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const hhmm = (t: string | null) => (t ? t.slice(0, 5) : '');
@@ -65,6 +66,7 @@ export function CalendarPage() {
 
   return (
     <div className="page">
+      <ScheduleTabs current="calendar" />
       <header className="page-header">
         <div>
           <h1>Calendar</h1>

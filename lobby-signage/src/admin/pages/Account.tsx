@@ -1,14 +1,13 @@
-import { KeyRound, LogOut } from 'lucide-react';
+import { KeyRound, LogOut, Users } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { APP_VERSION } from '../../shared/env';
-import { listAdmins, sb } from '../api';
-import { useApp } from '../App';
-import { Button, Card, Field, useFeedback, useLoad } from '../ui';
+import { sb } from '../api';
+import { go, useApp } from '../App';
+import { Button, Card, Field, useFeedback } from '../ui';
 
 export function AccountPage() {
   const { email } = useApp();
   const { toast, fail } = useFeedback();
-  const admins = useLoad(listAdmins);
   const [pw, setPw] = useState('');
   const [pw2, setPw2] = useState('');
   const [busy, setBusy] = useState(false);
@@ -58,19 +57,10 @@ export function AccountPage() {
       </Card>
 
       <Card title="Who can make changes">
-        {admins.data ? (
-          <ul className="plain-list admins">
-            {admins.data.map((a) => (
-              <li key={a}>
-                {a}
-                {a === email.toLowerCase() && <span className="badge">you</span>}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="muted">Loading…</p>
-        )}
-        <p className="muted small">To add or remove someone, the owner follows SETUP.md, step 3 (it takes two minutes in Supabase).</p>
+        <p className="muted">Add people, make password reset links, or remove someone on the People page.</p>
+        <Button icon={<Users size={18} />} onClick={() => go('people')}>
+          Open People
+        </Button>
       </Card>
 
       <Card>
