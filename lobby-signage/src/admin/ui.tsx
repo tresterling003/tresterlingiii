@@ -219,12 +219,15 @@ export function Modal({
   children,
   footer,
   wide,
+  xl,
 }: {
   title: ReactNode;
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
   wide?: boolean;
+  /** Extra wide, for the slide designer. */
+  xl?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -242,7 +245,7 @@ export function Modal({
   }, [onClose]);
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`modal${wide ? ' modal-wide' : ''}`} role="dialog" aria-modal="true" ref={ref}>
+      <div className={`modal${wide ? ' modal-wide' : ''}${xl ? ' modal-xl' : ''}`} role="dialog" aria-modal="true" ref={ref}>
         <div className="modal-head">
           <h2>{title}</h2>
           <IconButton label="Close" onClick={onClose}>
@@ -370,14 +373,41 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[] = []) {
   return { ...state, reload, setData: (data: T) => setState({ data, error: null, loading: false }) };
 }
 
+/** Turns "#abc", "abc", "#AABBCC" or "aabbcc" into "#AABBCC"; null if it isn't a color code. */
+export function normalizeHex(raw: string): string | null {
+  let v = raw.trim().replace(/^#/, '');
+  if (/^[0-9a-f]{3}$/i.test(v)) v = v.replace(/./g, (c) => c + c);
+  return /^[0-9a-f]{6}$/i.test(v) ? `#${v.toUpperCase()}` : null;
+}
+
+/** A color swatch to click, plus a box to type or paste an exact color code (#0B1F3A). */
 export function ColorField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  const [text, setText] = useState(value.toUpperCase());
+  useEffect(() => setText(value.toUpperCase()), [value]);
   return (
-    <label className="color-field">
-      <input type="color" value={value} onChange={(e) => onChange(e.target.value.toUpperCase())} />
+    <div className="color-field">
+      <input type="color" value={value} aria-label={`${label}: pick a color`} onChange={(e) => onChange(e.target.value.toUpperCase())} />
       <span>
         <strong>{label}</strong>
-        <small>{value.toUpperCase()}</small>
+        <input
+          className="hex-input"
+          value={text}
+          maxLength={7}
+          spellCheck={false}
+          autoComplete="off"
+          aria-label={`${label}: color code`}
+          onChange={(e) => {
+            setText(e.target.value);
+            const hex = normalizeHex(e.target.value);
+            if (hex && e.target.value.replace('#', '').length === 6) onChange(hex);
+          }}
+          onBlur={() => {
+            const hex = normalizeHex(text);
+            if (hex && hex !== value.toUpperCase()) onChange(hex);
+            else setText(value.toUpperCase());
+          }}
+        />
       </span>
-    </label>
+    </div>
   );
 }

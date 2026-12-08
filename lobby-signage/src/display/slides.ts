@@ -1,16 +1,26 @@
 /* Builds what goes on screen for each kind of slide. */
 import { fillsArea } from '../shared/clock';
+import { readDesign } from '../shared/design';
+import { headingFont } from '../shared/fonts';
+import { iconMarkup } from '../shared/icons';
 import { publicFileUrl } from '../shared/env';
 import { daySchedule, rowStatuses, type ScheduleRow } from '../shared/schedule';
 import { addDays, formatMonthDay, formatTimeRange, relativeDayLabel, type ZonedNow } from '../shared/time';
 import type { DisplayPayload, PayloadItem } from '../shared/types';
+import { alpha, brandColors, contrast, fontsReady, LIGHT_BG, mix, textOn } from './brand';
 import { fitText, h, withTimeout } from './dom';
-import type { MediaCache } from './media-cache';
+import { buildTextSlide } from './text-slide';
+
+/** Where slides get their files: the TV's own saved copies (or, in the admin preview, straight from the web). */
+export interface FileSource {
+  isReady(url: string): boolean;
+  localUrl(url: string): Promise<{ src: string; revoke: () => void }>;
+}
 
 export interface RenderContext {
   payload: DisplayPayload;
   now: ZonedNow;
-  cache: MediaCache;
+  cache: FileSource;
   logoSrc: string | null;
   areaWidth: number;
   areaHeight: number;
@@ -34,6 +44,24 @@ export function isIdle(slide: PreparedSlide | null): boolean {
 
 export function mediaUrl(item: PayloadItem): string | null {
   return item.kind === 'media' && item.media ? publicFileUrl(item.media.path) : null;
+}
+
+/** A text slide's background picture, when it uses one. */
+export function backgroundUrl(item: PayloadItem): string | null {
+  if (item.kind !== 'text' || !item.bg || !item.bg.path) return null;
+  return readDesign(item.design, item.template).background === 'photo' ? publicFileUrl(item.bg.path) : null;
+}
+
+function loadImage(img: HTMLImageElement, src: string, ms: number): Promise<void> {
+  return withTimeout(
+    new Promise<void>((resolve, reject) => {
+      img.onload = () => resolve();
+      img.onerror = () => reject(new Error('image failed to load'));
+      img.src = src;
+    }).then(() => (typeof img.decode === 'function' ? img.decode().catch(() => undefined) : undefined)),
+    ms,
+    'image took too long',
+  );
 }
 
 function seconds(value: number | null | undefined, fallback: number): number {
@@ -72,26 +100,28 @@ async function prepareMedia(item: PayloadItem, ctx: RenderContext, layer: HTMLEl
     img.decoding = 'async';
     el.appendChild(img);
     try {
-      await withTimeout(
-        new Promise<void>((resolve, reject) => {
-          img.onload = () => resolve();
-          img.onerror = () => reject(new Error('image failed to load'));
-          img.src = src;
-        }).then(() => (typeof img.decode === 'function' ? img.decode().catch(() => undefined) : undefined)),
-        30_000,
-        'image took too long',
-      );
+      await loadImage(img, src, 30_000);
     } catch (error) {
       revoke();
       el.remove();
       throw error;
     }
+    const durationMs = seconds(item.duration, ctx.payload.settings.default_image_seconds || 10);
+    const motion = ctx.payload.settings.photo_motion === true;
     return {
       key: item.id,
       el,
       video: null,
-      durationMs: seconds(item.duration, ctx.payload.settings.default_image_seconds || 10),
-      start() {},
+      durationMs,
+      start() {
+        if (!motion) return;
+        // Slow zoom ("Ken Burns"), toward a different spot each time.
+        const spots = ['50% 50%', '30% 35%', '70% 35%', '35% 70%', '65% 65%'];
+        img.style.transformOrigin = spots[Math.floor(Math.random() * spots.length)];
+        img.style.animation = 'none';
+        void img.offsetWidth;
+        img.style.animation = `kb-zoom ${durationMs + 1500}ms linear forwards`;
+      },
       dispose() {
         img.removeAttribute('src');
         revoke();
@@ -154,18 +184,48 @@ async function prepareMedia(item: PayloadItem, ctx: RenderContext, layer: HTMLEl
 /* --------------------------------------------------------------- text slide */
 
 async function prepareText(item: PayloadItem, ctx: RenderContext, layer: HTMLElement): Promise<PreparedSlide> {
-  const title = h('h1', { class: 'condensed', text: item.title || ctx.payload.settings.facility_name });
-  const body = item.body ? h('p', { text: item.body }) : null;
-  const el = h(
-    'div',
-    { class: 'slide text-slide' },
-    h('div', { class: 'stripes' }),
-    h('div', { class: 'content' }, h('div', { class: 'kicker' }), title, body),
-  );
-  layer.appendChild(el);
-  fitText(title, 132, 56, 6);
-  if (body) fitText(body, 48, 28, 2);
-  return simpleSlide(item.id, el, seconds(item.duration, 10));
+  // A background picture: shown when it is saved on the TV (or loads quickly); otherwise the slide uses its colors.
+  let photo: HTMLImageElement | null = null;
+  let revoke = () => undefined as void;
+  const bgUrl = backgroundUrl(item);
+  if (bgUrl && ctx.cache.isReady(bgUrl)) {
+    try {
+      const local = await ctx.cache.localUrl(bgUrl);
+      revoke = local.revoke;
+      const img = h('img', { alt: '' });
+      img.decoding = 'async';
+      await loadImage(img, local.src, 15_000);
+      photo = img;
+    } catch {
+      revoke();
+      revoke = () => undefined;
+      photo = null;
+    }
+  }
+  const built = buildTextSlide(item, {
+    settings: ctx.payload.settings,
+    today: ctx.now.date,
+    logoSrc: ctx.logoSrc,
+    photo,
+    areaWidth: ctx.areaWidth,
+    areaHeight: ctx.areaHeight,
+  });
+  layer.appendChild(built.el);
+  await fontsReady([built.headFamily, headingFont(ctx.payload.settings.font_heading).family]);
+  built.fit();
+  const el = built.el;
+  return {
+    key: item.id,
+    el,
+    video: null,
+    durationMs: seconds(item.duration, 10),
+    start() {},
+    dispose() {
+      if (photo) photo.removeAttribute('src');
+      revoke();
+      el.remove();
+    },
+  };
 }
 
 /* --------------------------------------------------------------- idle slide */
@@ -266,18 +326,24 @@ async function prepareSchedule(item: PayloadItem, ctx: RenderContext, layer: HTM
   if (blocks.length === 0) body.appendChild(h('div', { class: 'sch-empty', text: 'Nothing scheduled this week.' }));
 
   const last = addDays(now.date, 6);
+  const d = readDesign(item.design, 'classic');
+  const headIcon = d.icon ? h('span', { class: 'sch-icon' }) : null;
+  if (headIcon) headIcon.innerHTML = iconMarkup(d.icon);
   const el = h(
     'div',
-    { class: 'slide schedule-slide' },
+    { class: `slide schedule-slide sch-${d.background}` },
     h(
       'div',
       { class: 'sch-header' },
+      headIcon,
       h('h1', { class: 'condensed', text: item.title || 'This Week' }),
       h('div', { class: 'range condensed', text: `${formatMonthDay(now.date)} – ${formatMonthDay(last)}` }),
     ),
     body,
   );
+  applyScheduleLook(el, d, ctx);
   layer.appendChild(el);
+  await fontsReady([d.font ? headingFont(d.font).family : headingFont(payload.settings.font_heading).family]);
 
   // Too much to fit? Drop items from the end of the week rather than shrinking the text.
   let guard = 0;
@@ -289,4 +355,43 @@ async function prepareSchedule(item: PayloadItem, ctx: RenderContext, layer: HTM
     else lastDay.remove();
   }
   return simpleSlide(item.id, el, seconds(item.duration, 15));
+}
+
+/** The schedule slide's background choice: team colors (the original), dark, light or a color of your own. */
+function applyScheduleLook(el: HTMLElement, d: ReturnType<typeof readDesign>, ctx: RenderContext): void {
+  const c = brandColors(ctx.payload.settings);
+  let bg = c.primaryDark;
+  let head = c.primary;
+  let text = '#ffffff';
+  let hi = c.accent;
+  if (d.background === 'dark') {
+    bg = '#0b0c10';
+    head = '#17191f';
+  } else if (d.background === 'light') {
+    bg = LIGHT_BG;
+    text = c.primaryDark;
+    hi = c.hiOnLight;
+  } else if (d.background === 'solid' && d.bgColor) {
+    bg = d.bgColor;
+    head = mix(bg, '#000000', 0.28);
+    text = textOn(bg);
+  }
+  if (d.textColor) text = d.textColor;
+  if (d.accentColor) hi = d.accentColor;
+  const headText = textOn(head);
+  const vars: Record<string, string> = {
+    '--sch-bg': bg,
+    '--sch-head': head,
+    '--sch-head-text': headText,
+    '--sch-text': text,
+    '--sch-muted': alpha(text, 0.7),
+    '--sch-line': alpha(text, 0.18),
+    '--sch-stripe': alpha(text, 0.025),
+    '--sch-hi': contrast(hi, bg) >= 2.2 ? hi : text,
+    '--sch-head-hi': contrast(c.accent, head) >= 2.2 ? c.accent : headText,
+    '--sch-edge': d.accentColor || c.accent,
+  };
+  if (d.font) vars['--font-head'] = headingFont(d.font).family;
+  if (d.caps !== null) vars['--head-case'] = d.caps ? 'uppercase' : 'none';
+  for (const [name, value] of Object.entries(vars)) el.style.setProperty(name, value);
 }

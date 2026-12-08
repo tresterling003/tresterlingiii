@@ -3,11 +3,13 @@ import '@fontsource/barlow/latin-600.css';
 import '@fontsource/barlow-condensed/latin-600.css';
 import '@fontsource/barlow-condensed/latin-700.css';
 import '@fontsource/barlow-condensed/latin-800.css';
+import '../shared/fonts.css';
 import './display.css';
 import { IS_CONFIGURED } from '../shared/env';
 import { DisplayApp } from './app';
 import { h } from './dom';
 import { setUpFullscreen } from './fullscreen';
+import { startSlidePreview } from './slide-preview';
 
 const STAGE_W = 1920;
 const STAGE_H = 1080;
@@ -92,7 +94,9 @@ fitStage(stage);
 const params = new URLSearchParams(window.location.search);
 const preview = params.has('preview');
 
-if (!IS_CONFIGURED) {
+if (params.has('slide')) {
+  startSlidePreview(stage);
+} else if (!IS_CONFIGURED) {
   showNotConfigured(stage);
 } else {
   const code = screenCode();

@@ -130,8 +130,9 @@ function TvCard({ screen, status, now, onChanged }: { screen: Screen; status: Sc
 
       <Field label="Layout" hint={`Best picture size for this TV: ${sizeText(designSize(screen.layout ?? settings.layout))}`}>
         <select value={layoutValue} onChange={(e) => void save({ layout: e.target.value === 'default' ? null : (e.target.value as Layout) })}>
-          <option value="default">Usual ({settings.layout === 'dashboard' ? 'with sidebar' : 'full screen'})</option>
+          <option value="default">Usual ({settings.layout === 'dashboard' ? 'with sidebar' : settings.layout === 'frame' ? 'frame' : 'full screen'})</option>
           <option value="dashboard">With sidebar</option>
+          <option value="frame">Frame (16:9 window, info around it)</option>
           <option value="fullscreen">Full screen</option>
         </select>
       </Field>

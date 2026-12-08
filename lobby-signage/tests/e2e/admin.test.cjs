@@ -243,16 +243,58 @@ const plusDays = (iso, n) => {
 
   await step('adds a text slide, and it reaches the TV', async () => {
     await page.getByRole('button', { name: 'Add other slide' }).click();
-    await page.getByRole('menuitem', { name: /Text slide/ }).click();
-    await page.getByLabel('Headline').fill('E2E Headline');
+    await page.getByRole('menuitem', { name: /text slide/i }).click();
+    await page.getByRole('textbox', { name: /^Headline/ }).fill('E2E Headline');
     await page.getByLabel('Message (optional)').fill('Testing from the admin');
+    await page.frameLocator('.slide-preview iframe').locator('.ts-title', { hasText: 'E2E Headline' }).waitFor({ timeout: 15000 });
     await page.getByRole('button', { name: 'Add slide' }).click();
     await page.locator('.slide-row', { hasText: 'E2E Headline' }).waitFor();
+    const saved = await eventually(async () => (await one(db.from('playlist_items').select('*').eq('title', 'E2E Headline'))).at(0));
+    assert.equal(saved.template, 'classic');
     await eventually(async () => {
       const p = await tvPayload();
       return p && p.items.some((i) => i.title === 'E2E Headline');
     }, 20000);
     await page.screenshot({ path: path.join(SHOTS, 'admin-slideshow.png'), fullPage: true });
+  });
+
+  await step('designs a Game Day slide with an icon and colors, copies it, and the TV shows it', async () => {
+    await page.getByRole('button', { name: 'Add other slide' }).click();
+    await page.getByRole('menuitem', { name: /text slide/i }).click();
+    await page.getByRole('radio', { name: /Game Day/ }).click();
+    await page.getByLabel('Opponent').fill('Wildcats');
+    await page.getByLabel('Team or sport (optional)').fill('E2E Varsity Basketball');
+    await page.getByLabel('When').fill('Fri · 7:00 PM');
+    await page.locator('.icon-current').click();
+    await page.getByRole('button', { name: 'Trophy', exact: true }).click();
+    await page.locator('.bg-choice', { hasText: 'Dark' }).click();
+    await page.getByText('Pick my own text and highlight colors').click();
+    const highlight = page.locator('.color-field', { has: page.locator('input[aria-label^="Highlight"]') }).locator('.hex-input');
+    await highlight.fill('#22c55e');
+    const preview = page.frameLocator('.slide-preview iframe');
+    await preview.locator('.ts-game', { hasText: 'Wildcats' }).waitFor({ timeout: 15000 });
+    await page.screenshot({ path: path.join(SHOTS, 'admin-designer.png') });
+    await page.getByRole('button', { name: 'Add slide' }).click();
+    const item = await eventually(async () => (await one(db.from('playlist_items').select('*').eq('title', 'E2E Varsity Basketball'))).at(0));
+    assert.equal(item.template, 'game');
+    assert.equal(item.design.away, 'Wildcats');
+    assert.equal(item.design.icon, 'trophy');
+    assert.equal(item.design.background, 'dark');
+    assert.equal(item.design.accent_color, '#22C55E');
+    const row = page.locator('.slide-row', { hasText: 'vs Wildcats' });
+    await row.waitFor();
+    assert.match(await row.textContent(), /Game Day/);
+
+    await row.getByRole('button', { name: 'Edit', exact: true }).click();
+    await page.getByRole('button', { name: 'Make a copy' }).click();
+    await eventually(async () => (await one(db.from('playlist_items').select('id').eq('title', 'E2E Varsity Basketball'))).length === 2);
+    await page.locator('.modal').getByRole('button', { name: 'Cancel' }).click();
+
+    await eventually(async () => {
+      const p = await tvPayload();
+      const shown = p && p.items.find((i) => i.id === item.id);
+      return shown && shown.template === 'game' && shown.design.away === 'Wildcats';
+    }, 20000);
   });
 
   await step("today's schedule: add, edit and delete an entry", async () => {
@@ -427,7 +469,7 @@ const plusDays = (iso, n) => {
       await page.getByRole('button', { name: 'Bottom middle' }).click();
       await page.getByRole('radio', { name: 'Stacked' }).click();
       await page.getByRole('radio', { name: 'Round', exact: true }).click();
-      await page.getByRole('button', { name: /Light/ }).click();
+      await page.locator('.style-preset', { hasText: 'Light' }).click();
       await page.getByRole('radio', { name: 'Left', exact: true }).click();
       await page.getByRole('button', { name: 'Save', exact: true }).click();
       // (An earlier "Saved." toast may still be showing, so wait for the database itself.)
@@ -473,6 +515,46 @@ const plusDays = (iso, n) => {
     await eventually(async () => (await db.storage.from('media').download(media.storage_path)).data === null);
     await eventually(async () => (await db.storage.from('media').download(media.thumb_path)).data === null);
     assert.equal((await one(db.from('playlist_items').select('id').eq('media_id', photoId))).length, 0, 'slide removed too');
+  });
+
+  await step('look: fonts, panel style, labels, transitions and the frame layout reach the TV', async () => {
+    await go(page, 'look');
+    await page.locator('.font-grid').first().waitFor();
+    await page.getByRole('button', { name: /^Go Raiders\s*Graduate/ }).click();
+    await page.locator('.layout-card', { hasText: 'Frame' }).click();
+    await page.locator('button.choice', { hasText: 'Light' }).click();
+    await page.getByRole('button', { name: /Block$/ }).click();
+    await page.getByLabel('Label on the scrolling messages').fill('Raider News');
+    await page.getByRole('button', { name: /^Team sweep/ }).click();
+    await page.getByRole('radio', { name: 'Fast' }).click();
+    await page.locator('.save-bar').getByRole('button', { name: 'Save' }).click();
+    const saved = await eventually(async () => {
+      const s = await one(db.from('settings').select('*').eq('id', 1).single());
+      return s.layout === 'frame' ? s : null;
+    });
+    assert.equal(saved.font_heading, 'graduate');
+    assert.equal(saved.panel_style, 'light');
+    assert.equal(saved.heading_style, 'block');
+    assert.equal(saved.ticker_label, 'Raider News');
+    assert.equal(saved.transition, 'sweep');
+    assert.equal(saved.transition_speed, 'fast');
+    await tv.waitForFunction(
+      () => {
+        const stage = document.querySelector('.stage');
+        return stage && stage.classList.contains('layout-frame') && stage.classList.contains('panel-light') && stage.classList.contains('hs-block');
+      },
+      null,
+      { timeout: 20000, polling: 250 },
+    );
+    assert.match(await tv.evaluate(() => getComputedStyle(document.querySelector('.stage')).getPropertyValue('--font-head')), /Graduate/);
+    assert.equal(await tv.locator('.media-area').evaluate((el) => el.getBoundingClientRect().width / el.getBoundingClientRect().height).then((r) => Math.round(r * 100) / 100), 1.78);
+    assert.ok(await tv.locator('.info-bar').isVisible(), 'today shows along the bottom');
+    await tv.waitForTimeout(1500);
+    await tv.screenshot({ path: path.join(SHOTS, 'tv-frame.png') });
+    // Back to the usual look for the steps after this one.
+    const back = {};
+    for (const key of ['layout', 'font_heading', 'panel_style', 'heading_style', 'ticker_label', 'transition', 'transition_speed']) back[key] = settingsBefore[key];
+    await db.from('settings').update(back).eq('id', 1);
   });
 
   await step('menu is grouped, and Schedule holds both Today and Calendar', async () => {

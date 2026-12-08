@@ -8,7 +8,10 @@ import type { Layout, Screen, Settings } from '../shared/types';
 export const LAYOUT_NAMES: Record<Layout, string> = {
   dashboard: 'with the side panel',
   fullscreen: 'full screen',
+  frame: 'in the frame layout',
 };
+
+export const LAYOUTS: Layout[] = ['dashboard', 'frame', 'fullscreen'];
 
 /** The design size for a layout (without the scrolling messages; with them a thin sliver is trimmed). */
 export function designSize(layout: Layout): AreaSize {
@@ -23,7 +26,7 @@ export function sizeText(size: AreaSize): string {
 export function layoutsInUse(settings: Settings, screens: Screen[]): Layout[] {
   const used = new Set<Layout>(screens.map((s) => s.layout ?? settings.layout));
   if (used.size === 0) used.add(settings.layout);
-  return (['dashboard', 'fullscreen'] as Layout[]).filter((l) => used.has(l));
+  return LAYOUTS.filter((l) => used.has(l));
 }
 
 /** True when the picture fills this layout's space, with or without the scrolling messages. */

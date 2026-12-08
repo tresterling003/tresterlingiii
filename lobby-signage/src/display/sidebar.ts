@@ -10,7 +10,7 @@ import {
   parseISODate,
   type ZonedNow,
 } from '../shared/time';
-import type { DisplayPayload, Settings } from '../shared/types';
+import type { DisplayPayload, Layout, Settings } from '../shared/types';
 import { formatTemp, type WeatherReading } from '../shared/weather';
 import { weatherIcon } from './clockbox';
 import { clear, h } from './dom';
@@ -29,6 +29,12 @@ export class Sidebar {
   private readonly today: HTMLElement;
   private readonly upcoming: HTMLElement;
   private readonly todayHeading: HTMLElement;
+  private readonly upcomingHeading: HTMLElement;
+  private readonly todaySection: HTMLElement;
+  private readonly upcomingSection: HTMLElement;
+  /** The frame layout's bar under the slides (today's schedule moves there). */
+  readonly bar: HTMLElement;
+  private layout: Layout = 'dashboard';
   private scheduleKey = '';
 
   constructor() {
@@ -42,20 +48,36 @@ export class Sidebar {
     this.today = h('div', { class: 'sb-list' });
     this.upcoming = h('div', { class: 'sb-list' });
     this.todayHeading = h('div', { class: 'sb-heading condensed', text: "Today's Schedule" });
+    this.upcomingHeading = h('div', { class: 'sb-heading condensed', text: 'Coming Up' });
+    this.todaySection = h('section', { class: 'sb-section today' }, this.todayHeading, this.today);
+    this.upcomingSection = h('section', { class: 'sb-section upcoming' }, this.upcomingHeading, this.upcoming);
     this.root = h(
       'aside',
       { class: 'sidebar' },
       h('div', { class: 'sb-brand' }, this.logo, h('div', { class: 'sb-brand-text' }, this.name, this.tagline)),
       this.clock,
-      h('section', { class: 'sb-section today' }, this.todayHeading, this.today),
-      h('section', { class: 'sb-section upcoming' }, h('div', { class: 'sb-heading condensed', text: 'Coming Up' }), this.upcoming),
+      this.todaySection,
+      this.upcomingSection,
     );
+    this.bar = h('div', { class: 'info-bar' });
+  }
+
+  /** In the frame layout today's schedule sits in the bar under the slides; otherwise in the panel. */
+  setLayout(layout: Layout): boolean {
+    if (layout === this.layout) return false;
+    this.layout = layout;
+    if (layout === 'frame') this.bar.appendChild(this.todaySection);
+    else this.root.insertBefore(this.todaySection, this.upcomingSection);
+    this.scheduleKey = ''; // lists need a fresh fit in their new place
+    return true;
   }
 
   setBrand(settings: Settings, logoSrc: string | null): void {
     this.name.textContent = settings.facility_name || 'Welcome';
     this.tagline.textContent = settings.tagline || '';
     this.tagline.classList.toggle('hidden', !settings.tagline);
+    this.todayHeading.textContent = label(settings.today_label, "Today's Schedule");
+    this.upcomingHeading.textContent = label(settings.upcoming_label, 'Coming Up');
     if (logoSrc) {
       if (this.logo.getAttribute('src') !== logoSrc) this.logo.src = logoSrc;
       this.logo.classList.remove('hidden');
@@ -137,6 +159,10 @@ export class Sidebar {
     }
     trimToFit(this.upcoming);
   }
+}
+
+function label(value: unknown, fallback: string): string {
+  return typeof value === 'string' && value.trim() ? value.trim() : fallback;
 }
 
 function todayRow(row: ScheduleRow, status: string): HTMLElement {

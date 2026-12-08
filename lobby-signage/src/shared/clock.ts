@@ -9,6 +9,9 @@ export const STAGE_WIDTH = 1920;
 export const STAGE_HEIGHT = 1080;
 export const SIDEBAR_WIDTH = 528;
 export const TICKER_HEIGHT = 72;
+/** The frame layout's 16:9 window for the slides. */
+export const FRAME_WIDTH = 1536;
+export const FRAME_HEIGHT = 864;
 
 export interface ClockConfig {
   showTime: boolean;
@@ -59,9 +62,9 @@ export function clockConfig(s: Partial<Settings>): ClockConfig {
   };
 }
 
-/** Where the box actually goes on a TV: "panel" only exists in the dashboard layout. */
+/** Where the box actually goes on a TV: "panel" only exists in the layouts with a side panel. */
 export function effectivePosition(cfg: ClockConfig, layout: Layout): ClockPosition {
-  if (cfg.position === 'panel' && layout !== 'dashboard') return 'top-right';
+  if (cfg.position === 'panel' && layout === 'fullscreen') return 'top-right';
   return cfg.position;
 }
 
@@ -83,6 +86,7 @@ export interface AreaSize {
 
 /** The space pictures get on a TV. */
 export function pictureArea(layout: Layout, ticker: boolean): AreaSize {
+  if (layout === 'frame') return { width: FRAME_WIDTH, height: FRAME_HEIGHT }; // the bar underneath makes room for the ticker
   return {
     width: layout === 'dashboard' ? STAGE_WIDTH - SIDEBAR_WIDTH : STAGE_WIDTH,
     height: ticker ? STAGE_HEIGHT - TICKER_HEIGHT : STAGE_HEIGHT,

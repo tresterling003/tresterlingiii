@@ -15,9 +15,12 @@ export interface PlayerDeps {
   eligible(item: PayloadItem, ctx: RenderContext): boolean;
   markBroken(item: PayloadItem): void;
   onShow?(item: PayloadItem | null): void;
+  /** How the next slide comes in (picked fresh for every change, so "mix" can vary). */
+  transition?(): { name: ShownTransition; ms: number };
 }
 
-const FADE_MS = 900;
+export type ShownTransition = 'fade' | 'push' | 'rise' | 'zoom' | 'sweep' | 'cut';
+const TRANSITIONS: ShownTransition[] = ['fade', 'push', 'rise', 'zoom', 'sweep', 'cut'];
 const IDLE_RECHECK_MS = 5_000;
 
 export class Player {
@@ -35,17 +38,25 @@ export class Player {
   private busy = false;
   private again = false;
   private generation = 0;
+  private showToken = 0;
+  private readonly area: HTMLElement;
+  private readonly sweep: HTMLElement;
 
   constructor(
     area: HTMLElement,
     private readonly deps: PlayerDeps,
   ) {
+    this.area = area;
     this.layers = [0, 1].map(() => {
       const layer = document.createElement('div');
-      layer.className = 'slide-layer';
+      layer.className = 'slide-layer still';
       area.appendChild(layer);
       return layer;
     });
+    // The "team sweep" transition: a band of team colors that wipes across between slides.
+    this.sweep = document.createElement('div');
+    this.sweep.className = 'tr-sweep-band';
+    area.appendChild(this.sweep);
   }
 
   get showingId(): string | null {
@@ -166,13 +177,30 @@ export class Player {
     const incoming = this.layers[layer];
     const outgoing = this.layers[this.front];
     const old = this.current;
+    const token = ++this.showToken;
     this.again = false; // this change already uses the newest playlist
 
-    incoming.classList.remove('current', 'visible');
-    incoming.classList.add('incoming');
-    void incoming.offsetWidth; // let the browser register opacity 0 before fading in
+    const first = !old;
+    const chosen = first ? { name: 'fade' as ShownTransition, ms: 600 } : (this.deps.transition?.() ?? { name: 'fade' as ShownTransition, ms: 900 });
+    const name = TRANSITIONS.indexOf(chosen.name) >= 0 ? chosen.name : 'fade';
+    const ms = name === 'cut' ? 0 : Math.max(200, Math.min(3000, chosen.ms));
+    for (const t of TRANSITIONS) this.area.classList.remove(`tr-${t}`);
+    this.area.classList.add(`tr-${name}`);
+    this.area.style.setProperty('--tr-ms', `${ms}ms`);
+    this.area.style.setProperty('--tr-half', `${Math.round(ms / 2)}ms`);
+
+    // Put the new slide at its starting point (no animation), then let it move in.
+    incoming.className = 'slide-layer incoming still';
+    void incoming.offsetWidth;
     slide.start();
+    incoming.classList.remove('still');
     incoming.classList.add('visible');
+    if (outgoing !== incoming) outgoing.classList.add('leaving');
+    if (name === 'sweep') {
+      this.sweep.classList.remove('go');
+      void this.sweep.offsetWidth;
+      this.sweep.classList.add('go');
+    }
 
     this.front = layer;
     this.current = slide;
@@ -181,12 +209,13 @@ export class Player {
     this.deps.onShow?.(item);
 
     setTimeout(() => {
-      if (old && old !== slide) old.dispose();
-      if (outgoing !== incoming) outgoing.classList.remove('current', 'visible', 'incoming');
-      incoming.classList.remove('incoming');
-      incoming.classList.add('current', 'visible');
+      if (old && old !== slide && old !== this.current && old !== this.prepared?.slide) old.dispose();
+      if (token !== this.showToken) return; // another change already started; it set the layers up
+      if (outgoing !== incoming) outgoing.className = 'slide-layer still';
+      incoming.className = 'slide-layer current visible';
+      this.sweep.classList.remove('go');
       void this.preloadNext();
-    }, FADE_MS);
+    }, ms + 60);
 
     if (slide.video && item) this.armVideo(slide, item);
     else this.armTimer(slide.durationMs ?? 10_000);

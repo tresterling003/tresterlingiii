@@ -1,14 +1,15 @@
 /* "Best picture sizes": what size to design slides at so they fill the TVs without squishing or cutting. */
 import type { Layout } from '../../shared/types';
 import { useApp } from '../App';
-import { designSize, layoutsInUse, sizeText } from '../sizes';
+import { designSize, LAYOUTS, layoutsInUse, sizeText } from '../sizes';
 
 export function SizeGuide({ compact }: { compact?: boolean }) {
   const { settings, screens } = useApp();
   const used = layoutsInUse(settings, screens);
-  const rows: { layout: Layout; title: string; tvs: string[] }[] = (['dashboard', 'fullscreen'] as Layout[]).map((layout) => ({
+  const titles: Record<Layout, string> = { dashboard: 'TVs with the side panel', frame: 'TVs with the frame', fullscreen: 'Full-screen TVs' };
+  const rows: { layout: Layout; title: string; tvs: string[] }[] = LAYOUTS.map((layout) => ({
     layout,
-    title: layout === 'dashboard' ? 'TVs with the side panel' : 'Full-screen TVs',
+    title: titles[layout],
     tvs: screens.filter((s) => (s.layout ?? settings.layout) === layout).map((s) => s.name),
   }));
 
@@ -46,6 +47,7 @@ export function SizeGuide({ compact }: { compact?: boolean }) {
         <li>
           <strong>In Canva:</strong> Create a design → <em>Custom size</em> → type the size above → Download as PNG or JPG.
         </li>
+        <li>The frame layout shows slides in a 16:9 window, so a 1920 × 1080 design fits it exactly too.</li>
         <li>Keep words and logos about 60 px in from every edge. A thin sliver can be trimmed when the scrolling messages are on.</li>
         <li>Leave the corner where the clock box sits free of words (Look &amp; Logo → Clock, date &amp; weather).</li>
         <li>

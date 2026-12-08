@@ -10,17 +10,18 @@ Free, ad-free lobby screens for the facility. The front desk changes everything 
 ## What it does
 
 **Admin website** (password login, built for phones and computers)
-- **Slideshow:** photos, videos, text slides and a week-schedule slide. Drag to reorder; set how long each picture shows; switch slides on and off; give them start and end dates. You can have several slideshows.
+- **Slideshow:** photos, videos, designed text slides (8 templates: Headline, Centered, Split, Game Day, Big Number, Countdown, Quote, Poster; with about 70 icons, backgrounds, patterns, fonts and colors, and a live preview) and a styled week-schedule slide. Make a copy of any slide. Drag to reorder; set how long each picture shows; switch slides on and off; give them start and end dates. You can have several slideshows.
 - **Photos & Videos:** upload by dragging files in or from the camera roll, with a progress bar. Photos are shrunk in the browser before upload. Warnings in plain words for files that are too big or in the wrong format, with how to fix them. A storage meter.
 - **Schedule:** *Today's list* (times, titles and places; on the TV the current item is marked **NOW**; copy another day's entries) and the *Calendar* (events with date, times, place and a coloured category, and weekly repeats).
 - **Messages & Alerts:** a scrolling ticker, and an **urgent alert** that takes over every TV at once.
 - **TVs:** add a TV to get its 6-digit code, see whether each TV is online and when it last checked in, restart it remotely, and pick a slideshow and layout for it. **Put it on a screen** gives step-by-step help for a Fire TV stick, a computer (install as an app, F11, or a Windows start-up shortcut in kiosk mode) or a smart TV browser, with a copyable message.
 - **People:** invite someone by link (they choose their own password, no email needed), make password reset links, see who has joined, remove access.
 - **Getting started:** a checklist on Home for a new facility. The menu is grouped into *What's on the TVs* and *Setup*; on a phone, four tabs plus **More**.
-- **Look & Logo:** name, logo, colours, layout and time zone, with a live preview that is the real TV page.
+- **Look & Logo:** name, logo, colours (or exact color codes), layout, fonts (7 headline and 5 text fonts, all bundled so TVs work offline), side panel and heading styles, your own panel and ticker labels, slide transitions and speed, and time zone, with a live preview that is the real TV page.
 
 **TV page** (`/tv/<code>`, designed for 1920×1080)
-- **Layout:** the slideshow with crossfades (about 70%), and a side panel (left or right) with the logo, a large clock, date and weather, today's schedule with **NOW**, and the next 7 days. It can also show full screen.
+- **Layout:** the slideshow (about 70%) and a side panel (left or right) with the logo, a large clock, date and weather, today's schedule with **NOW**, and the next 7 days. Or **Frame** (slides in a 16:9 window, the panel beside it and today's schedule along the bottom), or full screen.
+- **Transitions:** fade, push, rise, zoom, a team-color sweep, cut, or a mix, at three speeds; optional slow zoom on photos.
 - **Clock, date & weather box:** shown in the side panel, or moved onto the pictures (six spots), with its own size, colors, see-through level and corners. Weather comes from the US National Weather Service (free, no key).
 - **Updates:** within seconds, using Supabase Realtime plus a once-a-minute check-in.
 - **Offline:** the page, its data and all media are saved on the TV. If the internet drops, it keeps playing and is never blank.
@@ -46,7 +47,7 @@ Free, ad-free lobby screens for the facility. The front desk changes everything 
 
 - TVs never sign in, and can't read any table. They only call two locked-down functions with their code.
 - Only emails on the `admin_emails` allow-list can change anything. Admins add people with invite links ([`api/join.ts`](api/join.ts), a Vercel Function that sets the password with the server key; [`supabase/migrations/20261209000000_people.sql`](supabase/migrations/20261209000000_people.sql)).
-- Schema, security rules and storage: [`supabase/migrations/20261204000000_lobby_tv.sql`](supabase/migrations/20261204000000_lobby_tv.sql).
+- Schema, security rules and storage: [`supabase/migrations/20261204000000_lobby_tv.sql`](supabase/migrations/20261204000000_lobby_tv.sql). Fonts, transitions, panel styles and slide designs: [`supabase/migrations/20261210000000_designs.sql`](supabase/migrations/20261210000000_designs.sql) (designs are a checked `jsonb` column, read safely by [`src/shared/design.ts`](src/shared/design.ts)).
 
 ## Develop and test
 

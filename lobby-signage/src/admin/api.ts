@@ -5,8 +5,10 @@ import type {
   Announcement,
   CalendarEvent,
   Category,
+  DisplayPayloadResult,
   ItineraryItem,
   Media,
+  PayloadEvent,
   Playlist,
   PlaylistItem,
   Screen,
@@ -129,7 +131,7 @@ export async function saveSettings(patch: Partial<Settings>): Promise<Settings> 
 /* ------------------------------------------------------------------ screens */
 
 export async function listScreens(): Promise<Screen[]> {
-  return data(await sb.from('screens').select('*').order('created_at'));
+  return data(await sb.from('screens').select('*').order('created_at').order('name'));
 }
 
 export async function listScreenStatus(): Promise<ScreenStatus[]> {
@@ -221,12 +223,22 @@ export async function insertMedia(row: Omit<Media, 'id' | 'created_at'>): Promis
   return data(await sb.from('media').insert(row, NO_NULLS).select().single());
 }
 
-/** How many slides use each media file. */
+/** How many slides use each media file (as the slide itself, or as a text slide's background). */
 export async function mediaUsage(): Promise<Record<string, number>> {
-  const rows = data(await sb.from('playlist_items').select('media_id').not('media_id', 'is', null)) as { media_id: string }[];
+  const rows = data(await sb.from('playlist_items').select('media_id, bg:design->>bg')) as { media_id: string | null; bg: string | null }[];
   const counts: Record<string, number> = {};
-  for (const row of rows) counts[row.media_id] = (counts[row.media_id] ?? 0) + 1;
+  for (const row of rows) {
+    const id = row.media_id || row.bg;
+    if (id) counts[id] = (counts[id] ?? 0) + 1;
+  }
   return counts;
+}
+
+/** The calendar part of a TV's data, for previews of the schedule slide. */
+export async function previewData(code: string): Promise<{ events: PayloadEvent[]; itinerary: ItineraryItem[] }> {
+  const result = data(await sb.rpc('display_payload', { p_code: code })) as DisplayPayloadResult | null;
+  if (!result || !result.found) return { events: [], itinerary: [] };
+  return { events: result.events ?? [], itinerary: result.itinerary ?? [] };
 }
 
 export async function deleteMedia(media: Media): Promise<void> {

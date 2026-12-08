@@ -41,6 +41,7 @@ describe('clock box settings', () => {
     const cfg = clockConfig({ clock_position: 'panel' });
     expect(effectivePosition(cfg, 'dashboard')).toBe('panel');
     expect(effectivePosition(cfg, 'fullscreen')).toBe('top-right');
+    expect(effectivePosition(cfg, 'frame')).toBe('panel');
     expect(effectivePosition(clockConfig({ clock_position: 'bottom-left' }), 'dashboard')).toBe('bottom-left');
   });
 
@@ -54,6 +55,9 @@ describe('picture sizes', () => {
     expect(pictureArea('dashboard', false)).toEqual({ width: 1392, height: 1080 });
     expect(pictureArea('dashboard', true)).toEqual({ width: 1392, height: 1008 });
     expect(pictureArea('fullscreen', false)).toEqual({ width: 1920, height: 1080 });
+    // The frame layout keeps a 16:9 window whether or not the messages scroll.
+    expect(pictureArea('frame', false)).toEqual({ width: 1536, height: 864 });
+    expect(pictureArea('frame', true)).toEqual({ width: 1536, height: 864 });
   });
 
   it('fills the space when the shape is close, with or without the scrolling messages', () => {
@@ -63,6 +67,7 @@ describe('picture sizes', () => {
     }
     expect(fillsArea(1920, 1080, pictureArea('dashboard', false))).toBe(false); // the old "squished" case
     expect(fillsArea(1080, 1920, pictureArea('fullscreen', false))).toBe(false);
+    expect(fillsArea(1920, 1080, pictureArea('frame', true))).toBe(true);
   });
 
   it('names common shapes', () => {
@@ -87,6 +92,7 @@ describe('picture sizes', () => {
     expect(layoutsInUse(settings, [])).toEqual(['dashboard']);
     expect(layoutsInUse(settings, [tv(null), tv('fullscreen')])).toEqual(['dashboard', 'fullscreen']);
     expect(layoutsInUse(settings, [tv('fullscreen')])).toEqual(['fullscreen']);
+    expect(layoutsInUse(settings, [tv('frame'), tv(null)])).toEqual(['dashboard', 'frame']);
   });
 });
 

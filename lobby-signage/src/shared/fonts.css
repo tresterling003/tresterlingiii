@@ -1,0 +1,182 @@
+/*
+ * The extra fonts you can pick on the Look & Logo page (Barlow and Barlow Condensed come
+ * from their own packages). All are open-source (SIL Open Font License), saved with the app
+ * so the TVs need no font service and work offline. Latin letters only, to keep them small.
+ * Each file covers a range of weights, so the browser never fakes a bold.
+ */
+
+@font-face {
+  font-family: 'Big Shoulders Display';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 749;
+  src: url('../../node_modules/@fontsource/big-shoulders-display/files/big-shoulders-display-latin-700-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Big Shoulders Display';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 750 1000;
+  src: url('../../node_modules/@fontsource/big-shoulders-display/files/big-shoulders-display-latin-800-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Sofia Sans Extra Condensed';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 749;
+  src: url('../../node_modules/@fontsource/sofia-sans-extra-condensed/files/sofia-sans-extra-condensed-latin-700-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Sofia Sans Extra Condensed';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 750 1000;
+  src: url('../../node_modules/@fontsource/sofia-sans-extra-condensed/files/sofia-sans-extra-condensed-latin-800-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Saira Condensed';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 749;
+  src: url('../../node_modules/@fontsource/saira-condensed/files/saira-condensed-latin-700-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Saira Condensed';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 750 1000;
+  src: url('../../node_modules/@fontsource/saira-condensed/files/saira-condensed-latin-800-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Archivo Black';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 1000;
+  src: url('../../node_modules/@fontsource/archivo-black/files/archivo-black-latin-400-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Graduate';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 1000;
+  src: url('../../node_modules/@fontsource/graduate/files/graduate-latin-400-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Zilla Slab';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 649;
+  src: url('../../node_modules/@fontsource/zilla-slab/files/zilla-slab-latin-600-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Zilla Slab';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 650 1000;
+  src: url('../../node_modules/@fontsource/zilla-slab/files/zilla-slab-latin-700-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Archivo';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 549;
+  src: url('../../node_modules/@fontsource/archivo/files/archivo-latin-500-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Archivo';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 550 649;
+  src: url('../../node_modules/@fontsource/archivo/files/archivo-latin-600-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Archivo';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 650 1000;
+  src: url('../../node_modules/@fontsource/archivo/files/archivo-latin-700-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Sofia Sans';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 549;
+  src: url('../../node_modules/@fontsource/sofia-sans/files/sofia-sans-latin-500-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Sofia Sans';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 550 649;
+  src: url('../../node_modules/@fontsource/sofia-sans/files/sofia-sans-latin-600-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Sofia Sans';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 650 1000;
+  src: url('../../node_modules/@fontsource/sofia-sans/files/sofia-sans-latin-700-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Saira';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 549;
+  src: url('../../node_modules/@fontsource/saira/files/saira-latin-500-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Saira';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 550 649;
+  src: url('../../node_modules/@fontsource/saira/files/saira-latin-600-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Saira';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 650 1000;
+  src: url('../../node_modules/@fontsource/saira/files/saira-latin-700-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Source Sans 3';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 549;
+  src: url('../../node_modules/@fontsource/source-sans-3/files/source-sans-3-latin-500-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Source Sans 3';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 550 649;
+  src: url('../../node_modules/@fontsource/source-sans-3/files/source-sans-3-latin-600-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Source Sans 3';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 650 1000;
+  src: url('../../node_modules/@fontsource/source-sans-3/files/source-sans-3-latin-700-normal.woff2') format('woff2');
+}

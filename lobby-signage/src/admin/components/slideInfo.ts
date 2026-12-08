@@ -1,3 +1,4 @@
+import { templateInfo, textSlideName } from '../../shared/design';
 import { publicFileUrl } from '../../shared/env';
 import { isActiveOn } from '../../shared/schedule';
 import { formatMonthDay } from '../../shared/time';
@@ -6,7 +7,7 @@ import { formatDuration } from '../files';
 
 export function slideTitle(slide: SlideWithMedia): string {
   if (slide.kind === 'schedule') return slide.title || "This week's schedule";
-  if (slide.kind === 'text') return slide.title || 'Text slide';
+  if (slide.kind === 'text') return textSlideName(slide);
   return slide.media?.file_name.replace(/\.[a-z0-9]+$/i, '') || 'Picture';
 }
 
@@ -23,7 +24,7 @@ export function slideKindLabel(slide: SlideWithMedia, defaultImageSeconds: numbe
   if (slide.kind === 'media' && slide.media?.kind === 'video') {
     return `Video · ${formatDuration(slide.media.duration_seconds) || 'plays'} to the end`;
   }
-  const kind = slide.kind === 'schedule' ? 'Schedule' : slide.kind === 'text' ? 'Text' : 'Picture';
+  const kind = slide.kind === 'schedule' ? 'Schedule' : slide.kind === 'text' ? `Text · ${templateInfo(slide.template).name}` : 'Picture';
   return `${kind} · ${slideSeconds(slide, defaultImageSeconds)} sec`;
 }
 

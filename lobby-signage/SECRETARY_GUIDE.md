@@ -16,8 +16,16 @@ Every change shows on the TVs **within a few seconds**. Nothing you do here can 
 3. They join the end of the slideshow. To change the order, **drag** the handle (⠿) on the left of a slide.
 - Tap a slide to change **how long it shows** (pictures only; videos play to the end) or to set **"Only show between certain dates"**.
 - To hide a slide without deleting it, use the **switch** on its right.
-- **Add other slide** gives you a **Text slide** (a big headline and message) and a **Week schedule slide**.
+- **Add other slide** gives you a **Designed text slide** (see below) and a **Week schedule slide**.
+- **Make a copy** (inside a slide) is the quick way to make next week's game slide.
 - **Videos:** keep each clip **under about 1 minute** (50 MB). If one is too big, the website tells you how to shrink it.
+
+### Designed text slides (no Canva needed)
+**Slideshow** → **Add other slide** → **Designed text slide**. Pick a template, fill in the boxes, and the preview shows exactly what the TV will show.
+- **Templates:** **Headline**, **Centered**, **Split**, **Game Day** (us vs. them, when and where), **Big Number** (a score or record), **Countdown** (days to a big day; it hides itself after that day), **Quote** and **Poster** (one of your photos behind the words).
+- **Design** (under the boxes): an **icon** (sports balls, trophy, megaphone, weather and more), **your logo**, the **background** (team colors, dark, light, highlight color, any color code, or a photo), a **pattern**, the **font**, and your own **text and highlight colors**.
+- **Colors:** click the swatch to pick one, or type an exact code like **#0B1F3A** in the box next to it.
+- The **Week schedule slide** can be styled too: background, font and an icon.
 
 ### Picture sizes (so nothing looks squished or cut off)
 Design your slides at the size of the picture space on your TVs:
@@ -25,6 +33,7 @@ Design your slides at the size of the picture space on your TVs:
 | TV layout | Design at |
 |---|---|
 | With the side panel (the usual) | **1392 × 1080 px** |
+| Frame | **1920 × 1080 px** (shown a little smaller, so it fits exactly) |
 | Full screen | **1920 × 1080 px** |
 
 - **In Canva:** Create a design → **Custom size** → type the size → Download as PNG or JPG.
@@ -48,9 +57,14 @@ Tick **Repeats every week** for things like Tuesday practice.
 Tap the red **Urgent alert** button (on **Home** or **Messages & Alerts**). Pick a ready-made message or type your own, then tap **Show it now**.
 It covers **every TV** straight away and stays until you tap **Turn off alert**.
 
-### Logo, colours and layout
+### Logo, colours, fonts and layout
 **Look & Logo**: the preview shows exactly what the TV will look like. Nothing changes on the TVs until you press **Save**.
+- **Colors:** pick a ready-made set, click a swatch, or type exact color codes (like your school's **#0B1F3A**).
+- **Layout:** **With sidebar** (the usual), **Frame** (slides in a wide window, the clock and coming-up list on the side, today's schedule along the bottom) or **Full screen**. Each TV can have its own on the **TVs** page.
 - **Side panel on the:** put the panel (logo, clock, schedule) on the **Left** or **Right**.
+- **Fonts:** one for headlines (7 sporty choices) and one for everything else, and whether headlines are in CAPITAL LETTERS.
+- **Side panel & labels:** the panel style (**Classic**, **Solid**, **Gradient**, **Dark**, **Light**), the heading style, and your own words for "Today's Schedule", "Coming Up" and the "Updates" tab on the scrolling messages.
+- **Slide transitions:** **Fade**, **Push**, **Rise**, **Zoom**, **Team sweep** (a band of your colors wipes across), **Cut** or **Mix it up**, at **Slow**, **Normal** or **Fast**. **Slow zoom on photos** adds gentle movement.
 
 ### Clock, date & weather
 **Look & Logo** → **Clock, date & weather**:

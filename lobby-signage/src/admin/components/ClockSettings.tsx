@@ -48,7 +48,7 @@ export function ClockSettings({
   panelSide: 'left' | 'right';
   brand: { primary: string; accent: string };
 }) {
-  const dashboard = layout === 'dashboard';
+  const dashboard = layout !== 'fullscreen'; // the sidebar and frame layouts both have a side panel
   const shown = draft.clock_position === 'panel' && !dashboard ? 'top-right' : draft.clock_position;
   const inPanel = dashboard && draft.clock_position === 'panel';
 
@@ -71,7 +71,7 @@ export function ClockSettings({
 
       <div className="field">
         <span className="field-label">Where it goes</span>
-        <div className={`spot-tv ${dashboard ? `dash panel-${panelSide}` : 'full'}`}>
+        <div className={`spot-tv ${dashboard ? `dash panel-${panelSide}` : 'full'}${layout === 'frame' ? ' frame' : ''}`}>
           <div className="spot-area">
             {SPOTS.map((spot) => (
               <button

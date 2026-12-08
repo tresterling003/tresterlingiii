@@ -13,6 +13,7 @@ import {
   CalendarClock,
   ChevronDown,
   ChevronUp,
+  Copy,
   GripVertical,
   ImagePlus,
   Images,
@@ -24,14 +25,16 @@ import {
   Type,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { countdownDays, readDesign } from '../../shared/design';
 import { isActiveOn } from '../../shared/schedule';
 import { zonedNow } from '../../shared/time';
-import type { Fit, PlaylistItem } from '../../shared/types';
+import type { Fit, Layout, PlaylistItem } from '../../shared/types';
 import {
   addSlides,
   createPlaylist,
   deletePlaylist,
   deleteSlide,
+  listMedia,
   listSlides,
   renamePlaylist,
   reorderSlides,
@@ -40,6 +43,7 @@ import {
 } from '../api';
 import { go, useApp } from '../App';
 import { MediaPicker } from '../components/MediaPicker';
+import { DesignFields, IconGlyph, SlidePreview, TemplateFields, TemplatePicker, type DesignState } from '../components/SlideDesigner';
 import { dateState, formatLoop, slideKindLabel, slideSeconds, slideTitle, thumbUrl } from '../components/slideInfo';
 import { TvPreview } from '../components/TvPreview';
 import { fitHint, layoutsInUse } from '../sizes';
@@ -98,6 +102,7 @@ function SlideList({ playlistId }: { playlistId: string }) {
   const today = zonedNow(settings.timezone).date;
   const usedBy = screens.filter((s) => s.playlist_id === playlistId);
   const previewScreen = usedBy[0];
+  const previewLayout: Layout = (previewScreen?.layout ?? settings.layout) || 'dashboard';
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -178,8 +183,8 @@ function SlideList({ playlistId }: { playlistId: string }) {
                 <button type="button" role="menuitem" onClick={() => (setAddOpen(false), setEditing('new-text'))}>
                   <Type size={20} />
                   <span>
-                    <strong>Text slide</strong>
-                    <small>A big headline and a short message</small>
+                    <strong>Designed text slide</strong>
+                    <small>Headline, Game Day, Countdown, Big Number and more</small>
                   </span>
                 </button>
                 <button type="button" role="menuitem" onClick={addSchedule}>
@@ -251,7 +256,21 @@ function SlideList({ playlistId }: { playlistId: string }) {
         <SlideEditor
           slide={editing === 'new-text' ? null : editing}
           defaultSeconds={settings.default_image_seconds}
+          layout={previewLayout}
+          screenCode={previewScreen?.code ?? screens[0]?.code ?? null}
           onClose={() => setEditing(null)}
+          onDuplicate={
+            editing === 'new-text' || editing.kind === 'media'
+              ? undefined
+              : async (patch) => {
+                  await addSlides(playlistId, [{ kind: editing.kind, enabled: true, ...patch }]);
+                  toast('Copy added at the end of the slideshow. Change it, then save.');
+                  setEditing(null);
+                  const fresh = await slides.reload();
+                  const copy = fresh?.[fresh.length - 1];
+                  if (copy) setEditing(copy);
+                }
+          }
           onSave={async (patch) => {
             if (editing === 'new-text') {
               await addSlides(playlistId, [{ kind: 'text', enabled: true, ...patch }]);
@@ -332,6 +351,8 @@ function SlideRow({
           <img src={thumb} alt="" loading="lazy" />
         ) : slide.kind === 'schedule' ? (
           <ListTodo size={28} />
+        ) : readDesign(slide.design, slide.template).icon ? (
+          <IconGlyph id={readDesign(slide.design, slide.template).icon} size={28} />
         ) : (
           <Type size={28} />
         )}
@@ -360,29 +381,65 @@ function SlideRow({
   );
 }
 
-type SlidePatch = Partial<Pick<PlaylistItem, 'duration_seconds' | 'fit' | 'start_date' | 'end_date' | 'title' | 'body'>>;
+type SlidePatch = Partial<Pick<PlaylistItem, 'duration_seconds' | 'fit' | 'start_date' | 'end_date' | 'title' | 'body' | 'template' | 'design'>>;
+
+/** What a template still needs before it can be saved, or null. */
+function designProblem(state: DesignState, today: string): string | null {
+  const d = readDesign(state.design, state.template);
+  switch (state.template) {
+    case 'game':
+      return d.away ? null : 'Type the opponent.';
+    case 'stat':
+      return d.number ? null : 'Type the number.';
+    case 'countdown':
+      if (!d.date) return 'Pick the big day.';
+      return (countdownDays(d, today) ?? 0) < 0 ? 'That day has passed. Pick a day that is still coming.' : null;
+    case 'quote':
+      return state.body.trim() ? null : 'Type the quote.';
+    default:
+      return state.title.trim() ? null : 'Type a headline.';
+  }
+}
 
 function SlideEditor({
   slide,
   defaultSeconds,
+  layout,
+  screenCode,
   onClose,
   onSave,
   onDelete,
+  onDuplicate,
 }: {
   slide: SlideWithMedia | null;
   defaultSeconds: number;
+  layout: Layout;
+  screenCode: string | null;
   onClose: () => void;
   onSave: (patch: SlidePatch) => Promise<void>;
   onDelete: () => Promise<void>;
+  onDuplicate?: (patch: SlidePatch) => Promise<void>;
 }) {
   const { fail, confirm } = useFeedback();
   const { settings, screens } = useApp();
   const kind = slide?.kind ?? 'text';
   const isVideo = slide?.media?.kind === 'video';
+  const designed = kind === 'text' || kind === 'schedule';
   const [seconds, setSeconds] = useState(slide ? slideSeconds(slide, defaultSeconds) : 10);
   const [fit, setFit] = useState<Fit>(slide?.fit ?? 'contain');
-  const [title, setTitle] = useState(slide?.title ?? '');
-  const [body, setBody] = useState(slide?.body ?? '');
+  const [state, setState] = useState<DesignState>({
+    template: slide?.template ?? 'classic',
+    title: slide?.title ?? '',
+    body: slide?.body ?? '',
+    design: slide?.design && typeof slide.design === 'object' ? slide.design : {},
+  });
+  const setDesignState = (patch: Partial<DesignState>) => setState((s) => ({ ...s, ...patch }));
+  const { title, body } = state;
+  const setTitle = (v: string) => setDesignState({ title: v });
+  const images = useLoad(async () => (designed ? (await listMedia()).filter((m) => m.kind === 'image') : []), [designed]);
+  const today = zonedNow(settings.timezone).date;
+  const problem = kind === 'text' ? designProblem(state, today) : null;
+  const [tried, setTried] = useState(false);
   const [useDates, setUseDates] = useState(Boolean(slide?.start_date || slide?.end_date));
   const [start, setStart] = useState(slide?.start_date ?? '');
   const [end, setEnd] = useState(slide?.end_date ?? '');
@@ -390,22 +447,44 @@ function SlideEditor({
   const thumb = slide ? thumbUrl(slide) : null;
   const badDates = useDates && start && end && end < start;
 
+  const buildPatch = (): SlidePatch => {
+    const patch: SlidePatch = {
+      start_date: useDates && start ? start : null,
+      end_date: useDates && end ? end : null,
+    };
+    if (!isVideo) patch.duration_seconds = kind === 'media' && seconds === defaultSeconds && !slide?.duration_seconds ? null : seconds;
+    if (kind === 'media') patch.fit = fit;
+    if (kind === 'text') {
+      patch.title = title.trim();
+      patch.body = body.trim();
+      patch.template = state.template;
+      patch.design = cleanDesign(state.design);
+    }
+    if (kind === 'schedule') {
+      patch.title = title.trim();
+      patch.design = cleanDesign(state.design);
+    }
+    return patch;
+  };
+
   const save = async () => {
-    if (kind === 'text' && !title.trim()) return;
+    setTried(true);
+    if (problem) return;
     setBusy(true);
     try {
-      const patch: SlidePatch = {
-        start_date: useDates && start ? start : null,
-        end_date: useDates && end ? end : null,
-      };
-      if (!isVideo) patch.duration_seconds = kind === 'media' && seconds === defaultSeconds && !slide?.duration_seconds ? null : seconds;
-      if (kind === 'media') patch.fit = fit;
-      if (kind === 'text') {
-        patch.title = title.trim();
-        patch.body = body.trim();
-      }
-      if (kind === 'schedule') patch.title = title.trim();
-      await onSave(patch);
+      await onSave(buildPatch());
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const duplicate = async () => {
+    if (!onDuplicate) return;
+    setBusy(true);
+    try {
+      await onDuplicate(buildPatch());
     } catch (e) {
       fail(e);
     } finally {
@@ -432,6 +511,7 @@ function SlideEditor({
     <Modal
       title={slide ? slideTitle(slide) : 'New text slide'}
       onClose={onClose}
+      xl={designed}
       footer={
         <>
           {slide && (
@@ -439,9 +519,15 @@ function SlideEditor({
               Remove
             </Button>
           )}
+          {slide && onDuplicate && (
+            <Button variant="ghost" icon={<Copy size={18} />} onClick={duplicate} disabled={busy || Boolean(problem)}>
+              Make a copy
+            </Button>
+          )}
           <span className="spacer" />
+          {tried && problem && <span className="note note-error footer-note">{problem}</span>}
           <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" big onClick={save} busy={busy} disabled={Boolean(badDates) || (kind === 'text' && !title.trim())}>
+          <Button variant="primary" big onClick={save} busy={busy} disabled={Boolean(badDates)}>
             {slide ? 'Save' : 'Add slide'}
           </Button>
         </>
@@ -449,26 +535,52 @@ function SlideEditor({
     >
       {thumb && <img className="editor-thumb" src={thumb} alt="" />}
 
-      {kind === 'text' && (
-        <>
-          <Field label="Headline" hint={`${title.length}/120 · keep it short so it reads from across the room`}>
-            <input value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Registration is open!" />
-          </Field>
-          <Field label="Message (optional)" hint={`${body.length}/400`}>
-            <textarea rows={3} value={body} maxLength={400} onChange={(e) => setBody(e.target.value)} placeholder="e.g. Sign up at the front desk for spring leagues." />
-          </Field>
-        </>
+      {designed ? (
+        <div className="designer">
+          {kind === 'text' && (
+            <div className="designer-templates">
+              <span className="field-label">Template</span>
+              <TemplatePicker value={state.template} onChange={(template) => setDesignState({ template })} />
+            </div>
+          )}
+          <div className="designer-preview">
+            <SlidePreview
+              kind={kind}
+              state={state}
+              settings={settings}
+              layout={layout}
+              images={images.data}
+              screenCode={screenCode}
+            />
+            <p className="muted small">Exactly how the TVs will show it.</p>
+          </div>
+          <div className="designer-fields">
+            {kind === 'text' ? (
+              <TemplateFields state={state} set={setDesignState} />
+            ) : (
+              <>
+                <p className="muted">Shows the next 7 days from the Calendar and Today's Schedule, filling the whole screen.</p>
+                <Field label="Heading (optional)">
+                  <input value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} placeholder="This Week" />
+                </Field>
+              </>
+            )}
+            <details className="design-details" open={kind === 'text'}>
+              <summary>Design: icon, background, colors, font</summary>
+              <DesignFields kind={kind} state={state} set={setDesignState} settings={settings} images={images.data} />
+            </details>
+            {renderTiming()}
+          </div>
+        </div>
+      ) : (
+        renderTiming()
       )}
+    </Modal>
+  );
 
-      {kind === 'schedule' && (
-        <>
-          <p className="muted">Shows the next 7 days from the Calendar and Today's Schedule, filling the whole screen.</p>
-          <Field label="Heading (optional)">
-            <input value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} placeholder="This Week" />
-          </Field>
-        </>
-      )}
-
+  function renderTiming() {
+    return (
+      <>
       {isVideo ? (
         <p className="note">This video plays from start to finish, then the next slide comes on. Sound is off on the TVs.</p>
       ) : (
@@ -504,8 +616,20 @@ function SlideEditor({
       )}
       {badDates && <p className="note note-error">The last day is before the first day.</p>}
       {useDates && <p className="muted small">After the last day the slide hides by itself. It stays in the list, so you can reuse it.</p>}
-    </Modal>
-  );
+      </>
+    );
+  }
+}
+
+/** Drops empty values so the saved design stays small (an empty value means "template default"). */
+function cleanDesign(design: DesignState['design']): DesignState['design'] {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(design)) {
+    if (value === undefined || value === null) continue;
+    if (typeof value === 'string') out[key] = value.trim();
+    else out[key] = value;
+  }
+  return out as DesignState['design'];
 }
 
 function ManagePlaylists({ onClose }: { onClose: () => void }) {

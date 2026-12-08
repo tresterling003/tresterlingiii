@@ -1,4 +1,4 @@
-import { ImagePlus, LayoutDashboard, Maximize, RotateCw, Trash2 } from 'lucide-react';
+import { Frame, ImagePlus, LayoutDashboard, Maximize, RotateCw, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { publicFileUrl } from '../../shared/env';
 import { browserTimeZone } from '../../shared/time';
@@ -6,6 +6,7 @@ import type { Layout, Settings } from '../../shared/types';
 import { friendly, removeFiles, saveSettings } from '../api';
 import { useApp } from '../App';
 import { CLOCK_KEYS, ClockSettings } from '../components/ClockSettings';
+import { FontSettings, MotionSettings, PanelSettings, STYLE_DEFAULTS, STYLE_KEYS } from '../components/StyleSettings';
 import { TvPreview } from '../components/TvPreview';
 import { newId, prepareImage, uploadWithProgress } from '../files';
 import { Button, Card, ColorField, Field, FieldGroup, Segmented, Stepper, useFeedback } from '../ui';
@@ -43,6 +44,7 @@ const KEYS = [
   'timezone',
   'default_image_seconds',
   ...CLOCK_KEYS,
+  ...STYLE_KEYS,
 ] as const;
 
 type Draft = Pick<Settings, (typeof KEYS)[number]>;
@@ -64,6 +66,7 @@ const DEFAULTS: Partial<Draft> = {
   weather_lat: null,
   weather_lon: null,
   temp_unit: 'F',
+  ...STYLE_DEFAULTS,
 };
 
 const pick = (s: Settings): Draft => {
@@ -123,7 +126,14 @@ export function LookPage() {
     setBusy(true);
     try {
       const old = settings.logo_path;
-      const next = await saveSettings({ ...draft, facility_name: draft.facility_name.trim(), tagline: draft.tagline.trim() });
+      const next = await saveSettings({
+        ...draft,
+        facility_name: draft.facility_name.trim(),
+        tagline: draft.tagline.trim(),
+        today_label: draft.today_label.trim() || STYLE_DEFAULTS.today_label,
+        upcoming_label: draft.upcoming_label.trim() || STYLE_DEFAULTS.upcoming_label,
+        ticker_label: draft.ticker_label.trim() || STYLE_DEFAULTS.ticker_label,
+      });
       setSettings(next);
       // Tidy up logo files nobody uses any more.
       const unused = [...uploadedLogos.current, ...(old ? [old] : [])].filter((p) => p !== next.logo_path);
@@ -209,7 +219,7 @@ export function LookPage() {
               <ColorField label="Panels" value={draft.secondary_color} onChange={(v) => set({ secondary_color: v })} />
               <ColorField label="Highlight" value={draft.accent_color} onChange={(v) => set({ accent_color: v })} />
             </div>
-            <p className="muted small">Text color is picked automatically so it's always readable.</p>
+            <p className="muted small">Click a swatch to pick, or type an exact color code like #0B1F3A. Text color is picked automatically so it's always readable.</p>
           </Card>
 
           <Card title="Layout">
@@ -217,6 +227,7 @@ export function LookPage() {
               {(
                 [
                   ['dashboard', 'With sidebar', 'Slides on one side; clock, today\'s schedule and upcoming events in a panel on the other.', <LayoutDashboard key="d" size={30} />],
+                  ['frame', 'Frame', 'Slides in a 16:9 window, so wide photos fit exactly. Clock and coming up on the side, today along the bottom.', <Frame key="r" size={30} />],
                   ['fullscreen', 'Full screen', 'Slides fill the whole TV. Good for hallways or small TVs.', <Maximize key="f" size={30} />],
                 ] as [Layout, string, string, ReactNode][]
               ).map(([value, title, text, icon]) => (
@@ -230,6 +241,7 @@ export function LookPage() {
                   <span className={`layout-pic ${value}`} aria-hidden>
                     <span className="lp-main" />
                     <span className="lp-side" />
+                    <span className="lp-bar" />
                   </span>
                   <span className="layout-text">
                     {icon}
@@ -240,7 +252,7 @@ export function LookPage() {
               ))}
             </div>
             <p className="muted small">This is the usual layout. Each TV can be changed on the TVs page.</p>
-            <FieldGroup label="Side panel on the" hint="For TVs with the sidebar layout.">
+            <FieldGroup label="Side panel on the" hint="For TVs with the sidebar or frame layout.">
               <Segmented
                 label="Side panel on the"
                 value={draft.panel_side}
@@ -253,6 +265,10 @@ export function LookPage() {
             </FieldGroup>
           </Card>
 
+          <FontSettings draft={draft} set={set} />
+
+          <PanelSettings draft={draft} set={set} colors={{ primary: draft.primary_color, secondary: draft.secondary_color, accent: draft.accent_color }} />
+
           <ClockSettings
             draft={draft}
             set={set}
@@ -260,6 +276,8 @@ export function LookPage() {
             panelSide={draft.panel_side}
             brand={{ primary: draft.primary_color, accent: draft.accent_color }}
           />
+
+          <MotionSettings draft={draft} set={set} />
 
           <Card title="Other settings">
             <Field label="Show each picture for" hint="Unless you set a different time on a slide. Videos always play to the end.">

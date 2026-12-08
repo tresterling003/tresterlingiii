@@ -183,6 +183,49 @@ await check('anonymous visitors cannot call admin-only functions', async () => {
   assert.ok(error, 'new_screen_code should not be callable by anon');
 });
 
+await check('slide designs and look settings reach the TV; bad values are refused', async () => {
+  const photo = { kind: 'image', storage_path: 'media/rls-design-bg.jpg', mime_type: 'image/jpeg', width: 1600, height: 900 };
+  const { data: media, error: mErr } = await admin.from('media').insert(photo).select().single();
+  assert.ifError(mErr);
+  const base = { playlist_id: screen.playlist_id, kind: 'text', position: 9999, title: 'RLS design test' };
+  const { data: item, error } = await admin
+    .from('playlist_items')
+    .insert({ ...base, template: 'game', design: { away: 'Wildcats', icon: 'basketball', bg: media.id, background: 'photo' } })
+    .select()
+    .single();
+  assert.ifError(error);
+  try {
+    const { data } = await anon.rpc('display_payload', { p_code: screen.code });
+    const shown = data.items.find((i) => i.id === item.id);
+    assert.equal(shown.template, 'game');
+    assert.equal(shown.design.away, 'Wildcats');
+    assert.deepEqual(shown.bg, { path: photo.storage_path, width: 1600, height: 900 });
+    assert.ok('font_heading' in data.settings && 'transition' in data.settings && 'panel_style' in data.settings);
+
+    const { error: badTemplate } = await admin.from('playlist_items').insert({ ...base, template: 'marquee' });
+    assert.ok(badTemplate, 'unknown template must be refused');
+    const { error: bigDesign } = await admin.from('playlist_items').insert({ ...base, design: { kicker: 'x'.repeat(5000) } });
+    assert.ok(bigDesign, 'oversized design must be refused');
+    const { error: listDesign } = await admin.from('playlist_items').insert({ ...base, design: ['x'] });
+    assert.ok(listDesign, 'a design must be an object');
+    const { error: badFont } = await admin.from('settings').update({ font_heading: 'comic-sans' }).eq('id', 1).select();
+    assert.ok(badFont, 'unknown font must be refused');
+    const { error: badLayout } = await admin.from('settings').update({ layout: 'mosaic' }).eq('id', 1).select();
+    assert.ok(badLayout, 'unknown layout must be refused');
+    const { error: frameErr } = await admin.from('screens').update({ layout: 'frame' }).eq('id', screen.id);
+    assert.ifError(frameErr);
+    const { error: longLabel } = await admin.from('settings').update({ ticker_label: 'x'.repeat(30) }).eq('id', 1).select();
+    assert.ok(longLabel, 'overlong ticker label must be refused');
+    const { error: strangerErr } = await stranger.from('playlist_items').update({ design: { away: 'Hacked' } }).eq('id', item.id);
+    void strangerErr;
+    const { data: after } = await service.from('playlist_items').select('design').eq('id', item.id).single();
+    assert.equal(after.design.away, 'Wildcats', 'a non-admin must not change a design');
+  } finally {
+    await admin.from('playlist_items').delete().eq('title', 'RLS design test');
+    await admin.from('media').delete().eq('id', media.id);
+  }
+});
+
 await check('only admins can upload files; anyone can view a file by its link', async () => {
   const bytes = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: 'image/jpeg' });
   const { error: anonErr } = await anon.storage.from('media').upload('media/anon.jpg', bytes, { contentType: 'image/jpeg' });

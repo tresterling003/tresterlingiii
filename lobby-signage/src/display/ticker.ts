@@ -9,6 +9,7 @@ export class Ticker {
   private readonly track: HTMLElement;
   private readonly viewport: HTMLElement;
   private key = '';
+  private readonly label: HTMLElement;
 
   constructor() {
     this.track = h('div', { class: 'ticker-track' });
@@ -17,8 +18,13 @@ export class Ticker {
       'div',
       { class: 'ticker' },
       this.viewport,
-      h('div', { class: 'ticker-label condensed' }, h('span', { text: 'Updates' })),
+      h('div', { class: 'ticker-label condensed' }, (this.label = h('span', { text: 'Updates' }))),
     );
+  }
+
+  setLabel(text: string | undefined): void {
+    const value = (text || '').trim() || 'Updates';
+    if (this.label.textContent !== value) this.label.textContent = value;
   }
 
   update(messages: string[], speed: TickerSpeed): void {

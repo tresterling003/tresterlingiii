@@ -13,18 +13,19 @@
  */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { clockConfig, effectivePosition, pictureArea } from '../shared/clock';
+import { textSlideReady } from '../shared/design';
 import { APP_VERSION, SUPABASE_KEY, SUPABASE_URL, publicFileUrl } from '../shared/env';
 import { isActiveOn } from '../shared/schedule';
 import { browserTimeZone, zonedNow, type ZonedNow } from '../shared/time';
-import type { DisplayPayload, DisplayPayloadResult, Layout, PayloadItem, Settings } from '../shared/types';
+import type { DisplayPayload, DisplayPayloadResult, Layout, PayloadItem, Settings, TransitionSpeed } from '../shared/types';
 import { AlertOverlay } from './alert';
 import { applyBrand } from './brand';
 import { ClockBox } from './clockbox';
 import { h, withTimeout } from './dom';
 import { MediaCache } from './media-cache';
-import { Player } from './player';
+import { Player, type ShownTransition } from './player';
 import { Sidebar } from './sidebar';
-import { hasScheduleContent, mediaUrl, type RenderContext } from './slides';
+import { backgroundUrl, hasScheduleContent, mediaUrl, type RenderContext } from './slides';
 import { Ticker } from './ticker';
 import { WeatherFeed } from './weather-feed';
 
@@ -33,6 +34,13 @@ const SAFETY_REFRESH_MS = 15 * 60_000;
 const SHOW_OFFLINE_AFTER_MS = 2 * 60_000;
 
 const storageKey = (code: string) => `lobbytv.payload.${code}`;
+
+const TRANSITION_MS: Record<TransitionSpeed, number> = { slow: 1400, normal: 900, fast: 500 };
+const MIXED: ShownTransition[] = ['fade', 'push', 'rise', 'zoom', 'sweep'];
+
+export function layoutOf(value: unknown): Layout {
+  return value === 'fullscreen' || value === 'frame' ? value : 'dashboard';
+}
 
 export class DisplayApp {
   private readonly stage: HTMLElement;
@@ -80,7 +88,7 @@ export class DisplayApp {
     this.weather = new WeatherFeed(() => this.updateClocks(), !preview);
     this.notice = h('div', { class: 'notice hidden' });
     this.netStatus = h('div', { class: 'net-status hidden', text: 'Offline – showing saved content' });
-    stage.append(this.mediaArea, this.sidebar.root, this.ticker.root, this.alert.root, this.notice, this.netStatus);
+    stage.append(this.mediaArea, this.sidebar.root, this.sidebar.bar, this.ticker.root, this.alert.root, this.notice, this.netStatus);
 
     this.cache = new MediaCache(!preview);
     this.player = new Player(this.mediaArea, {
@@ -90,6 +98,7 @@ export class DisplayApp {
         const url = mediaUrl(item);
         if (url) this.cache.markBroken(url);
       },
+      transition: () => this.pickTransition(),
     });
   }
 
@@ -140,6 +149,22 @@ export class DisplayApp {
         if (this.raw) this.apply(this.raw, false);
       });
     }
+  }
+
+  private lastMixed: ShownTransition | null = null;
+
+  private pickTransition(): { name: ShownTransition; ms: number } {
+    const s = this.payload?.settings;
+    const speed = s && TRANSITION_MS[s.transition_speed] ? s.transition_speed : 'normal';
+    let name = (s?.transition || 'fade') as ShownTransition | 'mix';
+    if (name === 'mix') {
+      const choices = MIXED.filter((t) => t !== this.lastMixed);
+      name = choices[Math.floor(Math.random() * choices.length)];
+      this.lastMixed = name;
+    }
+    // The sweep needs a little longer to look right.
+    const ms = TRANSITION_MS[speed] * (name === 'sweep' ? 1.3 : 1);
+    return { name, ms };
   }
 
   private withDraft(payload: DisplayPayload): DisplayPayload {
@@ -307,18 +332,23 @@ export class DisplayApp {
     if (!this.payload) return;
     const z = this.zoned();
     const messages = this.tickerMessages(z);
-    const layout = this.payload.screen.layout === 'fullscreen' ? 'fullscreen' : 'dashboard';
+    const layout = layoutOf(this.payload.screen.layout);
     const showTicker = this.payload.screen.show_ticker && messages.length > 0;
-    const cfg = clockConfig(this.payload.settings);
+    const s = this.payload.settings;
+    const cfg = clockConfig(s);
     this.stage.className = [
       'stage',
       `layout-${layout}`,
       showTicker ? 'has-ticker' : '',
-      layout === 'dashboard' && cfg.panelSide === 'left' ? 'panel-left' : '',
+      layout !== 'fullscreen' && cfg.panelSide === 'left' ? 'panel-left' : '',
       `clock-${effectivePosition(cfg, layout)}`,
+      `panel-${s.panel_style || 'classic'}`,
+      `hs-${s.heading_style || 'slash'}`,
     ]
       .filter(Boolean)
       .join(' ');
+    if (this.sidebar.setLayout(layout)) this.sidebar.updateSchedule(this.payload, z, true);
+    this.ticker.setLabel(s.ticker_label);
     const area = pictureArea(layout, showTicker);
     this.areaWidth = area.width;
     this.areaHeight = area.height;
@@ -360,7 +390,7 @@ export class DisplayApp {
     const urls: string[] = [];
     // Download in playlist order, current slides first.
     for (const item of this.payload.items) {
-      const url = mediaUrl(item);
+      const url = mediaUrl(item) ?? backgroundUrl(item);
       if (url) urls.push(url);
     }
     if (this.payload.settings.logo_path) urls.push(publicFileUrl(this.payload.settings.logo_path));
@@ -397,7 +427,7 @@ export class DisplayApp {
       return !!url && this.cache.isReady(url) && !this.cache.hasFailedRecently(url);
     }
     if (item.kind === 'schedule') return hasScheduleContent(ctx.payload, ctx.now);
-    return !!(item.title || item.body);
+    return textSlideReady(item, ctx.now.date);
   }
 
   /* ------------------------------------------------------- clock & upkeep */
@@ -440,12 +470,12 @@ export class DisplayApp {
   /** The clock, date & weather: in the side panel or in the box on top of the pictures. */
   private updateClocks(z: ZonedNow = this.zoned()): void {
     if (!this.payload) return;
-    const layout = this.payload.screen.layout === 'fullscreen' ? 'fullscreen' : 'dashboard';
+    const layout = layoutOf(this.payload.screen.layout);
     const cfg = clockConfig(this.payload.settings);
     const position = effectivePosition(cfg, layout);
     const weather = this.weather.current();
     this.clockBox.update(position, cfg, z, weather);
-    const resized = this.sidebar.updateClock(z, cfg, weather, layout === 'dashboard' && position === 'panel');
+    const resized = this.sidebar.updateClock(z, cfg, weather, layout !== 'fullscreen' && position === 'panel');
     // The schedule lists get more or less room when the clock part of the panel appears, goes or changes.
     if (resized) this.sidebar.updateSchedule(this.payload, z, true);
   }

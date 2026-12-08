@@ -1,4 +1,4 @@
-export type Layout = 'dashboard' | 'fullscreen';
+export type Layout = 'dashboard' | 'fullscreen' | 'frame';
 export type TickerSpeed = 'slow' | 'normal' | 'fast';
 export type AlertStyle = 'urgent' | 'info';
 export type SlideKind = 'media' | 'schedule' | 'text';
@@ -10,6 +10,46 @@ export type ClockArrangement = 'row' | 'stack';
 export type ClockShape = 'square' | 'rounded' | 'pill';
 export type PanelSide = 'left' | 'right';
 export type TempUnit = 'F' | 'C';
+export type HeadingFont = 'barlow-condensed' | 'big-shoulders' | 'sofia-condensed' | 'saira-condensed' | 'archivo-black' | 'graduate' | 'zilla-slab';
+export type BodyFont = 'barlow' | 'archivo' | 'sofia-sans' | 'saira' | 'source-sans';
+export type Transition = 'fade' | 'push' | 'rise' | 'zoom' | 'sweep' | 'cut' | 'mix';
+export type TransitionSpeed = 'slow' | 'normal' | 'fast';
+export type PanelStyle = 'classic' | 'solid' | 'gradient' | 'dark' | 'light';
+export type HeadingStyle = 'slash' | 'underline' | 'block' | 'plain';
+export type SlideTemplate = 'classic' | 'center' | 'split' | 'game' | 'stat' | 'countdown' | 'quote' | 'poster';
+export type SlideBackground = 'team' | 'solid' | 'accent' | 'light' | 'dark' | 'photo';
+export type SlidePattern = 'stripes' | 'lines' | 'dots' | 'none';
+
+/**
+ * A text slide's own fields and look. Everything is optional: a missing value means
+ * "use the template's default" (and the TV checks every value before using it).
+ */
+export interface SlideDesign {
+  /** Small label above the headline ("GAME DAY", "REMINDER"). */
+  kicker?: string;
+  icon?: string;
+  logo?: boolean;
+  align?: 'left' | 'center';
+  bg?: string; // a media id, for background 'photo'
+  background?: SlideBackground;
+  bg_color?: string;
+  text_color?: string;
+  accent_color?: string;
+  /** Darkening over a background photo, 0-90 (percent). */
+  dim?: number;
+  pattern?: SlidePattern;
+  font?: HeadingFont | '';
+  caps?: boolean;
+  /* Game day */
+  home?: string;
+  away?: string;
+  when?: string;
+  where?: string;
+  /* Big number */
+  number?: string;
+  /* Countdown: YYYY-MM-DD */
+  date?: string;
+}
 
 export interface Settings {
   id?: number;
@@ -43,6 +83,18 @@ export interface Settings {
   weather_lat: number | null;
   weather_lon: number | null;
   temp_unit: TempUnit;
+  /* Fonts, motion and styles */
+  font_heading: HeadingFont;
+  font_body: BodyFont;
+  heading_caps: boolean;
+  transition: Transition;
+  transition_speed: TransitionSpeed;
+  photo_motion: boolean;
+  panel_style: PanelStyle;
+  heading_style: HeadingStyle;
+  today_label: string;
+  upcoming_label: string;
+  ticker_label: string;
   updated_at?: string;
 }
 
@@ -97,6 +149,8 @@ export interface PlaylistItem {
   title: string;
   body: string;
   fit: Fit;
+  template: SlideTemplate;
+  design: SlideDesign;
   created_at: string;
 }
 
@@ -167,6 +221,11 @@ export interface PayloadItem {
   title: string;
   body: string;
   fit: Fit;
+  /* Text slides (missing on content saved by an older version) */
+  template?: SlideTemplate;
+  design?: SlideDesign;
+  /** The background picture of a text slide, when it has one. */
+  bg?: { path: string; width: number | null; height: number | null } | null;
   media: PayloadMedia | null;
 }
 
