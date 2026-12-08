@@ -1,5 +1,6 @@
 // Loading screen, pause menu and settings panel.
 import type { Settings, Quality } from '../save/settings';
+import { versionLabel } from './update';
 
 export class LoadingScreen {
   readonly el: HTMLDivElement;
@@ -46,6 +47,7 @@ export function settingsHtml(s: Settings, inGame: boolean): string {
       <label class="switch">Show FPS counter <input type="checkbox" data-s="showFps" ${s.showFps ? 'checked' : ''}></label>
       <label class="switch">Invert look up/down <input type="checkbox" data-s="invertY" ${s.invertY ? 'checked' : ''}></label>
       ${inGame ? '' : ''}
+      <div class="version-line">BlockLife version ${versionLabel()}</div>
     </div>`;
 }
 

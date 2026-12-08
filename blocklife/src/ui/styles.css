@@ -605,3 +605,37 @@ body.is-touch .goals { width: 210px; font-size: 12px; }
   .pill { font-size: 13px; padding: 5px 10px 5px 6px; }
   .needs { top: calc(100px + var(--sat)); }
 }
+
+/* "New version ready" banner (ui/update.ts) */
+.update-banner {
+  position: fixed;
+  top: calc(var(--sat) + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 8px 8px 16px;
+  background: var(--panel);
+  border-radius: 999px;
+  box-shadow: 0 4px 0 var(--panel-edge), 0 8px 24px rgba(35, 48, 74, 0.18);
+  font-weight: 600;
+  font-size: 15px;
+  white-space: nowrap;
+  pointer-events: auto;
+  animation: update-in 0.35s ease-out;
+}
+.update-banner button {
+  font: inherit;
+  border: 0;
+  border-radius: 999px;
+  min-height: 40px;
+  cursor: pointer;
+}
+.update-banner .go { background: var(--blue); color: #fff; padding: 0 16px; box-shadow: 0 3px 0 var(--blue-d); }
+.update-banner .later { background: transparent; color: var(--ink-soft); width: 40px; }
+@keyframes update-in {
+  from { opacity: 0; transform: translate(-50%, -12px); }
+}
+.version-line { color: var(--ink-soft); font-size: 13px; text-align: center; margin-top: 4px; }

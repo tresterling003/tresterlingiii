@@ -4,6 +4,7 @@ import '@fontsource/fredoka/latin-600.css';
 import '@fontsource/fredoka/latin-700.css';
 import './ui/styles.css';
 import { Game } from './game';
+import { initUpdates } from './ui/update';
 
 // Block pinch-zoom and double-tap zoom on iOS (viewport meta alone is ignored there).
 for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) {
@@ -42,3 +43,5 @@ if (!hasWebGL2()) {
     creative: params.get('creative') === '1',
   });
 }
+
+initUpdates();

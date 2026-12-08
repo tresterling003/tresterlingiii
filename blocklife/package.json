@@ -6,12 +6,13 @@
   "description": "BlockLife - a voxel building + life sim sandbox for the browser",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && node scripts/single.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "smoke": "node scripts/smoke.mjs",
-    "build:live": "tsc --noEmit && vite build --outDir play --emptyOutDir"
+    "build:live": "tsc --noEmit && vite build --outDir play --emptyOutDir",
+    "icons": "node scripts/icons.mjs"
   },
   "dependencies": {
     "@fontsource/fredoka": "^5.3.1",
