@@ -525,60 +525,58 @@ details.help[open] summary::after{content:"–"}
    card and never depend on the hidden target.
    ===================================================================== */
 const SPECTRUMS = [
- {id:1,l:"Low investment risk",r:"High investment risk",ctx:"How likely is it that you could lose money?",ex:["Money in an FDIC-insured savings account","A fund that owns hundreds of large, established companies","Putting all your savings into one penny stock"]},
- {id:2,l:"Easy access to savings",r:"Restricted access to savings",ctx:"How quickly can you get your money out without a penalty?",ex:["A savings account linked to checking for instant transfers","A money market account that limits withdrawals each month","A 5-year CD with an early withdrawal penalty"]},
- {id:3,l:"Stable account returns",r:"Unpredictable investment returns",ctx:"How predictable is what you'll earn?",ex:["A 12-month CD with a fixed APY","A blue-chip stock with a long record of steady dividends","Shares of a company that just had its IPO"]},
- {id:4,l:"Well-diversified portfolio",r:"Concentrated portfolio",ctx:"How spread out is the money across different companies and industries?",ex:["A fund holding 500 companies in many industries","Ten stocks, all of them tech companies","Your entire savings in one company's stock"]},
- {id:5,l:"Weak evidence for investing",r:"Strong evidence for investing",ctx:"How convincing is the reason to buy this stock?",ex:["A stranger's viral video says it will 'go to the moon'","A friend loves the company's newest product","Years of rising profits, low debt, and research from several reliable sources"]},
- {id:6,l:"Low potential return",r:"High potential return",ctx:"How much could this money grow (not how likely)?",ex:["A regular savings account at 0.40% APY","Shares of a large blue-chip company","A small startup's stock"]},
- {id:7,l:"Small capital loss",r:"Large capital loss",ctx:"Size of the loss compared with the amount invested.",ex:["Bought at $50 per share, sold at $49","Bought at $50 per share, sold at $35","Bought at $50 per share, sold at $3"]},
- {id:8,l:"Low stock-price volatility",r:"High stock-price volatility",ctx:"How much and how fast does the price swing?",ex:["A large electric-utility company's stock","A big technology company's stock","A meme stock that moves 50% in a single day"]},
- {id:9,l:"Careful investment research",r:"Impulsive FOMO decision",ctx:"How was the decision to buy made?",ex:["Reading the company's reports and comparing it with competitors","Buying after reading one news headline","Buying instantly because a stock jumped 200% on social media"]},
- {id:10,l:"Poor emergency fund option",r:"Strong emergency fund option",ctx:"Judge by two things: easy access and keeping your principal safe.",ex:["Shares of a single volatile stock","A 6-month CD","A high-yield savings account at an FDIC-insured bank"]},
- {id:11,l:"Unlikely to increase buying demand",r:"Likely to increase buying demand",ctx:"How will this news change how many investors want to buy the stock?",ex:["The company announces a major product recall","The company reports profits exactly as investors expected","The company reports record profits and a hit new product"]},
- {id:12,l:"Poor account choice for a short-term goal",r:"Strong account choice for a short-term goal",ctx:"Goal: $1,200 for senior trip expenses in 8 months.",ex:["Buying penny stocks","A 12-month CD (money is locked past the trip)","A no-fee high-yield savings account"]},
- {id:13,l:"Low financial flexibility",r:"High financial flexibility",ctx:"How easily could you handle a surprise expense or opportunity?",ex:["All savings locked in a 5-year CD","Half in a CD, half in savings","A full emergency fund in a high-yield savings account and no debt"]},
- {id:14,l:"Small effect from banking fees",r:"Large effect from banking fees",ctx:"Compare the fee to the balance and to the interest earned.",ex:["A no-fee high-yield savings account","A $2 monthly fee on a $3,000 balance","A $10 monthly fee on a $200 balance"]},
- {id:15,l:"Safe place for money needed next month",r:"Risky place for money needed next month",ctx:"Could the money be worth less right when you need it?",ex:["A savings account","Shares of a blue-chip stock","A penny stock"]},
- {id:16,l:"Fear-driven market",r:"Greed-driven market",ctx:"Which emotion is steering investors' decisions?",ex:["Investors panic-sell after a global crisis","A calm market with normal trading","Everyone piling into a hot stock to get rich quick"]},
- {id:17,l:"Bad news for a stock price",r:"Good news for a stock price",ctx:"How would investors likely react to this business news?",ex:["The CEO is charged with fraud","The company hires a new marketing director","Regulators approve the company's long-awaited new product"]},
- {id:18,l:"Low cost to start investing",r:"High cost to start investing",ctx:"How much money is needed to make this purchase?",ex:["Buying a $5 fractional share","Buying one share of a $150 stock","Buying 100 shares of a $600 stock"]},
- {id:19,l:"Short-term goal",r:"Long-term goal",ctx:"How far away is the goal? (Longer goals can handle more stock-market ups and downs.)",ex:["Concert tickets next month","A used car in 3 years","Retirement in 45 years"]},
- {id:20,l:"Low interest earned",r:"High interest earned",ctx:"Dollar amount of interest earned in one year.",ex:["$100 in a checking account paying 0.01% APY","$1,000 in a savings account paying 2% APY","$10,000 in a CD paying 5% APY"]},
- {id:21,l:"Poor fit for a CD",r:"Great fit for a CD",ctx:"CDs reward money you can leave untouched for a set term.",ex:["Money for car repairs that could happen any day","Money for a trip 'sometime next year'","$5,000 for college tuition due in exactly 2 years"]},
- {id:22,l:"Wise first money move for a teen",r:"Unwise first money move for a teen",ctx:"What to do with a $500 birthday gift.",ex:["Start an emergency fund in a high-yield savings account","Buy a few shares of a well-known blue-chip company","Put all $500 into a stock trending on social media"]},
- {id:23,l:"Company benefits directly",r:"Company doesn't benefit directly",ctx:"When money changes hands, does the company itself receive money?",ex:["The company sells newly issued shares in its IPO","A rising stock price makes it easier for the company to raise money later","Two investors trade existing shares on an exchange"]},
- {id:24,l:"Only a 'paper' result",r:"Locked-in result",ctx:"Unrealized vs. realized gains and losses.",ex:["A stock is up 40% but you still own every share","You sold half of your shares","You sold every share and the cash is in your account"]},
- {id:25,l:"Low minimum balance requirement",r:"High minimum balance requirement",ctx:"How much must stay in the account to avoid fees or earn the rate?",ex:["A $0-minimum online savings account","A savings account with a $500 minimum","A money market account requiring $25,000"]},
- {id:26,l:"Easy for a teen to open",r:"Hard for a teen to open",ctx:"Think about opening deposits and requirements.",ex:["An online savings account with a $1 opening deposit","A CD requiring a $1,000 opening deposit","A premium account requiring $10,000 to open"]},
- {id:27,l:"Low dividend income",r:"High dividend income",ctx:"Total dividend dollars received in a year.",ex:["Shares of a growth company that pays no dividend","10 shares paying $1 per share each year","500 shares paying $3 per share each year"]},
- {id:28,l:"Optimistic investor expectations",r:"Pessimistic investor expectations",ctx:"What investors believe about the company's future.",ex:["Investors believe the company will lead a huge new market","Investors are unsure about next year","Investors expect the company's sales to collapse"]},
- {id:29,l:"Weak company performance",r:"Strong company performance",ctx:"How is the business itself doing?",ex:["Sales falling, stores closing, losses growing","Flat sales and a small profit","Record sales and fast-growing profits"]},
- {id:30,l:"Blue-chip qualities",r:"Penny-stock qualities",ctx:"Size, stability, price, and track record.",ex:["A huge, decades-old company with steady profits","A mid-sized company growing quickly","A tiny company with a stock under $1 and little public information"]},
- {id:31,l:"Slow-and-steady growth",r:"Fast but uncertain growth",ctx:"The trade-off between risk and potential return.",ex:["A certificate of deposit","A diversified stock fund","A single meme stock"]},
- {id:32,l:"Reasonable money decision",r:"Regrettable money decision",ctx:"For a high school student with a part-time job.",ex:["Saving 20% of each paycheck in a high-yield savings account","Spending birthday money on concert tickets","Borrowing money to buy a hyped stock"]},
- {id:33,l:"Small effect from a global event",r:"Large effect from a global event",ctx:"How much could this event move stock prices overall?",ex:["A local bakery opens a second location","A trade dispute between two large countries","A worldwide pandemic shuts down businesses"]},
- {id:34,l:"Principal kept safe",r:"Principal at risk",ctx:"Principal = the original money you put in.",ex:["A CD at an FDIC-insured bank","A fund of blue-chip stocks","A penny stock"]},
- {id:35,l:"Untrustworthy information source",r:"Trustworthy information source",ctx:"Where investing information comes from.",ex:["An anonymous post full of rocket emojis","A finance influencer who is paid to promote stocks","The company's official annual report and several independent analyses"]},
- {id:36,l:"Small impact of one company on your wealth",r:"Huge impact of one company on your wealth",ctx:"Diversification: how much depends on one company?",ex:["One company is 1% of your portfolio","One company is 25% of your portfolio","One company is 100% of your portfolio"]},
- {id:37,l:"Calm investor behavior",r:"Emotional investor behavior",ctx:"How does the investor react to price swings?",ex:["Sticks to the plan during a market drop","Checks the app every hour but doesn't trade","Buys at peaks out of greed and sells during panics"]},
- {id:38,l:"Unlikely to pay dividends",r:"Likely to pay dividends",ctx:"Would this company share profits with shareholders?",ex:["A young startup reinvesting every dollar to grow","A mid-sized growing company","A blue-chip company with decades of dividend payments"]},
- {id:39,l:"Sellers outnumber buyers",r:"Buyers outnumber sellers",ctx:"Supply and demand on a trading day.",ex:["Terrible earnings report; everyone wants out","A balanced, quiet trading day","Viral hype; everyone wants in"]},
- {id:40,l:"Beginner-friendly investment",r:"Experienced-investors-only investment",ctx:"How much knowledge and risk tolerance does it require?",ex:["A broad, diversified stock fund","Shares of one individual blue-chip company","A volatile penny stock"]},
- {id:41,l:"Small reward for locking money up",r:"Large reward for locking money up",ctx:"Compare the APY to how long the money is locked.",ex:["A 3-month CD paying a little more than savings","A 1-year CD paying noticeably more than savings","A 5-year CD paying the bank's highest rate"]},
- {id:42,l:"Small emergency",r:"Huge emergency",ctx:"How much emergency fund would it take to cover this?",ex:["A cracked phone screen","A car transmission replacement","Losing your job for six months"]},
- {id:43,l:"Little media hype",r:"Massive media hype",ctx:"How much attention is a stock getting?",ex:["A quiet utility company's stock","A stock mentioned once on the evening news","GameStop in January 2021"]},
- {id:44,l:"Low chance of FOMO",r:"High chance of FOMO",ctx:"How likely is fear of missing out to drive the decision?",ex:["Automatically investing the same amount every month","Seeing friends post about their portfolios","Watching a stock rise 1,000% while friends brag online"]},
- {id:45,l:"Stable business outlook",r:"Uncertain business outlook",ctx:"How predictable is the company's future?",ex:["A national grocery-store chain","A car manufacturer facing new competition","A video game store chain in 2020 as gamers shift to downloads"]},
- {id:46,l:"Low-effort account to manage",r:"High-effort account to manage",ctx:"Rules you must follow to avoid fees or keep the rate.",ex:["A no-fee, no-minimum savings account with automatic transfers","An account that needs a $500 balance to avoid a fee","An account that pays its rate only if you make 12 debit purchases a month"]},
- {id:47,l:"Weak reason to sell a stock",r:"Strong reason to sell a stock",ctx:"Judge the reason, not a prediction of the price.",ex:["The price dipped 2% today","The company lost its biggest customer","The company admitted fraud and keeps losing money"]},
- {id:48,l:"Small capital gain",r:"Large capital gain",ctx:"Size of the gain compared with the amount invested.",ex:["Bought at $40 per share, sold at $41","Bought at $40 per share, sold at $60","Bought at $40 per share, sold at $400"]},
- {id:49,l:"Predictable expense",r:"Surprise expense",ctx:"Emergency funds are for the surprises.",ex:["Your monthly phone bill","A yearly car registration renewal","An emergency-room visit"]},
- {id:50,l:"Savings-account feature",r:"Stock-market feature",ctx:"Which world does this feature belong to?",ex:["FDIC insurance","Earning money on money you already have","A price that changes every second"]},
- {id:51,l:"Needs easy access most",r:"Needs growth most",ctx:"What matters most for this money?",ex:["Rent due next week","A house down payment in 4 years","Retirement savings started at age 18"]},
- {id:52,l:"Low investor participation",r:"High investor participation",ctx:"How many people are actively buying and selling this stock?",ex:["An obscure company nobody discusses","A popular, well-known company","Millions of new investors downloading apps to buy one stock"]},
- {id:53,l:"Steady stock price",r:"Wild stock price",ctx:"Global events and investor emotions at work.",ex:["A normal week with no major news","A week with a surprise interest-rate announcement","A week with a viral social-media frenzy about the stock"]},
- {id:54,l:"Low risk of losing money to fees",r:"High risk of losing money to fees",ctx:"Account fees vs. your habits and balance.",ex:["No monthly fee and no minimum balance","A $5 fee only if you drop below $100","A $12 monthly fee you can't avoid with your balance"]}
+ {id:1,l:"Low risk",r:"High risk",ex:["Regular savings account","Blue-chip stock","Penny stock"]},
+ {id:2,l:"Easy to access",r:"Locked up",ex:["Regular savings account","Money market account","5-year CD"]},
+ {id:3,l:"Low return",r:"High return",ex:["Regular savings account","CD","Stocks"]},
+ {id:4,l:"Safe",r:"Risky",ex:["CD at an FDIC bank","Big-company stock","Meme stock"]},
+ {id:5,l:"Boring",r:"Exciting",ex:["CD","Index fund","Brand-new IPO"]},
+ {id:6,l:"Bad emergency fund",r:"Good emergency fund",ex:["Penny stock","1-year CD","High-yield savings"]},
+ {id:7,l:"Short-term savings",r:"Long-term savings",ex:["Prom money","Car fund","Retirement"]},
+ {id:8,l:"Low minimum balance",r:"High minimum balance",ex:["Online high-yield savings","CD","Money market account"]},
+ {id:9,l:"Low APY",r:"High APY",ex:["Regular savings","Money market account","High-yield savings"]},
+ {id:10,l:"Stable price",r:"Wild price swings",ex:["Utility company stock","Tech stock","GameStop in 2021"]},
+ {id:11,l:"Diversified",r:"All eggs in one basket",ex:["Index fund","Three tech stocks","One meme stock"]},
+ {id:12,l:"Smart money move",r:"Bad money move",ex:["Starting an emergency fund","Buying one blue-chip share","Investing your rent money"]},
+ {id:13,l:"Cheap share",r:"Expensive share",ex:["$0.50 stock","$40 stock","$900 stock"]},
+ {id:14,l:"Small company",r:"Huge company",ex:["Penny stock company","Regional chain","Blue-chip giant"]},
+ {id:15,l:"Tiny unknown company",r:"Famous company",ex:["Penny stock","Growing mid-size company","Blue-chip stock"]},
+ {id:16,l:"Fear",r:"Greed",ex:["Panic selling","Normal trading day","Buying the hype"]},
+ {id:17,l:"Patient investor",r:"FOMO investor",ex:["Holding for 20 years","Checking the app daily","Buying because everyone else is"]},
+ {id:18,l:"Bad news for a stock",r:"Good news for a stock",ex:["Product recall","New CEO","Record profits"]},
+ {id:19,l:"Few buyers",r:"Tons of buyers",ex:["Unknown stock","Popular brand","GameStop, January 2021"]},
+ {id:20,l:"Small gain",r:"Huge gain",ex:["Sold for $1 more","Sold for double","Sold for 10×"]},
+ {id:21,l:"Small loss",r:"Huge loss",ex:["Down $1 a share","Down by half","Lost almost everything"]},
+ {id:22,l:"Easy to open",r:"Hard to open",ex:["$0 online savings","$1,000 CD","$25,000 money market"]},
+ {id:23,l:"No fees",r:"Lots of fees",ex:["Online high-yield savings","Fee waived with a minimum","Monthly fee on a tiny balance"]},
+ {id:24,l:"Flexible",r:"Restrictive",ex:["Regular savings","Money market withdrawal limits","Long-term CD"]},
+ {id:25,l:"Guaranteed",r:"Gamble",ex:["CD interest","Dividend stock","Penny stock"]},
+ {id:26,l:"Predictable",r:"Unpredictable",ex:["Fixed CD rate","High-yield savings rate","Stock price"]},
+ {id:27,l:"Totally savings account",r:"Totally stock market",ex:["FDIC insurance","Earning money on money","Price changes every second"]},
+ {id:28,l:"Pure research",r:"Pure hype",ex:["Reading company reports","A friend's tip","Rocket emojis online"]},
+ {id:29,l:"Underrated",r:"Overrated",ex:["High-yield savings","Money market account","Penny stocks"]},
+ {id:30,l:"Beginner-friendly",r:"Experts only",ex:["High-yield savings","Index fund","Penny stocks"]},
+ {id:31,l:"Calm market",r:"Chaotic market",ex:["Normal week","Surprise news","Market panic"]},
+ {id:32,l:"No dividend",r:"Big dividend",ex:["Young startup","Small yearly dividend","Blue-chip dividend payer"]},
+ {id:33,l:"Spend it now",r:"Save it for later",ex:["Concert tickets","Regular savings","CD for college"]},
+ {id:34,l:"Quick money",r:"Slow money",ex:["Day trading","Blue-chip stock","CD"]},
+ {id:35,l:"Sell signal",r:"Buy signal",ex:["Company fraud","Normal earnings","Record profits"]},
+ {id:36,l:"On paper",r:"Cashed out",ex:["Still own the stock","Sold half","Sold every share"]},
+ {id:37,l:"Low stress",r:"High stress",ex:["Money in savings","A few stocks","Savings in a meme stock"]},
+ {id:38,l:"Mostly luck",r:"Mostly skill",ex:["Picking a penny stock","Timing a sale","Diversifying for years"]},
+ {id:39,l:"Built to last",r:"Here today, gone tomorrow",ex:["Blue-chip giant","New startup","Hyped penny stock"]},
+ {id:40,l:"Unknown stock",r:"Meme stock",ex:["Quiet small company","Popular brand","GameStop, 2021"]},
+ {id:41,l:"Wise for a teen",r:"Unwise for a teen",ex:["High-yield savings","Fractional shares","Borrowing to buy stock"]},
+ {id:42,l:"Easy to understand",r:"Confusing",ex:["Regular savings","CD","Preferred stock"]},
+ {id:43,l:"Grows slowly",r:"Grows fast",ex:["Regular savings","High-yield savings","Stocks"]},
+ {id:44,l:"Needs to stay safe",r:"Can take risks",ex:["Rent money","College fund in 5 years","Retirement at 18"]},
+ {id:45,l:"Bad for a short-term goal",r:"Good for a short-term goal",ex:["Penny stock","5-year CD","High-yield savings"]},
+ {id:46,l:"Old-school",r:"Trendy",ex:["Local bank savings","Online high-yield savings","Trading app"]},
+ {id:47,l:"Responsible",r:"Reckless",ex:["Emergency fund first","Investing spare cash","Investing your rent"]},
+ {id:48,l:"Weak company",r:"Strong company",ex:["Losing money, closing stores","Breaking even","Record profits"]},
+ {id:49,l:"Low effort",r:"High effort",ex:["Auto-transfer to savings","Picking your own stocks","Day trading"]},
+ {id:50,l:"Bad first stock",r:"Great first stock",ex:["Penny stock","Popular tech stock","Blue-chip stock"]},
+ {id:51,l:"Small emergency",r:"Big emergency",ex:["Cracked phone screen","Car repair","Losing your job"]},
+ {id:52,l:"Not worth the risk",r:"Worth the risk",ex:["Emergency fund in stocks","Some spare cash in stocks","Retirement in stocks"]}
 ];
 
 /* Challenge question bank.
@@ -1208,7 +1206,7 @@ function mkBtn(label, cls, fn) { const b = document.createElement('button'); b.c
 /* ---------- spectrum round screen ---------- */
 function renderGame() {
   const c = G.cur, card = specById(c.card);
-  $('#endLText').textContent = card.l; $('#endRText').textContent = card.r; $('#cardCtx').textContent = card.ctx;
+  $('#endLText').textContent = card.l; $('#endRText').textContent = card.r; $('#cardCtx').textContent = card.ctx || '';
   mainDial.setAccent(teamColor(G.phase === 'predict' ? other(c.team) : c.team));
   // The target exists in the DOM ONLY during the private clue phase and the reveal.
   mainDial.showNeedle(G.phase !== 'clue');
@@ -1234,15 +1232,15 @@ function renderSide() {
     h = `<div class="card side-scroll">
       ${whoBlock(c.team, 'Clue giver · ' + c.giver)}
       <div class="big-label">Your clue</div>
-      <textarea id="clueInput" class="clue-input" maxlength="160" placeholder="${c.verbal ? 'Optional: a few words to remember your spoken clue' : 'A real financial example, e.g. “Putting your whole paycheck into one meme stock”'}">${esc(c.clue)}</textarea>
+      <textarea id="clueInput" class="clue-input" maxlength="160" placeholder="${c.verbal ? 'Optional: a few words to remember your spoken clue' : 'A money example, like “5-year CD” or “meme stock”'}">${esc(c.clue)}</textarea>
       <div class="toggle-row" style="padding:0"><span>Say it out loud instead</span><button class="switch" id="swVerbal" role="switch" aria-checked="${c.verbal}" aria-label="Give the clue out loud"></button></div>
       <div class="warn-box hidden" id="clueWarn"></div>
       <div class="rules"><b>Give a real money example</b> that fits where the target sits. <b>No</b> numbers or percentages about the dial, no left/right/middle, no pointing.</div>
       <details class="help"><summary>Need ideas?</summary><div class="ex-list">
         <div class="ex"><i>NEAR “${esc(card.l.toUpperCase())}”</i>${esc(card.ex[0])}</div>
-        <div class="ex"><i>SOMEWHERE IN BETWEEN</i>${esc(card.ex[1])}</div>
+        <div class="ex"><i>IN BETWEEN</i>${esc(card.ex[1])}</div>
         <div class="ex"><i>NEAR “${esc(card.r.toUpperCase())}”</i>${esc(card.ex[2])}</div>
-        <div class="ex-note">These sample ideas are the same every time this card appears — they don’t know where your target is. Make up your own!</div>
+        <div class="ex-note">Sample ideas only — they don’t know where your target is. Make up your own!</div>
       </div></details>
     </div>
     <button class="btn big block" id="btnSubmitClue">Submit Clue &amp; Hide Target</button>
@@ -1545,7 +1543,7 @@ const TUT = [
    extra: () => `<div class="tut-mini"><div><b>GOOD CLUE</b>“Keeping your emergency fund in a 5-year CD.”</div><div><b>NOT ALLOWED</b>“About 70% of the way.” · “Slightly left of middle.”</div><div><b>PASS THE DEVICE</b>Follow the on-screen prompts — the target hides itself.</div></div>`}
 ];
 let tutStep = 0, tutDial = null, tutLocked = false;
-function tutDialHTML(lockBtn) { return `<div class="tut-dial"><svg id="tutSvg"></svg><div class="ends" style="max-width:640px"><div class="end l"><span class="arr">◀</span>Low investment risk</div><div></div><div class="end r">High investment risk<span class="arr">▶</span></div></div></div>${lockBtn ? '<div class="tut-score" id="tutScore">Drag the needle, then lock it in.</div><div style="text-align:center"><button class="btn cyan sm" id="tutLock">Lock</button></div>' : ''}`; }
+function tutDialHTML(lockBtn) { return `<div class="tut-dial"><svg id="tutSvg"></svg><div class="ends" style="max-width:640px"><div class="end l"><span class="arr">◀</span>Low risk</div><div></div><div class="end r">High risk<span class="arr">▶</span></div></div></div>${lockBtn ? '<div class="tut-score" id="tutScore">Drag the needle, then lock it in.</div><div style="text-align:center"><button class="btn cyan sm" id="tutLock">Lock</button></div>' : ''}`; }
 function openTutorial() { tutStep = 0; $('#tutorial').classList.add('show'); renderTut(); }
 function closeTutorial() { $('#tutorial').classList.remove('show'); }
 function renderTut() {
@@ -1590,7 +1588,7 @@ function renderBank() {
     }
   }
   h += `<h2 id="bk-spec">Spectrum cards</h2><p class="intro" style="margin-bottom:10px">Spectrums are subjective discussion prompts — the random target is never an “official” answer. Sample ideas are shown to clue givers under “Need ideas?”.</p>`;
-  for (const s of SPECTRUMS) h += `<div class="bq"><div class="qh"><em>CARD ${s.id}</em>${esc(s.l)} ↔ ${esc(s.r)}</div><div class="exp"><i>${esc(s.ctx)}</i></div><div class="exp">Near left: ${esc(s.ex[0])} · Between: ${esc(s.ex[1])} · Near right: ${esc(s.ex[2])}</div></div>`;
+  for (const s of SPECTRUMS) h += `<div class="bq"><div class="qh"><em>CARD ${s.id}</em>${esc(s.l)} ↔ ${esc(s.r)}</div><div class="exp">Near left: ${esc(s.ex[0])} · Between: ${esc(s.ex[1])} · Near right: ${esc(s.ex[2])}</div></div>`;
   $('#bankDoc').innerHTML = h;
 }
 
