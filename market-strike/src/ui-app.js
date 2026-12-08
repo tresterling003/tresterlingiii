@@ -1266,8 +1266,9 @@ const App = (() => {
     sound() { Sound.toggle(); render(); },
     fullscreen() {
       try {
-        if (document.fullscreenElement) document.exitFullscreen();
-        else (document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen).call(document.documentElement);
+        const p = document.fullscreenElement ? document.exitFullscreen()
+          : (document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen).call(document.documentElement);
+        if (p && p.catch) p.catch(() => toast('Fullscreen unavailable'));
       } catch (e) { toast('Fullscreen unavailable'); }
     },
     setMode(el) { draft.mode = +el.dataset.v; render(); },
