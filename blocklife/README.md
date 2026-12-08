@@ -4,6 +4,20 @@ A 3D town builder for the browser: Minecraft-style voxel building plus a Sims-st
 furnish homes and workplaces, and grow it from a Hamlet to a Metropolis while keeping residents happy and the books balanced.
 Built with Vite + TypeScript + three.js. Smooth play on phones and desktop is the #1 priority.
 
+## Play it
+
+**https://blocklife-gold.vercel.app**: open it on a phone or computer.
+
+- **Add it to your home screen** to get an app icon and full screen with no browser bars.
+  - **iPhone/iPad:** open the link in Safari, tap Share, then *Add to Home Screen*.
+  - **Android:** open the link in Chrome, tap ⋮, then *Add to Home screen* (or *Install app*).
+  - **Computer:** in Chrome or Edge, click the install icon in the address bar.
+- **Updates:** each time a new version is published, the app picks it up the next time you open it. If you're already playing, a *New version ready* banner offers a restart. Settings shows which version you're on.
+- **Offline:** once opened, the game starts without a connection too.
+- **One file:** `npm run build` also writes `dist/blocklife.html`, the whole game in a single file that opens straight from a download, no server needed. It has no offline install or auto-updates.
+
+Hosting: Vercel project `blocklife` (root directory `blocklife/`, settings in `vercel.json`). It builds from GitHub: publishing an update means pushing, then creating a production deployment of that commit (Vercel dashboard → blocklife → Deployments, or the Vercel API).
+
 ## Run it
 
 ```bash
@@ -113,7 +127,7 @@ src/
   ui/       HUD, catalog sheet, material picker, 3D thumbnails, Town panel, morning report, overlays, icons, styles
   save/     settings (phase 4: IndexedDB worlds, autosave, export/import)
 tests/      vitest unit tests
-scripts/    smoke.mjs (Playwright)
+scripts/    smoke.mjs (Playwright), icons.mjs (app icons), single.mjs (one-file build)
 ```
 
 ## Licenses
