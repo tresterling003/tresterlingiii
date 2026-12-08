@@ -1,6 +1,6 @@
 # Lobby TV setup guide (for the owner)
 
-This guide gets Lobby TV running from start to finish. It takes about **45 minutes**, plus about 10 minutes for each TV.
+This guide gets Lobby TV running from start to finish. Steps 1 and 2 are already done; the rest takes about **15 minutes**, plus about 10 minutes for each TV.
 You do it once. After that, the front desk uses the website (see [SECRETARY_GUIDE.md](SECRETARY_GUIDE.md)).
 
 **What you end up with**
@@ -8,10 +8,8 @@ You do it once. After that, the front desk uses the website (see [SECRETARY_GUID
 | Piece | Where | What it does |
 |---|---|---|
 | Website | **https://lobby-tv-sigma.vercel.app** (already live on your Vercel account, project `lobby-tv`) | The front desk signs in here, on a phone or a computer, to change what the TVs show. Each TV's page is at `/tv/<6-digit code>`. |
-| Database and file storage | Supabase (free). **You create this in steps 1 to 4.** | Keeps the photos, videos, schedule and settings. |
+| Database and file storage | Supabase (free), connected to the Vercel project through the Vercel Marketplace (steps 1 and 2). | Keeps the photos, videos, schedule and settings. |
 | Lobby TV app | On each Fire TV stick. The file is at **https://lobby-tv-sigma.vercel.app/lobbytv.apk** | Opens the TV page full screen, starts by itself and never shows ads. |
-
-Until steps 1 to 4 are done, the website shows a page that says it isn't connected yet. That is expected.
 
 ---
 
@@ -30,51 +28,61 @@ Until steps 1 to 4 are done, the website shows a page that says it isn't connect
 
 ---
 
-## 1. Create the Supabase project (5 minutes)
+## 1. Connect Supabase to Vercel (done)
 
-1. Go to **https://supabase.com** → **Start your project**, and sign up (free; "Continue with GitHub" is fine).
-2. Click **New project**:
-   - **Name:** `lobby-tv`
-   - **Database password:** click **Generate a password**, and save it in your password manager. (Lobby TV doesn't need it, but Supabase does if you ever need help.)
-   - **Region:** the one closest to the facility (for example *East US*).
-   - **Plan:** Free.
-3. Click **Create new project** and wait about 2 minutes until the dashboard appears.
+This is already done for `lobby-tv`. To do it again (for a new project, say):
 
-## 2. Create the database (2 minutes)
+1. Go to **https://vercel.com** → project **lobby-tv** → **Storage** → **Create Database**, or **Marketplace** → **Supabase**.
+2. Pick the **Free** plan and the region closest to the facility, accept Supabase's terms and click **Create**.
+3. Connect it to the project **lobby-tv** for **Production** and **Preview**.
 
-1. In the left menu, open **SQL Editor** → **New query** (or the **+** button).
-2. Open the file [`supabase/migrations/20261204000000_lobby_tv.sql`](supabase/migrations/20261204000000_lobby_tv.sql) on GitHub. Click **Raw**, select everything (Ctrl/Cmd + A), copy it, and paste it into the editor.
-3. Click **Run**. If Supabase warns that the query "has destructive operations", click **Run this query**. (Those lines only remove old copies of the security rules so they can be recreated.)
-4. You should see **Success. No rows returned**.
+Vercel then gives the website its Supabase address and keys by itself (variables named `SUPABASE_…`, `NEXT_PUBLIC_SUPABASE_…` and `POSTGRES_…`). You never copy a key by hand.
 
-This creates every table and security rule, a public storage bucket called `media`, a starter slideshow and sports-style calendar categories. It is safe to run again.
+**To open the Supabase dashboard:** Vercel → **lobby-tv** → **Storage** → the Supabase database → **Open in Supabase**.
 
-## 3. Add the two people who can make changes (5 minutes)
+## 2. The database sets itself up (done)
 
-Lobby TV only lets people make changes if their email is on its allow-list. Do both parts below for each person.
+Each time the website is published (a production deployment), it first checks the database:
+- It creates or updates every table and security rule, a public storage bucket called `media`, a starter slideshow and sports-style calendar categories. Anything already up to date is skipped.
+- If this step fails, the deployment fails and the live site stays as it was. The deployment's build log shows lines starting with `[lobby-tv db]`.
 
-**a) Put their emails on the allow-list.** In **SQL Editor** → **New query**, paste this, change the two emails, and click **Run**:
+**The first login was made the same way.** These variables were added once under Vercel → **lobby-tv** → **Settings** → **Environment Variables** (Production only):
+
+| Key | What it did |
+|---|---|
+| `LOBBY_SETUP_ADMIN_EMAIL` | Put this email on the allow-list of people who can make changes. |
+| `LOBBY_SETUP_PASSWORD` | Created that email's login with this starting password. Change it under **My Account** on the website. |
+| `LOBBY_SETUP_TIMEZONE` | Set the TVs' time zone (`America/Chicago`). You can change it later on the website. |
+
+This runs **once per email**. Later deployments don't touch the login, the password or the time zone. You can delete these three variables now; nothing else uses them.
+
+## 3. Add the second person who can make changes (5 minutes)
+
+Lobby TV only lets people make changes if their email is on its allow-list. Open the Supabase dashboard (see step 1) and do both parts below for each person.
+
+**a) Put their email on the allow-list.** In **SQL Editor** → **New query**, paste this, change the email, and click **Run**:
 
 ```sql
 insert into public.admin_emails (email) values
-  ('frontdesk@yourfacility.com'),
-  ('owner@yourfacility.com')
+  ('frontdesk@yourfacility.com')
 on conflict do nothing;
 ```
 
-Write the emails in **lowercase**. To remove someone later, run `delete from public.admin_emails where email = 'them@example.com';`.
+Write the email in **lowercase**. To remove someone later, run `delete from public.admin_emails where email = 'them@example.com';`.
 
-**b) Create their logins.** Go to **Authentication** → **Users** → **Add user** → **Create new user**:
+**b) Create their login.** Go to **Authentication** → **Users** → **Add user** → **Create new user**:
 - Type their email and a starting password (8 characters or more).
 - Tick **Auto Confirm User**.
 - Click **Create user**.
 
 They can change the password later under **My Account** on the website.
 
-**c) Turn off public sign-ups.** Go to **Authentication** → **Sign In / Providers**, switch **Allow new users to sign up** off, and click **Save**.
+## 4. Tidy up Supabase's sign-in settings (3 minutes)
+
+**a) Turn off public sign-ups.** Go to **Authentication** → **Sign In / Providers**, switch **Allow new users to sign up** off, and click **Save**.
 (Even with it on, a stranger who signed up could change nothing, because they aren't on the allow-list. Turning it off just keeps things tidy.)
 
-**d) Point password emails at your website.** Go to **Authentication** → **URL Configuration**:
+**b) Point password emails at your website.** Go to **Authentication** → **URL Configuration**:
 - **Site URL:** `https://lobby-tv-sigma.vercel.app`
 - **Redirect URLs** → **Add URL:** `https://lobby-tv-sigma.vercel.app/**`
 
@@ -85,23 +93,7 @@ They can change the password later under **My Account** on the website.
 > where email = 'frontdesk@yourfacility.com';
 > ```
 
-## 4. Connect the website to the database (5 minutes)
-
-1. In Supabase, open **Project Settings** (the gear icon) → **API Keys**. Copy the **Publishable key**, which starts with `sb_publishable_`.
-   (If you only see "anon" and "service_role" keys, copy the **anon** key instead. It works the same way.)
-2. Still in Project Settings, open **Data API** and copy the **Project URL**, which looks like `https://abcdefghijkl.supabase.co`.
-   (The green **Connect** button at the top of the dashboard shows both values too.)
-3. Go to **https://vercel.com** → project **lobby-tv** → **Settings** → **Environment Variables**. Add these two, ticking all environments (Production, Preview, Development) for each:
-
-   | Key | Value |
-   |---|---|
-   | `VITE_SUPABASE_URL` | the Project URL |
-   | `VITE_SUPABASE_PUBLISHABLE_KEY` | the Publishable key |
-
-4. Go to **Deployments**, open the **⋯** menu on the top deployment and click **Redeploy**. The website reads these values only while it is being built, so this step is required.
-5. After about a minute, open **https://lobby-tv-sigma.vercel.app** and sign in with one of the logins from step 3.
-
-> The publishable key is meant to be public, since every visitor's browser uses it. The database's security rules protect your data. **Never** put the *secret* key (`sb_secret_…` or `service_role`) into Vercel or into the website.
+> **About the keys.** Only the Supabase address and the *publishable* key are built into the website. They are meant to be public, since every visitor's browser uses them, and the database's security rules protect your data. Vercel also holds the *secret* key, but only the publishing step uses it (to create the first login). It never reaches the website or a browser.
 
 ## 5. First look (5 minutes)
 
@@ -176,7 +168,7 @@ Hold **OK** on the remote for 2 seconds to open the Lobby TV menu, and look at *
 - Until then, other changes to `main` also trigger a `lobby-tv` build that fails, because the folder isn't on `main` yet. A failed build doesn't change the live site.
 
 **Using your own web address** (for example `tv.yourfacility.com`): in Vercel → **lobby-tv** → **Settings → Domains**, add it and follow the DNS instructions. Then:
-- Update the **Site URL** in Supabase (step 3d).
+- Update the **Site URL** in Supabase (step 4b).
 - On each TV, hold OK → **Change website** and type the new address.
 
 **Updating the Fire TV app:** this is rarely needed, since almost everything lives in the website. If a new `lobbytv.apk` is published, open Downloader on each stick and install it the same way, over the old one. The TV keeps its code.
@@ -189,7 +181,7 @@ Hold **OK** on the remote for 2 seconds to open the Lobby TV menu, and look at *
 
 | What you see | What to do |
 |---|---|
-| Website says it **isn't connected yet** | Step 4 isn't finished. Check both environment variables in Vercel, then **Redeploy**. |
+| Website says it **isn't connected yet** | Supabase isn't connected to the Vercel project (step 1). Connect it, then **Redeploy** the top deployment under **Deployments**. |
 | Signed in, but it says **"Almost there"** | That email isn't on the allow-list. Do step 3a (lowercase email). Then sign out and in again. |
 | TV says **"Almost ready! No TV in Lobby TV has this code"** | The code was mistyped, or that TV was deleted on the website. Hold OK → **Change TV code**. |
 | TV says **"Waiting for the internet"** | The stick is offline. Check the Wi-Fi under **Settings → Network**. The TV starts by itself when it reconnects. |
@@ -222,6 +214,10 @@ Hold **OK** on the remote for 2 seconds to open the Lobby TV menu, and look at *
 - TVs listen for that over Realtime, and also ping every 60 s as a fallback.
 - TVs keep the last content in `localStorage`, and media in the Cache Storage.
 - The service worker `/tv/sw.js` caches the page itself, so the TV starts with no internet.
+
+**Publishing on Vercel.**
+- The website reads the Supabase address and publishable key from `VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY`, or else from the `NEXT_PUBLIC_SUPABASE_*` variables the Marketplace connection adds (`envPrefix` in `vite.config.ts`). Never widen that prefix to `SUPABASE_`: the secret key would end up in the browser.
+- `npm run build` first runs `scripts/vercel-db-setup.mjs`. On Vercel production builds only, it applies new or changed files from `supabase/migrations/` (tracked in `lobby_private.migrations`, one transaction each) and does the one-time `LOBBY_SETUP_*` setup. Everywhere else it does nothing.
 
 **Run it locally** (needs Node 20+ and Docker):
 

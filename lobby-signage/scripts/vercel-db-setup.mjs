@@ -6,10 +6,11 @@
 //
 // 1. Applies each file in supabase/migrations/ that is new or has changed, in one transaction per
 //    file. The files are written to be safe to run again.
-// 2. One-time setup, only while LOBBY_SETUP_ADMIN_EMAIL is set on the Vercel project:
-//    adds that email to the admin list, creates its login with LOBBY_SETUP_PASSWORD (if the login
-//    doesn't exist yet), and sets the time zone to LOBBY_SETUP_TIMEZONE. Remove the LOBBY_SETUP_*
-//    variables afterwards; nothing else depends on them.
+// 2. One-time setup, when LOBBY_SETUP_ADMIN_EMAIL is set on the Vercel project: adds that email to
+//    the admin list, creates its login with LOBBY_SETUP_PASSWORD (if the login doesn't exist yet),
+//    and sets the time zone to LOBBY_SETUP_TIMEZONE. It runs once per email: later builds skip it,
+//    so changes made on the website (time zone, password) are never undone by a deploy.
+//    The LOBBY_SETUP_* variables can be deleted afterwards; nothing else depends on them.
 //
 // Nothing secret is printed. If anything fails, the build fails and the live site stays as it was.
 import { createClient } from '@supabase/supabase-js';
@@ -91,6 +92,14 @@ async function applyMigrations(db) {
 async function firstTimeSetup(db) {
   const email = (env.LOBBY_SETUP_ADMIN_EMAIL || '').trim().toLowerCase();
   if (!email) return;
+  // Remembered next to the migrations, by a hash of the email, so this runs once per email.
+  const marker = 'first-time-setup';
+  const emailHash = createHash('sha256').update(email).digest('hex');
+  const seen = await db.query('select 1 from lobby_private.migrations where name = $1 and checksum = $2', [marker, emailHash]);
+  if (seen.rowCount) {
+    log('first-time setup already done; the LOBBY_SETUP_* variables can be deleted');
+    return;
+  }
   await db.query('insert into public.admin_emails (email) values ($1) on conflict do nothing', [email]);
   log('admin list checked');
 
@@ -106,6 +115,12 @@ async function firstTimeSetup(db) {
     if (error && !/already|exists|registered/i.test(error.message)) throw new Error(`creating the login: ${error.message}`);
     log(error ? 'login already exists (password unchanged)' : 'login created');
   }
+
+  await db.query(
+    `insert into lobby_private.migrations (name, checksum) values ($1, $2)
+     on conflict (name) do update set checksum = excluded.checksum, applied_at = now()`,
+    [marker, emailHash],
+  );
 }
 
 const db = await connect();
