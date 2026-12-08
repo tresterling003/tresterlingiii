@@ -1,0 +1,1702 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>On the Money</title>
+<meta name="description" content="On the Money — a dial-based financial literacy party game for savings accounts and the stock market.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23070d24'/%3E%3Cpath d='M8 46a24 24 0 0 1 48 0z' fill='%23cfeff7'/%3E%3Cpath d='M32 46 40 22 50 30z' fill='%2319d3f0'/%3E%3Cline x1='32' y1='46' x2='22' y2='24' stroke='%23070d24' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg0:#050a1c; --bg1:#0a1433; --bg2:#101d47; --panel:rgba(17,30,74,.72); --panel2:rgba(24,42,100,.6);
+  --line:rgba(110,180,255,.18); --line2:rgba(110,200,255,.35);
+  --cyan:#5ef0ff; --cyan2:#19d3f0; --blue:#2f7bff; --blue2:#1d5bff; --ink:#eaf6ff; --mute:#9db3dd; --dim:#6b80b0;
+  --face:#cfeff7; --face2:#b9e6f2; --z2:#ffe39a; --z3:#ff8a5c; --z4:#19d3f0;
+  --good:#4ff0a6; --bad:#ff5d73;
+  --teamA:#ff5d8f; --teamB:#ffc94a;
+  --r:22px; --font:"Nunito","Quicksand","Varela Round",ui-rounded,"SF Pro Rounded","Segoe UI Variable Display","Segoe UI","Roboto",system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+body{font-family:var(--font);color:var(--ink);background:radial-gradient(1200px 700px at 50% 110%,#16307a 0%,transparent 60%),radial-gradient(900px 600px at 15% -10%,#0f2266 0%,transparent 60%),linear-gradient(180deg,var(--bg1),var(--bg0));-webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+input,textarea{user-select:text;-webkit-user-select:text}
+#bg{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+#app{position:relative;z-index:1;height:100%;display:flex;flex-direction:column;overflow:hidden}
+button{font-family:inherit;color:inherit;border:0;background:none;cursor:pointer}
+button:disabled{cursor:not-allowed;opacity:.45}
+:focus-visible{outline:3px solid var(--cyan);outline-offset:3px;border-radius:12px}
+.hidden{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+/* ---------- Buttons ---------- */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:.5em;min-height:56px;padding:0 30px;border-radius:999px;font-weight:900;font-size:1.12rem;letter-spacing:.04em;text-transform:uppercase;color:#fff;background:linear-gradient(180deg,#4a92ff,var(--blue2));box-shadow:0 6px 0 #0d3aa8,0 12px 28px rgba(40,110,255,.45),inset 0 2px 0 rgba(255,255,255,.35);transition:transform .12s,box-shadow .12s,filter .2s}
+.btn:hover:not(:disabled){filter:brightness(1.1)}
+.btn:active:not(:disabled){transform:translateY(4px);box-shadow:0 2px 0 #0d3aa8,0 6px 14px rgba(40,110,255,.4),inset 0 2px 0 rgba(255,255,255,.35)}
+.btn.big{min-height:66px;font-size:1.3rem;padding:0 40px}
+.btn.cyan{background:linear-gradient(180deg,#7ff6ff,#16c6e6);color:#03203a;box-shadow:0 6px 0 #0b7f99,0 12px 28px rgba(25,211,240,.4),inset 0 2px 0 rgba(255,255,255,.6)}
+.btn.cyan:active:not(:disabled){box-shadow:0 2px 0 #0b7f99,inset 0 2px 0 rgba(255,255,255,.6)}
+.btn.ghost{background:rgba(80,140,255,.1);box-shadow:inset 0 0 0 2px var(--line2);color:var(--ink)}
+.btn.ghost:active:not(:disabled){transform:translateY(2px);box-shadow:inset 0 0 0 2px var(--cyan)}
+.btn.danger{background:linear-gradient(180deg,#ff7a8c,#e2344f);box-shadow:0 6px 0 #9b1830,0 12px 24px rgba(255,80,100,.35),inset 0 2px 0 rgba(255,255,255,.35)}
+.btn.sm{min-height:42px;font-size:.92rem;padding:0 18px}
+.btn.block{width:100%}
+.icon-btn{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;background:rgba(80,140,255,.1);box-shadow:inset 0 0 0 1.5px var(--line2);transition:background .2s}
+.icon-btn:hover{background:rgba(80,160,255,.22)}
+.icon-btn svg{width:22px;height:22px;fill:none;stroke:var(--ink);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.icon-btn.off svg{stroke:var(--dim)}
+
+/* ---------- Screens ---------- */
+.screen{position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden;opacity:0;visibility:hidden;transform:translateY(16px) scale(.985);transition:opacity .45s ease,transform .45s cubic-bezier(.2,.8,.2,1),visibility 0s .45s}
+.screen.active{opacity:1;visibility:visible;transform:none;transition:opacity .45s ease,transform .45s cubic-bezier(.2,.8,.2,1),visibility 0s}
+.scroll{overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:#2c4a99 transparent}
+
+/* ---------- Logo ---------- */
+.logo{display:flex;align-items:center;gap:14px;font-weight:1000;letter-spacing:.08em}
+.logo-mark{width:48px;height:30px;flex:none}
+.logo-word{font-size:1.2rem;line-height:1;background:linear-gradient(90deg,#fff,var(--cyan));-webkit-background-clip:text;background-clip:text;color:transparent}
+
+/* ---------- Home ---------- */
+#scr-home{align-items:center;justify-content:center;text-align:center;padding:24px}
+#heroDial{width:min(560px,80vw);height:min(36vh,300px);max-width:100%;flex:none;filter:drop-shadow(0 20px 50px rgba(25,211,240,.25));margin-bottom:8px;cursor:default}
+.hero-title{font-size:clamp(3rem,8.5vw,6.2rem);font-weight:1000;letter-spacing:.04em;line-height:.95;background:linear-gradient(180deg,#ffffff 30%,#8eeeff);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:0 0 40px rgba(94,240,255,.25)}
+.hero-sub{margin-top:10px;color:var(--mute);font-size:1.15rem;font-weight:700;letter-spacing:.02em}
+.home-actions{display:flex;flex-wrap:wrap;gap:16px;justify-content:center;margin-top:30px}
+.home-links{display:flex;gap:10px;justify-content:center;margin-top:22px;flex-wrap:wrap}
+.chip-link{padding:10px 18px;border-radius:999px;font-weight:800;color:var(--mute);background:rgba(80,140,255,.08);box-shadow:inset 0 0 0 1.5px var(--line);font-size:.95rem}
+.chip-link:hover{color:#fff;box-shadow:inset 0 0 0 1.5px var(--line2)}
+.resume-note{margin-top:14px;color:var(--cyan);font-weight:800;font-size:.95rem;min-height:1.2em}
+
+/* ---------- Setup ---------- */
+#scr-setup{padding:18px 26px}
+.setup-head{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:14px}
+.setup-head h2{font-size:1.6rem;font-weight:1000;letter-spacing:.06em}
+.setup-body{flex:1;min-height:0;display:grid;grid-template-columns:1.25fr 1fr;gap:18px}
+.card{background:var(--panel);border-radius:var(--r);box-shadow:inset 0 0 0 1.5px var(--line),0 20px 40px rgba(0,0,0,.25);padding:18px;backdrop-filter:blur(6px)}
+.card h3{font-size:.85rem;letter-spacing:.16em;color:var(--cyan);font-weight:900;text-transform:uppercase;margin-bottom:10px}
+.mode-toggle{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+.mode-opt{padding:14px;border-radius:18px;text-align:left;background:rgba(80,140,255,.07);box-shadow:inset 0 0 0 2px var(--line);transition:all .2s}
+.mode-opt b{display:block;font-size:1.15rem;font-weight:900}
+.mode-opt span{font-size:.9rem;color:var(--mute);font-weight:700}
+.mode-opt[aria-pressed=true]{background:linear-gradient(180deg,rgba(47,123,255,.35),rgba(47,123,255,.15));box-shadow:inset 0 0 0 2.5px var(--cyan),0 0 24px rgba(94,240,255,.18)}
+.teams{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.team-box{border-radius:18px;padding:12px;background:rgba(5,12,35,.45);box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--tc) 55%,transparent)}
+.team-name{width:100%;font:inherit;font-weight:900;font-size:1.1rem;color:var(--tc);background:transparent;border:0;border-bottom:2px solid color-mix(in srgb,var(--tc) 40%,transparent);padding:4px 2px 6px;margin-bottom:8px;outline:none}
+.team-name:focus{border-bottom-color:var(--tc)}
+.players{display:flex;flex-direction:column;gap:6px}
+.player-row{display:flex;gap:6px;align-items:center}
+.player-row input{flex:1;min-width:0;font:inherit;font-weight:700;font-size:.98rem;color:var(--ink);background:rgba(80,140,255,.08);border:0;border-radius:12px;padding:9px 12px;box-shadow:inset 0 0 0 1.5px var(--line);outline:none}
+.player-row input:focus{box-shadow:inset 0 0 0 2px var(--cyan)}
+.x-btn{width:34px;height:34px;border-radius:10px;color:var(--mute);font-size:1.2rem;font-weight:900;background:rgba(255,255,255,.05)}
+.x-btn:hover{color:var(--bad)}
+.add-btn{margin-top:4px;padding:8px;border-radius:12px;font-weight:800;font-size:.9rem;color:var(--mute);box-shadow:inset 0 0 0 1.5px dashed var(--line);border:1.5px dashed var(--line2)}
+.add-btn:hover{color:#fff}
+.count-note{font-size:.85rem;color:var(--mute);font-weight:700;margin-top:10px}
+.count-note.err{color:var(--bad)}
+.settings-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}
+.field{display:flex;flex-direction:column;gap:5px}
+.field label{font-size:.82rem;font-weight:800;color:var(--mute);letter-spacing:.04em}
+.stepper{display:flex;align-items:center;border-radius:14px;background:rgba(80,140,255,.08);box-shadow:inset 0 0 0 1.5px var(--line);overflow:hidden}
+.stepper button{width:40px;height:42px;font-size:1.3rem;font-weight:900;color:var(--cyan)}
+.stepper button:hover{background:rgba(94,240,255,.12)}
+.stepper output{flex:1;text-align:center;font-weight:900;font-size:1.05rem}
+.toggle-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0}
+.toggle-row span{font-weight:800;font-size:.95rem}
+.switch{width:54px;height:30px;border-radius:999px;background:#22335f;position:relative;flex:none;transition:background .2s}
+.switch::after{content:"";position:absolute;top:4px;left:4px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .2s}
+.switch[aria-checked=true]{background:var(--cyan2)}
+.switch[aria-checked=true]::after{transform:translateX(24px)}
+.estimate{margin-top:12px;padding:12px 14px;border-radius:14px;background:rgba(94,240,255,.08);font-weight:800;color:var(--cyan);font-size:.95rem}
+.setup-foot{display:flex;justify-content:flex-end;gap:12px;margin-top:14px}
+
+/* ---------- Game top bar ---------- */
+#topbar{position:relative;z-index:5;display:flex;align-items:center;gap:12px;padding:10px 16px;height:66px;flex:none}
+#topbar .logo-word{font-size:1rem}
+.round-chip{padding:8px 14px;border-radius:999px;font-weight:900;font-size:.85rem;letter-spacing:.12em;color:var(--mute);background:rgba(80,140,255,.08);box-shadow:inset 0 0 0 1.5px var(--line);white-space:nowrap}
+.scores{display:flex;gap:8px;margin-left:auto;margin-right:auto}
+.score-chip{display:flex;align-items:center;gap:10px;padding:6px 8px 6px 14px;border-radius:999px;background:rgba(5,12,35,.55);box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--tc) 55%,transparent);font-weight:900;transition:box-shadow .3s,transform .3s}
+.score-chip.turn{box-shadow:inset 0 0 0 2.5px var(--tc),0 0 22px color-mix(in srgb,var(--tc) 45%,transparent);transform:scale(1.04)}
+.score-chip .nm{color:var(--tc);max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.95rem}
+.score-chip .pts{min-width:44px;height:34px;padding:0 8px;border-radius:999px;display:grid;place-items:center;background:var(--tc);color:#120b1c;font-size:1.15rem}
+.score-chip .goal{font-size:.75rem;color:var(--mute);font-weight:800}
+.score-chip.bump .pts{animation:bump .6s}
+@keyframes bump{30%{transform:scale(1.35)}}
+.timer{position:relative;width:52px;height:52px;flex:none}
+.timer svg{width:100%;height:100%;transform:rotate(-90deg)}
+.timer .tr-bg{fill:none;stroke:rgba(255,255,255,.1);stroke-width:5}
+.timer .tr-fg{fill:none;stroke:var(--cyan);stroke-width:5;stroke-linecap:round;transition:stroke-dashoffset .25s linear,stroke .3s}
+.timer.warn .tr-fg{stroke:var(--z3)}
+.timer.crit .tr-fg{stroke:var(--bad)}
+.timer.crit{animation:pulse 1s infinite}
+.timer .tnum{position:absolute;inset:0;display:grid;place-items:center;font-weight:1000;font-size:1.05rem}
+.timer.off{opacity:.35}
+@keyframes pulse{50%{transform:scale(1.08)}}
+.tools{display:flex;gap:8px}
+
+/* ---------- Stage ---------- */
+#scr-game{top:66px}
+#scr-challenge{top:66px}
+.stage{flex:1;min-height:0;display:grid;grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr) 380px;gap:18px;padding:4px 18px 18px}
+.dial-area{min-width:0;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative}
+.phase-tag{font-size:.82rem;font-weight:900;letter-spacing:.2em;text-transform:uppercase;color:var(--cyan);margin-bottom:4px;text-align:center;min-height:1.2em}
+.dial-wrap{position:relative;width:100%;flex:1;min-height:0;display:flex;align-items:flex-end;justify-content:center}
+.dial-svg{width:100%;height:100%;max-height:100%;overflow:visible;touch-action:none;cursor:grab;display:block}
+.dial-svg.dragging{cursor:grabbing}
+.dial-svg.locked{cursor:default}
+.dial-svg:focus{outline:none}
+.dial-svg:focus-visible .rim{stroke:var(--cyan);stroke-width:6}
+.ends{width:100%;display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:stretch;margin-top:8px}
+.end{padding:12px 18px;border-radius:18px;font-weight:900;font-size:clamp(1rem,1.65vw,1.35rem);line-height:1.15;display:flex;align-items:center;gap:10px}
+.end.l{background:linear-gradient(90deg,rgba(47,123,255,.55),rgba(47,123,255,.12));box-shadow:inset 0 0 0 2px rgba(110,170,255,.45);justify-content:flex-start}
+.end.r{background:linear-gradient(270deg,rgba(25,211,240,.45),rgba(25,211,240,.1));box-shadow:inset 0 0 0 2px rgba(94,240,255,.45);justify-content:flex-end;text-align:right}
+.end .arr{font-size:1.4em;opacity:.8;flex:none}
+.ctx{align-self:center;max-width:300px;text-align:center;font-size:.86rem;font-weight:700;color:var(--mute);line-height:1.3}
+.side{min-height:0;display:flex;flex-direction:column;gap:12px}
+.side .card{display:flex;flex-direction:column;gap:12px}
+.side-scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;gap:12px;padding:2px}
+.who{display:flex;align-items:center;gap:12px}
+.who .dot{width:14px;height:14px;border-radius:50%;background:var(--tc);box-shadow:0 0 14px var(--tc);flex:none}
+.who b{font-size:1.2rem;font-weight:1000}
+.who small{display:block;color:var(--mute);font-weight:800;font-size:.85rem;letter-spacing:.06em}
+.big-label{font-size:.78rem;font-weight:900;letter-spacing:.2em;color:var(--cyan);text-transform:uppercase}
+.clue-input{width:100%;min-height:84px;resize:none;font:inherit;font-weight:800;font-size:1.1rem;color:var(--ink);background:rgba(5,12,35,.6);border:0;border-radius:16px;padding:12px 14px;box-shadow:inset 0 0 0 2px var(--line2);outline:none}
+.clue-input:focus{box-shadow:inset 0 0 0 2.5px var(--cyan)}
+.clue-input:disabled{opacity:.5}
+.warn-box{padding:10px 12px;border-radius:14px;background:rgba(255,93,115,.14);box-shadow:inset 0 0 0 1.5px rgba(255,93,115,.5);color:#ffd0d7;font-weight:800;font-size:.9rem}
+.rules{font-size:.86rem;color:var(--mute);font-weight:700;line-height:1.45}
+.rules b{color:var(--ink)}
+details.help{border-radius:16px;background:rgba(80,140,255,.07);box-shadow:inset 0 0 0 1.5px var(--line)}
+details.help summary{cursor:pointer;padding:11px 14px;font-weight:900;font-size:.95rem;list-style:none;display:flex;justify-content:space-between}
+details.help summary::-webkit-details-marker{display:none}
+details.help summary::after{content:"+";color:var(--cyan);font-size:1.2rem;line-height:1}
+details.help[open] summary::after{content:"–"}
+.ex-list{padding:0 14px 12px;display:flex;flex-direction:column;gap:8px}
+.ex{font-size:.9rem;font-weight:700;line-height:1.3;padding:8px 10px;border-radius:12px;background:rgba(5,12,35,.5)}
+.ex i{display:block;font-style:normal;font-size:.72rem;letter-spacing:.14em;color:var(--cyan);font-weight:900;margin-bottom:2px}
+.ex-note{font-size:.78rem;color:var(--dim);font-weight:700}
+.clue-card{border-radius:22px;padding:18px;background:linear-gradient(160deg,#f3fdff,#cfeff7);color:#0a1838;box-shadow:0 14px 40px rgba(25,211,240,.25)}
+.clue-card .big-label{color:#1d5bff}
+.clue-card .clue-text{font-size:clamp(1.25rem,2vw,1.7rem);font-weight:1000;line-height:1.2;margin-top:6px;word-break:break-word}
+.clue-card .by{margin-top:8px;font-weight:800;color:#3a5486;font-size:.9rem}
+.nudge{display:flex;gap:8px;align-items:center;justify-content:center}
+.nudge .icon-btn{width:52px;height:46px}
+.nudge span{font-size:.82rem;color:var(--mute);font-weight:800;text-align:center;flex:1}
+.pred-btns{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pred-btn{min-height:96px;border-radius:20px;font-weight:1000;font-size:1.25rem;letter-spacing:.06em;background:rgba(80,140,255,.1);box-shadow:inset 0 0 0 2px var(--line2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;transition:all .15s}
+.pred-btn .a{font-size:1.8rem;line-height:1}
+.pred-btn:hover{background:rgba(80,160,255,.2)}
+.pred-btn[aria-pressed=true]{background:linear-gradient(180deg,#7ff6ff,#16c6e6);color:#03203a;box-shadow:0 0 30px rgba(94,240,255,.35)}
+.points-burst{text-align:center;padding:8px 0}
+.points-burst .n{font-size:5rem;font-weight:1000;line-height:1;background:linear-gradient(180deg,#fff,var(--cyan));-webkit-background-clip:text;background-clip:text;color:transparent;display:inline-block}
+.points-burst .n.zero{background:linear-gradient(180deg,#fff,#9db3dd);-webkit-background-clip:text;background-clip:text}
+.points-burst .n.pop{animation:popIn .7s cubic-bezier(.2,1.6,.4,1)}
+.points-burst .l{font-weight:900;letter-spacing:.18em;color:var(--mute);font-size:.85rem;text-transform:uppercase}
+@keyframes popIn{0%{transform:scale(.2);opacity:0}100%{transform:scale(1);opacity:1}}
+.result-line{padding:10px 12px;border-radius:14px;font-weight:800;font-size:.95rem;background:rgba(5,12,35,.5);line-height:1.35}
+.result-line.good{box-shadow:inset 0 0 0 1.5px rgba(79,240,166,.5);color:#c9ffe6}
+.result-line.bad{box-shadow:inset 0 0 0 1.5px rgba(255,93,115,.4);color:#ffd5db}
+.discuss{font-size:.9rem;color:var(--mute);font-weight:700;line-height:1.4;padding:10px 12px;border-radius:14px;background:rgba(80,140,255,.07)}
+.discuss b{color:var(--ink)}
+.mini-board{display:flex;flex-direction:column;gap:6px}
+.mini-board .row{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-radius:12px;background:rgba(5,12,35,.5);font-weight:900}
+.mini-board .row .nm{color:var(--tc)}
+.flex-gap{flex:1}
+
+/* ---------- Challenge ---------- */
+.ch-stage{flex:1;min-height:0;display:flex;justify-content:center;padding:4px 22px 18px}
+.ch-card{width:min(1040px,100%);display:flex;flex-direction:column;gap:14px;min-height:0}
+.ch-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.ch-title{font-weight:1000;letter-spacing:.14em;font-size:1rem;background:linear-gradient(90deg,var(--z2),var(--z3));-webkit-background-clip:text;background-clip:text;color:transparent}
+.pill{padding:6px 12px;border-radius:999px;font-weight:900;font-size:.78rem;letter-spacing:.1em;text-transform:uppercase;background:rgba(80,140,255,.12);box-shadow:inset 0 0 0 1.5px var(--line2);color:var(--mute)}
+.pill.team{color:#120b1c;background:var(--tc);box-shadow:none}
+.pill.bonus{color:#3a2300;background:var(--z2);box-shadow:none}
+.ch-body{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;gap:14px;padding:2px}
+.ch-q{font-size:clamp(1.2rem,2.1vw,1.65rem);font-weight:900;line-height:1.3}
+.tbl{width:100%;border-collapse:separate;border-spacing:0;border-radius:16px;overflow:hidden;font-size:.95rem;box-shadow:inset 0 0 0 1.5px var(--line2)}
+.tbl th{background:rgba(47,123,255,.3);text-align:left;padding:9px 12px;font-weight:900;font-size:.82rem;letter-spacing:.06em;text-transform:uppercase}
+.tbl td{padding:9px 12px;font-weight:700;border-top:1px solid var(--line);background:rgba(5,12,35,.45)}
+.choices{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.choice{display:flex;align-items:center;gap:14px;text-align:left;padding:14px 16px;min-height:72px;border-radius:18px;font-weight:800;font-size:1.05rem;line-height:1.25;background:rgba(80,140,255,.09);box-shadow:inset 0 0 0 2px var(--line2);transition:all .15s}
+.choice:hover:not(:disabled){background:rgba(80,160,255,.2);box-shadow:inset 0 0 0 2px var(--cyan)}
+.choice .k{flex:none;width:36px;height:36px;border-radius:11px;display:grid;place-items:center;font-weight:1000;background:rgba(94,240,255,.15);color:var(--cyan)}
+.choice[aria-pressed=true]{box-shadow:inset 0 0 0 3px var(--cyan);background:rgba(94,240,255,.16)}
+.choice.right{background:rgba(79,240,166,.2);box-shadow:inset 0 0 0 3px var(--good);opacity:1!important}
+.choice.right .k{background:var(--good);color:#04261a}
+.choice.wrong{background:rgba(255,93,115,.18);box-shadow:inset 0 0 0 3px var(--bad);opacity:1!important}
+.choice.wrong .k{background:var(--bad);color:#2a0710}
+.choice:disabled{cursor:default}
+.num-row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.num-wrap{display:flex;align-items:center;border-radius:18px;background:rgba(5,12,35,.6);box-shadow:inset 0 0 0 2px var(--line2);padding:0 16px;min-width:260px;flex:1;max-width:420px}
+.num-wrap:focus-within{box-shadow:inset 0 0 0 2.5px var(--cyan)}
+.num-wrap span{font-weight:1000;font-size:1.5rem;color:var(--cyan)}
+.num-wrap input{flex:1;min-width:0;font:inherit;font-weight:1000;font-size:1.6rem;color:var(--ink);background:transparent;border:0;outline:none;padding:12px 8px}
+.num-hint{font-size:.85rem;color:var(--mute);font-weight:700}
+.feedback{border-radius:18px;padding:16px 18px;display:flex;flex-direction:column;gap:8px;animation:popIn .45s cubic-bezier(.2,1.3,.4,1)}
+.feedback.good{background:rgba(79,240,166,.12);box-shadow:inset 0 0 0 2px rgba(79,240,166,.5)}
+.feedback.bad{background:rgba(255,93,115,.1);box-shadow:inset 0 0 0 2px rgba(255,93,115,.45)}
+.feedback.neutral{background:rgba(94,240,255,.08);box-shadow:inset 0 0 0 2px var(--line2)}
+.feedback h4{font-size:1.3rem;font-weight:1000}
+.feedback p{font-weight:700;line-height:1.45;color:#d8e6ff}
+.steps{display:flex;flex-direction:column;gap:4px;font-family:ui-monospace,"Roboto Mono",Menlo,Consolas,monospace;font-weight:700;font-size:.95rem;padding:10px 12px;border-radius:12px;background:rgba(5,12,35,.55);color:#bff6ff}
+.checklist{display:flex;flex-direction:column;gap:8px}
+.check{display:flex;align-items:flex-start;gap:12px;text-align:left;padding:12px 14px;border-radius:14px;font-weight:800;line-height:1.3;background:rgba(80,140,255,.08);box-shadow:inset 0 0 0 1.5px var(--line2)}
+.check .box{flex:none;width:26px;height:26px;border-radius:8px;box-shadow:inset 0 0 0 2px var(--cyan);display:grid;place-items:center;font-weight:1000;color:#03203a}
+.check[aria-checked=true]{background:rgba(94,240,255,.14)}
+.check[aria-checked=true] .box{background:var(--cyan)}
+.check[aria-checked=true] .box::after{content:"✓"}
+.self-steps{font-size:.9rem;color:var(--mute);font-weight:700;line-height:1.5}
+.self-steps b{color:var(--ink)}
+.ch-foot{display:flex;justify-content:flex-end;gap:12px;flex-wrap:wrap;align-items:center}
+.ch-foot .note{margin-right:auto;color:var(--mute);font-weight:800;font-size:.9rem}
+
+/* ---------- Overlays ---------- */
+.overlay{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;padding:24px;opacity:0;visibility:hidden;transition:opacity .35s,visibility 0s .35s}
+.overlay.show{opacity:1;visibility:visible;transition:opacity .35s,visibility 0s}
+#curtain{background:radial-gradient(900px 600px at 50% 40%,#132a72,#060c22 70%);z-index:30}
+#curtain .inner{text-align:center;max-width:720px;display:flex;flex-direction:column;align-items:center;gap:16px;transform:translateY(20px);transition:transform .45s cubic-bezier(.2,.8,.2,1)}
+#curtain.show .inner{transform:none}
+.eye{width:110px;height:110px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle,rgba(94,240,255,.25),transparent 70%);animation:float 3s ease-in-out infinite}
+.eye svg{width:78px;height:78px;stroke:var(--cyan);fill:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+@keyframes float{50%{transform:translateY(-8px)}}
+.curtain-kicker{font-weight:900;letter-spacing:.24em;color:var(--cyan);font-size:.9rem;text-transform:uppercase}
+.curtain-title{font-size:clamp(2rem,5vw,3.4rem);font-weight:1000;line-height:1.05}
+.curtain-title .tc{color:var(--tc)}
+.curtain-sub{color:var(--mute);font-weight:700;font-size:1.1rem;line-height:1.45;max-width:600px}
+#pause{background:rgba(4,8,24,.96);backdrop-filter:blur(14px);z-index:50}
+.modal-card{width:min(560px,100%);max-height:100%;overflow:auto;background:linear-gradient(180deg,#14255e,#0c1740);border-radius:28px;padding:28px;box-shadow:inset 0 0 0 1.5px var(--line2),0 30px 80px rgba(0,0,0,.5);display:flex;flex-direction:column;gap:14px;text-align:center}
+.modal-card h2{font-size:2rem;font-weight:1000;letter-spacing:.04em}
+.modal-card p{color:var(--mute);font-weight:700;line-height:1.45}
+.modal-card .btns{display:flex;flex-direction:column;gap:12px;margin-top:6px}
+.modal-card .row-btns{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+#modal{background:rgba(4,8,24,.8);backdrop-filter:blur(6px);z-index:60}
+#tutorial{background:rgba(4,8,24,.94);backdrop-filter:blur(10px);z-index:55}
+.tut-card{width:min(900px,100%);max-height:100%;display:flex;flex-direction:column;gap:12px;background:linear-gradient(180deg,#14255e,#0b163d);border-radius:28px;padding:22px 26px;box-shadow:inset 0 0 0 1.5px var(--line2),0 30px 80px rgba(0,0,0,.5)}
+.tut-top{display:flex;align-items:center;justify-content:space-between}
+.tut-dots{display:flex;gap:8px}
+.tut-dots i{width:10px;height:10px;border-radius:50%;background:#2a3f7a;transition:all .3s}
+.tut-dots i.on{background:var(--cyan);width:28px;border-radius:6px}
+.tut-title{font-size:1.8rem;font-weight:1000}
+.tut-text{color:#cfe0ff;font-weight:700;font-size:1.06rem;line-height:1.5}
+.tut-text b{color:var(--cyan)}
+.tut-dial{height:min(40vh,330px);display:flex;flex-direction:column;align-items:center;justify-content:flex-end}
+.tut-dial .dial-svg{max-width:640px;flex:1;min-height:0;height:auto}
+.tut-score{font-weight:1000;font-size:1.2rem;color:var(--cyan);text-align:center;min-height:1.5em}
+.tut-foot{display:flex;justify-content:space-between;gap:12px;align-items:center}
+.tut-mini{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.tut-mini div{padding:12px;border-radius:16px;background:rgba(5,12,35,.5);font-weight:800;font-size:.92rem;line-height:1.35;color:#cfe0ff}
+.tut-mini div b{display:block;color:var(--cyan);font-size:.75rem;letter-spacing:.16em;margin-bottom:4px}
+#toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,30px);z-index:70;padding:12px 20px;border-radius:999px;font-weight:900;background:#0f2a66;box-shadow:inset 0 0 0 1.5px var(--cyan),0 14px 40px rgba(0,0,0,.4);opacity:0;transition:all .3s;pointer-events:none;max-width:90vw;text-align:center}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+
+/* ---------- Game over ---------- */
+#scr-over{padding:20px 26px}
+#confetti{position:fixed;inset:0;pointer-events:none;z-index:20}
+.over-hero{text-align:center;padding:6px 0 14px}
+.over-kicker{font-weight:900;letter-spacing:.3em;color:var(--cyan);font-size:.9rem}
+.over-title{font-size:clamp(2.4rem,6vw,4.4rem);font-weight:1000;line-height:1.05;margin-top:6px}
+.over-title .tc{color:var(--tc);text-shadow:0 0 40px color-mix(in srgb,var(--tc) 50%,transparent)}
+.over-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;max-width:1200px;margin:0 auto;width:100%}
+.stat-team{border-radius:20px;padding:16px;background:rgba(5,12,35,.5);box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--tc) 55%,transparent)}
+.stat-team h4{color:var(--tc);font-size:1.3rem;font-weight:1000;display:flex;justify-content:space-between}
+.stat-rows{display:grid;grid-template-columns:1fr auto;gap:6px 12px;margin-top:10px;font-weight:800;font-size:.95rem}
+.stat-rows span:nth-child(odd){color:var(--mute)}
+.cash{margin-top:12px;padding:10px 12px;border-radius:14px;background:rgba(255,227,154,.12);box-shadow:inset 0 0 0 1.5px rgba(255,227,154,.45);color:var(--z2);font-weight:900}
+.topics{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.topics span{padding:6px 12px;border-radius:999px;font-weight:800;font-size:.85rem;background:rgba(94,240,255,.1);box-shadow:inset 0 0 0 1.5px var(--line2)}
+.over-foot{display:flex;justify-content:center;gap:14px;margin-top:18px;flex-wrap:wrap}
+
+/* ---------- Teacher bank ---------- */
+#scr-bank{padding:18px 26px}
+.bank-doc{max-width:1000px;margin:0 auto;width:100%}
+.bank-doc h1{font-size:2rem;font-weight:1000;margin-bottom:4px}
+.bank-doc h2{font-size:1.3rem;font-weight:1000;margin:24px 0 10px;color:var(--cyan)}
+.bank-doc .intro{color:var(--mute);font-weight:700;line-height:1.5}
+.bq{padding:12px 14px;border-radius:14px;background:rgba(5,12,35,.5);margin-bottom:10px;break-inside:avoid;page-break-inside:avoid}
+.bq .qh{font-weight:900;line-height:1.35}
+.bq .qh em{font-style:normal;color:var(--cyan);font-size:.78rem;letter-spacing:.1em;margin-right:6px}
+.bq ol{margin:6px 0 0 22px;font-weight:700;color:#cfe0ff}
+.bq ol li.ok{color:var(--good)}
+.bq .ans{margin-top:6px;font-weight:800;color:var(--good)}
+.bq .exp{margin-top:4px;font-weight:700;color:var(--mute);font-size:.92rem;line-height:1.4}
+.bq .tbl{margin-top:8px;font-size:.85rem}
+.bank-nav{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+
+/* ---------- Responsive ---------- */
+@media (max-width:1100px){.stage{grid-template-columns:minmax(0,1fr) 330px}}
+@media (max-width:900px){
+  html,body{overflow:auto}
+  .screen{position:relative;min-height:100%;overflow:visible}
+  #app{overflow:visible}
+  .screen:not(.active){display:none}
+  #scr-game,#scr-challenge{top:0}
+  .stage{grid-template-columns:1fr;padding:4px 12px 14px}
+  .dial-wrap{height:46vw;min-height:200px;flex:none}
+  .setup-body{grid-template-columns:1fr}
+  .choices{grid-template-columns:1fr}
+  #topbar{flex-wrap:wrap;height:auto;padding:8px 10px;gap:8px}
+  #topbar .logo{display:none}
+  .scores{order:5;width:100%;justify-content:center}
+  #app{min-height:100%;height:auto;overflow:visible}
+  .ctx{max-width:200px;font-size:.78rem}
+  .tut-mini{grid-template-columns:1fr}
+}
+@media (max-height:700px) and (min-width:901px){
+  .btn.big{min-height:58px;font-size:1.15rem}
+  .end{padding:9px 14px}
+  .points-burst .n{font-size:4rem}
+  .side .card{padding:14px;gap:10px}
+}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* ---------- Print (teacher bank) ---------- */
+@media print{
+  @page{margin:.6in}
+  html,body{height:auto;overflow:visible;background:#fff!important;color:#000}
+  #bg,#topbar,#curtain,#pause,#modal,#tutorial,#toast,#confetti,.no-print{display:none!important}
+  .screen{display:none!important}
+  #scr-bank{display:block!important;position:static!important;opacity:1!important;visibility:visible!important;transform:none!important;padding:0}
+  #scr-bank .scroll{overflow:visible!important}
+  .bank-doc{max-width:none}
+  .bank-doc h1,.bank-doc h2{color:#000}
+  .bank-doc .intro,.bq .exp{color:#333}
+  .bq{background:#fff;border:1px solid #bbb;color:#000}
+  .bq ol{color:#000}.bq ol li.ok,.bq .ans{color:#0a6b2f}
+  .bq .qh em{color:#0a3fa8}
+  .tbl{box-shadow:none;border:1px solid #999}.tbl th{background:#e8eefc;color:#000}.tbl td{background:#fff;color:#000;border-top:1px solid #ccc}
+}
+</style>
+</head>
+<body>
+<canvas id="bg" aria-hidden="true"></canvas>
+<canvas id="confetti" aria-hidden="true"></canvas>
+<div id="app">
+
+  <!-- Shared game top bar -->
+  <header id="topbar" class="hidden">
+    <div class="logo"><svg class="logo-mark" viewBox="0 0 48 30" aria-hidden="true"><path d="M2 28a22 22 0 0 1 44 0z" fill="#cfeff7"/><path d="M24 28 31 7.5 39.5 13z" fill="#19d3f0"/><line x1="24" y1="28" x2="14" y2="9" stroke="#0a1433" stroke-width="3.5" stroke-linecap="round"/></svg><span class="logo-word">ON THE MONEY</span></div>
+    <div class="round-chip" id="roundChip">ROUND 1</div>
+    <div class="scores" id="scoreChips"></div>
+    <div class="timer off" id="timer" aria-live="off" title="Timer">
+      <svg viewBox="0 0 52 52"><circle class="tr-bg" cx="26" cy="26" r="22"/><circle class="tr-fg" id="timerRing" cx="26" cy="26" r="22" stroke-dasharray="138.23" stroke-dashoffset="0"/></svg>
+      <div class="tnum" id="timerNum">–</div>
+    </div>
+    <div class="tools">
+      <button class="icon-btn" id="btnSound" title="Sound on/off" aria-label="Toggle sound"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="w" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg></button>
+      <button class="icon-btn" id="btnFull" title="Fullscreen" aria-label="Toggle fullscreen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+      <button class="icon-btn" id="btnPause" title="Pause (P)" aria-label="Pause game"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+    </div>
+  </header>
+
+  <!-- HOME -->
+  <section class="screen active" id="scr-home" aria-label="Home">
+    <svg class="hero-dial" id="heroDial" viewBox="0 0 600 320" aria-hidden="true"></svg>
+    <h1 class="hero-title">ON THE MONEY</h1>
+    <p class="hero-sub">Read the clue. Find the target. Know your money.</p>
+    <div class="home-actions">
+      <button class="btn big hidden" id="btnContinue">Continue Game</button>
+      <button class="btn big" id="btnNew">New Game</button>
+      <button class="btn big ghost" id="btnTutorial">How to Play</button>
+    </div>
+    <div class="resume-note" id="resumeNote"></div>
+    <div class="home-links">
+      <button class="chip-link" id="btnBank">Teacher Question &amp; Answer Bank</button>
+      <button class="chip-link" id="btnHomeFull">Fullscreen</button>
+      <button class="chip-link" id="btnHomeSound">Sound: On</button>
+    </div>
+  </section>
+
+  <!-- SETUP -->
+  <section class="screen" id="scr-setup" aria-label="Game setup">
+    <div class="setup-head">
+      <div class="logo"><svg class="logo-mark" viewBox="0 0 48 30" aria-hidden="true"><path d="M2 28a22 22 0 0 1 44 0z" fill="#cfeff7"/><path d="M24 28 31 7.5 39.5 13z" fill="#19d3f0"/><line x1="24" y1="28" x2="14" y2="9" stroke="#0a1433" stroke-width="3.5" stroke-linecap="round"/></svg><h2>GAME SETUP</h2></div>
+      <button class="btn sm ghost" id="btnSetupBack">Back</button>
+    </div>
+    <div class="setup-body">
+      <div class="card scroll" style="min-height:0">
+        <h3>Mode</h3>
+        <div class="mode-toggle">
+          <button class="mode-opt" id="modeTeam" aria-pressed="true"><b>Team Battle</b><span>Two teams race to the winning score.</span></button>
+          <button class="mode-opt" id="modeCoop" aria-pressed="false"><b>Cooperative</b><span>Everyone vs. the clock. Hit the target score.</span></button>
+        </div>
+        <h3 id="playersTitle">Teams &amp; Players</h3>
+        <div id="playerSetup"></div>
+        <div class="count-note" id="countNote"></div>
+      </div>
+      <div class="card scroll" style="min-height:0">
+        <h3>Game Settings</h3>
+        <div class="settings-grid" id="settingsGrid"></div>
+        <div class="toggle-row"><span>Financial Challenge every 2 rounds</span><button class="switch" id="swChallenge" role="switch" aria-checked="true" aria-label="Financial Challenge rounds"></button></div>
+        <div class="toggle-row"><span>Sound effects</span><button class="switch" id="swSound" role="switch" aria-checked="true" aria-label="Sound effects"></button></div>
+        <div class="estimate" id="estimate"></div>
+      </div>
+    </div>
+    <div class="setup-foot">
+      <button class="btn ghost" id="btnSetupTut">Quick Tutorial</button>
+      <button class="btn big cyan" id="btnStart">Start Game</button>
+    </div>
+  </section>
+
+  <!-- GAME (spectrum rounds) -->
+  <section class="screen" id="scr-game" aria-label="Spectrum round">
+    <div class="stage">
+      <div class="dial-area">
+        <div class="phase-tag" id="phaseTag"></div>
+        <div class="dial-wrap" id="dialWrap"></div>
+        <div class="ends">
+          <div class="end l" id="endL"><span class="arr">◀</span><span id="endLText"></span></div>
+          <div class="ctx" id="cardCtx"></div>
+          <div class="end r" id="endR"><span id="endRText"></span><span class="arr">▶</span></div>
+        </div>
+      </div>
+      <aside class="side" id="side"></aside>
+    </div>
+  </section>
+
+  <!-- CHALLENGE -->
+  <section class="screen" id="scr-challenge" aria-label="Financial challenge">
+    <div class="ch-stage"><div class="ch-card" id="chCard"></div></div>
+  </section>
+
+  <!-- GAME OVER -->
+  <section class="screen" id="scr-over" aria-label="Game summary">
+    <div class="scroll" style="flex:1;min-height:0" id="overBody"></div>
+  </section>
+
+  <!-- TEACHER BANK -->
+  <section class="screen" id="scr-bank" aria-label="Teacher question and answer bank">
+    <div class="setup-head no-print">
+      <div class="logo"><svg class="logo-mark" viewBox="0 0 48 30" aria-hidden="true"><path d="M2 28a22 22 0 0 1 44 0z" fill="#cfeff7"/><path d="M24 28 31 7.5 39.5 13z" fill="#19d3f0"/><line x1="24" y1="28" x2="14" y2="9" stroke="#0a1433" stroke-width="3.5" stroke-linecap="round"/></svg><h2>TEACHER BANK</h2></div>
+      <div style="display:flex;gap:10px"><button class="btn sm cyan" id="btnPrint">Print</button><button class="btn sm ghost" id="btnBankBack">Back</button></div>
+    </div>
+    <div class="scroll" style="flex:1;min-height:0"><div class="bank-doc" id="bankDoc"></div></div>
+  </section>
+</div>
+
+<!-- Pass-the-device curtain -->
+<div class="overlay" id="curtain" role="dialog" aria-modal="true" aria-labelledby="curtainTitle">
+  <button class="icon-btn" id="curtainPause" title="Pause / menu (P)" aria-label="Pause game" style="position:absolute;top:14px;right:16px"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+  <div class="inner">
+    <div class="eye"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path id="eyeSlash" d="M3 3l18 18"/></svg></div>
+    <div class="curtain-kicker" id="curtainKicker"></div>
+    <div class="curtain-title" id="curtainTitle"></div>
+    <div class="curtain-sub" id="curtainSub"></div>
+    <div id="curtainBtns" style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin-top:6px"></div>
+  </div>
+</div>
+
+<!-- Pause -->
+<div class="overlay" id="pause" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+  <div class="modal-card">
+    <h2 id="pauseTitle">PAUSED</h2>
+    <p id="pauseSub">The timer is stopped and the board is hidden.</p>
+    <div class="btns">
+      <button class="btn big cyan" id="btnResume">Resume</button>
+      <button class="btn ghost" id="btnPauseTut">How to Play</button>
+      <button class="btn ghost" id="btnPauseHome">Save &amp; Exit to Home</button>
+      <button class="btn danger" id="btnEndGame">End Game Now</button>
+    </div>
+  </div>
+</div>
+
+<!-- Generic confirm modal -->
+<div class="overlay" id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+  <div class="modal-card">
+    <h2 id="modalTitle"></h2>
+    <p id="modalText"></p>
+    <div class="row-btns" id="modalBtns"></div>
+  </div>
+</div>
+
+<!-- Tutorial -->
+<div class="overlay" id="tutorial" role="dialog" aria-modal="true" aria-labelledby="tutTitle">
+  <div class="tut-card">
+    <div class="tut-top"><div class="tut-dots" id="tutDots"></div><button class="btn sm ghost" id="tutClose">Close</button></div>
+    <div class="tut-title" id="tutTitle"></div>
+    <div class="tut-text" id="tutText"></div>
+    <div id="tutExtra"></div>
+    <div class="tut-foot"><button class="btn sm ghost" id="tutPrev">Back</button><button class="btn cyan" id="tutNext">Next</button></div>
+  </div>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<script>
+/* =====================================================================
+   ON THE MONEY — CONTENT
+   Spectrum cards: subjective discussion prompts. Examples are fixed per
+   card and never depend on the hidden target.
+   ===================================================================== */
+const SPECTRUMS = [
+ {id:1,l:"Low investment risk",r:"High investment risk",ctx:"How likely is it that you could lose money?",ex:["Money in an FDIC-insured savings account","A fund that owns hundreds of large, established companies","Putting all your savings into one penny stock"]},
+ {id:2,l:"Easy access to savings",r:"Restricted access to savings",ctx:"How quickly can you get your money out without a penalty?",ex:["A savings account linked to checking for instant transfers","A money market account that limits withdrawals each month","A 5-year CD with an early withdrawal penalty"]},
+ {id:3,l:"Stable account returns",r:"Unpredictable investment returns",ctx:"How predictable is what you'll earn?",ex:["A 12-month CD with a fixed APY","A blue-chip stock with a long record of steady dividends","Shares of a company that just had its IPO"]},
+ {id:4,l:"Well-diversified portfolio",r:"Concentrated portfolio",ctx:"How spread out is the money across different companies and industries?",ex:["A fund holding 500 companies in many industries","Ten stocks, all of them tech companies","Your entire savings in one company's stock"]},
+ {id:5,l:"Weak evidence for investing",r:"Strong evidence for investing",ctx:"How convincing is the reason to buy this stock?",ex:["A stranger's viral video says it will 'go to the moon'","A friend loves the company's newest product","Years of rising profits, low debt, and research from several reliable sources"]},
+ {id:6,l:"Low potential return",r:"High potential return",ctx:"How much could this money grow (not how likely)?",ex:["A regular savings account at 0.40% APY","Shares of a large blue-chip company","A small startup's stock"]},
+ {id:7,l:"Small capital loss",r:"Large capital loss",ctx:"Size of the loss compared with the amount invested.",ex:["Bought at $50 per share, sold at $49","Bought at $50 per share, sold at $35","Bought at $50 per share, sold at $3"]},
+ {id:8,l:"Low stock-price volatility",r:"High stock-price volatility",ctx:"How much and how fast does the price swing?",ex:["A large electric-utility company's stock","A big technology company's stock","A meme stock that moves 50% in a single day"]},
+ {id:9,l:"Careful investment research",r:"Impulsive FOMO decision",ctx:"How was the decision to buy made?",ex:["Reading the company's reports and comparing it with competitors","Buying after reading one news headline","Buying instantly because a stock jumped 200% on social media"]},
+ {id:10,l:"Poor emergency fund option",r:"Strong emergency fund option",ctx:"Judge by two things: easy access and keeping your principal safe.",ex:["Shares of a single volatile stock","A 6-month CD","A high-yield savings account at an FDIC-insured bank"]},
+ {id:11,l:"Unlikely to increase buying demand",r:"Likely to increase buying demand",ctx:"How will this news change how many investors want to buy the stock?",ex:["The company announces a major product recall","The company reports profits exactly as investors expected","The company reports record profits and a hit new product"]},
+ {id:12,l:"Poor account choice for a short-term goal",r:"Strong account choice for a short-term goal",ctx:"Goal: $1,200 for senior trip expenses in 8 months.",ex:["Buying penny stocks","A 12-month CD (money is locked past the trip)","A no-fee high-yield savings account"]},
+ {id:13,l:"Low financial flexibility",r:"High financial flexibility",ctx:"How easily could you handle a surprise expense or opportunity?",ex:["All savings locked in a 5-year CD","Half in a CD, half in savings","A full emergency fund in a high-yield savings account and no debt"]},
+ {id:14,l:"Small effect from banking fees",r:"Large effect from banking fees",ctx:"Compare the fee to the balance and to the interest earned.",ex:["A no-fee high-yield savings account","A $2 monthly fee on a $3,000 balance","A $10 monthly fee on a $200 balance"]},
+ {id:15,l:"Safe place for money needed next month",r:"Risky place for money needed next month",ctx:"Could the money be worth less right when you need it?",ex:["A savings account","Shares of a blue-chip stock","A penny stock"]},
+ {id:16,l:"Fear-driven market",r:"Greed-driven market",ctx:"Which emotion is steering investors' decisions?",ex:["Investors panic-sell after a global crisis","A calm market with normal trading","Everyone piling into a hot stock to get rich quick"]},
+ {id:17,l:"Bad news for a stock price",r:"Good news for a stock price",ctx:"How would investors likely react to this business news?",ex:["The CEO is charged with fraud","The company hires a new marketing director","Regulators approve the company's long-awaited new product"]},
+ {id:18,l:"Low cost to start investing",r:"High cost to start investing",ctx:"How much money is needed to make this purchase?",ex:["Buying a $5 fractional share","Buying one share of a $150 stock","Buying 100 shares of a $600 stock"]},
+ {id:19,l:"Short-term goal",r:"Long-term goal",ctx:"How far away is the goal? (Longer goals can handle more stock-market ups and downs.)",ex:["Concert tickets next month","A used car in 3 years","Retirement in 45 years"]},
+ {id:20,l:"Low interest earned",r:"High interest earned",ctx:"Dollar amount of interest earned in one year.",ex:["$100 in a checking account paying 0.01% APY","$1,000 in a savings account paying 2% APY","$10,000 in a CD paying 5% APY"]},
+ {id:21,l:"Poor fit for a CD",r:"Great fit for a CD",ctx:"CDs reward money you can leave untouched for a set term.",ex:["Money for car repairs that could happen any day","Money for a trip 'sometime next year'","$5,000 for college tuition due in exactly 2 years"]},
+ {id:22,l:"Wise first money move for a teen",r:"Unwise first money move for a teen",ctx:"What to do with a $500 birthday gift.",ex:["Start an emergency fund in a high-yield savings account","Buy a few shares of a well-known blue-chip company","Put all $500 into a stock trending on social media"]},
+ {id:23,l:"Company benefits directly",r:"Company doesn't benefit directly",ctx:"When money changes hands, does the company itself receive money?",ex:["The company sells newly issued shares in its IPO","A rising stock price makes it easier for the company to raise money later","Two investors trade existing shares on an exchange"]},
+ {id:24,l:"Only a 'paper' result",r:"Locked-in result",ctx:"Unrealized vs. realized gains and losses.",ex:["A stock is up 40% but you still own every share","You sold half of your shares","You sold every share and the cash is in your account"]},
+ {id:25,l:"Low minimum balance requirement",r:"High minimum balance requirement",ctx:"How much must stay in the account to avoid fees or earn the rate?",ex:["A $0-minimum online savings account","A savings account with a $500 minimum","A money market account requiring $25,000"]},
+ {id:26,l:"Easy for a teen to open",r:"Hard for a teen to open",ctx:"Think about opening deposits and requirements.",ex:["An online savings account with a $1 opening deposit","A CD requiring a $1,000 opening deposit","A premium account requiring $10,000 to open"]},
+ {id:27,l:"Low dividend income",r:"High dividend income",ctx:"Total dividend dollars received in a year.",ex:["Shares of a growth company that pays no dividend","10 shares paying $1 per share each year","500 shares paying $3 per share each year"]},
+ {id:28,l:"Optimistic investor expectations",r:"Pessimistic investor expectations",ctx:"What investors believe about the company's future.",ex:["Investors believe the company will lead a huge new market","Investors are unsure about next year","Investors expect the company's sales to collapse"]},
+ {id:29,l:"Weak company performance",r:"Strong company performance",ctx:"How is the business itself doing?",ex:["Sales falling, stores closing, losses growing","Flat sales and a small profit","Record sales and fast-growing profits"]},
+ {id:30,l:"Blue-chip qualities",r:"Penny-stock qualities",ctx:"Size, stability, price, and track record.",ex:["A huge, decades-old company with steady profits","A mid-sized company growing quickly","A tiny company with a stock under $1 and little public information"]},
+ {id:31,l:"Slow-and-steady growth",r:"Fast but uncertain growth",ctx:"The trade-off between risk and potential return.",ex:["A certificate of deposit","A diversified stock fund","A single meme stock"]},
+ {id:32,l:"Reasonable money decision",r:"Regrettable money decision",ctx:"For a high school student with a part-time job.",ex:["Saving 20% of each paycheck in a high-yield savings account","Spending birthday money on concert tickets","Borrowing money to buy a hyped stock"]},
+ {id:33,l:"Small effect from a global event",r:"Large effect from a global event",ctx:"How much could this event move stock prices overall?",ex:["A local bakery opens a second location","A trade dispute between two large countries","A worldwide pandemic shuts down businesses"]},
+ {id:34,l:"Principal kept safe",r:"Principal at risk",ctx:"Principal = the original money you put in.",ex:["A CD at an FDIC-insured bank","A fund of blue-chip stocks","A penny stock"]},
+ {id:35,l:"Untrustworthy information source",r:"Trustworthy information source",ctx:"Where investing information comes from.",ex:["An anonymous post full of rocket emojis","A finance influencer who is paid to promote stocks","The company's official annual report and several independent analyses"]},
+ {id:36,l:"Small impact of one company on your wealth",r:"Huge impact of one company on your wealth",ctx:"Diversification: how much depends on one company?",ex:["One company is 1% of your portfolio","One company is 25% of your portfolio","One company is 100% of your portfolio"]},
+ {id:37,l:"Calm investor behavior",r:"Emotional investor behavior",ctx:"How does the investor react to price swings?",ex:["Sticks to the plan during a market drop","Checks the app every hour but doesn't trade","Buys at peaks out of greed and sells during panics"]},
+ {id:38,l:"Unlikely to pay dividends",r:"Likely to pay dividends",ctx:"Would this company share profits with shareholders?",ex:["A young startup reinvesting every dollar to grow","A mid-sized growing company","A blue-chip company with decades of dividend payments"]},
+ {id:39,l:"Sellers outnumber buyers",r:"Buyers outnumber sellers",ctx:"Supply and demand on a trading day.",ex:["Terrible earnings report; everyone wants out","A balanced, quiet trading day","Viral hype; everyone wants in"]},
+ {id:40,l:"Beginner-friendly investment",r:"Experienced-investors-only investment",ctx:"How much knowledge and risk tolerance does it require?",ex:["A broad, diversified stock fund","Shares of one individual blue-chip company","A volatile penny stock"]},
+ {id:41,l:"Small reward for locking money up",r:"Large reward for locking money up",ctx:"Compare the APY to how long the money is locked.",ex:["A 3-month CD paying a little more than savings","A 1-year CD paying noticeably more than savings","A 5-year CD paying the bank's highest rate"]},
+ {id:42,l:"Small emergency",r:"Huge emergency",ctx:"How much emergency fund would it take to cover this?",ex:["A cracked phone screen","A car transmission replacement","Losing your job for six months"]},
+ {id:43,l:"Little media hype",r:"Massive media hype",ctx:"How much attention is a stock getting?",ex:["A quiet utility company's stock","A stock mentioned once on the evening news","GameStop in January 2021"]},
+ {id:44,l:"Low chance of FOMO",r:"High chance of FOMO",ctx:"How likely is fear of missing out to drive the decision?",ex:["Automatically investing the same amount every month","Seeing friends post about their portfolios","Watching a stock rise 1,000% while friends brag online"]},
+ {id:45,l:"Stable business outlook",r:"Uncertain business outlook",ctx:"How predictable is the company's future?",ex:["A national grocery-store chain","A car manufacturer facing new competition","A video game store chain in 2020 as gamers shift to downloads"]},
+ {id:46,l:"Low-effort account to manage",r:"High-effort account to manage",ctx:"Rules you must follow to avoid fees or keep the rate.",ex:["A no-fee, no-minimum savings account with automatic transfers","An account that needs a $500 balance to avoid a fee","An account that pays its rate only if you make 12 debit purchases a month"]},
+ {id:47,l:"Weak reason to sell a stock",r:"Strong reason to sell a stock",ctx:"Judge the reason, not a prediction of the price.",ex:["The price dipped 2% today","The company lost its biggest customer","The company admitted fraud and keeps losing money"]},
+ {id:48,l:"Small capital gain",r:"Large capital gain",ctx:"Size of the gain compared with the amount invested.",ex:["Bought at $40 per share, sold at $41","Bought at $40 per share, sold at $60","Bought at $40 per share, sold at $400"]},
+ {id:49,l:"Predictable expense",r:"Surprise expense",ctx:"Emergency funds are for the surprises.",ex:["Your monthly phone bill","A yearly car registration renewal","An emergency-room visit"]},
+ {id:50,l:"Savings-account feature",r:"Stock-market feature",ctx:"Which world does this feature belong to?",ex:["FDIC insurance","Earning money on money you already have","A price that changes every second"]},
+ {id:51,l:"Needs easy access most",r:"Needs growth most",ctx:"What matters most for this money?",ex:["Rent due next week","A house down payment in 4 years","Retirement savings started at age 18"]},
+ {id:52,l:"Low investor participation",r:"High investor participation",ctx:"How many people are actively buying and selling this stock?",ex:["An obscure company nobody discusses","A popular, well-known company","Millions of new investors downloading apps to buy one stock"]},
+ {id:53,l:"Steady stock price",r:"Wild stock price",ctx:"Global events and investor emotions at work.",ex:["A normal week with no major news","A week with a surprise interest-rate announcement","A week with a viral social-media frenzy about the stock"]},
+ {id:54,l:"Low risk of losing money to fees",r:"High risk of losing money to fees",ctx:"Account fees vs. your habits and balance.",ex:["No monthly fee and no minimum balance","A $5 fee only if you drop below $100","A $12 monthly fee you can't avoid with your balance"]}
+];
+
+/* Challenge question bank.
+   type: mc (choices[0] is correct; shuffled on display), num, short.
+   cat: bank | vocab | scen | calc | gme */
+const CATS = {bank:"Savings & Banking",vocab:"Stock Market Vocabulary",scen:"Investing Decisions",calc:"Calculations & Skills",gme:"GameStop & Risk"};
+const QUESTIONS = [
+/* ---------------- SAVINGS & BANKING (20) ---------------- */
+{id:"B1",cat:"bank",type:"mc",topic:"Certificates of deposit",q:"Which account usually pays a fixed rate in exchange for leaving your money untouched for a set term, such as 12 months?",choices:["Certificate of deposit (CD)","Regular savings account","Money market deposit account","Checking account"],explain:"A CD locks your money for a set term (for example 6 months or 5 years) at a set rate. Withdrawing before it matures usually costs a penalty."},
+{id:"B2",cat:"bank",type:"mc",vocab:true,topic:"APY",q:"Which term means: the yearly rate of return on a deposit account that includes the effect of compounding?",choices:["APY (annual percentage yield)","APR (annual percentage rate)","Dividend yield","Capital gain"],explain:"APY is the yearly return on savings, including compounding (interest earning interest). APR is usually used for the cost of borrowing."},
+{id:"B3",cat:"bank",type:"mc",topic:"Withdrawal restrictions",q:"What usually happens if you take money out of a CD before it matures?",choices:["You pay an early withdrawal penalty","The bank pays you a bonus for leaving early","Nothing happens; withdrawals are always free","Your CD automatically turns into stock"],explain:"CDs restrict access. Banks typically charge an early withdrawal penalty, often equal to several months of interest."},
+{id:"B4",cat:"bank",type:"mc",topic:"Emergency funds",q:"Judging by easy access and keeping your principal safe, which is the strongest place for an emergency fund?",choices:["A high-yield savings account","A 5-year CD","Shares of one tech stock","A penny stock"],explain:"An emergency fund must be available quickly and keep its full value. A high-yield savings account at an insured bank does both; a 5-year CD locks money up and stocks can lose value."},
+{id:"B5",cat:"bank",type:"mc",vocab:true,topic:"Minimum balances",q:"Which term means: the smallest amount you must keep in an account to avoid a fee or to earn the advertised rate?",choices:["Minimum balance requirement","Opening deposit","Maintenance fee","Principal"],explain:"A minimum balance requirement is the amount you must keep in the account. Falling below it can trigger a fee or a lower rate."},
+{id:"B6",cat:"bank",type:"mc",vocab:true,topic:"Opening deposits",q:"Which term means: the amount of money required to open a new account?",choices:["Opening deposit","Minimum balance","Withdrawal limit","APY"],explain:"The opening deposit is what you need on day one. The minimum balance is what you must keep in the account afterward; they can be different amounts."},
+{id:"B7",cat:"bank",type:"mc",vocab:true,topic:"Maintenance fees",q:"Which term means: a monthly charge a bank may take from your account, often waived if you keep a minimum balance?",choices:["Maintenance fee","Early withdrawal penalty","Interest earned","Opening deposit"],explain:"A maintenance (or service) fee is a regular charge for keeping the account open. On a small balance, it can wipe out all the interest you earn."},
+{id:"B8",cat:"bank",type:"mc",topic:"Money market deposit accounts",q:"Compared with a regular savings account, a money market deposit account (MMDA) usually…",choices:["Requires a higher minimum balance but pays a higher rate","Has no FDIC insurance but guarantees a 10% yearly return","Locks your money for five years with no withdrawals allowed","Pays you dividends from owning shares of company stock"],explain:"MMDAs are FDIC-insured deposit accounts that often pay more than regular savings but usually require a larger minimum balance and may limit monthly withdrawals."},
+{id:"B9",cat:"bank",type:"mc",topic:"High-yield savings accounts",q:"Why can many online banks offer high-yield savings accounts with higher APYs than traditional banks?",choices:["Running fewer branches lowers their costs","Their savings are invested in the stock market","The law forbids them from charging any fees","Their deposits have no FDIC insurance"],explain:"Online banks save money by operating few or no physical branches and pass some of those savings to customers as higher APYs. Accounts at FDIC-insured online banks are still insured."},
+{id:"B10",cat:"bank",type:"mc",topic:"FDIC insurance",q:"Which of these is protected by FDIC insurance (up to $250,000 per depositor, per insured bank, per ownership category)?",choices:["A CD at an FDIC-insured bank","Shares of stock bought through a broker","Shares you bought in a company's IPO","Money lost when a stock's price falls"],explain:"FDIC insurance covers bank deposits such as savings accounts, MMDAs, and CDs. It does not cover stocks or losses from falling stock prices."},
+{id:"B11",cat:"bank",type:"short",topic:"Emergency funds",q:"Explain why a 5-year CD is a poor choice for an emergency fund.",elements:["The money is locked until the CD matures (restricted access)","Taking money out early means paying a penalty","Emergencies need money quickly and at full value"],need:2,explain:"Emergency funds need access and stability. A long CD restricts access, and breaking it early costs an early withdrawal penalty."},
+{id:"B12",cat:"bank",type:"mc",topic:"Choosing accounts for goals",q:"Ava has $3,000 she will not touch until she buys a car in exactly 12 months. Which choice best matches her goal?",choices:["A 12-month CD","A 5-year CD","Shares of a penny stock","A checking account with a $12 monthly fee"],explain:"A 12-month CD matures right when Ava needs the money and usually pays more than regular savings. A 5-year CD locks money too long, and stocks could be down when she needs the cash."},
+{id:"B13",cat:"bank",type:"mc",topic:"APY vs. shorter-period returns",q:"A promo ad says a 3-month CD 'earns 1.2%' over its 3-month term. How does that compare with an account paying 1.2% APY?",choices:["It's higher — about 4.9% per year if repeated","It's exactly the same as 1.2% APY","It's lower, because 1.2% split over 4 quarters is 0.3% a year","It can't be compared with APY in any way"],explain:"APY is a yearly rate. Earning 1.2% every 3 months, repeated for 4 quarters, grows money by about 1.012⁴ − 1 ≈ 4.9% per year — much more than 1.2% APY. Always check whether a return is yearly or for a shorter period."},
+{id:"B14",cat:"bank",type:"mc",vocab:true,topic:"Interest earned",q:"Which term means: money a bank pays you for keeping your money deposited with it?",choices:["Interest earned","Dividend","Capital gain","Proceeds"],explain:"Banks pay interest on deposits. Dividends come from companies, capital gains come from selling investments for more than you paid, and proceeds are money received from a sale."},
+{id:"B15",cat:"bank",type:"mc",topic:"APY",q:"Why can an account's APY be slightly higher than its stated interest rate?",choices:["APY includes compounding — interest earning interest","APY counts the bank's monthly fees as extra earnings for you","APY includes gains from the stock market","APY is calculated before the account is opened"],explain:"When interest is compounded (for example monthly), you earn interest on earlier interest. APY includes that effect, so it can be a bit higher than the stated rate."},
+{id:"B16",cat:"bank",type:"mc",topic:"Withdrawal restrictions",q:"Some savings and money market accounts limit you to a set number of withdrawals per month. What is the most likely result of going over the limit?",choices:["A fee, or the bank may change or close the account","Your APY doubles for that month","Your account is automatically converted into a 5-year CD","Your deposits lose their FDIC insurance"],explain:"Banks may charge excess-withdrawal fees or convert/close accounts that repeatedly go over limits. Deposits stay FDIC-insured either way."},
+{id:"B17",cat:"bank",type:"mc",topic:"Account comparisons",q:"Jalen has $400 to start an emergency fund and might need it at any time. Which account fits best?",table:{head:["Account","APY","Opening deposit","Monthly fee"],rows:[["Hometown Basic Savings","0.35%","$25","$5 if balance under $500"],["Sky Online High-Yield Savings","4.10%","$0","None"],["Summit 18-Month CD","4.60%","$1,000","None (penalty for early withdrawal)"]]},choices:["Sky Online High-Yield Savings","Hometown Basic Savings","Summit 18-Month CD","None of these — keep the cash at home"],explain:"Sky has no fee, no minimum, a strong APY, and easy access. Hometown would charge Jalen $5 a month ($60 a year) because $400 is under $500. Summit requires $1,000 and locks the money for 18 months."},
+{id:"B18",cat:"bank",type:"short",topic:"Maintenance fees",q:"Maria keeps about $600 in a savings account paying 0.50% APY with a $5 monthly fee whenever the balance is under $1,000. Explain why this account is a poor fit and what she should look for instead.",elements:["The fees ($60 a year) are far larger than the interest (about $3 a year)","Her balance will shrink over time","She should choose an account with no fee, or a minimum she can meet (such as a no-fee high-yield savings account)"],need:2,explain:"$600 × 0.50% ≈ $3 of interest, but $5 × 12 = $60 in fees, so Maria loses about $57 a year. A no-fee account (ideally high-yield) fits her balance."},
+{id:"B19",cat:"bank",type:"mc",topic:"Emergency funds",q:"Many financial experts suggest an emergency fund should eventually cover roughly how much?",choices:["3 to 6 months of essential expenses","One week of spending money","The full price of your next car","Exactly $100, no matter what your expenses are"],explain:"A common guideline is 3–6 months of essential expenses (housing, food, transportation, bills). Students can start smaller and build up over time."},
+{id:"B20",cat:"bank",type:"mc",topic:"Account comparisons",q:"Leo has $1,500 he will need for a summer program in exactly 6 months. Which is the strongest choice?",table:{head:["Account","APY","Access","Minimum"],rows:[["Riverbend 6-Month CD","4.40%","Locked for 6 months","$500 to open"],["Riverbend 24-Month CD","4.90%","Locked for 24 months","$500 to open"],["Riverbend Money Market","3.80%","Up to 6 withdrawals a month","$2,500 to avoid a $10 fee"]]},choices:["Riverbend 6-Month CD","Riverbend 24-Month CD","Riverbend Money Market","They are all equally good for Leo"],explain:"The 6-month CD matures exactly when Leo needs the money. The 24-month CD has a higher APY but would lock the money 18 months too long (early withdrawal penalty). Leo's $1,500 is below the money market's $2,500 minimum, so he would pay $10 a month."},
+
+/* ---------------- STOCK MARKET VOCABULARY (15) ---------------- */
+{id:"V1",cat:"vocab",type:"mc",topic:"Stock & share",q:"What is the difference between a stock and a share?",choices:["Stock is ownership in a company; a share is one unit of it","A share is a loan to a company; stock is a savings account","Stock is sold only by banks; shares are sold only by brokers","They're unrelated: stock is cash and a share is a dividend"],explain:"Stock represents ownership in a company. A share is a single unit of that ownership — owning 10 shares means owning 10 units."},
+{id:"V2",cat:"vocab",type:"mc",vocab:true,topic:"Shareholder",q:"Which term means: a person or institution that owns at least one share of a company's stock?",choices:["Shareholder","Broker","Stock exchange","Depositor"],explain:"A shareholder (stockholder) is a part-owner of the company and may receive dividends and, with common stock, voting rights."},
+{id:"V3",cat:"vocab",type:"mc",topic:"Stock market & stock exchange",q:"The New York Stock Exchange (NYSE) and Nasdaq are best described as…",choices:["Stock exchanges within the larger stock market","Brokers that choose stocks for investors","Banks that offer high-yield savings accounts","Companies that are holding their IPOs"],explain:"The stock market is the overall system where shares are bought and sold. Stock exchanges like the NYSE and Nasdaq are specific, organized marketplaces within it."},
+{id:"V4",cat:"vocab",type:"mc",vocab:true,topic:"Broker",q:"Which term means: a person or firm (often an app) that buys and sells stock on behalf of investors?",choices:["Broker","Shareholder","Stock exchange","Bank teller"],explain:"Individual investors place trades through a broker or brokerage app, which sends the orders to the market."},
+{id:"V5",cat:"vocab",type:"mc",vocab:true,topic:"IPO",q:"Which term means: the first time a private company sells shares to the public?",choices:["Initial public offering (IPO)","Dividend payment","Secondary-market sale","Capital loss"],explain:"In an IPO a company 'goes public' by selling newly issued shares. The company raises capital from that sale."},
+{id:"V6",cat:"vocab",type:"mc",topic:"Capital",q:"When a company sells newly issued shares, the money it raises to build and grow the business is called…",choices:["Capital","A dividend","Proceeds for shareholders","Interest earned"],explain:"Capital is money a business uses to operate and grow — such as building factories, hiring, or research. Issuing new shares is one way to raise capital."},
+{id:"V7",cat:"vocab",type:"mc",vocab:true,topic:"Fractional shares",q:"Which term means: a portion of one share, letting you invest $10 in a stock that costs $300 per share?",choices:["Fractional share","Penny stock","Preferred stock","Dividend"],explain:"Many brokers let investors buy part of a share. $10 of a $300 stock is 10 ÷ 300 ≈ 0.033 shares."},
+{id:"V8",cat:"vocab",type:"mc",vocab:true,topic:"Common stock",q:"Which term means: the most typical type of stock, which usually gives owners voting rights but no guaranteed dividend?",choices:["Common stock","Preferred stock","Penny stock","Certificate of deposit"],explain:"Common stockholders usually vote on company matters (like electing the board) and may receive dividends, but dividends are not guaranteed."},
+{id:"V9",cat:"vocab",type:"mc",vocab:true,topic:"Preferred stock",q:"Which term means: stock that usually has no voting rights but receives dividends before common stockholders do?",choices:["Preferred stock","Common stock","Blue-chip stock","Penny stock"],explain:"Preferred stockholders get priority for dividends (and in a liquidation) but usually give up voting rights."},
+{id:"V10",cat:"vocab",type:"mc",vocab:true,topic:"Blue-chip stock",q:"Which term means: stock of a large, well-established, financially stable company with a long track record?",choices:["Blue-chip stock","Penny stock","IPO stock","Fractional share"],explain:"Blue-chip stocks come from large, reliable companies. They are generally less volatile than small-company stocks, though they can still lose value."},
+{id:"V11",cat:"vocab",type:"mc",vocab:true,topic:"Penny stock",q:"Which term means: a low-priced stock (often under $5 a share) of a small company, usually very risky and volatile?",choices:["Penny stock","Blue-chip stock","Preferred stock","Common stock"],explain:"Penny stocks are cheap per share but often come from small companies with little information available, making them very risky."},
+{id:"V12",cat:"vocab",type:"mc",vocab:true,topic:"Portfolio",q:"Which term means: the complete collection of investments a person owns?",choices:["Portfolio","Brokerage","Exchange","Dividend"],explain:"Your portfolio is everything you've invested in — stocks, funds, and other investments together."},
+{id:"V13",cat:"vocab",type:"mc",vocab:true,topic:"Volatility",q:"Which term means: how much and how quickly an investment's price moves up and down?",choices:["Volatility","Diversification","Capital","Dividend"],explain:"High volatility means big, fast price swings. That creates the chance for large gains but also large losses."},
+{id:"V14",cat:"vocab",type:"mc",vocab:true,topic:"Dividends",q:"Which term means: a portion of a company's profits paid out to its shareholders?",choices:["Dividend","Capital gain","Interest","Proceeds"],explain:"Companies may pay dividends to shareholders, usually per share. Not all companies pay them — many growing companies reinvest profits instead."},
+{id:"V15",cat:"vocab",type:"mc",vocab:true,topic:"Realized vs. unrealized gains",q:"Which term means: a gain on a stock you still own — it exists only 'on paper' until you sell?",choices:["Unrealized gain","Realized gain","Dividend","Proceeds"],explain:"While you still own the shares, any gain is unrealized and can change with the price. Selling 'locks it in' as a realized gain."},
+
+/* ---------------- INVESTING DECISIONS & SCENARIOS (15) ---------------- */
+{id:"S1",cat:"scen",type:"mc",topic:"Supply & demand",q:"Many more investors want to buy a stock than want to sell it. What will most likely happen to the stock price?",choices:["It will rise","It will fall","It will stay exactly the same","It will drop to $0"],explain:"A stock price is what buyers and sellers agree on. When buying demand outweighs the supply of shares for sale, buyers bid the price up."},
+{id:"S2",cat:"scen",type:"mc",topic:"Investor expectations",q:"TechNova's profits rose 10%, but investors had expected 25%. The stock price fell the next day. What is the best explanation?",choices:["The results missed investor expectations","Stock prices always fall when profits go up","A law required TechNova to lower its stock price","Shareholders had to give back their dividends"],explain:"Prices reflect expectations about the future. Good results can still disappoint if investors expected better, lowering demand for the stock."},
+{id:"S3",cat:"scen",type:"mc",topic:"Global events & fear",q:"A sudden global crisis makes investors fearful about the economy. What usually happens to many stock prices?",choices:["Many fall as fearful investors sell","All rise because people need stocks in a crisis","Nothing — global events never affect stocks","Only penny stocks are affected"],explain:"Fear increases selling and reduces buying, so many prices fall. Global events, news, and market sentiment all move prices."},
+{id:"S4",cat:"scen",type:"mc",topic:"FOMO",q:"A friend says a stock jumped 80% this week and you must buy NOW before it's too late. What is the most responsible response?",choices:["Research first and risk only money you can afford to lose","Move your whole emergency fund into it before it climbs higher","Buy as many shares as you can before school tomorrow","Buy it, because a big jump guarantees more gains"],explain:"That pressure is FOMO (fear of missing out). Past jumps don't guarantee future gains. Research, diversify, and never invest money you need soon."},
+{id:"S5",cat:"scen",type:"mc",topic:"Diversification",q:"Jordan has $2,000 in one company's stock. Casey has $2,000 spread across 25 companies in different industries. If Jordan's company has terrible news, who is likely hurt less?",choices:["Casey, since one company is a small slice of Casey's portfolio","Jordan, because owning just one stock is always the safer choice","Both are hurt exactly the same amount","Neither, because bad news can't lower stock prices"],explain:"Diversification reduces dependence on any single company. Bad news for one company hits Jordan's whole portfolio but only a small part of Casey's."},
+{id:"S6",cat:"scen",type:"mc",topic:"Who receives the money",q:"You buy 10 shares of a well-known company through a brokerage app. The shares come from another investor. Who receives your money (ignoring fees)?",choices:["The investor who sold you the shares","The company that originally issued the stock","The stock exchange keeps all of it","The government, as a stock tax"],explain:"Most trades happen on the secondary market between investors. The company only receives money when it issues new shares, such as in an IPO."},
+{id:"S7",cat:"scen",type:"mc",topic:"Who receives the money",q:"During its IPO, BrightPath sells newly issued shares to investors. Who receives the money from those sales (ignoring fees)?",choices:["BrightPath, the company itself","Investors who already traded BrightPath shares","The stock exchange keeps all of it","Customers who buy BrightPath products"],explain:"New shares are sold by the company, so the company raises capital it can use to grow. Later trades between investors don't send money to the company."},
+{id:"S8",cat:"scen",type:"mc",topic:"Dividends",q:"Who pays a dividend, and who receives it?",choices:["The company pays it to its shareholders","Shareholders pay it to the company","The broker pays it to the stock exchange","The bank pays it to the company's customers"],explain:"Dividends are a share of company profits paid by the company to the people who own eligible shares."},
+{id:"S9",cat:"scen",type:"mc",topic:"Risk vs. return",q:"Which money is most appropriate to invest in stocks?",choices:["Retirement savings you won't need for 40 years","Next month's rent","Your emergency fund","Money set aside for college tuition due in 3 months"],explain:"Stocks can drop in the short run. Money with a long time horizon has time to recover from downturns; money needed soon belongs in safe, accessible accounts."},
+{id:"S10",cat:"scen",type:"short",topic:"Emergency funds",q:"Taylor wants to put their entire emergency fund into stocks to 'make it grow faster.' Explain why this is risky.",elements:["Stock prices can drop right when an emergency happens","Taylor might have to sell at a loss to get cash","An emergency fund needs easy access and a stable value, like a savings account"],need:2,explain:"Stocks have higher potential return but also risk and volatility. Emergency money must be available at full value, so it belongs in an insured savings account."},
+{id:"S11",cat:"scen",type:"mc",topic:"Business news",q:"A company announces a major product recall and a large lawsuit. What will most likely happen to its stock price?",choices:["It will likely fall as investors lose confidence","It will likely rise because the company is in the news","It will be frozen until the lawsuit is over","It must rise because the company now has more expenses"],explain:"Bad business news lowers expectations for future profits. Fewer investors want to buy, more want to sell, and the price tends to fall."},
+{id:"S12",cat:"scen",type:"mc",topic:"Penny stocks & hype",q:"A $0.40 penny stock is all over social media with rocket emojis. Which statement is most accurate?",choices:["Its price can swing wildly; big losses are possible","A low price means there's little room to lose value","Social media hype guarantees that it will rise","Penny stocks are protected by FDIC insurance"],explain:"A low price per share doesn't mean low risk — a $0.40 stock can fall to $0.05 (an 87.5% loss). Hype-driven penny stocks are extremely volatile."},
+{id:"S13",cat:"scen",type:"short",topic:"Realized vs. unrealized gains",q:"Sam bought shares at $50 each. They now trade at $35, but Sam hasn't sold. Has Sam lost money? Explain using the words realized and unrealized.",elements:["Sam has an unrealized ('paper') loss of $15 per share","It becomes a realized loss only if Sam sells","The price could recover or fall further before Sam sells"],need:2,explain:"An unrealized loss isn't locked in yet. If Sam sells at $35, the $15-per-share loss becomes realized."},
+{id:"S14",cat:"scen",type:"mc",topic:"Risk vs. return",q:"Priya is a first-time investor who would be very upset by large, sudden losses. Which choice best fits Priya?",choices:["A diversified fund of blue-chip companies","A single penny stock","A newly hyped meme stock","Borrowing money to buy a startup's shares"],explain:"Diversified blue-chip investments are generally less volatile. Penny stocks, meme stocks, and borrowing to invest all increase the chance of big losses."},
+{id:"S15",cat:"scen",type:"mc",topic:"Risk vs. return",q:"Which statement about risk and potential return is TRUE?",choices:["Higher potential return usually comes with higher risk","Higher risk always guarantees a higher return","Savings accounts offer the highest potential returns","Low-risk choices always end up losing money over time"],explain:"Investments that might grow a lot can also lose a lot. Risk is the trade-off for potential return — it is never a guarantee."},
+
+/* ---------------- CALCULATIONS & APPLIED SKILLS (20) ---------------- */
+{id:"C1",cat:"calc",type:"num",topic:"Total cost",q:"Mia buys 15 shares of Lumen Foods at $42.50 per share. What is her total cost?",answer:637.5,tol:0.01,pre:"$",steps:["Total Cost = Shares × Purchase Price","= 15 × $42.50","= $637.50"],explain:"Total cost is what you pay for all the shares (ignoring fees)."},
+{id:"C2",cat:"calc",type:"num",topic:"Proceeds",q:"Mia sells all 15 shares of Lumen Foods at $51.20 per share. What are her proceeds?",answer:768,tol:0.01,pre:"$",steps:["Proceeds = Shares × Selling Price","= 15 × $51.20","= $768.00"],explain:"Proceeds are the money received from selling."},
+{id:"C3",cat:"calc",type:"num",topic:"Capital gains",q:"Mia bought 15 shares at $42.50 and sold them all at $51.20. What is her capital gain?",answer:130.5,tol:0.01,pre:"$",steps:["Total Cost = 15 × $42.50 = $637.50","Proceeds = 15 × $51.20 = $768.00","Capital Gain = Proceeds − Total Cost","= $768.00 − $637.50 = $130.50"],explain:"A positive result is a capital gain. Because Mia sold, it is a realized gain."},
+{id:"C4",cat:"calc",type:"num",topic:"Capital losses",q:"Andre bought 40 shares at $18.75 and sold all of them at $12.40. How much was Andre's capital loss? (Enter the amount of the loss.)",answer:254,tol:0.01,pre:"$",acceptAbs:true,steps:["Total Cost = 40 × $18.75 = $750.00","Proceeds = 40 × $12.40 = $496.00","Gain/Loss = $496.00 − $750.00 = −$254.00","Capital loss = $254.00"],explain:"Proceeds were less than total cost, so Andre realized a capital loss."},
+{id:"C5",cat:"calc",type:"num",topic:"Dividend income",q:"Ruby owns 120 eligible shares. The company pays a dividend of $0.85 per share. What is Ruby's dividend income?",answer:102,tol:0.01,pre:"$",steps:["Dividend Income = Eligible Shares × Dividend per Share","= 120 × $0.85","= $102.00"],explain:"Dividend income depends on how many eligible shares you own, not the share price."},
+{id:"C6",cat:"calc",type:"num",topic:"Current value",q:"Devon owns 35 shares. The current share price is $86.40. What is the current value of Devon's shares?",answer:3024,tol:0.01,pre:"$",steps:["Current Value = Shares × Current Share Price","= 35 × $86.40","= $3,024.00"],explain:"Current value changes every time the price changes. Until Devon sells, any gain or loss is unrealized."},
+{id:"C7",cat:"calc",type:"num",topic:"Backward: purchase price",q:"Nia's total cost for 36 shares was $1,476. What was the purchase price per share?",answer:41,tol:0.01,pre:"$",steps:["Total Cost = Shares × Purchase Price","$1,476 = 36 × Price","Price = $1,476 ÷ 36","= $41.00 per share"],explain:"Work backward by dividing the total cost by the number of shares."},
+{id:"C8",cat:"calc",type:"num",topic:"Backward: number of shares",q:"An investor received proceeds of $2,250 by selling shares at $45 each. How many shares were sold?",answer:50,tol:0.001,suf:"shares",steps:["Proceeds = Shares × Selling Price","$2,250 = Shares × $45","Shares = $2,250 ÷ $45","= 50 shares"],explain:"Divide the proceeds by the selling price to find the number of shares."},
+{id:"C9",cat:"calc",type:"num",topic:"Backward: proceeds",q:"Chris had a capital gain of $360. The total cost was $1,440. What were Chris's proceeds?",answer:1800,tol:0.01,pre:"$",steps:["Capital Gain = Proceeds − Total Cost","$360 = Proceeds − $1,440","Proceeds = $360 + $1,440","= $1,800.00"],explain:"Add the gain back to the total cost to find what the sale brought in."},
+{id:"C10",cat:"calc",type:"num",topic:"Backward: eligible shares",q:"Lena received $54 in dividends. The dividend was $0.45 per share. How many eligible shares does Lena own?",answer:120,tol:0.001,suf:"shares",steps:["Dividend Income = Eligible Shares × Dividend per Share","$54 = Shares × $0.45","Shares = $54 ÷ $0.45","= 120 shares"],explain:"Divide the dividend income by the dividend per share."},
+{id:"C11",cat:"calc",type:"num",topic:"Interest earned",q:"Jada deposits $2,500 in a high-yield savings account with a 4.20% APY. With no deposits or withdrawals, how much interest does she earn in one year?",answer:105,tol:0.01,pre:"$",steps:["Interest for 1 year = Balance × APY","= $2,500 × 0.042","= $105.00"],explain:"APY is a yearly rate that already includes compounding, so for one year multiply the balance by the APY as a decimal."},
+{id:"C12",cat:"calc",type:"num",topic:"Account comparisons",q:"Using the table, how much MORE interest does the high-yield account earn than the regular account in one year on a $2,500 balance?",table:{head:["Account","APY","Monthly fee"],rows:[["Main Street Regular Savings","0.40%","None"],["Orbit High-Yield Savings","4.20%","None"]]},answer:95,tol:0.01,pre:"$",steps:["Regular: $2,500 × 0.004 = $10.00","High-yield: $2,500 × 0.042 = $105.00","Difference = $105.00 − $10.00","= $95.00"],explain:"Same deposit, very different results — comparing APYs matters."},
+{id:"C13",cat:"calc",type:"num",topic:"Maintenance fees",q:"Kai keeps $800 in a savings account paying 0.50% APY. It charges a $4 monthly fee whenever the balance is under $1,000. Over one year, how much LESS money will Kai have than at the start? (Use interest on $800.)",answer:44,tol:0.01,pre:"$",steps:["Interest = $800 × 0.005 = $4.00","Fees = $4 × 12 months = $48.00","Change = $4.00 − $48.00 = −$44.00","Kai ends with $44.00 less"],explain:"Fees larger than the interest make a savings balance shrink. A no-fee account avoids this."},
+{id:"C14",cat:"calc",type:"num",topic:"Certificates of deposit",q:"Owen puts $5,000 in a 12-month CD with a 4.75% APY. What is the total value of the CD at maturity?",answer:5237.5,tol:0.01,pre:"$",steps:["Interest = $5,000 × 0.0475 = $237.50","Value at maturity = $5,000 + $237.50","= $5,237.50"],explain:"At maturity, Owen gets his principal plus the interest earned."},
+{id:"C15",cat:"calc",type:"num",topic:"APY vs. shorter-period returns",q:"Gabe puts $3,000 in a 6-month CD with a 4.00% APY. Estimate the interest for the 6-month term by using half of the APY.",answer:60,tol:0.75,pre:"$",steps:["APY is a YEARLY rate; 6 months = ½ year","6-month estimate ≈ 4.00% ÷ 2 = 2.00%","$3,000 × 0.02 = $60.00","(With exact compounding it is about $59.41.)"],explain:"Don't apply a full year's APY to a shorter term. A 6-month CD earns roughly half of the yearly amount."},
+{id:"C16",cat:"calc",type:"num",topic:"Unrealized gains",q:"Omar bought 25 shares at $64 and still owns them. The price is now $71.80. What is Omar's unrealized gain?",answer:195,tol:0.01,pre:"$",steps:["Total Cost = 25 × $64.00 = $1,600.00","Current Value = 25 × $71.80 = $1,795.00","Unrealized Gain = $1,795.00 − $1,600.00","= $195.00"],explain:"Omar hasn't sold, so the $195 gain is unrealized. It becomes realized only if he sells."},
+{id:"C17",cat:"calc",type:"num",topic:"Fractional shares",q:"Using fractional shares, Zoe invests $50 in a stock priced at $400 per share. How many shares does Zoe own?",answer:0.125,tol:0.0005,suf:"shares",steps:["Shares = Amount Invested ÷ Price per Share","= $50 ÷ $400","= 0.125 shares (one-eighth of a share)"],explain:"Fractional shares let you invest small amounts in high-priced stocks."},
+{id:"C18",cat:"calc",type:"num",topic:"Dividends & capital losses",q:"Ellis bought 60 shares at $25, received two dividends of $0.50 per share, then sold all shares at $22. Including dividends, what was the overall gain or loss? (Enter a negative number for a loss.)",answer:-120,tol:0.01,pre:"$",steps:["Total Cost = 60 × $25 = $1,500","Proceeds = 60 × $22 = $1,320 → capital loss of −$180","Dividends = 60 × $0.50 × 2 = $60","Overall = −$180 + $60 = −$120"],explain:"Dividends offset part of the capital loss, but Ellis still lost $120 overall."},
+{id:"C19",cat:"calc",type:"num",topic:"Backward: current price",q:"Skye's 52 shares have a current value of $4,680. What is the current share price?",answer:90,tol:0.01,pre:"$",steps:["Current Value = Shares × Current Price","$4,680 = 52 × Price","Price = $4,680 ÷ 52","= $90.00"],explain:"Divide the current value by the number of shares."},
+{id:"C20",cat:"calc",type:"num",topic:"APY vs. shorter-period returns",q:"Rosa has $6,000 in a high-yield savings account with a 4.80% APY. About how much interest does it earn in ONE MONTH? (Find the yearly interest, then divide by 12.)",answer:24,tol:0.6,pre:"$",steps:["Yearly interest = $6,000 × 0.048 = $288","Monthly estimate = $288 ÷ 12","≈ $24.00 per month"],explain:"APY describes a full year. A single month earns only about 1/12 of the yearly interest."},
+
+/* ---------------- GAMESTOP & INVESTMENT RISK (10) ---------------- */
+{id:"G1",cat:"gme",type:"mc",topic:"GameStop: business struggles",q:"Before January 2021, why was GameStop's business struggling?",choices:["Gamers shifted to digital downloads over store purchases","It was a brand-new startup that had not opened any stores","The government had banned the sale of video games","It was the most profitable retailer in the country"],explain:"GameStop relied on physical stores selling game discs. As more players downloaded games digitally and shopped online, its sales and profits suffered and stores closed."},
+{id:"G2",cat:"gme",type:"mc",topic:"GameStop: Reddit & participation",q:"What role did Reddit play in GameStop's January 2021 surge?",choices:["Online discussions encouraged many individual investors to buy","Reddit's parent company purchased most of GameStop's outstanding shares","Reddit's staff set the official stock price on the exchange","Reddit paid dividends to every GameStop shareholder"],explain:"Forums like Reddit's r/wallstreetbets spread excitement about GameStop, and many new individual investors bought shares through trading apps."},
+{id:"G3",cat:"gme",type:"mc",topic:"GameStop: buying demand",q:"GameStop's stock went from under $20 to over $300 in a few weeks in January 2021. What mainly drove that rise?",choices:["A surge in buying demand from investors","A sudden jump in GameStop's yearly profits","A new law that raised all stock prices","GameStop paying a record-breaking dividend"],explain:"The business itself hadn't suddenly improved. A huge wave of buying demand pushed the price up — supply and demand in action."},
+{id:"G4",cat:"gme",type:"mc",topic:"FOMO",q:"Many people bought GameStop after seeing others post huge gains online, worried they'd miss out. This behavior is called…",choices:["FOMO (fear of missing out)","Diversification","Dividend investing","Preserving principal"],explain:"FOMO is buying because others seem to be getting rich, often without research and often near a peak."},
+{id:"G5",cat:"gme",type:"mc",topic:"Volatility",q:"GameStop's price swung by hundreds of dollars within just a few days. Which term best describes this?",choices:["High volatility","Diversification","Low risk","A stable return"],explain:"Huge, rapid price swings are high volatility, which means both big gains and big losses are possible."},
+{id:"G6",cat:"gme",type:"mc",topic:"GameStop: gains & losses",q:"Why did some investors make money on GameStop while others lost money?",choices:["It depended on when each investor bought and sold","Everyone who bought GameStop lost money","Everyone who bought GameStop made money","Gains went only to people who used one particular trading app"],explain:"Investors who bought early and sold high realized gains. Many who bought near the peak and sold after the price fell realized losses."},
+{id:"G7",cat:"gme",type:"num",topic:"GameStop: capital loss",q:"Suppose an investor bought 5 GameStop shares at $300 each during the January 2021 hype and sold them weeks later at $50 each. What was the capital loss? (Enter the amount of the loss.)",answer:1250,tol:0.01,pre:"$",acceptAbs:true,steps:["Total Cost = 5 × $300 = $1,500","Proceeds = 5 × $50 = $250","Gain/Loss = $250 − $1,500 = −$1,250","Capital loss = $1,250"],explain:"Buying near a hype-driven peak and selling after the drop locked in a large realized loss."},
+{id:"G8",cat:"gme",type:"num",topic:"Diversification",q:"Morgan has a $10,000 portfolio with only $500 invested in GameStop. If GameStop's price falls 80% and everything else stays the same, how many dollars does Morgan's portfolio lose?",answer:400,tol:0.01,pre:"$",steps:["Loss on GameStop = $500 × 0.80","= $400","$400 is only 4% of $10,000"],explain:"Because GameStop was a small slice of a diversified portfolio, an 80% drop cost Morgan only 4% overall."},
+{id:"G9",cat:"gme",type:"short",topic:"GameStop: gains & losses",q:"Two friends both bought GameStop in January 2021. One gained money and one lost money. Explain how that could happen.",elements:["Timing: they bought and/or sold at different prices","Buying lower and selling higher creates a realized gain","Buying near the peak and selling after the drop creates a realized loss"],need:2,explain:"Results depend on purchase and selling prices. The same stock can produce gains for one investor and losses for another."},
+{id:"G10",cat:"gme",type:"mc",topic:"Diversification",q:"Which is the BEST lesson a beginning investor can take from GameStop's 2021 surge?",choices:["Diversify, and don't invest money you can't afford to lose","Always buy whatever stock is trending online","Wait until a stock has tripled, since it then keeps rising","Put your emergency fund into hot stocks"],explain:"Hype can raise prices quickly and drop them just as fast. Diversification and investing only money you can afford to risk protect you."}
+];
+</script>
+<style>
+.wg.reveal>*{transform-box:view-box;transform-origin:500px 520px;animation:wedgeIn .85s cubic-bezier(.2,1.25,.4,1) both}
+@keyframes wedgeIn{from{opacity:0;transform:scale(.12)}}
+.needle-g{transform-box:view-box;transform-origin:500px 520px}
+.needle-g.anim{transition:transform .6s cubic-bezier(.2,.9,.25,1.15)}
+.flash{transform-box:view-box;transform-origin:500px 520px;animation:flash 1s ease-out both;pointer-events:none}
+@keyframes flash{0%{opacity:.85;transform:scale(.3)}100%{opacity:0;transform:scale(1.15)}}
+</style>
+<script>
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const KEY_GAME = 'onTheMoney.game.v1', KEY_SET = 'onTheMoney.settings.v1';
+const TEAM_COLORS = ['#ff5d8f', '#ffc94a'], COOP_COLOR = '#5ef0ff';
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const fmtMoney = n => (n < 0 ? '−$' : '$') + Math.abs(n).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+
+/* =================== SCORING GEOMETRY (shared by drawing + scoring) =================== */
+const WEDGE = 8;                       // degrees per scoring wedge
+const T_MIN = WEDGE * 1.5, T_MAX = 180 - WEDGE * 1.5;   // keeps the 4 and both 3s fully on the dial
+const BAND_DEFS = [[-2.5, -1.5, 2], [-1.5, -0.5, 3], [-0.5, 0.5, 4], [0.5, 1.5, 3], [1.5, 2.5, 2]];
+function bands(t) {
+  const out = [];
+  for (const [a, b, pts] of BAND_DEFS) {
+    const from = Math.max(0, t + a * WEDGE), to = Math.min(180, t + b * WEDGE);
+    if (to > from) out.push({from, to, pts});
+  }
+  return out;
+}
+function scoreFor(t, g) {      // boundary ties go to the higher-scoring wedge
+  let best = 0;
+  for (const b of bands(t)) if (g >= b.from - 1e-9 && g <= b.to + 1e-9 && b.pts > best) best = b.pts;
+  return best;
+}
+const randTarget = () => Math.round((T_MIN + Math.random() * (T_MAX - T_MIN)) * 10) / 10;
+
+/* =================== SOUND =================== */
+const Snd = {
+  ctx: null, on: true,
+  init() { if (!this.ctx) { try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { this.ctx = null; } } if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume(); },
+  tone(f, d, type = 'sine', v = .15, w = 0, f2 = null) {
+    if (!this.on || !this.ctx) return;
+    const c = this.ctx, t = c.currentTime + w, o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + .015); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(g).connect(c.destination); o.start(t); o.stop(t + d + .05);
+  },
+  noise(d = .5, v = .12, from = 400, to = 4000) {
+    if (!this.on || !this.ctx) return;
+    const c = this.ctx, b = c.createBuffer(1, c.sampleRate * d, c.sampleRate), ch = b.getChannelData(0);
+    for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+    const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime;
+    s.buffer = b; f.type = 'bandpass'; f.Q.value = 1.2; f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + d);
+    g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    s.connect(f).connect(g).connect(c.destination); s.start(); s.stop(t + d);
+  },
+  click() { this.tone(660, .06, 'triangle', .08); },
+  tick() { this.tone(1200, .04, 'square', .03); },
+  lock() { this.tone(180, .18, 'triangle', .25, 0, 90); this.tone(520, .09, 'sine', .08, .02); },
+  whoosh() { this.noise(.6, .1, 300, 5000); },
+  score(n) { const seq = n >= 4 ? [523, 659, 784, 1047, 1319] : n >= 3 ? [523, 659, 784, 1047] : n >= 2 ? [523, 659, 784] : [300, 240]; seq.forEach((f, i) => this.tone(f, n ? .22 : .3, n ? 'triangle' : 'sawtooth', n ? .13 : .06, i * .09)); },
+  good() { [660, 880, 1175].forEach((f, i) => this.tone(f, .2, 'triangle', .12, i * .08)); },
+  bad() { this.tone(220, .35, 'sawtooth', .07, 0, 140); },
+  win() { [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => this.tone(f, .3, 'triangle', .13, i * .12)); }
+};
+
+/* =================== DIAL =================== */
+const NS = 'http://www.w3.org/2000/svg';
+const CX = 500, CY = 520, R = 460;
+function el(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+function pt(v, r) { const a = v * Math.PI / 180; return [CX - r * Math.cos(a), CY - r * Math.sin(a)]; }
+function wedgePath(from, to, r) { const [x1, y1] = pt(from, r), [x2, y2] = pt(to, r); return `M${CX},${CY} L${x1.toFixed(2)},${y1.toFixed(2)} A${r},${r} 0 0 1 ${x2.toFixed(2)},${y2.toFixed(2)} Z`; }
+const ZONE_FILL = {2: '#ffe39a', 3: '#ff8a5c', 4: '#19d3f0'};
+let dialUid = 0;
+class Dial {
+  constructor(svg, opts = {}) {
+    this.svg = svg; this.v = 90; this.enabled = false; this.dragging = false;
+    this.onChange = opts.onChange || null; this.onEnter = opts.onEnter || null;
+    const id = 'dl' + (++dialUid);
+    svg.setAttribute('viewBox', '0 0 1000 560'); svg.setAttribute('preserveAspectRatio', 'xMidYMax meet'); svg.classList.add('dial-svg'); svg.innerHTML = '';
+    el('defs', {}, svg).innerHTML =
+      `<radialGradient id="${id}f" cx="50%" cy="100%" r="100%"><stop offset="0" stop-color="#f2fdff"/><stop offset=".65" stop-color="#cfeff7"/><stop offset="1" stop-color="#a7dbeb"/></radialGradient>
+       <linearGradient id="${id}r" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d3f9a"/><stop offset="1" stop-color="#0a1640"/></linearGradient>
+       <radialGradient id="${id}h" cx="38%" cy="32%" r="75%"><stop offset="0" stop-color="#8fc0ff"/><stop offset="1" stop-color="#1747c9"/></radialGradient>
+       <filter id="${id}b" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="14"/></filter>
+       <filter id="${id}s" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5"/></filter>`;
+    el('path', {d: wedgePath(0, 180, R + 34), fill: 'none', stroke: 'rgba(94,240,255,.55)', 'stroke-width': 18, filter: `url(#${id}b)`}, svg);
+    this.rim = el('path', {d: wedgePath(0, 180, R + 24), fill: `url(#${id}r)`, stroke: 'rgba(94,240,255,.65)', 'stroke-width': 3, class: 'rim'}, svg);
+    el('path', {d: wedgePath(0, 180, R), fill: `url(#${id}f)`}, svg);
+    const ticks = el('g', {stroke: 'rgba(12,40,90,.22)', 'stroke-linecap': 'round'}, svg);
+    for (let v = 0; v <= 180; v += 5) { const L = v % 45 === 0 ? 26 : v % 15 === 0 ? 16 : 9; const [x1, y1] = pt(v, R - 8), [x2, y2] = pt(v, R - 8 - L); el('line', {x1, y1, x2, y2, 'stroke-width': v % 15 ? 2 : 3.5}, ticks); }
+    this.wg = el('g', {class: 'wg'}, svg);
+    this.fx = el('g', {}, svg);
+    el('rect', {x: CX - R - 44, y: CY - 4, width: 2 * R + 88, height: 36, rx: 18, fill: `url(#${id}r)`, stroke: 'rgba(94,240,255,.45)', 'stroke-width': 2}, svg);
+    this.needle = el('g', {class: 'needle-g'}, svg);
+    el('path', {d: `M${CX},${CY - 15} L${CX - (R - 34)},${CY - 4} L${CX - (R - 16)},${CY} L${CX - (R - 34)},${CY + 4} L${CX},${CY + 15}Z`, fill: 'rgba(5,15,45,.45)', filter: `url(#${id}s)`, transform: 'translate(6,10)'}, this.needle);
+    el('path', {d: `M${CX},${CY - 15} L${CX - (R - 34)},${CY - 4} L${CX - (R - 16)},${CY} L${CX - (R - 34)},${CY + 4} L${CX},${CY + 15}Z`, fill: '#12204f', stroke: '#2a4aa8', 'stroke-width': 2}, this.needle);
+    el('circle', {cx: CX - (R - 48), cy: CY, r: 7, fill: '#5ef0ff'}, this.needle);
+    this.ring = el('circle', {cx: CX, cy: CY, r: 54, fill: 'none', stroke: '#5ef0ff', 'stroke-width': 7, opacity: .9}, svg);
+    el('circle', {cx: CX, cy: CY, r: 44, fill: `url(#${id}h)`, stroke: 'rgba(255,255,255,.65)', 'stroke-width': 4}, svg);
+    el('circle', {cx: CX, cy: CY, r: 13, fill: '#eafcff'}, svg);
+    svg.setAttribute('role', 'slider'); svg.setAttribute('aria-valuemin', 0); svg.setAttribute('aria-valuemax', 180); svg.setAttribute('aria-label', 'Scoring dial needle');
+    this.setNeedle(90);
+    const toAngle = e => {
+      const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY;
+      const m = svg.getScreenCTM(); if (!m) return this.v;
+      const q = p.matrixTransform(m.inverse()); const dx = q.x - CX, dy = q.y - CY;
+      if (dy > 0) return dx < 0 ? 0 : 180;          // below the baseline: clamp to the nearest end
+      let v = 180 - Math.atan2(-dy, dx) * 180 / Math.PI;
+      return Math.max(0, Math.min(180, v));
+    };
+    svg.addEventListener('pointerdown', e => {
+      if (!this.enabled) return; e.preventDefault();
+      this.dragging = true; svg.classList.add('dragging'); this.needle.classList.remove('anim');
+      try { svg.setPointerCapture(e.pointerId); } catch (_) {}
+      svg.focus({preventScroll: true}); this.set(toAngle(e));
+    });
+    svg.addEventListener('pointermove', e => { if (this.dragging && this.enabled) this.set(toAngle(e)); });
+    const end = e => { if (!this.dragging) return; this.dragging = false; svg.classList.remove('dragging'); try { svg.releasePointerCapture(e.pointerId); } catch (_) {} };
+    svg.addEventListener('pointerup', end); svg.addEventListener('pointercancel', end); svg.addEventListener('lostpointercapture', () => { this.dragging = false; svg.classList.remove('dragging'); });
+    svg.addEventListener('keydown', e => {
+      if (!this.enabled) return;
+      const big = e.shiftKey ? 5 : 1; let v = this.v;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') v -= big;
+      else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') v += big;
+      else if (e.key === 'PageDown') v -= 10; else if (e.key === 'PageUp') v += 10;
+      else if (e.key === 'Home') v = 0; else if (e.key === 'End') v = 180;
+      else if (e.key === 'Enter' && this.onEnter) { e.preventDefault(); this.onEnter(); return; }
+      else return;
+      e.preventDefault(); this.needle.classList.remove('anim'); this.set(Math.round(v));
+    });
+  }
+  set(v) { v = Math.max(0, Math.min(180, v)); this.setNeedle(v); if (this.onChange) this.onChange(v); }
+  setNeedle(v, animate = false) {
+    this.v = v; this.needle.classList.toggle('anim', !!animate);
+    this.needle.style.transform = `rotate(${v}deg)`;
+    this.svg.setAttribute('aria-valuenow', Math.round(v));
+    this.svg.setAttribute('aria-valuetext', `${Math.round(v / 1.8)} percent of the way from the left end`);
+  }
+  showNeedle(on) { this.needle.style.opacity = on ? '' : '0'; }
+  enable(on) { this.enabled = on; this.svg.classList.toggle('locked', !on); this.svg.setAttribute('tabindex', on ? '0' : '-1'); this.svg.setAttribute('aria-disabled', on ? 'false' : 'true'); }
+  setAccent(c) { this.ring.setAttribute('stroke', c); }
+  hideTarget() { this.wg.innerHTML = ''; this.wg.classList.remove('reveal'); this.fx.innerHTML = ''; this.shownTarget = null; }
+  showTarget(t, animate = false) {
+    this.hideTarget(); this.shownTarget = t;
+    const bs = bands(t).sort((a, b) => Math.abs((a.from + a.to) / 2 - t) - Math.abs((b.from + b.to) / 2 - t));
+    for (const b of bs) {
+      const g = el('g', {}, this.wg);
+      if (animate) g.style.animationDelay = (Math.abs((b.from + b.to) / 2 - t) / WEDGE * 0.12) + 's';
+      el('path', {d: wedgePath(b.from, b.to, R), fill: ZONE_FILL[b.pts], stroke: 'rgba(255,255,255,.85)', 'stroke-width': 2.5, 'stroke-linejoin': 'round'}, g);
+      if (b.to - b.from >= WEDGE * 0.45) {
+        const mid = (b.from + b.to) / 2, [x, y] = pt(mid, R * 0.84);
+        const tx = el('text', {x, y, 'text-anchor': 'middle', 'dominant-baseline': 'central', fill: '#0b1a46', transform: `rotate(${mid - 90} ${x} ${y})`, style: 'font:900 40px var(--font)'}, g);
+        tx.textContent = b.pts;
+      }
+    }
+    if (animate) {
+      this.wg.classList.add('reveal');
+      el('path', {d: wedgePath(0, 180, R), fill: 'rgba(255,255,255,.9)', class: 'flash'}, this.fx);
+    }
+  }
+}
+
+/* =================== STATE =================== */
+const DEFAULTS = {
+  mode: 'team',
+  teams: [{name: 'Team Rose', players: ['', '']}, {name: 'Team Gold', players: ['', '']}],
+  coopPlayers: ['', '', ''],
+  winScore: 20, roundLimit: 10, coopTarget: 28, coopRounds: 10,
+  clueTime: 45, guessTime: 60, predictTime: 15, chTime: 60,
+  challenges: true, sound: true
+};
+let S = loadSettings();
+let G = null;               // current game
+let paused = false;
+let revealAnimPending = false;
+Snd.on = S.sound;
+
+function loadSettings() {
+  try { const s = JSON.parse(localStorage.getItem(KEY_SET)); if (s && typeof s === 'object') return Object.assign(structuredClone(DEFAULTS), s); } catch (e) {}
+  return structuredClone(DEFAULTS);
+}
+function saveSettings() { try { localStorage.setItem(KEY_SET, JSON.stringify(S)); } catch (e) {} }
+function saveGame() { if (!G) return; try { if (G.phase === 'over') localStorage.removeItem(KEY_GAME); else localStorage.setItem(KEY_GAME, JSON.stringify(G)); } catch (e) {} }
+function loadGame() {
+  try {
+    const g = JSON.parse(localStorage.getItem(KEY_GAME));
+    if (g && g.v === 1 && Array.isArray(g.teams) && g.phase && g.phase !== 'over') return g;
+  } catch (e) {}
+  return null;
+}
+function clearGame() { try { localStorage.removeItem(KEY_GAME); } catch (e) {} }
+
+const specById = id => SPECTRUMS.find(s => s.id === id);
+const qById = id => QUESTIONS.find(q => q.id === id);
+const isTeam = () => G && G.mode === 'team';
+const teamColor = i => G.mode === 'team' ? TEAM_COLORS[i] : COOP_COLOR;
+const other = i => 1 - i;
+
+function newTeamStats() { return {turns: 0, specPts: 0, bulls: 0, hits: 0, predRight: 0, predTotal: 0, predPts: 0, chRight: 0, chTotal: 0, chPts: 0}; }
+function createGame() {
+  const mode = S.mode;
+  const clean = (arr, prefix) => arr.map((n, i) => (n || '').trim() || `${prefix} ${i + 1}`);
+  const teams = mode === 'team'
+    ? S.teams.map((t, i) => ({name: (t.name || '').trim() || (i ? 'Team Gold' : 'Team Rose'), players: clean(t.players, 'Player'), score: 0, cg: 0, stats: newTeamStats()}))
+    : [{name: 'Everyone', players: clean(S.coopPlayers, 'Player'), score: 0, cg: 0, stats: newTeamStats()}];
+  G = {
+    v: 1, mode, teams,
+    cfg: {winScore: S.winScore, roundLimit: S.roundLimit, coopTarget: S.coopTarget, coopRounds: S.coopRounds,
+      clueTime: S.clueTime, guessTime: S.guessTime, predictTime: S.predictTime, chTime: S.chTime, challenges: S.challenges},
+    round: 0, startTeam: Math.random() < .5 ? 0 : 1,
+    deck: shuffle(SPECTRUMS.map(s => s.id)), deckPos: 0,
+    qdeck: buildQDeck(), qPos: 0,
+    phase: 'handoff', cur: null, ch: null, chCount: 0, timer: null,
+    log: {rounds: [], challenges: [], cards: []}, endReason: '', started: Date.now()
+  };
+  startRound();
+}
+function buildQDeck() {
+  // shuffle within each category, then interleave so every challenge round mixes topics
+  const by = {}; for (const q of QUESTIONS) (by[q.cat] = by[q.cat] || []).push(q.id);
+  const lists = shuffle(Object.keys(by)).map(k => shuffle(by[k]));
+  const out = []; let added = true;
+  while (added) { added = false; for (const l of shuffle(lists)) if (l.length) { out.push(l.shift()); added = true; } }
+  return out;
+}
+function drawCard() {
+  if (G.deckPos >= G.deck.length) {
+    const last = G.deck[G.deck.length - 1]; let d = shuffle(SPECTRUMS.map(s => s.id));
+    if (d[0] === last) d.push(d.shift());
+    G.deck = d; G.deckPos = 0;
+  }
+  return G.deck[G.deckPos++];
+}
+function drawQuestion() {
+  if (G.qPos >= G.qdeck.length) { G.qdeck = buildQDeck(); G.qPos = 0; }
+  return G.qdeck[G.qPos++];
+}
+
+/* =================== ROUND FLOW =================== */
+function startRound() {
+  G.round++;
+  const ti = G.mode === 'team' ? (G.startTeam + G.round - 1) % 2 : 0;
+  const team = G.teams[ti];
+  G.cur = {team: ti, giver: team.players[team.cg % team.players.length], card: drawCard(), target: randTarget(),
+    clue: '', verbal: false, guess: 90, pred: null, scored: false, pts: 0, predPt: 0, skips: 0};
+  G.phase = 'handoff'; G.timer = null;
+  saveGame(); render();
+}
+function revealSecret() {
+  Snd.init(); Snd.whoosh();
+  G.phase = 'clue'; setTimer(G.cfg.clueTime); saveGame(); render();
+}
+function skipCard() {
+  if (G.phase !== 'clue') return;
+  G.cur.card = drawCard(); G.cur.target = randTarget(); G.cur.skips++;
+  Snd.whoosh(); toast('New spectrum card and new secret target');
+  saveGame(); render();
+}
+const CLUE_RULES = [
+  [/\b(left|right|leftmost|rightmost)\b/i, '“left/right” — direction words aren’t allowed. (If you meant “correct,” rephrase.)'],
+  [/\b(middle|center|centre|halfway|midpoint|in between)\b/i, 'position words like “middle” or “halfway”'],
+  [/\b(dial|needle|wedge|wedges|zone|zones|target|bullseye|slider|scale|spectrum)\b/i, 'words about the game board (dial, needle, target, zone…)'],
+  [/\b\d+(\.\d+)?\s*(\/|out of)\s*\d+/i, 'ratings like “7/10” or “8 out of 10”'],
+  [/\b\d+\s*(degrees?|°)/i, 'degrees or angles'],
+  [/\b(closer|closest|leaning|lean|toward|towards|slightly|tilt)\b/i, 'directional hints like “closer to” or “leaning”']
+];
+function checkClue(text) { for (const [re, why] of CLUE_RULES) if (re.test(text)) return why; return null; }
+function submitClue() {
+  if (G.phase !== 'clue') return;
+  const ta = $('#clueInput');
+  const text = ta ? ta.value.trim().replace(/\s+/g, ' ') : '';
+  if (!G.cur.verbal) {
+    if (text.length < 3) { showClueWarn('Type a clue (at least a few words), or choose “Say it out loud.”'); return; }
+    const bad = checkClue(text);
+    if (bad) { showClueWarn('Rephrase without ' + bad + '. Give a real financial example instead.'); Snd.bad(); return; }
+    G.cur.clue = text.slice(0, 160);
+  } else G.cur.clue = text.slice(0, 160);
+  Snd.lock();
+  G.phase = 'pass'; G.timer = null;
+  mainDial.hideTarget();                 // remove the target from the DOM immediately
+  saveGame(); render();
+}
+function showClueWarn(msg) { const w = $('#clueWarn'); if (w) { w.textContent = msg; w.classList.remove('hidden'); } }
+function startGuess() {
+  Snd.init(); Snd.click();
+  G.phase = 'guess'; G.cur.guess = 90; setTimer(G.cfg.guessTime); saveGame(); render();
+}
+function lockGuess(auto) {
+  if (G.phase !== 'guess') return;
+  G.cur.guess = Math.round(mainDial.v * 10) / 10;
+  Snd.lock(); if (auto) toast('Time! Guess locked where the needle was.');
+  if (G.mode === 'team') { G.phase = 'predict'; setTimer(G.cfg.predictTime); }
+  else { G.phase = 'reveal'; G.timer = null; doScore(); }
+  saveGame(); render();
+}
+function setPrediction(side) { if (G.phase !== 'predict') return; Snd.click(); G.cur.pred = side; saveGame(); renderSide(); }
+function lockPrediction(auto) {
+  if (G.phase !== 'predict') return;
+  if (auto && !G.cur.pred) toast('Time! No prediction made.');
+  G.phase = 'reveal'; G.timer = null; doScore(); saveGame(); render();
+}
+function doScore() {
+  const c = G.cur; if (c.scored) return;            // never score the same round twice
+  c.pts = scoreFor(c.target, c.guess);
+  const actual = c.target < c.guess ? 'left' : c.target > c.guess ? 'right' : null;
+  c.actualSide = actual;
+  const team = G.teams[c.team]; team.score += c.pts;
+  const st = team.stats; st.turns++; st.specPts += c.pts; if (c.pts === 4) st.bulls++; if (c.pts > 0) st.hits++;
+  if (G.mode === 'team') {
+    const opp = G.teams[other(c.team)];
+    if (c.pred) { opp.stats.predTotal++; if (c.pred === actual) opp.stats.predRight++; }
+    if (c.pred && c.pred === actual && c.pts < 4) { c.predPt = 1; opp.score += 1; opp.stats.predPts++; }
+  }
+  team.cg++;                                         // rotate this team's clue giver
+  c.scored = true;
+  G.log.rounds.push({round: G.round, team: c.team, card: c.card, pts: c.pts, dist: Math.round(Math.abs(c.target - c.guess) * 10) / 10, predPt: c.predPt});
+  if (!G.log.cards.includes(c.card)) G.log.cards.push(c.card);
+  revealAnimPending = true;
+}
+function afterReveal() {
+  if (G.phase !== 'reveal') return;
+  Snd.click();
+  if (checkScoreEnd()) return;
+  if (G.cfg.challenges && G.round % 2 === 0) { startChallenge(); return; }
+  if (roundLimitReached()) { endGame('limit'); return; }
+  startRound();
+}
+function gameWillEnd() {
+  if (G.mode === 'team') { const [a, b] = G.teams.map(t => t.score); if (Math.max(a, b) >= G.cfg.winScore && a !== b) return true; }
+  else if (G.teams[0].score >= G.cfg.coopTarget) return true;
+  return roundLimitReached();
+}
+function roundLimitReached() { return G.mode === 'team' ? (G.cfg.roundLimit > 0 && G.round >= G.cfg.roundLimit) : G.round >= G.cfg.coopRounds; }
+function checkScoreEnd() {
+  if (G.mode === 'team') {
+    const [a, b] = G.teams.map(t => t.score);
+    if (Math.max(a, b) >= G.cfg.winScore && a !== b) { endGame('score'); return true; }
+  } else if (G.teams[0].score >= G.cfg.coopTarget) { endGame('score'); return true; }
+  return false;
+}
+
+/* =================== CHALLENGE FLOW =================== */
+function startChallenge() {
+  G.chCount++;
+  const first = G.mode === 'team' ? (G.startTeam + G.chCount) % 2 : 0;
+  const order = G.mode === 'team' ? [first, other(first)] : [0, 0];
+  G.ch = {order, qs: [drawQuestion(), drawQuestion()], idx: 0, stage: 'q', sel: null, input: '', checks: [], result: null, choiceOrder: null};
+  prepQuestion();
+  G.phase = 'chIntro'; G.timer = null; saveGame(); render();
+}
+function prepQuestion() {
+  const q = qById(G.ch.qs[G.ch.idx]);
+  G.ch.stage = 'q'; G.ch.sel = null; G.ch.input = ''; G.ch.result = null;
+  G.ch.checks = q.type === 'short' ? q.elements.map(() => false) : [];
+  G.ch.choiceOrder = q.type === 'mc' ? shuffle(q.choices.map((_, i) => i)) : null;
+}
+function beginChallengeQ() { Snd.init(); Snd.click(); G.phase = 'chQ'; setTimer(G.cfg.chTime); saveGame(); render(); setTimeout(focusAnswer, 80); }
+function focusAnswer() { const i = $('#numInput') || $('#shortInput'); if (i) i.focus(); }
+function parseNum(raw) {
+  let s = String(raw || '').trim().replace(/[−–—]/g, '-').toLowerCase();
+  if (!s) return NaN;
+  let neg = false;
+  if (/^\(.*\)$/.test(s)) { neg = true; s = s.slice(1, -1); }
+  s = s.replace(/shares?|dollars?|usd/g, '').replace(/[\s,$%]/g, '');
+  while (s.startsWith('-')) { neg = !neg; s = s.slice(1); }
+  if (/^\d+\/\d+$/.test(s)) { const [a, b] = s.split('/').map(Number); if (!b) return NaN; return (neg ? -1 : 1) * a / b; }
+  if (!/^(\d+\.?\d*|\.\d+)$/.test(s)) return NaN;
+  return (neg ? -1 : 1) * parseFloat(s);
+}
+function gradeNum(q, v) {
+  if (!isFinite(v)) return false;
+  if (Math.abs(v - q.answer) <= q.tol + 1e-9) return true;
+  return !!q.acceptAbs && Math.abs(Math.abs(v) - Math.abs(q.answer)) <= q.tol + 1e-9;
+}
+function submitChallenge(auto) {
+  const ch = G.ch; if (G.phase !== 'chQ' || ch.stage !== 'q') return;
+  const q = qById(ch.qs[ch.idx]);
+  if (q.type === 'short') { // move to answer-key self check
+    const ta = $('#shortInput'); if (ta) ch.input = ta.value.slice(0, 600);
+    ch.stage = 'key'; G.timer = null; Snd.click(); if (auto) toast('Time! Check your answer against the key.');
+    saveGame(); render(); return;
+  }
+  let correct = false;
+  if (q.type === 'mc') {
+    if (ch.sel == null && !auto) { toast('Pick an answer first'); return; }
+    correct = ch.sel === 0;
+  } else {
+    const inp = $('#numInput'); ch.input = inp ? inp.value : ch.input;
+    const v = parseNum(ch.input);
+    if (!isFinite(v) && !auto) { toast('Enter a number (like 130.50)'); return; }
+    correct = gradeNum(q, v);
+  }
+  finishChallengeQ(correct, auto);
+}
+function confirmShort() {
+  const ch = G.ch; if (G.phase !== 'chQ' || ch.stage !== 'key') return;
+  const q = qById(ch.qs[ch.idx]);
+  finishChallengeQ(ch.checks.filter(Boolean).length >= q.need, false);
+}
+function finishChallengeQ(correct, auto) {
+  const ch = G.ch; if (ch.result) return;            // guard against double submits
+  const q = qById(ch.qs[ch.idx]); const ti = ch.order[ch.idx]; const team = G.teams[ti];
+  ch.result = {correct, auto: !!auto}; ch.stage = 'done'; G.timer = null;
+  team.stats.chTotal++;
+  if (correct) { team.score += 2; team.stats.chRight++; team.stats.chPts += 2; Snd.good(); bumpScore(ti); } else Snd.bad();
+  G.log.challenges.push({id: q.id, team: ti, correct});
+  saveGame(); render();
+}
+function nextChallenge() {
+  const ch = G.ch; if (G.phase !== 'chQ' || ch.stage !== 'done') return;
+  Snd.click();
+  if (ch.idx < ch.qs.length - 1) { ch.idx++; prepQuestion(); G.phase = 'chIntro'; G.timer = null; saveGame(); render(); return; }
+  G.ch = null;
+  if (checkScoreEnd()) return;          // both teams always finish the challenge round first
+  if (roundLimitReached()) { endGame('limit'); return; }
+  startRound();
+}
+
+/* =================== END GAME =================== */
+function endGame(reason) {
+  G.phase = 'over'; G.endReason = reason; G.timer = null; G.ended = Date.now();
+  paused = false; $('#pause').classList.remove('show');
+  saveGame(); render(); Snd.win(); confetti();
+}
+
+/* =================== TIMER =================== */
+function setTimer(sec) { G.timer = sec > 0 ? {left: sec, total: sec} : null; lastTick = performance.now(); renderTimer(); }
+let lastTick = performance.now(), lastSave = 0, lastBeep = -1;
+setInterval(() => {
+  const now = performance.now(), dt = (now - lastTick) / 1000; lastTick = now;
+  if (!G || !G.timer || paused || G.phase === 'over' || document.hidden) return;
+  if (G.timer.left <= 0) return;
+  G.timer.left = Math.max(0, G.timer.left - dt);
+  const whole = Math.ceil(G.timer.left);
+  if (whole <= 5 && whole > 0 && whole !== lastBeep) { lastBeep = whole; Snd.tick(); }
+  renderTimer();
+  if (now - lastSave > 1000) { lastSave = now; saveGame(); }
+  if (G.timer.left <= 0) onTimerEnd();
+}, 200);
+function onTimerEnd() {
+  lastBeep = -1;
+  switch (G.phase) {
+    case 'clue': toast('Time is up! Submit your clue or skip the card.'); Snd.bad(); break;
+    case 'guess': lockGuess(true); break;
+    case 'predict': lockPrediction(true); break;
+    case 'chQ': submitChallenge(true); break;
+  }
+}
+function renderTimer() {
+  const t = $('#timer'), ring = $('#timerRing'), num = $('#timerNum');
+  const C = 138.23;
+  if (!G || !G.timer) { t.classList.add('off'); t.classList.remove('warn', 'crit'); num.textContent = '–'; ring.style.strokeDashoffset = 0; return; }
+  const {left, total} = G.timer; t.classList.remove('off');
+  num.textContent = Math.ceil(left);
+  ring.style.strokeDashoffset = C * (1 - left / total);
+  t.classList.toggle('warn', left <= total * .33 && left > 5);
+  t.classList.toggle('crit', left <= 5);
+}
+
+/* =================== SCREENS & RENDER =================== */
+const GAME_PHASES = ['handoff', 'clue', 'pass', 'guess', 'predict', 'reveal'];
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === id));
+  const inGame = id === 'scr-game' || id === 'scr-challenge';
+  $('#topbar').classList.toggle('hidden', !inGame);
+  hero.running = id === 'scr-home';
+}
+function render() {
+  if (!G) return;
+  if (GAME_PHASES.includes(G.phase)) { showScreen('scr-game'); renderGame(); }
+  else if (G.phase === 'chIntro' || G.phase === 'chQ') { showScreen('scr-challenge'); renderChallenge(); mainDial.hideTarget(); }
+  else if (G.phase === 'over') { mainDial.hideTarget(); hideCurtain(); showScreen('scr-over'); renderOver(); }
+  renderTopbar(); renderTimer(); renderCurtain();
+}
+function renderTopbar() {
+  if (!G) return;
+  const rc = $('#roundChip');
+  if (G.phase === 'chIntro' || G.phase === 'chQ') rc.textContent = 'FINANCIAL CHALLENGE';
+  else if (G.mode === 'team') rc.textContent = `ROUND ${G.round}${G.cfg.roundLimit ? ' / ' + G.cfg.roundLimit : ''}`;
+  else rc.textContent = `ROUND ${G.round} / ${G.cfg.coopRounds}`;
+  const active = activeTeam();
+  $('#scoreChips').innerHTML = G.teams.map((t, i) => `<div class="score-chip ${active === i ? 'turn' : ''}" id="chip${i}" style="--tc:${teamColor(i)}"><span class="nm">${esc(G.mode === 'team' ? t.name : 'Team Score')}</span><span class="goal">/${G.mode === 'team' ? G.cfg.winScore : G.cfg.coopTarget}</span><span class="pts">${t.score}</span></div>`).join('');
+}
+function activeTeam() {
+  if (!G) return -1;
+  if (G.phase === 'predict') return other(G.cur.team);
+  if (GAME_PHASES.includes(G.phase)) return G.cur.team;
+  if (G.ch) return G.ch.order[G.ch.idx];
+  return -1;
+}
+function bumpScore(i) { setTimeout(() => { renderTopbar(); const c = $('#chip' + i); if (c) { c.classList.remove('bump'); void c.offsetWidth; c.classList.add('bump'); } }, 30); }
+
+/* ---------- curtain (pass the device) ---------- */
+function renderCurtain() {
+  const c = $('#curtain');
+  if (!G || !['handoff', 'pass', 'chIntro'].includes(G.phase)) { hideCurtain(); return; }
+  const ti = G.phase === 'chIntro' ? G.ch.order[G.ch.idx] : G.cur.team, team = G.teams[ti];
+  c.style.setProperty('--tc', teamColor(ti));
+  $('#eyeSlash').style.display = G.phase === 'chIntro' ? 'none' : '';
+  const btns = $('#curtainBtns'); btns.innerHTML = '';
+  const teamLabel = G.mode === 'team' ? `<span class="tc">${esc(team.name)}</span>` : 'the group';
+  if (G.phase === 'handoff') {
+    $('#curtainKicker').textContent = G.mode === 'team' ? `Round ${G.round} · ${team.name}` : `Round ${G.round} of ${G.cfg.coopRounds}`;
+    $('#curtainTitle').innerHTML = `Pass to <span class="tc">${esc(G.cur.giver)}</span>`;
+    $('#curtainSub').innerHTML = `${esc(G.cur.giver)} is the clue giver. <b>Everyone else, look away</b> from the screen until the target is hidden again.`;
+    btns.append(mkBtn(`I'm ${G.cur.giver} — Reveal Secret Target`, 'btn big cyan', revealSecret));
+  } else if (G.phase === 'pass') {
+    $('#curtainKicker').textContent = 'Target hidden';
+    $('#curtainTitle').innerHTML = `Pass to ${teamLabel}`;
+    $('#curtainSub').innerHTML = G.mode === 'team'
+      ? `The target is locked away. ${esc(team.name)}: gather around, read the clue, and move the needle together.`
+      : 'The target is locked away. Everyone except the clue giver: gather around, read the clue, and move the needle together.';
+    btns.append(mkBtn('Ready — Start Discussion', 'btn big cyan', startGuess));
+  } else {
+    const n = G.ch.idx + 1;
+    $('#curtainKicker').textContent = `Financial Challenge · Question ${n} of ${G.ch.qs.length}`;
+    $('#curtainTitle').innerHTML = G.mode === 'team' ? `${teamLabel} answers` : 'Team question';
+    $('#curtainSub').innerHTML = `Correct answers earn <b>+2 bonus points</b>. ${G.mode === 'team' ? 'The other team waits for its own question — no helping!' : 'Work together and agree on one answer.'}`;
+    btns.append(mkBtn('Show the Question', 'btn big cyan', beginChallengeQ));
+  }
+  if (!c.classList.contains('show')) { c.classList.add('show'); }
+  setTimeout(() => { const b = btns.querySelector('button'); if (b && c.classList.contains('show') && !paused) b.focus({preventScroll: true}); }, 60);
+}
+function hideCurtain() { $('#curtain').classList.remove('show'); }
+function mkBtn(label, cls, fn) { const b = document.createElement('button'); b.className = cls; b.textContent = label; b.addEventListener('click', fn); return b; }
+
+/* ---------- spectrum round screen ---------- */
+function renderGame() {
+  const c = G.cur, card = specById(c.card);
+  $('#endLText').textContent = card.l; $('#endRText').textContent = card.r; $('#cardCtx').textContent = card.ctx;
+  mainDial.setAccent(teamColor(G.phase === 'predict' ? other(c.team) : c.team));
+  // The target exists in the DOM ONLY during the private clue phase and the reveal.
+  mainDial.showNeedle(G.phase !== 'clue');
+  if (G.phase === 'clue') { mainDial.showTarget(c.target); mainDial.setNeedle(90); mainDial.enable(false); }
+  else if (G.phase === 'reveal') { const anim = revealAnimPending; revealAnimPending = false; mainDial.setNeedle(c.guess); mainDial.enable(false); mainDial.showTarget(c.target, anim); if (anim) { Snd.whoosh(); setTimeout(() => { Snd.score(c.pts); bumpScore(c.team); if (c.predPt) bumpScore(other(c.team)); if (c.pts === 4) burst(); }, 650); } }
+  else { mainDial.hideTarget(); mainDial.enable(G.phase === 'guess'); mainDial.setNeedle(G.phase === 'handoff' || G.phase === 'pass' ? 90 : c.guess, G.phase === 'predict'); }
+  const tags = {handoff: '', clue: 'Secret target — only the clue giver should see this', pass: '', guess: 'Drag the needle · arrow keys for fine control', predict: 'Guess locked', reveal: 'Target revealed'};
+  $('#phaseTag').textContent = tags[G.phase];
+  renderSide();
+  if (G.phase === 'guess') setTimeout(() => { if (!paused) mainDial.svg.focus({preventScroll: true}); }, 80);
+}
+function whoBlock(ti, sub) { const t = G.teams[ti]; return `<div class="who" style="--tc:${teamColor(ti)}"><span class="dot"></span><div><small>${esc(sub)}</small><b>${esc(G.mode === 'team' ? t.name : 'Everyone')}</b></div></div>`; }
+function clueCardHTML() {
+  const c = G.cur;
+  const text = c.verbal ? (c.clue ? esc(c.clue) + ' <span style="font-size:.7em;opacity:.7">(+ spoken)</span>' : '🎤 Spoken clue') : esc(c.clue);
+  return `<div class="clue-card"><div class="big-label">The clue</div><div class="clue-text">${text}</div><div class="by">from ${esc(c.giver)}${c.verbal ? ' — ask them to repeat it' : ''}</div></div>`;
+}
+function renderSide() {
+  const side = $('#side'), c = G.cur, card = specById(c.card);
+  let h = '';
+  if (G.phase === 'clue' || G.phase === 'handoff' || G.phase === 'pass') {
+    if (G.phase !== 'clue') { side.innerHTML = ''; return; }
+    h = `<div class="card side-scroll">
+      ${whoBlock(c.team, 'Clue giver · ' + c.giver)}
+      <div class="big-label">Your clue</div>
+      <textarea id="clueInput" class="clue-input" maxlength="160" placeholder="${c.verbal ? 'Optional: a few words to remember your spoken clue' : 'A real financial example, e.g. “Putting your whole paycheck into one meme stock”'}">${esc(c.clue)}</textarea>
+      <div class="toggle-row" style="padding:0"><span>Say it out loud instead</span><button class="switch" id="swVerbal" role="switch" aria-checked="${c.verbal}" aria-label="Give the clue out loud"></button></div>
+      <div class="warn-box hidden" id="clueWarn"></div>
+      <div class="rules"><b>Give a real money example</b> that fits where the target sits. <b>No</b> numbers or percentages about the dial, no left/right/middle, no pointing.</div>
+      <details class="help"><summary>Need ideas?</summary><div class="ex-list">
+        <div class="ex"><i>NEAR “${esc(card.l.toUpperCase())}”</i>${esc(card.ex[0])}</div>
+        <div class="ex"><i>SOMEWHERE IN BETWEEN</i>${esc(card.ex[1])}</div>
+        <div class="ex"><i>NEAR “${esc(card.r.toUpperCase())}”</i>${esc(card.ex[2])}</div>
+        <div class="ex-note">These sample ideas are the same every time this card appears — they don’t know where your target is. Make up your own!</div>
+      </div></details>
+    </div>
+    <button class="btn big block" id="btnSubmitClue">Submit Clue &amp; Hide Target</button>
+    <button class="btn ghost sm block" id="btnSkip">Skip this card</button>`;
+    side.innerHTML = h;
+    $('#btnSubmitClue').onclick = submitClue; $('#btnSkip').onclick = skipCard;
+    $('#swVerbal').onclick = () => { const ta = $('#clueInput'); G.cur.clue = ta.value; G.cur.verbal = !G.cur.verbal; Snd.click(); saveGame(); renderSide(); };
+    $('#clueInput').addEventListener('input', e => { G.cur.clue = e.target.value; $('#clueWarn').classList.add('hidden'); });
+    $('#clueInput').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submitClue(); } });
+    return;
+  }
+  if (G.phase === 'guess') {
+    h = `<div class="side-scroll">${clueCardHTML()}
+      <div class="card">${whoBlock(c.team, 'Guessing team')}
+      <div class="rules">Talk it over: where does this example belong between <b>${esc(card.l)}</b> and <b>${esc(card.r)}</b>? There’s no single “right” answer — find the clue giver’s target.</div>
+      <div class="nudge"><button class="icon-btn" id="nudgeL" aria-label="Nudge needle left"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><span>Fine-tune<br>(or use ← →)</span><button class="icon-btn" id="nudgeR" aria-label="Nudge needle right"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>
+      </div></div>
+      <button class="btn big cyan block" id="btnLock">Lock In Guess</button>`;
+    side.innerHTML = h;
+    $('#btnLock').onclick = () => lockGuess(false);
+    const nudge = d => { mainDial.needle.classList.remove('anim'); mainDial.set(Math.round(mainDial.v) + d); Snd.tick(); };
+    $('#nudgeL').onclick = () => nudge(-1); $('#nudgeR').onclick = () => nudge(1);
+    return;
+  }
+  if (G.phase === 'predict') {
+    const o = other(c.team);
+    h = `<div class="side-scroll">${clueCardHTML()}
+      <div class="card">${whoBlock(o, 'Your prediction')}
+      <div class="rules">${esc(G.teams[c.team].name)} locked the needle. Is the hidden target to the <b>left</b> or <b>right</b> of it? Earn <b>+1</b> if you’re correct and they miss the 4-point wedge.</div>
+      <div class="pred-btns"><button class="pred-btn" id="predL" aria-pressed="${c.pred === 'left'}"><span class="a">◀</span>LEFT</button><button class="pred-btn" id="predR" aria-pressed="${c.pred === 'right'}"><span class="a">▶</span>RIGHT</button></div>
+      </div></div>
+      <button class="btn big cyan block" id="btnReveal" ${c.pred ? '' : 'disabled'}>Reveal Target</button>
+      <button class="btn ghost sm block" id="btnNoPred">Reveal without predicting</button>`;
+    side.innerHTML = h;
+    $('#predL').onclick = () => setPrediction('left'); $('#predR').onclick = () => setPrediction('right');
+    $('#btnReveal').onclick = () => lockPrediction(false); $('#btnNoPred').onclick = () => { G.cur.pred = null; lockPrediction(false); };
+    return;
+  }
+  if (G.phase === 'reveal') {
+    const t = G.teams[c.team];
+    let predLine = '';
+    if (G.mode === 'team') {
+      const o = G.teams[other(c.team)];
+      if (!c.pred) predLine = `<div class="result-line">${esc(o.name)} made no prediction.</div>`;
+      else if (c.pts === 4) predLine = `<div class="result-line">${esc(o.name)} predicted ${c.pred.toUpperCase()} — no point on a 4-point bullseye.</div>`;
+      else if (c.predPt) predLine = `<div class="result-line good">${esc(o.name)} predicted ${c.pred.toUpperCase()} correctly: +1 point!</div>`;
+      else predLine = `<div class="result-line bad">${esc(o.name)} predicted ${c.pred.toUpperCase()} — not this time.</div>`;
+    }
+    const msg = c.pts === 4 ? 'Bullseye!' : c.pts === 3 ? 'So close!' : c.pts === 2 ? 'On the board' : 'Missed the zone';
+    h = `<div class="side-scroll">
+      <div class="card"><div class="points-burst"><div class="l">${esc(msg)}</div><div class="n ${c.pts ? '' : 'zero'} pop">+${c.pts}</div><div class="l">${esc(G.mode === 'team' ? t.name : 'Team score')}</div></div>
+      ${predLine}
+      <div class="mini-board">${G.teams.map((tm, i) => `<div class="row" style="--tc:${teamColor(i)}"><span class="nm">${esc(G.mode === 'team' ? tm.name : 'Team score')}</span><span>${tm.score}${G.mode === 'coop' ? ' / ' + G.cfg.coopTarget : ''}</span></div>`).join('')}</div>
+      </div>
+      <div class="discuss"><b>Quick discussion:</b> Did “${esc(c.verbal && !c.clue ? 'the spoken clue' : c.clue)}” fit that spot? Would anyone place it differently? It’s a judgment call — explain your reasoning.</div>
+      </div>
+      <button class="btn big block" id="btnNext">${nextLabel()}</button>`;
+    side.innerHTML = h;
+    $('#btnNext').onclick = afterReveal;
+    setTimeout(() => { const b = $('#btnNext'); if (b && !paused) b.focus({preventScroll: true}); }, 900);
+  }
+}
+function nextLabel() {
+  if (G.mode === 'team') { const [a, b] = G.teams.map(t => t.score); if (Math.max(a, b) >= G.cfg.winScore && a !== b) return 'See the Winner'; }
+  else if (G.teams[0].score >= G.cfg.coopTarget) return 'See Results';
+  if (G.cfg.challenges && G.round % 2 === 0) return 'Financial Challenge →';
+  if (roundLimitReached()) return 'See Final Results';
+  return 'Next Round →';
+}
+
+/* ---------- challenge screen ---------- */
+function tableHTML(t) { return `<table class="tbl"><thead><tr>${t.head.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${t.rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`; }
+function typeLabel(q) { return q.type === 'num' ? 'Numeric entry' : q.type === 'short' ? 'Short reasoning' : q.table ? 'Account comparison' : q.vocab ? 'Vocabulary' : 'Multiple choice'; }
+function renderChallenge() {
+  const ch = G.ch, box = $('#chCard'); if (!ch) return;
+  const q = qById(ch.qs[ch.idx]), ti = ch.order[ch.idx], team = G.teams[ti];
+  const done = ch.stage === 'done';
+  let body = `<div class="ch-q">${esc(q.q)}</div>${q.table ? tableHTML(q.table) : ''}`;
+  let foot = '';
+  if (q.type === 'mc') {
+    body += `<div class="choices">${ch.choiceOrder.map((ci, k) => {
+      let cls = 'choice'; if (done) { if (ci === 0) cls += ' right'; else if (ci === ch.sel) cls += ' wrong'; }
+      return `<button class="${cls}" data-ci="${ci}" aria-pressed="${ch.sel === ci}" ${done ? 'disabled' : ''}><span class="k">${'ABCD'[k]}</span><span>${esc(q.choices[ci])}</span></button>`;
+    }).join('')}</div>`;
+    if (!done) foot = `<span class="note">Tap an answer (or press A–D), then lock it in.</span><button class="btn big cyan" id="btnChSubmit" ${ch.sel == null ? 'disabled' : ''}>Lock In Answer</button>`;
+  } else if (q.type === 'num') {
+    body += `<div class="num-row"><div class="num-wrap">${q.pre ? `<span>${esc(q.pre)}</span>` : ''}<input id="numInput" inputmode="decimal" autocomplete="off" aria-label="Your numeric answer" placeholder="0" value="${esc(ch.input)}" ${done ? 'disabled' : ''}>${q.suf ? `<span style="font-size:1rem">${esc(q.suf)}</span>` : ''}</div>
+      <div class="num-hint">Commas, $ signs and decimals are all fine. Round money to the cent.</div></div>`;
+    if (!done) foot = `<span class="note">Use scratch paper — show your work!</span><button class="btn big cyan" id="btnChSubmit">Submit Answer</button>`;
+  } else {
+    if (ch.stage === 'q') {
+      body += `<div class="self-steps"><b>Self-check steps:</b> 1) Discuss and type (or say) your answer. 2) Lock it in to see the answer key. 3) Check off each key idea your answer actually included. 4) ${G.mode === 'team' ? 'The other team confirms the check marks are fair.' : 'Agree as a group that the check marks are fair.'}</div>
+        <textarea id="shortInput" class="clue-input" style="min-height:120px" maxlength="600" placeholder="Type your team's explanation here…">${esc(ch.input)}</textarea>`;
+      foot = `<span class="note">Need ${q.need} of ${q.elements.length} key ideas to earn the points.</span><button class="btn big cyan" id="btnChSubmit">Lock Answer &amp; Show Key</button>`;
+    } else {
+      if (ch.input) body += `<div class="result-line"><span style="color:var(--mute)">Your answer:</span> ${esc(ch.input)}</div>`;
+      const n = ch.checks.filter(Boolean).length;
+      body += `<div class="big-label">Answer key — check each idea your answer included</div><div class="checklist">${q.elements.map((e, i) => `<button class="check" data-i="${i}" role="checkbox" aria-checked="${ch.checks[i]}" ${done ? 'disabled' : ''}><span class="box"></span><span>${esc(e)}</span></button>`).join('')}</div>`;
+      if (!done) foot = `<span class="note">${G.mode === 'team' ? `<b style="color:${teamColor(other(ti))}">${esc(G.teams[other(ti)].name)}</b>: do you agree with these check marks?` : 'Be honest — the points only matter if you learned it!'} (${n}/${q.need} needed)</span><button class="btn big cyan" id="btnChConfirm">Confirm: ${n >= q.need ? '+2 points' : 'no points'}</button>`;
+    }
+  }
+  if (done) {
+    const r = ch.result;
+    let fb = `<div class="feedback ${r.correct ? 'good' : 'bad'}"><h4>${r.correct ? '✓ Correct! +2 points' : (r.auto ? '⏱ Time’s up — no points' : '✗ Not quite')}</h4>`;
+    if (q.type === 'num') fb += `<p><b>Answer:</b> ${q.pre === '$' ? fmtMoney(q.answer) : q.answer + (q.suf ? ' ' + q.suf : '')}${q.acceptAbs ? ' (a loss)' : ''}</p><div class="steps">${q.steps.map(s => `<span>${esc(s)}</span>`).join('')}</div>`;
+    if (q.type === 'mc' && !r.correct) fb += `<p><b>Answer:</b> ${esc(q.choices[0])}</p>`;
+    fb += `<p>${esc(q.explain)}</p></div>`;
+    body += fb;
+    const last = ch.idx >= ch.qs.length - 1;
+    foot = `<button class="btn big" id="btnChNext">${last ? (gameWillEnd() ? 'See Final Results' : 'Back to the Dial →') : 'Next Question →'}</button>`;
+  }
+  box.innerHTML = `<div class="ch-head"><span class="ch-title">FINANCIAL CHALLENGE</span><span class="pill team" style="--tc:${teamColor(ti)}">${esc(G.mode === 'team' ? team.name : 'Everyone')} answering</span><span class="pill">${esc(CATS[q.cat])}</span><span class="pill">${typeLabel(q)}</span><span class="pill bonus">+2 bonus</span><span class="pill" style="margin-left:auto">Question ${ch.idx + 1} of ${ch.qs.length}</span></div>
+    <div class="ch-body" id="chBody">${body}</div><div class="ch-foot">${foot}</div>`;
+  box.querySelectorAll('.choice').forEach(b => b.onclick = () => { if (ch.stage !== 'q') return; ch.sel = +b.dataset.ci; Snd.click(); saveGame(); renderChallenge(); });
+  box.querySelectorAll('.check').forEach(b => b.onclick = () => { if (ch.stage !== 'key') return; const i = +b.dataset.i; ch.checks[i] = !ch.checks[i]; Snd.click(); saveGame(); renderChallenge(); });
+  const sub = $('#btnChSubmit'); if (sub) sub.onclick = () => submitChallenge(false);
+  const cf = $('#btnChConfirm'); if (cf) cf.onclick = confirmShort;
+  const nx = $('#btnChNext'); if (nx) { nx.onclick = nextChallenge; setTimeout(() => { if (!paused && $('#btnChNext')) $('#btnChNext').focus({preventScroll: true}); }, 60); }
+  const ni = $('#numInput'); if (ni && !done) { ni.addEventListener('input', () => { ch.input = ni.value; }); ni.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); submitChallenge(false); } }); }
+  const si = $('#shortInput'); if (si) si.addEventListener('input', () => { ch.input = si.value; });
+  if (done) { const fbEl = box.querySelector('.feedback'); if (fbEl) fbEl.scrollIntoView({block: 'nearest', behavior: 'smooth'}); }
+}
+
+/* ---------- game over ---------- */
+function renderOver() {
+  const box = $('#overBody'); let title, kicker, tc = COOP_COLOR, winner = -1;
+  if (G.mode === 'team') {
+    const [a, b] = G.teams.map(t => t.score);
+    if (a === b) { title = 'It’s a tie!'; } else { winner = a > b ? 0 : 1; tc = teamColor(winner); title = `<span class="tc">${esc(G.teams[winner].name)}</span> wins!`; }
+    kicker = G.endReason === 'score' ? `FIRST TO ${G.cfg.winScore} POINTS` : G.endReason === 'limit' ? 'ROUND LIMIT REACHED' : 'GAME ENDED EARLY';
+  } else {
+    const ok = G.teams[0].score >= G.cfg.coopTarget;
+    title = ok ? '<span class="tc">Target reached!</span>' : 'So close!';
+    kicker = ok ? `YOU HIT ${G.cfg.coopTarget} POINTS TOGETHER` : `${G.teams[0].score} OF ${G.cfg.coopTarget} POINTS`;
+    winner = ok ? 0 : -1;
+  }
+  const cash = i => {
+    const n = G.teams[i].players.length;
+    if (G.mode === 'coop') { const each = winner === 0 ? 10 : 5; return `Suggested Sterling Cash: <b>${each} per student</b> (${n} × ${each} = ${n * each})`; }
+    const each = winner === -1 ? 10 : winner === i ? 10 : 5;
+    return `Suggested Sterling Cash: <b>${each} per student</b> (${n} × ${each} = ${n * each})${winner === -1 ? ' — tie' : ''}`;
+  };
+  const pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '—';
+  const teamsHTML = G.teams.map((t, i) => {
+    const s = t.stats;
+    return `<div class="stat-team" style="--tc:${teamColor(i)}"><h4><span>${esc(G.mode === 'team' ? t.name : 'Everyone')}</span><span>${t.score} pts</span></h4>
+      <div class="stat-rows">
+        <span>Players</span><span>${esc(t.players.join(', '))}</span>
+        <span>Dial rounds guessed</span><span>${s.turns}</span>
+        <span>Dial points (avg)</span><span>${s.specPts} (${s.turns ? (s.specPts / s.turns).toFixed(1) : '—'} per round)</span>
+        <span>Bullseyes (4 pts)</span><span>${s.bulls}</span>
+        <span>Dial accuracy (scored)</span><span>${pct(s.hits, s.turns)}</span>
+        ${G.mode === 'team' ? `<span>Left/right predictions</span><span>${s.predRight}/${s.predTotal} correct (+${s.predPts})</span>` : ''}
+        <span>Challenge accuracy</span><span>${s.chRight}/${s.chTotal} (${pct(s.chRight, s.chTotal)}) · +${s.chPts}</span>
+      </div><div class="cash">${cash(i)}</div></div>`;
+  }).join('');
+  const topics = [...new Set(G.log.challenges.map(c => qById(c.id).topic))];
+  const missed = G.log.challenges.filter(c => !c.correct).map(c => qById(c.id));
+  const cards = G.log.cards.map(id => specById(id));
+  const mins = Math.max(1, Math.round(((G.ended || Date.now()) - G.started) / 60000));
+  box.innerHTML = `<div class="over-hero" style="--tc:${tc}"><div class="over-kicker">${esc(kicker)}</div><div class="over-title">${title}</div>
+      <p style="color:var(--mute);font-weight:800;margin-top:8px">${G.round} dial round${G.round === 1 ? '' : 's'} · ${G.log.challenges.length} challenge question${G.log.challenges.length === 1 ? '' : 's'} · about ${mins} min</p></div>
+    <div class="over-grid">${teamsHTML}</div>
+    <div class="over-grid" style="margin-top:16px">
+      <div class="card"><h3>Concepts reviewed</h3><div class="topics">${topics.length ? topics.map(t => `<span>${esc(t)}</span>`).join('') : '<span>No challenge questions this game</span>'}</div>
+        ${cards.length ? `<h3 style="margin-top:14px">Spectrums discussed</h3><div class="topics">${cards.map(c => `<span>${esc(c.l)} ↔ ${esc(c.r)}</span>`).join('')}</div>` : ''}</div>
+      <div class="card"><h3>Review before the test</h3>${missed.length ? `<div class="rules" style="display:flex;flex-direction:column;gap:8px">${missed.map(q => `<div><b>${esc(q.topic)}:</b> ${esc(q.explain)}</div>`).join('')}</div>` : '<div class="rules">No missed challenge questions — great work! Try the Teacher Bank for more practice.</div>'}</div>
+    </div>
+    <div class="over-foot"><button class="btn big cyan" id="btnAgain">Play Again</button><button class="btn big ghost" id="btnOverHome">Home</button></div>`;
+  $('#btnAgain').onclick = () => { Snd.click(); createGame(); };
+  $('#btnOverHome').onclick = () => { Snd.click(); G = null; goHome(); };
+}
+
+/* =================== HOME / SETUP =================== */
+const hero = {running: false};
+let heroDial, mainDial;
+function goHome() {
+  hideCurtain(); paused = false; $('#pause').classList.remove('show');
+  const saved = loadGame();
+  $('#btnContinue').classList.toggle('hidden', !saved);
+  if (saved) {
+    const desc = saved.mode === 'team' ? saved.teams.map(t => `${t.name} ${t.score}`).join(' · ') : `Team score ${saved.teams[0].score}/${saved.cfg.coopTarget}`;
+    $('#resumeNote').textContent = `Saved game: Round ${saved.round} — ${desc}`;
+  } else $('#resumeNote').textContent = '';
+  showScreen('scr-home'); syncSoundUI();
+}
+function continueGame() {
+  const saved = loadGame(); if (!saved) { goHome(); return; }
+  G = saved;
+  // Never resume straight onto a visible secret target.
+  if (G.phase === 'clue') { G.phase = 'handoff'; G.timer = null; }
+  if (G.phase === 'reveal') revealAnimPending = false;
+  Snd.init(); render();
+  if (['guess', 'predict', 'chQ'].includes(G.phase)) pauseGame('Game restored. Gather your team, then press Resume.');
+}
+const STEPPERS = {
+  team: [
+    {k: 'winScore', label: 'Winning score', vals: [10, 15, 20, 25, 30, 40], fmt: v => v + ' pts'},
+    {k: 'roundLimit', label: 'Round limit (time saver)', vals: [0, 6, 8, 10, 12, 14, 16, 20], fmt: v => v ? v + ' rounds' : 'No limit'},
+    {k: 'clueTime', label: 'Clue timer', vals: [0, 30, 45, 60, 90, 120], fmt: tfmt},
+    {k: 'guessTime', label: 'Discussion timer', vals: [0, 45, 60, 75, 90, 120, 180], fmt: tfmt},
+    {k: 'predictTime', label: 'Prediction timer', vals: [0, 10, 15, 20, 30], fmt: tfmt},
+    {k: 'chTime', label: 'Challenge timer', vals: [0, 45, 60, 75, 90, 120], fmt: tfmt}
+  ],
+  coop: [
+    {k: 'coopTarget', label: 'Shared target score', vals: [16, 20, 24, 28, 32, 36, 40, 50], fmt: v => v + ' pts'},
+    {k: 'coopRounds', label: 'Rounds to reach it', vals: [6, 8, 10, 12, 14, 16], fmt: v => v + ' rounds'},
+    {k: 'clueTime', label: 'Clue timer', vals: [0, 30, 45, 60, 90, 120], fmt: tfmt},
+    {k: 'guessTime', label: 'Discussion timer', vals: [0, 45, 60, 75, 90, 120, 180], fmt: tfmt},
+    {k: 'chTime', label: 'Challenge timer', vals: [0, 45, 60, 75, 90, 120], fmt: tfmt}
+  ]
+};
+function tfmt(v) { return v ? (v >= 60 ? `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}` : `${v} sec`) : 'Off'; }
+function openSetup() { showScreen('scr-setup'); renderSetup(); }
+function renderSetup() {
+  $('#modeTeam').setAttribute('aria-pressed', S.mode === 'team'); $('#modeCoop').setAttribute('aria-pressed', S.mode === 'coop');
+  const ps = $('#playerSetup');
+  const row = (val, attrs) => `<div class="player-row"><input value="${esc(val)}" maxlength="18" placeholder="${attrs.ph}" ${attrs.data} aria-label="${attrs.ph}"><button class="x-btn" ${attrs.data} data-del="1" aria-label="Remove player" title="Remove">×</button></div>`;
+  if (S.mode === 'team') {
+    $('#playersTitle').textContent = 'Teams & Players';
+    ps.innerHTML = `<div class="teams">${S.teams.map((t, ti) => `<div class="team-box" style="--tc:${TEAM_COLORS[ti]}">
+      <input class="team-name" data-team="${ti}" value="${esc(t.name)}" maxlength="18" aria-label="Team ${ti + 1} name">
+      <div class="players">${t.players.map((p, pi) => row(p, {ph: `Player ${pi + 1}`, data: `data-t="${ti}" data-p="${pi}"`})).join('')}</div>
+      <button class="add-btn" data-add="${ti}" ${t.players.length >= 6 ? 'disabled' : ''}>+ Add player</button></div>`).join('')}</div>`;
+  } else {
+    $('#playersTitle').textContent = 'Players';
+    ps.innerHTML = `<div class="team-box" style="--tc:${COOP_COLOR}"><div class="players">${S.coopPlayers.map((p, pi) => row(p, {ph: `Player ${pi + 1}`, data: `data-t="c" data-p="${pi}"`})).join('')}</div>
+      <button class="add-btn" data-add="c" ${S.coopPlayers.length >= 8 ? 'disabled' : ''}>+ Add player</button></div>`;
+  }
+  ps.querySelectorAll('input[data-p]').forEach(i => i.addEventListener('input', () => { const arr = i.dataset.t === 'c' ? S.coopPlayers : S.teams[+i.dataset.t].players; arr[+i.dataset.p] = i.value; saveSettings(); }));
+  ps.querySelectorAll('.team-name').forEach(i => i.addEventListener('input', () => { S.teams[+i.dataset.team].name = i.value; saveSettings(); }));
+  ps.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { const arr = b.dataset.t === 'c' ? S.coopPlayers : S.teams[+b.dataset.t].players; arr.splice(+b.dataset.p, 1); saveSettings(); renderSetup(); });
+  ps.querySelectorAll('[data-add]').forEach(b => b.onclick = () => { const arr = b.dataset.add === 'c' ? S.coopPlayers : S.teams[+b.dataset.add].players; if (totalPlayers() < 8) arr.push(''); saveSettings(); renderSetup(); const ins = ps.querySelectorAll(`input[data-t="${b.dataset.add}"]`); if (ins.length) ins[ins.length - 1].focus(); });
+  const grid = $('#settingsGrid');
+  grid.innerHTML = STEPPERS[S.mode].map(st => `<div class="field"><label>${st.label}</label><div class="stepper"><button data-k="${st.k}" data-d="-1" aria-label="Decrease ${st.label}">−</button><output id="out_${st.k}">${st.fmt(S[st.k])}</output><button data-k="${st.k}" data-d="1" aria-label="Increase ${st.label}">+</button></div></div>`).join('');
+  grid.querySelectorAll('button').forEach(b => b.onclick = () => {
+    const st = STEPPERS[S.mode].find(x => x.k === b.dataset.k); let i = st.vals.indexOf(S[st.k]); if (i < 0) i = 0;
+    i = Math.max(0, Math.min(st.vals.length - 1, i + +b.dataset.d)); S[st.k] = st.vals[i]; Snd.click(); saveSettings(); $('#out_' + st.k).textContent = st.fmt(S[st.k]); renderEstimate();
+  });
+  $('#swChallenge').setAttribute('aria-checked', S.challenges); $('#swSound').setAttribute('aria-checked', S.sound);
+  renderEstimate(); validateSetup();
+}
+function totalPlayers() { return S.mode === 'team' ? S.teams[0].players.length + S.teams[1].players.length : S.coopPlayers.length; }
+function validateSetup() {
+  const n = totalPlayers(), note = $('#countNote'); let ok = true, msg;
+  if (S.mode === 'team') {
+    const [a, b] = S.teams.map(t => t.players.length);
+    if (a < 2 || b < 2) { ok = false; msg = 'Each team needs at least 2 players (one gives clues, one guesses). With 3 players, choose Cooperative.'; }
+    else if (n > 8) { ok = false; msg = 'Maximum 8 players.'; }
+    else msg = `${n} players · clue givers rotate within each team · blank names become “Player #”.`;
+  } else {
+    if (n < 3) { ok = false; msg = 'Cooperative mode needs at least 3 players.'; }
+    else if (n > 8) { ok = false; msg = 'Maximum 8 players.'; }
+    else msg = `${n} players · the clue giver rotates every round · blank names become “Player #”.`;
+  }
+  note.textContent = msg; note.classList.toggle('err', !ok); $('#btnStart').disabled = !ok; return ok;
+}
+function renderEstimate() {
+  const team = S.mode === 'team';
+  const rounds = team ? (S.roundLimit || 12) : S.coopRounds;
+  const per = .7 * (S.clueTime || 60) + .7 * (S.guessTime || 75) + (team ? .7 * (S.predictTime || 15) : 0) + 45;
+  const chs = S.challenges ? Math.floor(rounds / 2) : 0;
+  const total = rounds * per + chs * 2 * (.7 * (S.chTime || 75) + 35);
+  const mins = Math.round(total / 60);
+  $('#estimate').textContent = team
+    ? `Estimated playtime: about ${mins} minutes${S.roundLimit ? '' : '+'} · ends at ${S.winScore} points${S.roundLimit ? ` or after ${S.roundLimit} rounds (highest score wins)` : ''}.`
+    : `Estimated playtime: about ${mins} minutes · reach ${S.coopTarget} points within ${S.coopRounds} rounds.`;
+}
+
+/* =================== PAUSE / MODAL / TOAST =================== */
+function pauseGame(msg) {
+  if (!G || G.phase === 'over') return;
+  paused = true; $('#pauseSub').textContent = msg || 'The timer is stopped and the board is hidden.';
+  $('#pause').classList.add('show'); setTimeout(() => $('#btnResume').focus(), 50);
+}
+function resumeGame() { paused = false; lastTick = performance.now(); $('#pause').classList.remove('show'); Snd.init(); render(); }
+function confirmBox(title, text, okLabel, onOk, danger) {
+  $('#modalTitle').textContent = title; $('#modalText').textContent = text;
+  const b = $('#modalBtns'); b.innerHTML = '';
+  const close = () => $('#modal').classList.remove('show');
+  b.append(mkBtn('Cancel', 'btn ghost', close), mkBtn(okLabel, danger ? 'btn danger' : 'btn cyan', () => { close(); onOk(); }));
+  $('#modal').classList.add('show'); setTimeout(() => b.lastChild.focus(), 50);
+}
+let toastT;
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2600); }
+
+/* =================== TUTORIAL =================== */
+const TUT = [
+  {t: 'Welcome to On the Money', x: 'A party game about <b>savings accounts</b> and the <b>stock market</b>. Read a clue, find the hidden target, and prove you know your money. Takes about 90 seconds to learn.',
+   extra: () => `<div class="tut-mini"><div><b>1 · CLUE GIVER</b>Secretly sees a target on the dial and gives a real financial example as a clue.</div><div><b>2 · TEAM GUESSES</b>The team discusses the clue and drags the needle to where they think the target is.</div><div><b>3 · REVEAL</b>The target appears. Closer to the center wedge = more points.</div></div>`},
+  {t: 'The spectrum', x: 'Every round shows two money ideas at opposite ends of the dial. The clue giver sees a secret target and thinks of an example that belongs right there. Here the target is near <b>high risk</b>, so a good clue might be <b>“Putting all your savings into one penny stock.”</b>',
+   extra: () => tutDialHTML(), dial: {target: 150, show: true, interactive: false}},
+  {t: 'Try it: find the target', x: 'Clue: <b>“A big, well-known company that has paid steady dividends for decades.”</b> Drag the needle (or use the arrow keys) to where you think it belongs, then press <b>Lock</b>.',
+   extra: () => tutDialHTML(true), dial: {target: 62, show: false, interactive: true}},
+  {t: 'Scoring', x: 'Center wedge = <b>4 points</b>, next wedges = <b>3</b>, outer wedges = <b>2</b>. In Team Battle, the other team then predicts whether the target is <b>left or right</b> of the needle — a correct prediction steals <b>+1</b> (unless the guessers hit the 4).',
+   extra: () => `<div class="tut-mini"><div><b>4 POINTS</b>Bullseye — the cyan center wedge.</div><div><b>3 POINTS</b>The coral wedges next to the center.</div><div><b>2 POINTS</b>The pale yellow outer wedges.</div></div>`},
+  {t: 'Financial Challenge', x: 'After every two dial rounds, each team answers its own test-review question: multiple choice, vocabulary, numeric calculations, account tables, or short reasoning. A correct answer earns <b>+2 bonus points</b>.',
+   extra: () => `<div class="tut-mini"><div><b>CALCULATIONS</b>Total cost, proceeds, capital gains & losses, dividends, interest.</div><div><b>SELF-CHECK</b>For reasoning questions, compare your answer with the key and check off what you included.</div><div><b>EXPLANATIONS</b>Every answer shows the steps or the reason.</div></div>`},
+  {t: 'Clue rules', x: 'Give a <b>real financial example</b>. Don’t say numbers or percentages about the dial, and don’t use <b>left, right, middle</b> or point at the screen. Stuck? Open <b>Need ideas?</b> or <b>skip</b> the card. Spectrums are judgment calls — talk it out!',
+   extra: () => `<div class="tut-mini"><div><b>GOOD CLUE</b>“Keeping your emergency fund in a 5-year CD.”</div><div><b>NOT ALLOWED</b>“About 70% of the way.” · “Slightly left of middle.”</div><div><b>PASS THE DEVICE</b>Follow the on-screen prompts — the target hides itself.</div></div>`}
+];
+let tutStep = 0, tutDial = null, tutLocked = false;
+function tutDialHTML(lockBtn) { return `<div class="tut-dial"><svg id="tutSvg"></svg><div class="ends" style="max-width:640px"><div class="end l"><span class="arr">◀</span>Low investment risk</div><div></div><div class="end r">High investment risk<span class="arr">▶</span></div></div></div>${lockBtn ? '<div class="tut-score" id="tutScore">Drag the needle, then lock it in.</div><div style="text-align:center"><button class="btn cyan sm" id="tutLock">Lock</button></div>' : ''}`; }
+function openTutorial() { tutStep = 0; $('#tutorial').classList.add('show'); renderTut(); }
+function closeTutorial() { $('#tutorial').classList.remove('show'); }
+function renderTut() {
+  const s = TUT[tutStep];
+  $('#tutDots').innerHTML = TUT.map((_, i) => `<i class="${i === tutStep ? 'on' : ''}"></i>`).join('');
+  $('#tutTitle').textContent = s.t; $('#tutText').innerHTML = s.x; $('#tutExtra').innerHTML = s.extra ? s.extra() : '';
+  $('#tutPrev').style.visibility = tutStep ? 'visible' : 'hidden';
+  $('#tutNext').textContent = tutStep === TUT.length - 1 ? (G ? 'Back to Game' : 'Let’s Play') : 'Next';
+  tutDial = null; tutLocked = false;
+  if (s.dial) {
+    tutDial = new Dial($('#tutSvg'));
+    if (s.dial.show) { tutDial.showTarget(s.dial.target); tutDial.setNeedle(150); }
+    if (s.dial.interactive) {
+      tutDial.enable(true);
+      const lock = () => {
+        if (tutLocked) return; tutLocked = true; tutDial.enable(false); const p = scoreFor(s.dial.target, tutDial.v);
+        tutDial.showTarget(s.dial.target, true); Snd.lock(); setTimeout(() => Snd.score(p), 500);
+        $('#tutScore').textContent = p ? `You scored ${p} point${p > 1 ? 's' : ''}! Blue-chip dividend payers sit toward lower risk.` : 'No points — blue-chip dividend payers sit toward lower risk. Try again?';
+        $('#tutLock').textContent = 'Try Again';
+      };
+      tutDial.onEnter = lock;
+      $('#tutLock').onclick = () => { if (tutLocked) { renderTut(); } else lock(); };
+    }
+  }
+}
+
+/* =================== TEACHER BANK =================== */
+function renderBank() {
+  const order = ['bank', 'vocab', 'scen', 'calc', 'gme']; let n = 0;
+  let h = `<h1>On the Money — Teacher Question &amp; Answer Bank</h1>
+    <p class="intro">${QUESTIONS.length} Financial Challenge questions and ${SPECTRUMS.length} spectrum cards. Correct answers are marked ✓. Calculations ignore trading fees and taxes. In the game, answer choices are shuffled every time.</p>
+    <div class="bank-nav no-print">${order.map(c => `<a class="chip-link" href="#bk-${c}">${CATS[c]} (${QUESTIONS.filter(q => q.cat === c).length})</a>`).join('')}<a class="chip-link" href="#bk-spec">Spectrum cards (${SPECTRUMS.length})</a></div>`;
+  for (const c of order) {
+    h += `<h2 id="bk-${c}">${CATS[c]}</h2>`;
+    for (const q of QUESTIONS.filter(x => x.cat === c)) {
+      n++;
+      h += `<div class="bq"><div class="qh"><em>${q.id} · ${esc(typeLabel(q).toUpperCase())}</em>${n}. ${esc(q.q)}</div>${q.table ? tableHTML(q.table) : ''}`;
+      if (q.type === 'mc') { const sorted = q.choices.map((t, i) => ({t, i})).sort((a, b) => a.t.localeCompare(b.t)); h += `<ol type="A">${sorted.map(o => `<li class="${o.i === 0 ? 'ok' : ''}">${esc(o.t)}${o.i === 0 ? ' ✓' : ''}</li>`).join('')}</ol>`; }
+      if (q.type === 'num') h += `<div class="ans">Answer: ${q.pre === '$' ? fmtMoney(q.answer) : q.answer + ' ' + (q.suf || '')}${q.acceptAbs ? ' (loss)' : ''}</div><div class="exp">${q.steps.map(esc).join(' &nbsp;→&nbsp; ')}</div>`;
+      if (q.type === 'short') h += `<div class="ans">Key ideas (need ${q.need} of ${q.elements.length}):</div><ol class="exp" style="color:inherit">${q.elements.map(e => `<li>${esc(e)}</li>`).join('')}</ol>`;
+      h += `<div class="exp">${esc(q.explain)}</div></div>`;
+    }
+  }
+  h += `<h2 id="bk-spec">Spectrum cards</h2><p class="intro" style="margin-bottom:10px">Spectrums are subjective discussion prompts — the random target is never an “official” answer. Sample ideas are shown to clue givers under “Need ideas?”.</p>`;
+  for (const s of SPECTRUMS) h += `<div class="bq"><div class="qh"><em>CARD ${s.id}</em>${esc(s.l)} ↔ ${esc(s.r)}</div><div class="exp"><i>${esc(s.ctx)}</i></div><div class="exp">Near left: ${esc(s.ex[0])} · Between: ${esc(s.ex[1])} · Near right: ${esc(s.ex[2])}</div></div>`;
+  $('#bankDoc').innerHTML = h;
+}
+
+/* =================== EFFECTS =================== */
+function burst() { confetti(70, 1400); }
+function confetti(count = 170, dur = 4200) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const c = $('#confetti'), x = c.getContext('2d'); const w = c.width = innerWidth, h = c.height = innerHeight;
+  const cols = ['#5ef0ff', '#19d3f0', '#ffe39a', '#ff8a5c', '#ff5d8f', '#ffc94a', '#ffffff', '#2f7bff'];
+  const P = Array.from({length: count}, () => ({x: w / 2 + (Math.random() - .5) * w * .5, y: h * .55, vx: (Math.random() - .5) * 14, vy: -Math.random() * 16 - 6, r: Math.random() * 6.28, vr: (Math.random() - .5) * .3, s: Math.random() * 7 + 5, c: cols[Math.floor(Math.random() * cols.length)]}));
+  const t0 = performance.now();
+  (function f(t) {
+    x.clearRect(0, 0, w, h); const k = (t - t0) / dur;
+    for (const p of P) { p.vy += .38; p.vx *= .99; p.x += p.vx; p.y += p.vy; p.r += p.vr; x.save(); x.globalAlpha = Math.max(0, 1 - k); x.translate(p.x, p.y); x.rotate(p.r); x.fillStyle = p.c; x.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); x.restore(); }
+    if (k < 1) requestAnimationFrame(f); else x.clearRect(0, 0, w, h);
+  })(t0);
+}
+(function particles() {
+  const c = $('#bg'), x = c.getContext('2d'); let w, h, P = [];
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function size() {
+    const dpr = Math.min(1.5, devicePixelRatio || 1); w = innerWidth; h = innerHeight; c.width = w * dpr; c.height = h * dpr; x.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const n = Math.round(Math.min(90, w * h / 15000));
+    P = Array.from({length: n}, () => ({x: Math.random() * w, y: Math.random() * h, r: Math.random() * 1.7 + .4, vx: (Math.random() - .5) * .12, vy: -(Math.random() * .22 + .04), t: Math.random() * 6.28, s: Math.random() * .02 + .004, c: Math.random() < .7 ? '94,240,255' : '120,160,255'}));
+    if (still) draw();
+  }
+  function draw() {
+    x.clearRect(0, 0, w, h);
+    for (const p of P) {
+      if (!still) { p.x += p.vx; p.y += p.vy; p.t += p.s; if (p.y < -6) { p.y = h + 6; p.x = Math.random() * w; } if (p.x < -6) p.x = w + 6; if (p.x > w + 6) p.x = -6; }
+      const a = .18 + .4 * Math.sin(p.t) ** 2;
+      x.fillStyle = `rgba(${p.c},${a})`; x.beginPath(); x.arc(p.x, p.y, p.r, 0, 6.283); x.fill();
+      if (p.r > 1.6) { x.fillStyle = `rgba(${p.c},${a * .12})`; x.beginPath(); x.arc(p.x, p.y, p.r * 4.5, 0, 6.283); x.fill(); }
+    }
+  }
+  function loop() { if (!document.hidden) draw(); requestAnimationFrame(loop); }
+  addEventListener('resize', size); size(); if (!still) requestAnimationFrame(loop);
+})();
+
+/* =================== GLOBAL CONTROLS =================== */
+function syncSoundUI() { $('#btnSound').classList.toggle('off', !S.sound); $('#btnSound .w').style.display = S.sound ? '' : 'none'; $('#btnHomeSound').textContent = 'Sound: ' + (S.sound ? 'On' : 'Off'); $('#swSound').setAttribute('aria-checked', S.sound); }
+function toggleSound() { S.sound = !S.sound; Snd.on = S.sound; saveSettings(); syncSoundUI(); Snd.init(); Snd.click(); }
+function toggleFull() {
+  try { if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => toast('Fullscreen is not available here')); else document.exitFullscreen(); } catch (e) { toast('Fullscreen is not available here'); }
+}
+function init() {
+  heroDial = new Dial($('#heroDial'));
+  heroDial.svg.setAttribute('aria-hidden', 'true'); heroDial.svg.removeAttribute('role');
+  heroDial.showTarget(118);
+  (function sway(t) { if (hero.running) heroDial.setNeedle(110 + Math.sin(t / 1300) * 28); requestAnimationFrame(sway); })(0);
+  const svg = document.createElementNS(NS, 'svg'); $('#dialWrap').appendChild(svg);
+  mainDial = new Dial(svg, {onChange: v => { if (G && G.phase === 'guess') G.cur.guess = Math.round(v * 10) / 10; }, onEnter: () => lockGuess(false)});
+  let lastTickDeg = 90;
+  const oc = mainDial.onChange; mainDial.onChange = v => { oc(v); if (Math.abs(v - lastTickDeg) >= 4) { lastTickDeg = v; Snd.tick(); } };
+
+  $('#btnNew').onclick = () => { Snd.init(); Snd.click(); if (loadGame()) confirmBox('Start a new game?', 'Your saved game will be erased.', 'Start New', () => { clearGame(); G = null; openSetup(); }, true); else openSetup(); };
+  $('#btnContinue').onclick = () => { Snd.init(); Snd.click(); continueGame(); };
+  $('#btnTutorial').onclick = () => { Snd.init(); Snd.click(); openTutorial(); };
+  $('#btnBank').onclick = () => { renderBank(); showScreen('scr-bank'); };
+  $('#btnBankBack').onclick = () => goHome();
+  $('#btnPrint').onclick = () => window.print();
+  $('#btnHomeFull').onclick = toggleFull; $('#btnFull').onclick = toggleFull;
+  $('#btnHomeSound').onclick = toggleSound; $('#btnSound').onclick = toggleSound; $('#swSound').onclick = toggleSound;
+  $('#btnSetupBack').onclick = () => goHome();
+  $('#btnSetupTut').onclick = openTutorial;
+  $('#modeTeam').onclick = () => { S.mode = 'team'; Snd.click(); saveSettings(); renderSetup(); };
+  $('#modeCoop').onclick = () => { S.mode = 'coop'; Snd.click(); saveSettings(); renderSetup(); };
+  $('#swChallenge').onclick = () => { S.challenges = !S.challenges; Snd.click(); saveSettings(); renderSetup(); };
+  $('#btnStart').onclick = () => { if (!validateSetup()) return; Snd.init(); Snd.click(); clearGame(); createGame(); };
+  $('#btnPause').onclick = () => pauseGame();
+  $('#curtainPause').onclick = () => pauseGame();
+  $('#btnResume').onclick = resumeGame;
+  $('#btnPauseTut').onclick = openTutorial;
+  $('#btnPauseHome').onclick = () => { saveGame(); G = null; goHome(); };
+  $('#btnEndGame').onclick = () => confirmBox('End the game now?', 'Final scores will be shown and the saved game will be cleared.', 'End Game', () => { endGame('ended'); }, true);
+  $('#tutClose').onclick = closeTutorial;
+  $('#tutPrev').onclick = () => { if (tutStep > 0) { tutStep--; renderTut(); } };
+  $('#tutNext').onclick = () => { Snd.init(); Snd.click(); if (tutStep < TUT.length - 1) { tutStep++; renderTut(); } else { closeTutorial(); if (!G && document.querySelector('#scr-home.active')) openSetup(); } };
+
+  document.addEventListener('keydown', e => {
+    const typing = /^(INPUT|TEXTAREA)$/.test(document.activeElement && document.activeElement.tagName);
+    if ($('#modal').classList.contains('show')) { if (e.key === 'Escape') $('#modal').classList.remove('show'); return; }
+    if ($('#tutorial').classList.contains('show')) { if (e.key === 'Escape') closeTutorial(); return; }
+    const inGame = G && G.phase !== 'over' && (document.querySelector('#scr-game.active') || document.querySelector('#scr-challenge.active'));
+    if (inGame && (e.key === 'Escape' || (!typing && (e.key === 'p' || e.key === 'P')))) { e.preventDefault(); paused ? resumeGame() : pauseGame(); return; }
+    if (paused || typing) return;
+    if (G && G.phase === 'chQ' && G.ch.stage === 'q') {
+      const q = qById(G.ch.qs[G.ch.idx]);
+      if (q.type === 'mc') {
+        const k = '1234'.indexOf(e.key) >= 0 ? '1234'.indexOf(e.key) : 'abcd'.indexOf(e.key.toLowerCase());
+        if (k >= 0 && e.key.length === 1) { G.ch.sel = G.ch.choiceOrder[k]; Snd.click(); saveGame(); renderChallenge(); }
+        else if (e.key === 'Enter' && G.ch.sel != null && !(document.activeElement && document.activeElement.tagName === 'BUTTON')) { e.preventDefault(); submitChallenge(false); }
+      }
+    }
+    if (G && G.phase === 'predict' && !e.repeat) { if (e.key === 'ArrowLeft') setPrediction('left'); if (e.key === 'ArrowRight') setPrediction('right'); }
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(); lastTick = performance.now(); });
+  addEventListener('beforeunload', saveGame);
+  document.addEventListener('fullscreenchange', () => { $('#btnFull').classList.toggle('off', !!document.fullscreenElement); });
+  syncSoundUI(); goHome();
+}
+
+// test hooks (harmless in play)
+window.__OTM = {bands, scoreFor, parseNum, gradeNum, get G() { return G; }, set G(v) { G = v; }, render, WEDGE, T_MIN, T_MAX, qById, QUESTIONS, SPECTRUMS, Dial, mainDial: () => mainDial, checkClue};
+init();
+})();
+</script>
+</body>
+</html>
