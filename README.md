@@ -9,5 +9,5 @@
 | [`rival-fitness/`](rival-fitness/) | **RIVAL — Fantasy Fitness** (retired; replaced on Vercel by Christmas HQ). Next.js + Postgres. Its tables are still in the database, untouched. |
 | [`christmas-list/`](christmas-list/) | **Christmas List.** Shareable wish list for family: exact picks with size, colour, photo and shop links, plus open gift ideas and an "about me" card. Single HTML file, hosted as a claude.ai artifact. |
 | [`christmas/`](christmas/) | Christmas Broadside trivia game (single HTML file). |
-| [`on-the-money/`](on-the-money/) | **On the Money.** Dial-based party game for reviewing a Savings Accounts & Stock Market unit: Team Battle or Cooperative play for 3–8 students on one Chromebook, 52 spectrum cards, 80 Financial Challenge questions, tutorial, saved progress, and a printable teacher Q&A bank. Single offline HTML file. |
+| [`on-the-money/`](on-the-money/) | **On the Money** (live at https://on-the-money.vercel.app). Dial-based party game for reviewing a Savings Accounts & Stock Market unit: Team Battle or Cooperative play for 3–8 students on one Chromebook, 52 spectrum cards, 80 Financial Challenge questions, tutorial, saved progress, and a printable teacher Q&A bank. Single offline HTML file. |
 | [`review/`](review/) | Economics review game (single HTML file). |
