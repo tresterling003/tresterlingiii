@@ -122,3 +122,8 @@ export async function lookupZip(zip: string, timeoutMs = 15_000): Promise<{ lat:
     clearTimeout(timer);
   }
 }
+
+/** Active alerts (warnings, watches, advisories) for a spot, exactly as the weather service sends them. */
+export async function fetchActiveAlerts(lat: number, lon: number, timeoutMs = 15_000): Promise<unknown> {
+  return getJson(`${API}/alerts/active?point=${coord(lat)},${coord(lon)}`, timeoutMs);
+}

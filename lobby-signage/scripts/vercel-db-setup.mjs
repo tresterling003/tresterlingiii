@@ -11,6 +11,9 @@
 //    and sets the time zone to LOBBY_SETUP_TIMEZONE. It runs once per email: later builds skip it,
 //    so changes made on the website (time zone, password) are never undone by a deploy.
 //    The LOBBY_SETUP_* variables can be deleted afterwards; nothing else depends on them.
+// 3. Asks the database to call this site's /api/tick once a minute (Supabase's pg_cron and pg_net),
+//    which checks for TVs going offline, sends weather warnings to phones and updates calendar links.
+//    If the database can't do that, the build carries on and the TVs work as before.
 //
 // Nothing secret is printed. If anything fails, the build fails and the live site stays as it was.
 import { createClient } from '@supabase/supabase-js';
@@ -67,7 +70,9 @@ async function applyMigrations(db) {
       applied_at timestamptz not null default now()
     );`);
   const done = new Map((await db.query('select name, checksum from lobby_private.migrations')).rows.map((r) => [r.name, r.checksum]));
-  const files = readdirSync(migrationsDir).filter((f) => f.endsWith('.sql')).sort();
+  const files = readdirSync(migrationsDir)
+    .filter((f) => f.endsWith('.sql'))
+    .sort();
   for (const name of files) {
     const sql = readFileSync(join(migrationsDir, name), 'utf8');
     const checksum = createHash('sha256').update(sql).digest('hex');
@@ -123,10 +128,33 @@ async function firstTimeSetup(db) {
   );
 }
 
+async function scheduleBackgroundChecks(db) {
+  const host = (env.VERCEL_PROJECT_PRODUCTION_URL || '').trim().toLowerCase();
+  if (!/^[a-z0-9.-]+$/.test(host)) {
+    log('no production address known; background checks not scheduled');
+    return;
+  }
+  try {
+    await db.query('create extension if not exists pg_net with schema extensions');
+    await db.query('create extension if not exists pg_cron with schema pg_catalog');
+    const call = `select net.http_post(
+      url := 'https://${host}/api/tick',
+      body := '{}'::jsonb,
+      headers := '{"Content-Type": "application/json"}'::jsonb,
+      timeout_milliseconds := 55000
+    )`;
+    await db.query("select cron.schedule('lobby-tv-background-checks', '* * * * *', $1)", [call]);
+    log(`background checks run every minute (https://${host}/api/tick)`);
+  } catch (error) {
+    log(`background checks not scheduled (${error.message}); phone notifications and calendar links will not update by themselves`);
+  }
+}
+
 const db = await connect();
 try {
   await applyMigrations(db);
   await firstTimeSetup(db);
+  await scheduleBackgroundChecks(db);
   log('database ready');
 } catch (error) {
   console.error(`[lobby-tv db] Database setup failed: ${error.message}`);

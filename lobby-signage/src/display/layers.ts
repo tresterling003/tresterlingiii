@@ -5,10 +5,11 @@
  * Text is always set as text, never as HTML.
  */
 import { headingFont } from '../shared/fonts';
-import { creditLines, creditsMs, readLayers, type LayerStyle, type TextLayer } from '../shared/layers';
+import { creditLines, creditsMs, qrAnim, qrParts, readLayers, SPEED_FACTOR, type LayerStyle, type TextLayer } from '../shared/layers';
 import type { Settings } from '../shared/types';
 import { brandColors, textOn } from './brand';
 import { fitText, h } from './dom';
+import { qrSvg } from './qr';
 
 export interface BuiltLayers {
   el: HTMLElement;
@@ -20,8 +21,8 @@ export interface BuiltLayers {
   dispose(): void;
 }
 
-const BASE: Record<LayerStyle, number> = { headline: 150, title: 84, text: 44, label: 32, number: 280, credits: 46 };
-const LIGHTWEIGHT = ['text', 'credits'];
+const BASE: Record<LayerStyle, number> = { headline: 150, title: 84, text: 44, label: 32, number: 280, credits: 46, qr: 250 };
+const LIGHTWEIGHT = ['text', 'credits', 'qr'];
 const SVG_NS = 'http://www.w3.org/2000/svg';
 let filterCount = 0;
 
@@ -116,11 +117,32 @@ export function buildLayers(design: unknown, settings: Settings, areaWidth: numb
     return { boxColor, text };
   };
 
-  for (const layer of layers) {
+  for (const source of layers) {
+    const layer = source.style === 'qr' ? { ...source, anim: qrAnim(source.anim) } : source;
     const { boxColor, text: textColor } = colorsFor(layer);
     const family = layer.font ? headingFont(layer.font).family : '';
     if (family) families.add(family);
     const size = Math.round(BASE[layer.style] * k * (layer.size / 100));
+
+    if (layer.style === 'qr') {
+      // A white card: the code, and a short caption under it.
+      const { url, caption } = qrParts(layer.text);
+      const code = qrSvg(url);
+      if (!code) continue;
+      const card = h('div', { class: 'tl-qr-card' });
+      card.style.width = `${size}px`;
+      card.appendChild(code);
+      if (caption) {
+        const cap = h('div', { class: 'tl-qr-caption', text: caption });
+        cap.style.fontSize = `${Math.max(14, Math.round(size * 0.1))}px`;
+        card.appendChild(cap);
+      }
+      const box = h('div', { class: `tl-box st-qr an-${layer.anim} tl-anim` }, card);
+      zone(layer.pos).appendChild(box);
+      if (layer.box === 'shade') shades.add(layer.pos);
+      running.push({ layer, box, text: card, size: 0 });
+      continue;
+    }
 
     if (layer.anim === 'credits') {
       const inner = h('div', { class: 'tl-roll-inner' });
@@ -217,6 +239,7 @@ export function buildLayers(design: unknown, settings: Settings, areaWidth: numb
     families: Array.from(families),
     fit() {
       for (const r of running) {
+        if (!r.size) continue; // a QR code keeps its size
         r.text.style.maxHeight = `${maxHeight}px`;
         fitText(r.text, r.size, Math.max(14, Math.round(r.size * 0.35)), Math.max(1, Math.round(r.size / 40)));
       }
@@ -267,7 +290,7 @@ export function buildLayers(design: unknown, settings: Settings, areaWidth: numb
         for (let i = 0; i < copies * 2; i++) text += t.unit;
         t.track.textContent = text;
         const loopWidth = unitWidth * copies;
-        const speed = 190 * k * (t.layer.size / 100); // px per second
+        const speed = 190 * k * (t.layer.size / 100) * SPEED_FACTOR[t.layer.speed]; // px per second
         const enterMs = (bandWidth / speed) * 1000;
         // First it runs in from the right edge...
         animations.push(

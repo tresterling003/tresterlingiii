@@ -61,6 +61,8 @@ async function cleanup() {
   await db.from('events').delete().like('title', 'E2E%');
   await db.from('announcements').delete().like('text', 'E2E%');
   await db.from('screens').delete().like('name', 'E2E%');
+  await db.from('calendar_feeds').delete().like('name', 'E2E%');
+  await db.from('playlist_items').delete().eq('template', 'score').eq('design->>home', 'E2E Raiders');
   await db.from('settings').update({ alert_active: false, alert_text: '' }).eq('id', 1);
 }
 
@@ -108,8 +110,7 @@ const plusDays = (iso, n) => {
   const tvContext = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
   const tv = await tvContext.newPage();
   await tv.goto(`${BASE}/tv/${TV_CODE}`);
-  const tvPayload = () =>
-    tv.evaluate((code) => JSON.parse(localStorage.getItem(`lobbytv.payload.${code}`) || 'null'), TV_CODE);
+  const tvPayload = () => tv.evaluate((code) => JSON.parse(localStorage.getItem(`lobbytv.payload.${code}`) || 'null'), TV_CODE);
 
   console.log('Admin website');
 
@@ -236,9 +237,37 @@ const plusDays = (iso, n) => {
   await step('turns a slide off and on', async () => {
     const row = page.locator('.slide-row', { hasText: 'e2e-clip' });
     await row.locator('.toggle').click();
-    await eventually(async () => (await one(db.from('playlist_items').select('enabled').in('media_id', (await one(db.from('media').select('id').eq('file_name', 'e2e-clip.mp4'))).map((m) => m.id)).single())).enabled === false);
+    await eventually(
+      async () =>
+        (
+          await one(
+            db
+              .from('playlist_items')
+              .select('enabled')
+              .in(
+                'media_id',
+                (await one(db.from('media').select('id').eq('file_name', 'e2e-clip.mp4'))).map((m) => m.id),
+              )
+              .single(),
+          )
+        ).enabled === false,
+    );
     await row.locator('.toggle').click();
-    await eventually(async () => (await one(db.from('playlist_items').select('enabled').in('media_id', (await one(db.from('media').select('id').eq('file_name', 'e2e-clip.mp4'))).map((m) => m.id)).single())).enabled === true);
+    await eventually(
+      async () =>
+        (
+          await one(
+            db
+              .from('playlist_items')
+              .select('enabled')
+              .in(
+                'media_id',
+                (await one(db.from('media').select('id').eq('file_name', 'e2e-clip.mp4'))).map((m) => m.id),
+              )
+              .single(),
+          )
+        ).enabled === true,
+    );
   });
 
   await step('adds a text slide, and it reaches the TV', async () => {
@@ -365,7 +394,10 @@ const plusDays = (iso, n) => {
     await page.locator('.modal').getByLabel('What').fill('E2E Morning Swim (Lanes 1-4)');
     await page.locator('.modal').getByRole('button', { name: 'Save' }).click();
     await page.locator('.itinerary-list li', { hasText: 'Lanes 1-4' }).waitFor();
-    await page.locator('.itinerary-list li', { hasText: 'Lanes 1-4' }).getByRole('button', { name: /Delete/ }).click();
+    await page
+      .locator('.itinerary-list li', { hasText: 'Lanes 1-4' })
+      .getByRole('button', { name: /Delete/ })
+      .click();
     await eventually(async () => (await one(db.from('itinerary_items').select('id').like('title', 'E2E%'))).length === 0);
   });
 
@@ -422,7 +454,9 @@ const plusDays = (iso, n) => {
       return p && p.announcements.some((a) => a.text === 'E2E Pool closes at 8 tonight');
     }, 20000);
     await li.locator('.toggle').click();
-    await eventually(async () => (await one(db.from('announcements').select('enabled').eq('text', 'E2E Pool closes at 8 tonight').single())).enabled === false);
+    await eventually(
+      async () => (await one(db.from('announcements').select('enabled').eq('text', 'E2E Pool closes at 8 tonight').single())).enabled === false,
+    );
     await li.getByRole('button', { name: 'Delete' }).click();
     await eventually(async () => (await one(db.from('announcements').select('id').like('text', 'E2E%'))).length === 0);
   });
@@ -432,14 +466,167 @@ const plusDays = (iso, n) => {
     await page.locator('.chip', { hasText: 'Severe weather' }).click();
     await page.getByRole('button', { name: 'Show it now' }).click();
     await page.locator('.alert-live').waitFor();
-    await tv.waitForFunction(() => {
-      const a = document.querySelector('.alert');
-      return a && !a.classList.contains('hidden') && a.textContent.includes('Severe weather');
-    }, null, { timeout: 15000 });
+    await tv.waitForFunction(
+      () => {
+        const a = document.querySelector('.alert');
+        return a && !a.classList.contains('hidden') && a.textContent.includes('Severe weather');
+      },
+      null,
+      { timeout: 15000 },
+    );
     await page.screenshot({ path: path.join(SHOTS, 'admin-alert-on.png') });
     await page.getByRole('button', { name: 'Turn off alert' }).click();
     await page.locator('.modal').getByRole('button', { name: 'Turn off alert' }).click();
     await tv.waitForFunction(() => document.querySelector('.alert').classList.contains('hidden'), null, { timeout: 15000 });
+  });
+
+  await step('live score: keep score from the phone page; the open TV shows it; save a Final Score slide', async () => {
+    const before = await one(db.from('scoreboard').select('*').eq('id', 1).single());
+    try {
+      await db
+        .from('scoreboard')
+        .update({ active: false, sport: 'basketball', home_score: 0, away_score: 0, period: '', note: '', display: 'corner' })
+        .eq('id', 1);
+      await go(page, 'score');
+      await page.locator('.score-pad').waitFor();
+      for (const [label, value] of [
+        ['Home team', 'E2E Raiders'],
+        ['Visitors', 'Wildcats'],
+      ]) {
+        const box = page.getByRole('textbox', { name: label, exact: true });
+        await box.fill(value);
+        await box.press('Tab');
+      }
+      await page.getByRole('button', { name: 'Show on TVs' }).click();
+      for (const pts of ['+3', '+2']) await page.locator('.score-side.home .score-add', { hasText: pts }).click();
+      await page.locator('.score-side.away .score-add', { hasText: '+2' }).click();
+      await page.locator('.period-chips .chip', { hasText: '2nd Q' }).click();
+      await eventually(async () => {
+        const sb = await one(db.from('scoreboard').select('*').eq('id', 1).single());
+        return (
+          sb.active &&
+          sb.home_name === 'E2E Raiders' &&
+          sb.away_name === 'Wildcats' &&
+          sb.home_score === 5 &&
+          sb.away_score === 2 &&
+          sb.period === '2nd Q'
+        );
+      });
+      await tv.waitForFunction(
+        () => {
+          const bug = document.querySelector('.score-bug');
+          return bug && !bug.classList.contains('hidden') && /E2E Raiders/.test(bug.textContent) && /2nd Q/.test(bug.textContent);
+        },
+        null,
+        { timeout: 20000 },
+      );
+      await page.screenshot({ path: path.join(SHOTS, 'admin-live-score.png') });
+
+      await page.getByRole('button', { name: 'Make a Final Score slide' }).click();
+      await page.locator('.modal').getByRole('button', { name: 'Add the slide' }).click();
+      const final = await eventually(
+        async () => (await one(db.from('playlist_items').select('*').eq('template', 'score').eq('design->>home', 'E2E Raiders')))[0],
+      );
+      assert.equal(final.design.home_score, '5');
+      assert.equal(final.design.away, 'Wildcats');
+      assert.ok(final.end_date, 'the Final Score slide turns itself off');
+
+      await page.getByRole('button', { name: 'Hide from TVs' }).click();
+      await tv.waitForFunction(() => document.querySelector('.score-bug').classList.contains('hidden'), null, { timeout: 20000 });
+    } finally {
+      const { id: _id, updated_at: _u, ...restore } = before;
+      await db.from('scoreboard').update(restore).eq('id', 1);
+      await db.from('playlist_items').delete().eq('template', 'score').eq('design->>home', 'E2E Raiders');
+    }
+  });
+
+  await step('slides from a roster: paste a roster, get a roster slide', async () => {
+    await go(page, 'slides');
+    await page.getByRole('button', { name: 'Add other slide' }).click();
+    await page.getByRole('menuitem', { name: /Slides from a roster/ }).click();
+    await page
+      .locator('.modal textarea')
+      .fill(['No.\tName\tPos.\tGr.', '3\tJordan Smith\tGuard\t12', '23\tChris Lee\tCenter\t11', '4\tSam Patel\tGuard\t9'].join('\n'));
+    await page.getByRole('textbox', { name: /^Team/ }).fill('E2E Varsity');
+    await page.getByRole('button', { name: 'Add the roster slide' }).click();
+    const slide = await eventually(async () => (await one(db.from('playlist_items').select('*').eq('title', 'E2E Varsity Roster')))[0]);
+    assert.equal(slide.template, 'records');
+    assert.deepEqual(slide.design.columns, ['#', 'Name', 'Position', 'Class']);
+    assert.deepEqual(slide.design.rows[1], ['23', 'Chris Lee', 'Center', 'Jr.']);
+  });
+
+  await step('calendar links: check a link, add it, and its games appear (read-only here)', async () => {
+    // A small calendar served from this computer, with dates near today.
+    const http = require('node:http');
+    const day = (n) => plusDays(today(), n).replace(/-/g, '');
+    const ics = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'BEGIN:VEVENT',
+      'UID:e2e-game@raiders',
+      'SUMMARY:E2E Varsity vs. Lakeside',
+      'LOCATION:Main Gym',
+      `DTSTART;TZID=${settingsTz}:${day(2)}T190000`,
+      `DTEND;TZID=${settingsTz}:${day(2)}T203000`,
+      'END:VEVENT',
+      'BEGIN:VEVENT',
+      'UID:e2e-practice@raiders',
+      'SUMMARY:E2E Practice',
+      `DTSTART;TZID=${settingsTz}:${day(1)}T160000`,
+      `DTEND;TZID=${settingsTz}:${day(1)}T173000`,
+      'RRULE:FREQ=WEEKLY;COUNT=3',
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n');
+    const server = http.createServer((req, res) => {
+      res.writeHead(req.url === '/raiders.ics' ? 200 : 404, { 'Content-Type': 'text/calendar' });
+      res.end(req.url === '/raiders.ics' ? ics : '');
+    });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    const link = `http://127.0.0.1:${server.address().port}/raiders.ics`;
+    try {
+      await go(page, 'calendar');
+      await page.getByRole('button', { name: 'Calendar links' }).click();
+      await page.getByRole('textbox', { name: /Calendar link/ }).fill(`${link.replace('raiders', 'missing')}`);
+      await page.getByRole('button', { name: 'Check the link' }).click();
+      const problem = await page.locator('.modal .note-error').innerText();
+      if (/not on the public internet/.test(problem)) {
+        console.log('       (skipped: start the preview with LOBBY_ALLOW_LOCAL_CALENDARS=1 to test calendar links)');
+        return;
+      }
+      assert.match(problem, /404/);
+      await page.getByRole('textbox', { name: /Calendar link/ }).fill(link);
+      await page.getByRole('button', { name: 'Check the link' }).click();
+      await page.locator('.feed-preview', { hasText: 'Found 4 events' }).waitFor();
+      await page.getByRole('textbox', { name: 'Name', exact: true }).fill('E2E Raider Athletics');
+      await page.screenshot({ path: path.join(SHOTS, 'admin-calendar-link.png') });
+      await page.getByRole('button', { name: 'Add this calendar' }).click();
+      await page.locator('.feed-status', { hasText: '4 events' }).waitFor({ timeout: 20000 });
+      const feed = (await one(db.from('calendar_feeds').select('*').eq('name', 'E2E Raider Athletics')))[0];
+      const events = await one(db.from('events').select('title, event_date, start_time').eq('feed_id', feed.id).order('event_date'));
+      assert.equal(events.length, 4);
+      assert.ok(events.some((e) => e.title === 'E2E Varsity vs. Lakeside' && e.start_time.startsWith('19:00')));
+      await page.keyboard.press('Escape');
+      await page.getByRole('radio', { name: 'List' }).click();
+      await page.getByText('E2E Varsity vs. Lakeside').click();
+      await page.locator('.modal', { hasText: 'This comes from' }).waitFor();
+      await page.keyboard.press('Escape');
+      await eventually(async () => {
+        const p = await tvPayload();
+        return p && p.events.some((e) => e.title === 'E2E Varsity vs. Lakeside');
+      }, 20000);
+    } finally {
+      server.close();
+    }
+  });
+
+  await step('automatic weather warnings can be turned off and on', async () => {
+    await go(page, 'messages');
+    const group = page.getByRole('radiogroup', { name: 'Weather warnings on the TVs' });
+    await group.getByRole('radio', { name: 'Off' }).click();
+    await eventually(async () => (await one(db.from('settings').select('weather_alerts').eq('id', 1).single())).weather_alerts === 'off');
+    await group.getByRole('radio', { name: 'Warnings', exact: true }).click();
+    await eventually(async () => (await one(db.from('settings').select('weather_alerts').eq('id', 1).single())).weather_alerts === 'warnings');
   });
 
   await step('TVs: add one, see its code, change it, restart it, remove it', async () => {
@@ -473,7 +660,11 @@ const plusDays = (iso, n) => {
     await frame.locator('.sb-name').waitFor({ timeout: 15000 });
     await page.getByLabel('Facility name').fill('E2E Arena');
     await eventually(async () => (await frame.locator('.sb-name').textContent()) === 'E2E Arena', 10000);
-    assert.equal((await one(db.from('settings').select('facility_name').eq('id', 1).single())).facility_name, settingsBefore.facility_name, 'not saved yet');
+    assert.equal(
+      (await one(db.from('settings').select('facility_name').eq('id', 1).single())).facility_name,
+      settingsBefore.facility_name,
+      'not saved yet',
+    );
     await page.getByRole('button', { name: 'Undo' }).click();
     assert.equal(await page.getByLabel('Facility name').inputValue(), settingsBefore.facility_name);
 
@@ -495,7 +686,12 @@ const plusDays = (iso, n) => {
   });
 
   await step('clock, date & weather: find a ZIP, move the box, restyle it, save', async () => {
-    const fake = (body) => ({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) });
+    const fake = (body) => ({
+      status: 200,
+      contentType: 'application/json',
+      headers: { 'access-control-allow-origin': '*' },
+      body: JSON.stringify(body),
+    });
     await context.route('https://api.zippopotam.us/**', (route) =>
       route.fulfill(fake({ places: [{ 'place name': 'Dallas', latitude: '32.7904', longitude: '-96.8044', 'state abbreviation': 'TX' }] })),
     );
@@ -503,8 +699,26 @@ const plusDays = (iso, n) => {
       route.fulfill(
         fake(
           route.request().url().includes('/points/')
-            ? { properties: { forecastHourly: 'https://api.weather.gov/gridpoints/FWD/89,104/forecast/hourly', relativeLocation: { properties: { city: 'Dallas', state: 'TX' } } } }
-            : { properties: { periods: [{ startTime: new Date(Date.now() - 6e5).toISOString(), endTime: new Date(Date.now() + 3e6).toISOString(), isDaytime: true, temperature: 61, temperatureUnit: 'F', shortForecast: 'Sunny' }] } },
+            ? {
+                properties: {
+                  forecastHourly: 'https://api.weather.gov/gridpoints/FWD/89,104/forecast/hourly',
+                  relativeLocation: { properties: { city: 'Dallas', state: 'TX' } },
+                },
+              }
+            : {
+                properties: {
+                  periods: [
+                    {
+                      startTime: new Date(Date.now() - 6e5).toISOString(),
+                      endTime: new Date(Date.now() + 3e6).toISOString(),
+                      isDaytime: true,
+                      temperature: 61,
+                      temperatureUnit: 'F',
+                      shortForecast: 'Sunny',
+                    },
+                  ],
+                },
+              },
         ),
       ),
     );
@@ -534,7 +748,18 @@ const plusDays = (iso, n) => {
     } finally {
       await db
         .from('settings')
-        .update({ clock_position: 'panel', clock_arrangement: 'row', clock_shape: 'rounded', clock_bg_color: '#000000', clock_bg_opacity: 60, clock_text_color: '#FFFFFF', panel_side: 'right', weather_lat: null, weather_lon: null, weather_place: '' })
+        .update({
+          clock_position: 'panel',
+          clock_arrangement: 'row',
+          clock_shape: 'rounded',
+          clock_bg_color: '#000000',
+          clock_bg_opacity: 60,
+          clock_text_color: '#FFFFFF',
+          panel_side: 'right',
+          weather_lat: null,
+          weather_lon: null,
+          weather_place: '',
+        })
         .eq('id', 1);
       await context.unroute('https://api.zippopotam.us/**');
       await context.unroute('https://api.weather.gov/**');
@@ -594,13 +819,20 @@ const plusDays = (iso, n) => {
       { timeout: 20000, polling: 250 },
     );
     assert.match(await tv.evaluate(() => getComputedStyle(document.querySelector('.stage')).getPropertyValue('--font-head')), /Graduate/);
-    assert.equal(await tv.locator('.media-area').evaluate((el) => el.getBoundingClientRect().width / el.getBoundingClientRect().height).then((r) => Math.round(r * 100) / 100), 1.78);
+    assert.equal(
+      await tv
+        .locator('.media-area')
+        .evaluate((el) => el.getBoundingClientRect().width / el.getBoundingClientRect().height)
+        .then((r) => Math.round(r * 100) / 100),
+      1.78,
+    );
     assert.ok(await tv.locator('.info-bar').isVisible(), 'today shows along the bottom');
     await tv.waitForTimeout(1500);
     await tv.screenshot({ path: path.join(SHOTS, 'tv-frame.png') });
     // Back to the usual look for the steps after this one.
     const back = {};
-    for (const key of ['layout', 'font_heading', 'panel_style', 'heading_style', 'ticker_label', 'transition', 'transition_speed']) back[key] = settingsBefore[key];
+    for (const key of ['layout', 'font_heading', 'panel_style', 'heading_style', 'ticker_label', 'transition', 'transition_speed'])
+      back[key] = settingsBefore[key];
     await db.from('settings').update(back).eq('id', 1);
   });
 
@@ -669,7 +901,10 @@ const plusDays = (iso, n) => {
       await page.waitForTimeout(400);
       await page.screenshot({ path: path.join(SHOTS, 'admin-invite-ready.png') });
       await page.locator('.modal').getByRole('button', { name: 'Done' }).click();
-      await page.locator('.people-list li', { hasText: NEWBIE }).getByText(/Invited · link works until/).waitFor();
+      await page
+        .locator('.people-list li', { hasText: NEWBIE })
+        .getByText(/Invited · link works until/)
+        .waitFor();
 
       // The new person opens the link on their phone.
       const ctx = await browser.newContext({ ...devices['iPhone 13'] });
@@ -692,7 +927,10 @@ const plusDays = (iso, n) => {
       await ctx.close();
 
       await page.reload();
-      await page.locator('.people-list li', { hasText: NEWBIE }).getByText(/Joined/).waitFor();
+      await page
+        .locator('.people-list li', { hasText: NEWBIE })
+        .getByText(/Joined/)
+        .waitFor();
 
       // Forgot the password: anyone on the list can make a reset link.
       await page.locator('.people-list li', { hasText: NEWBIE }).getByRole('button', { name: 'Password reset link' }).click();

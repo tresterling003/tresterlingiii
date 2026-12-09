@@ -6,6 +6,7 @@ import { addAnnouncement, deleteAnnouncement, listAnnouncements, reorderAnnounce
 import { useApp } from '../App';
 import { AlertControl } from '../components/AlertControl';
 import { dateState } from '../components/slideInfo';
+import { WeatherAlertSettings } from '../components/WeatherAlertSettings';
 import { Button, Card, Empty, ErrorNote, Field, IconButton, Loading, Modal, Segmented, Toggle, useFeedback, useLoad } from '../ui';
 
 export function MessagesPage() {
@@ -80,6 +81,10 @@ export function MessagesPage() {
       <Card title="Urgent alert" className="alert-card">
         <p className="muted">Covers every TV with a big message until you turn it off. Use it for weather, closures or emergencies.</p>
         <AlertControl />
+      </Card>
+
+      <Card title="Automatic weather warnings">
+        <WeatherAlertSettings />
       </Card>
 
       <Card title="Scrolling messages">

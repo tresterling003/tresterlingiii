@@ -4,7 +4,10 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { handleJoin, serverEnv } from './api/join';
+import calendar from './api/calendar';
+import join from './api/join';
+import push from './api/push';
+import tick from './api/tick';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const pkg = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')) as { version: string };
@@ -34,44 +37,50 @@ function tvRoutes(): Plugin {
 }
 
 /**
- * /api/join on the local dev and preview servers (Vercel runs api/join.ts as a function).
- * Uses SUPABASE_URL and SUPABASE_SECRET_KEY from the environment, like Vercel does.
+ * The functions in api/ on the local dev and preview servers (Vercel runs them itself).
+ * They use SUPABASE_URL and SUPABASE_SECRET_KEY from the environment, like Vercel does.
  */
 function apiRoutes(): Plugin {
-  const join = (req: IncomingMessage, res: ServerResponse, next: () => void) => {
-    if ((req.url || '').split('?')[0] !== '/api/join') return next();
-    const send = (status: number, body: unknown) => {
-      res.statusCode = status;
-      res.setHeader('Content-Type', 'application/json');
-      res.setHeader('Cache-Control', 'no-store');
-      res.end(JSON.stringify(body));
-    };
-    if (req.method !== 'POST') return send(405, { error: 'Use POST.' });
-    let raw = '';
-    req.setEncoding('utf8');
-    req.on('data', (chunk: string) => {
-      raw += chunk;
-    });
+  const handlers: Record<string, { fetch(request: Request): Promise<Response> }> = {
+    '/api/join': join,
+    '/api/tick': tick,
+    '/api/push': push,
+    '/api/calendar': calendar,
+  };
+  const serve = (req: IncomingMessage, res: ServerResponse, next: () => void) => {
+    const handler = handlers[(req.url || '').split('?')[0]];
+    if (!handler) return next();
+    const chunks: Buffer[] = [];
+    req.on('data', (chunk: Buffer) => chunks.push(chunk));
     req.on('end', () => {
-      let input: unknown = null;
-      try {
-        input = JSON.parse(raw);
-      } catch {
-        return send(400, { error: 'Send JSON.' });
-      }
-      handleJoin(input, serverEnv(process.env)).then(
-        (result) => send(result.status, result.body),
-        () => send(502, { error: 'Lobby TV could not finish this. Please try again in a minute.' }),
+      const headers = new Headers();
+      for (const [key, value] of Object.entries(req.headers)) if (typeof value === 'string') headers.set(key, value);
+      const method = req.method || 'GET';
+      const request = new Request(`http://${req.headers.host || 'localhost'}${req.url}`, {
+        method,
+        headers,
+        body: method === 'GET' || method === 'HEAD' ? undefined : Buffer.concat(chunks),
+      });
+      handler.fetch(request).then(
+        async (response) => {
+          res.statusCode = response.status;
+          response.headers.forEach((value, key) => res.setHeader(key, value));
+          res.end(Buffer.from(await response.arrayBuffer()));
+        },
+        () => {
+          res.statusCode = 502;
+          res.end('{"error":"failed"}');
+        },
       );
     });
   };
   return {
     name: 'lobbytv-api-routes',
     configureServer(server) {
-      server.middlewares.use(join);
+      server.middlewares.use(serve);
     },
     configurePreviewServer(server) {
-      server.middlewares.use(join);
+      server.middlewares.use(serve);
     },
   };
 }

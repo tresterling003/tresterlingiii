@@ -23,6 +23,7 @@ You do it once. After that, the front desk uses the website (see [SECRETARY_GUID
 | Supabase live updates | 200 connections at once | One for each TV that is switched on. |
 | Supabase "pause" rule | Free projects pause after 7 days with no activity | Every TV checks in once a minute, which counts as activity, so the project stays awake. If every TV is off for over a week (a holiday closure, say), Supabase emails you. Open the project and click **Restore**. TVs keep showing their saved content in the meantime. |
 | Vercel Hobby (the website) | 100 GB of traffic a month | The website is tiny, and photos and videos come from Supabase, not from Vercel. |
+| Vercel Hobby (functions) | 1 million calls and 4 hours of busy time a month | The once-a-minute background check is about 45,000 calls a month, each a fraction of a second, mostly waiting on the network. |
 
 > **Business use and Vercel:** Vercel's free **Hobby** plan is meant for personal, non-commercial projects. If your facility is a business, Vercel expects the Pro plan ($20/month). The free alternative that allows business use is **Cloudflare Pages**. Moving the site there takes a developer about 30 minutes: the build is `npm run build` with output folder `dist`, and the rule that sends `/tv/<code>` to `/tv/index.html` has to be recreated. After moving, change each TV's website address in the app menu (hold OK → *Change website*).
 
@@ -44,6 +45,7 @@ Vercel then gives the website its Supabase address and keys by itself (variables
 
 Each time the website is published (a production deployment), it first checks the database:
 - It creates or updates every table and security rule, a public storage bucket called `media`, a starter slideshow and sports-style calendar categories. Anything already up to date is skipped.
+- It also sets up the **background checks**: once a minute the database calls the website's `/api/tick` (Supabase's `pg_cron` and `pg_net` extensions). That is what sends **phone notifications** when a TV goes offline, sends weather warnings to phones, and keeps **calendar links** up to date every hour. The build log says `background checks run every minute`. If it says they were *not scheduled*, turn on **pg_cron** and **pg_net** in Supabase → **Database → Extensions**, then redeploy. The TVs (and their own weather warnings) work either way.
 - If this step fails, the deployment fails and the live site stays as it was. The deployment's build log shows lines starting with `[lobby-tv db]`.
 
 **The first login was made the same way.** These variables were added once under Vercel → **lobby-tv** → **Settings** → **Environment Variables** (Production only):
@@ -178,6 +180,8 @@ Hold **OK** on the remote for 2 seconds to open the Lobby TV menu, and look at *
 | A video won't upload or is "too big" | Keep clips under 50 MB, about 1 minute of 1080p. The upload screen explains how to shrink one (Canva → MP4 1080p, or the free HandBrake app → "Fast 1080p30"). |
 | An iPhone photo (HEIC) won't upload from a computer | Upload it from the iPhone itself (it converts automatically), or on the iPhone set **Settings → Camera → Formats → Most Compatible**. |
 | Supabase emailed that the project is **paused** | Open the project in Supabase and click **Restore project**. The TVs keep showing their saved content while it is paused. |
+| No phone notifications | On the phone: **My Account → Phone notifications** should say *Notifications are on for this phone*; tap **Send a test**. On iPhone, Lobby TV must be opened from its **Home Screen** icon. Check the phone's own notification settings for the browser or the Lobby TV icon. Nothing is sent from 10 PM to 6 AM. |
+| A calendar link shows an error | Open **Schedule → Calendar → Calendar links**: it says what went wrong. Copy the link again from the schedule website (it must be the calendar's *iCal / .ics / webcal* link, not the web page). |
 | Storage meter is nearly full | Delete old videos in **Photos & Videos**. Videos take the most space. |
 
 ---
@@ -227,7 +231,7 @@ Invite links need the server key on the local server too (Vite serves `/api/join
 **Tests:**
 - `npm test` runs the unit tests.
 - `npm run test:rls` runs the database security tests.
-- `npm run build && npm run preview` (in another terminal, with `SUPABASE_URL` and `SUPABASE_SECRET_KEY` set as above), then `npm run test:e2e`: browser tests of the TV page and the admin site, using Playwright and Chrome.
+- `npm run build && npm run preview` (in another terminal, with `SUPABASE_URL` and `SUPABASE_SECRET_KEY` set as above), then `npm run test:e2e`: browser tests of the TV page and the admin site, using Playwright and Chrome. Add `LOBBY_ALLOW_LOCAL_CALENDARS=1` to the preview's environment so the calendar-link test can use a calendar served from your computer (never set it on Vercel).
 
 The test scripts read the local keys from `npx supabase status` and never point at a real project.
 

@@ -242,9 +242,11 @@ async function prepareText(item: PayloadItem, ctx: RenderContext, layer: HTMLEle
     video: null,
     durationMs,
     start(leadMs = 0) {
+      built.start(leadMs);
       layers?.start(durationMs, leadMs);
     },
     dispose() {
+      built.dispose();
       layers?.dispose();
       if (photo) photo.removeAttribute('src');
       revoke();

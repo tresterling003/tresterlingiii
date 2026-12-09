@@ -61,10 +61,15 @@ async function waitFor(page, fn, arg, timeout = 20000) {
   });
 
   await step('plays a video through to the next slide', async () => {
-    await waitFor(page, () => {
-      const v = document.querySelector('.slide-layer.current video');
-      return v && v.currentTime > 0.5 && !v.paused;
-    }, null, 60000);
+    await waitFor(
+      page,
+      () => {
+        const v = document.querySelector('.slide-layer.current video');
+        return v && v.currentTime > 0.5 && !v.paused;
+      },
+      null,
+      60000,
+    );
     await page.screenshot({ path: path.join(SHOTS, 'tv-video.png') });
   });
 
@@ -78,10 +83,15 @@ async function waitFor(page, fn, arg, timeout = 20000) {
 
   await step('urgent alert takes over the screen, and clears', async () => {
     await db.from('settings').update({ alert_active: true, alert_text: 'Weather delay – games pushed 30 min', alert_style: 'urgent' }).eq('id', 1);
-    await waitFor(page, () => {
-      const a = document.querySelector('.alert');
-      return a && !a.classList.contains('hidden') && a.textContent.includes('Weather delay');
-    }, null, 15000);
+    await waitFor(
+      page,
+      () => {
+        const a = document.querySelector('.alert');
+        return a && !a.classList.contains('hidden') && a.textContent.includes('Weather delay');
+      },
+      null,
+      15000,
+    );
     await page.waitForTimeout(500);
     await page.screenshot({ path: path.join(SHOTS, 'tv-alert.png') });
     await db.from('settings').update({ alert_active: false }).eq('id', 1);
@@ -93,10 +103,15 @@ async function waitFor(page, fn, arg, timeout = 20000) {
     await page.reload();
     await waitFor(page, () => document.querySelector('.sb-row') && document.querySelector('.slide-layer.current .slide'), null, 20000);
     // let it run through a few slides offline, including the video
-    await waitFor(page, () => {
-      const v = document.querySelector('.slide-layer.current video');
-      return v && v.currentTime > 0.5;
-    }, null, 60000);
+    await waitFor(
+      page,
+      () => {
+        const v = document.querySelector('.slide-layer.current video');
+        return v && v.currentTime > 0.5;
+      },
+      null,
+      60000,
+    );
     await page.waitForTimeout(1000);
     await page.screenshot({ path: path.join(SHOTS, 'tv-offline.png') });
     const noticeHidden = await page.evaluate(() => document.querySelector('.notice').classList.contains('hidden'));
@@ -115,18 +130,38 @@ async function waitFor(page, fn, arg, timeout = 20000) {
     await context.route('https://api.weather.gov/**', (route) => {
       const url = route.request().url();
       const body = url.includes('/points/')
-        ? { properties: { forecastHourly: 'https://api.weather.gov/gridpoints/FWD/89,104/forecast/hourly', relativeLocation: { properties: { city: 'Dallas', state: 'TX' } } } }
+        ? {
+            properties: {
+              forecastHourly: 'https://api.weather.gov/gridpoints/FWD/89,104/forecast/hourly',
+              relativeLocation: { properties: { city: 'Dallas', state: 'TX' } },
+            },
+          }
         : {
             properties: {
               periods: [
-                { startTime: new Date(Date.now() - 600000).toISOString(), endTime: new Date(Date.now() + 3000000).toISOString(), isDaytime: true, temperature: 48, temperatureUnit: 'F', shortForecast: 'Mostly Clear' },
+                {
+                  startTime: new Date(Date.now() - 600000).toISOString(),
+                  endTime: new Date(Date.now() + 3000000).toISOString(),
+                  isDaytime: true,
+                  temperature: 48,
+                  temperatureUnit: 'F',
+                  shortForecast: 'Mostly Clear',
+                },
               ],
             },
           };
-      return route.fulfill({ status: 200, contentType: 'application/geo+json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) });
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/geo+json',
+        headers: { 'access-control-allow-origin': '*' },
+        body: JSON.stringify(body),
+      });
     });
     try {
-      await db.from('settings').update({ weather_lat: 32.7767, weather_lon: -96.797, weather_place: 'Dallas, TX', clock_position: 'panel' }).eq('id', 1);
+      await db
+        .from('settings')
+        .update({ weather_lat: 32.7767, weather_lon: -96.797, weather_place: 'Dallas, TX', clock_position: 'panel' })
+        .eq('id', 1);
       await waitFor(page, () => {
         const w = document.querySelector('.sb-weather');
         return w && !w.classList.contains('hidden') && /48°/.test(w.textContent) && /Mostly Clear/.test(w.textContent);
@@ -153,7 +188,13 @@ async function waitFor(page, fn, arg, timeout = 20000) {
         const area = document.querySelector('.media-area').getBoundingClientRect();
         const r = el.getBoundingClientRect();
         const cs = getComputedStyle(el);
-        return { text: el.textContent, bg: cs.backgroundColor, color: cs.color, inside: r.left >= area.left && r.bottom <= area.bottom && r.right <= area.right, areaLeft: area.left };
+        return {
+          text: el.textContent,
+          bg: cs.backgroundColor,
+          color: cs.color,
+          inside: r.left >= area.left && r.bottom <= area.bottom && r.right <= area.right,
+          areaLeft: area.left,
+        };
       });
       assert.match(box.text, /48°/);
       assert.match(box.text, /Mostly Clear/);
@@ -207,11 +248,24 @@ async function waitFor(page, fn, arg, timeout = 20000) {
 
   await step('text on top: typewriter words, a ticker and end credits play over a slide', async () => {
     const { data: playlist } = await db.from('playlists').insert({ name: 'E2E Layers' }).select().single();
-    const { data: screen } = await db.from('screens').insert({ name: 'E2E Layers TV', playlist_id: playlist.id, layout: 'fullscreen' }).select().single();
+    const { data: screen } = await db
+      .from('screens')
+      .insert({ name: 'E2E Layers TV', playlist_id: playlist.id, layout: 'fullscreen' })
+      .select()
+      .single();
     const layers = [
       { id: 'a', text: 'E2E BIG WORDS', style: 'headline', anim: 'type', pos: 'ml', size: 100, delay: 0, box: 'none' },
       { id: 'b', text: 'Go Raiders  ·  Pack the gym', style: 'text', anim: 'ticker', pos: 'bc', size: 100, delay: 0, box: 'solid' },
-      { id: 'c', text: 'Varsity:\nJordan Smith\nAlex Johnson\n\nCoaches:\nCoach Lee', style: 'credits', anim: 'credits', pos: 'mr', size: 100, delay: 0.5, box: 'none' },
+      {
+        id: 'c',
+        text: 'Varsity:\nJordan Smith\nAlex Johnson\n\nCoaches:\nCoach Lee',
+        style: 'credits',
+        anim: 'credits',
+        pos: 'mr',
+        size: 100,
+        delay: 0.5,
+        box: 'none',
+      },
       { id: 'd', text: 'Liquid', style: 'title', anim: 'liquid', pos: 'tc', size: 100, delay: 0, box: 'none' },
     ];
     await db.from('playlist_items').insert({
@@ -238,7 +292,9 @@ async function waitFor(page, fn, arg, timeout = 20000) {
       await waitFor(p4, () => {
         const track = document.querySelector('.slide-layer.current .tl-ticker-track');
         const roll = document.querySelector('.slide-layer.current .tl-roll-inner');
-        return track && roll && track.getAnimations().some((a) => a.playState === 'running') && roll.getAnimations().some((a) => a.playState === 'running');
+        return (
+          track && roll && track.getAnimations().some((a) => a.playState === 'running') && roll.getAnimations().some((a) => a.playState === 'running')
+        );
       });
       const x1 = await p4.evaluate(() => document.querySelector('.slide-layer.current .tl-ticker-track').getBoundingClientRect().left);
       await p4.waitForTimeout(800);
@@ -250,6 +306,140 @@ async function waitFor(page, fn, arg, timeout = 20000) {
       await p4.screenshot({ path: path.join(SHOTS, 'tv-text-on-top.png') });
     } finally {
       await p4.close();
+      await db.from('screens').delete().eq('id', screen.id);
+      await db.from('playlists').delete().eq('id', playlist.id);
+    }
+  });
+
+  await step('game day: a records board, a QR code, the live score box and a tornado warning', async () => {
+    const { data: playlist } = await db.from('playlists').insert({ name: 'E2E Game Day' }).select().single();
+    const { data: screen } = await db
+      .from('screens')
+      .insert({ name: 'E2E Game Day TV', playlist_id: playlist.id, layout: 'fullscreen' })
+      .select()
+      .single();
+    const rows = Array.from({ length: 24 }, (_, i) => [`Event ${i + 1}`, `${10 + i}.41`, 'J. Smith', String(2000 + i)]);
+    await db.from('playlist_items').insert({
+      playlist_id: playlist.id,
+      kind: 'text',
+      position: 0,
+      title: 'E2E School Records',
+      template: 'records',
+      duration_seconds: 30,
+      design: {
+        columns: ['Event', 'Record', 'Name', 'Year'],
+        rows,
+        layers: [
+          {
+            id: 'q',
+            text: 'https://raiders.example.com/records\nScan for all records',
+            style: 'qr',
+            anim: 'zoom',
+            pos: 'br',
+            size: 100,
+            delay: 0,
+            box: 'none',
+          },
+        ],
+      },
+    });
+    const scoreBefore = (await db.from('scoreboard').select('*').eq('id', 1).single()).data;
+    const settingsBefore = (await db.from('settings').select('weather_lat, weather_lon, weather_place, weather_alerts').eq('id', 1).single()).data;
+    // A stand-in for the National Weather Service: a tornado warning for the school's area.
+    const soon = (min) => new Date(Date.now() + min * 60000).toISOString();
+    const warning = {
+      properties: {
+        id: 'urn:e2e-tornado',
+        event: 'Tornado Warning',
+        status: 'Actual',
+        messageType: 'Alert',
+        severity: 'Extreme',
+        areaDesc: 'Dallas, TX',
+        expires: soon(30),
+        ends: soon(30),
+        instruction: 'TAKE COVER NOW! Move to an interior room on the lowest floor of a sturdy building.',
+      },
+    };
+    let tornado = false;
+    await context.route('https://api.weather.gov/**', (route) =>
+      route.request().url().includes('/alerts/active')
+        ? route.fulfill({
+            status: 200,
+            contentType: 'application/geo+json',
+            headers: { 'access-control-allow-origin': '*' },
+            body: JSON.stringify({ type: 'FeatureCollection', features: tornado ? [warning] : [] }),
+          })
+        : route.fulfill({ status: 404, body: '' }),
+    );
+    const p5 = await context.newPage();
+    try {
+      await db
+        .from('settings')
+        .update({ weather_lat: 32.7767, weather_lon: -96.797, weather_place: 'Dallas, TX', weather_alerts: 'warnings' })
+        .eq('id', 1);
+      await db
+        .from('scoreboard')
+        .update({
+          active: true,
+          sport: 'basketball',
+          home_name: 'E2E Raiders',
+          away_name: 'Wildcats',
+          home_score: 52,
+          away_score: 48,
+          period: '4th Q',
+          display: 'corner',
+        })
+        .eq('id', 1);
+      await p5.goto(`${BASE}/tv/${screen.code}`);
+      // Records board: every row, a header, and a long list scrolls by itself.
+      await waitFor(
+        p5,
+        () =>
+          document.querySelectorAll('.slide-layer.current .ts-rb-table .ts-rb-row').length === 24 &&
+          document.querySelector('.slide-layer.current .ts-rb-th'),
+      );
+      await waitFor(p5, () => document.querySelector('.slide-layer.current .ts-rb-view.is-scrolling'));
+      // QR code: a real code (an SVG) with its caption.
+      await waitFor(
+        p5,
+        () =>
+          document.querySelector('.slide-layer.current .tl-qr-card svg') &&
+          /Scan for all records/.test(document.querySelector('.tl-qr-caption').textContent),
+      );
+      // The live score box sits on top of the slides.
+      await waitFor(p5, () => {
+        const bug = document.querySelector('.score-bug');
+        return (
+          bug &&
+          !bug.classList.contains('hidden') &&
+          /E2E Raiders/.test(bug.textContent) &&
+          /52/.test(bug.textContent) &&
+          /4th Q/.test(bug.textContent)
+        );
+      });
+      await p5.waitForTimeout(1200);
+      await p5.screenshot({ path: path.join(SHOTS, 'tv-game-day.png') });
+      // A new basket shows up by itself.
+      await db.from('scoreboard').update({ home_score: 55 }).eq('id', 1);
+      await waitFor(p5, () => /55/.test(document.querySelector('.score-bug').textContent));
+      // A tornado warning covers the whole screen (checked every few minutes; a reload checks now).
+      tornado = true;
+      await p5.reload();
+      await waitFor(p5, () => {
+        const t = document.querySelector('.wx-takeover');
+        return t && !t.classList.contains('hidden') && /Tornado Warning/i.test(t.textContent) && /TAKE COVER/i.test(t.textContent);
+      });
+      await p5.waitForTimeout(1200);
+      await p5.screenshot({ path: path.join(SHOTS, 'tv-tornado.png') });
+      // Turning the score off takes the box away.
+      await db.from('scoreboard').update({ active: false }).eq('id', 1);
+      await waitFor(p5, () => document.querySelector('.score-bug').classList.contains('hidden'));
+    } finally {
+      await p5.close();
+      await context.unroute('https://api.weather.gov/**');
+      const { id: _id, updated_at: _u, ...score } = scoreBefore;
+      await db.from('scoreboard').update(score).eq('id', 1);
+      await db.from('settings').update(settingsBefore).eq('id', 1);
       await db.from('screens').delete().eq('id', screen.id);
       await db.from('playlists').delete().eq('id', playlist.id);
     }

@@ -190,7 +190,74 @@ export const TEMPLATES: TemplateInfo[] = [
     fixedAlign: 'center',
     noPattern: true,
   },
+  {
+    id: 'scroll',
+    name: 'Scrolling Text',
+    description: 'Your words scroll up the screen like movie credits, or across it like a news crawl.',
+    fields: {
+      kicker: { label: 'Small label (optional)', placeholder: 'e.g. Congratulations', max: 40 },
+      title: { label: 'Heading that stays put (optional)', placeholder: 'e.g. Fall Academic All-District', max: 120 },
+    },
+    defaults: { pattern: 'none', align: 'center', background: 'dark', scroll_dir: 'up', scroll_speed: 'normal' },
+    noIcon: true,
+    noPattern: true,
+  },
+  {
+    id: 'records',
+    name: 'Records Board',
+    description: 'School records or any list in columns. Long lists scroll by themselves.',
+    fields: {
+      kicker: { label: 'Small label (optional)', placeholder: 'e.g. Raider Track & Field', max: 40 },
+      title: { label: 'Heading', placeholder: 'e.g. School Records', max: 120 },
+    },
+    defaults: { pattern: 'none', align: 'left', background: 'dark', columns: ['Event', 'Record', 'Name', 'Year'], scroll_speed: 'normal' },
+    fixedAlign: 'left',
+    noIcon: true,
+    noPattern: true,
+  },
 ];
+
+export const MAX_SCROLL_TEXT = 4000;
+export const MAX_ROWS = 60;
+export const MAX_CELL = 60;
+export const COLUMN_COUNT = 4;
+export const SCROLL_SPEEDS: { id: 'slow' | 'normal' | 'fast'; name: string }[] = [
+  { id: 'slow', name: 'Slow' },
+  { id: 'normal', name: 'Normal' },
+  { id: 'fast', name: 'Fast' },
+];
+
+/** Reads a table from a spreadsheet paste (tabs) or a CSV file (commas, quotes allowed). */
+export function parseTable(input: string): string[][] {
+  const text = input.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+  const tabbed = text.indexOf('\t') >= 0;
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = '';
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) {
+      if (ch === '"' && text[i + 1] === '"') {
+        cell += '"';
+        i++;
+      } else if (ch === '"') quoted = false;
+      else cell += ch;
+    } else if (ch === '"' && cell === '') quoted = true;
+    else if (ch === (tabbed ? '\t' : ',')) {
+      row.push(cell.trim());
+      cell = '';
+    } else if (ch === '\n') {
+      row.push(cell.trim());
+      rows.push(row);
+      row = [];
+      cell = '';
+    } else cell += ch;
+  }
+  row.push(cell.trim());
+  rows.push(row);
+  return rows.filter((r) => r.some((c) => c !== ''));
+}
 
 export function templateInfo(id: unknown): TemplateInfo {
   return TEMPLATES.find((t) => t.id === id) ?? TEMPLATES[0];
@@ -247,6 +314,31 @@ export interface Design {
   date: string;
   homeScore: string;
   awayScore: string;
+  scrollText: string;
+  scrollDir: 'up' | 'across';
+  scrollSpeed: 'slow' | 'normal' | 'fast';
+  columns: string[];
+  rows: string[][];
+}
+
+function readColumns(value: unknown): string[] {
+  const list = Array.isArray(value) ? value : [];
+  const out: string[] = [];
+  for (let i = 0; i < COLUMN_COUNT; i++) out.push(text(list[i], 24).trim());
+  return out;
+}
+
+function readRows(value: unknown): string[][] {
+  if (!Array.isArray(value)) return [];
+  const out: string[][] = [];
+  for (const raw of value) {
+    if (out.length >= MAX_ROWS) break;
+    if (!Array.isArray(raw)) continue;
+    const row: string[] = [];
+    for (let i = 0; i < COLUMN_COUNT; i++) row.push(text(raw[i], MAX_CELL).trim());
+    if (row.some(Boolean)) out.push(row);
+  }
+  return out;
 }
 
 export function readDesign(raw: unknown, template: SlideTemplate | undefined): Design {
@@ -276,6 +368,11 @@ export function readDesign(raw: unknown, template: SlideTemplate | undefined): D
     date: typeof d.date === 'string' && DATE.test(d.date) ? d.date : '',
     homeScore: text(d.home_score, 4),
     awayScore: text(d.away_score, 4),
+    scrollText: text(d.scroll_text, MAX_SCROLL_TEXT).replace(/\r\n?/g, '\n'),
+    scrollDir: oneOf(d.scroll_dir, ['up', 'across'] as const, 'up'),
+    scrollSpeed: oneOf(d.scroll_speed, ['slow', 'normal', 'fast'] as const, 'normal'),
+    columns: readColumns(d.columns),
+    rows: readRows(d.rows),
   };
 }
 
@@ -304,6 +401,10 @@ export function textSlideReady(item: { title: string; body: string; template?: S
       return !!item.title;
     case 'score':
       return !!(d.away && d.homeScore && d.awayScore);
+    case 'scroll':
+      return !!d.scrollText.trim();
+    case 'records':
+      return d.rows.length > 0;
     default:
       return !!(item.title || item.body);
   }
@@ -316,6 +417,8 @@ export function textSlideName(item: { title: string; body: string; template?: Sl
   if (template.id === 'game' && d.away) return `${d.home || 'Game'} vs ${d.away}`;
   if (template.id === 'score' && d.away) return `${d.home || 'Final'} ${d.homeScore}–${d.awayScore} ${d.away}`;
   if (template.id === 'stat' && d.number) return `${d.number}${item.title ? ` · ${item.title}` : ''}`;
+  if (template.id === 'scroll') return item.title || d.scrollText.trim().split('\n')[0].slice(0, 60) || template.name;
+  if (template.id === 'records') return item.title || d.kicker || template.name;
   if (template.id === 'quote' && item.body) return `“${item.body.length > 48 ? `${item.body.slice(0, 46)}…` : item.body}”`;
   return item.title || item.body.slice(0, 60) || template.name;
 }

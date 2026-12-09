@@ -24,6 +24,7 @@ import type {
   SlideTemplate,
 } from '../../shared/types';
 import { previewData } from '../api';
+import { RecordsFields, ScrollTextFields } from './ListFields';
 import { Button, ColorField, Field, FieldGroup, Segmented, Toggle } from '../ui';
 
 /* ------------------------------------------------------------------ icons */
@@ -115,6 +116,25 @@ function TemplateThumb({ id }: { id: SlideTemplate }) {
             <i>THEM</i>
             <em>48</em>
           </b>
+        </span>
+      );
+    case 'scroll':
+      return (
+        <span className="tt tt-scroll">
+          <b className="tt-line small" />
+          <b className="tt-line" />
+          <b className="tt-line" />
+          <b className="tt-line small" />
+          <b className="tt-line" />
+        </span>
+      );
+    case 'records':
+      return (
+        <span className="tt tt-records">
+          <b className="tt-rec head" />
+          <b className="tt-rec" />
+          <b className="tt-rec" />
+          <b className="tt-rec" />
         </span>
       );
     case 'minimal':
@@ -291,6 +311,8 @@ export function TemplateFields({ state, set }: { state: DesignState; set: (patch
           {f.where && input('where', d.where)}
         </div>
       )}
+      {state.template === 'scroll' && <ScrollTextFields design={state.design} setDesign={setDesign} />}
+      {state.template === 'records' && <RecordsFields design={state.design} setDesign={setDesign} />}
     </div>
   );
 }

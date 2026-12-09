@@ -11,10 +11,13 @@ import {
   LAYER_BOXES,
   LAYER_POSITIONS,
   LAYER_PRESETS,
+  LAYER_SPEEDS,
   LAYER_STYLES,
   MAX_LAYER_TEXT,
   MAX_LAYERS,
   newLayerId,
+  qrAnim,
+  qrParts,
   type LayerAnim,
   type LayerBox,
   type LayerStyle,
@@ -123,8 +126,14 @@ function LayerCard({
   const anim = LAYER_ANIMS.find((a) => a.id === layer.anim)!;
   const style = LAYER_STYLES.find((s) => s.id === layer.style)!;
   const themeFont = headingFont(settings.font_heading);
-  const textHint =
-    layer.anim === 'credits' || layer.style === 'credits'
+  const isQr = layer.style === 'qr';
+  const qr = isQr ? qrParts(layer.text) : null;
+  const anims = isQr ? LAYER_ANIMS.filter((a) => qrAnim(a.id) === a.id) : LAYER_ANIMS;
+  const textHint = isQr
+    ? qr && /^https?:\/\/\S+\.\S+/i.test(qr.url)
+      ? 'First line: the web address the code opens. Second line: a short caption (optional).'
+      : 'Put the full web address on the first line, starting with https://'
+    : layer.anim === 'credits' || layer.style === 'credits'
       ? 'One name per line. End a line with “:” to make it a heading, and leave a line empty for a gap.'
       : layer.anim === 'ticker'
         ? 'Scrolls across the screen again and again. New lines become “·”.'
@@ -187,8 +196,8 @@ function LayerCard({
               </select>
             </Field>
             <Field label="Animation" hint={anim.hint}>
-              <select value={layer.anim} onChange={(e) => onChange({ anim: e.target.value as LayerAnim })}>
-                {LAYER_ANIMS.map((a) => (
+              <select value={isQr ? qrAnim(layer.anim) : layer.anim} onChange={(e) => onChange({ anim: e.target.value as LayerAnim })}>
+                {anims.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.name}
                   </option>
@@ -234,43 +243,61 @@ function LayerCard({
             </div>
           </div>
           {placeHint && <p className="muted small layer-hint">{placeHint}</p>}
-          <FieldGroup label="Behind the text">
-            <Segmented
-              label="Behind the text"
-              value={layer.box}
-              onChange={(box) => onChange({ box })}
-              options={LAYER_BOXES.map((b) => ({ value: b.id, label: b.name }))}
-            />
-          </FieldGroup>
-          <Field label="Font">
-            <select value={layer.font} onChange={(e) => onChange({ font: e.target.value as HeadingFont | '' })}>
-              <option value="">Theme font ({themeFont.name})</option>
-              {HEADING_FONTS.map((font) => (
-                <option key={font.id} value={font.id}>
-                  {font.name}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Toggle
-            checked={ownColors}
-            onChange={(on) => {
-              setOwnColors(on);
-              if (!on) onChange({ color: '', box_color: '' });
-            }}
-            label="Pick my own colors"
-          />
-          {ownColors && (
-            <div className="row-2">
-              <ColorField label="Text color" value={layer.color || '#FFFFFF'} onChange={(color) => onChange({ color })} />
-              {boxColorUsed && (
-                <ColorField
-                  label="Box, bar or marker color"
-                  value={layer.box_color || settings.accent_color}
-                  onChange={(box_color) => onChange({ box_color })}
+          {layer.anim === 'ticker' && !isQr && (
+            <FieldGroup label="Scroll speed">
+              <Segmented
+                label="Scroll speed"
+                value={layer.speed}
+                onChange={(speed) => onChange({ speed })}
+                options={LAYER_SPEEDS.map((sp) => ({ value: sp.id, label: sp.name }))}
+              />
+            </FieldGroup>
+          )}
+          {isQr ? (
+            <p className="muted small">
+              QR codes are always black on white, so every phone can read them. Make it at least 100% size, and test it with your phone on the TV.
+            </p>
+          ) : (
+            <>
+              <FieldGroup label="Behind the text">
+                <Segmented
+                  label="Behind the text"
+                  value={layer.box}
+                  onChange={(box) => onChange({ box })}
+                  options={LAYER_BOXES.map((b) => ({ value: b.id, label: b.name }))}
                 />
+              </FieldGroup>
+              <Field label="Font">
+                <select value={layer.font} onChange={(e) => onChange({ font: e.target.value as HeadingFont | '' })}>
+                  <option value="">Theme font ({themeFont.name})</option>
+                  {HEADING_FONTS.map((font) => (
+                    <option key={font.id} value={font.id}>
+                      {font.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Toggle
+                checked={ownColors}
+                onChange={(on) => {
+                  setOwnColors(on);
+                  if (!on) onChange({ color: '', box_color: '' });
+                }}
+                label="Pick my own colors"
+              />
+              {ownColors && (
+                <div className="row-2">
+                  <ColorField label="Text color" value={layer.color || '#FFFFFF'} onChange={(color) => onChange({ color })} />
+                  {boxColorUsed && (
+                    <ColorField
+                      label="Box, bar or marker color"
+                      value={layer.box_color || settings.accent_color}
+                      onChange={(box_color) => onChange({ box_color })}
+                    />
+                  )}
+                </div>
               )}
-            </div>
+            </>
           )}
         </div>
       )}

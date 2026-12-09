@@ -22,7 +22,8 @@ export function TvsPage() {
           <h1>TVs</h1>
           <p className="intro">
             Each TV has its own 6-digit code. Press <strong>Put it on a screen</strong> for step-by-step help with a Fire TV stick, a
-            computer or a smart TV.
+            computer or a smart TV. To hear about it when a TV goes offline, turn on{' '}
+            <a href="#/account">phone notifications</a>.
           </p>
         </div>
         <div className="page-actions">

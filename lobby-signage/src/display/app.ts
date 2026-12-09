@@ -24,9 +24,11 @@ import { ClockBox } from './clockbox';
 import { h, withTimeout } from './dom';
 import { MediaCache } from './media-cache';
 import { Player, type ShownTransition } from './player';
+import { ScoreOverlay } from './scoreboard';
 import { Sidebar } from './sidebar';
 import { backgroundUrl, hasScheduleContent, mediaUrl, type RenderContext } from './slides';
 import { Ticker } from './ticker';
+import { WeatherAlerts } from './weather-alerts';
 import { WeatherFeed } from './weather-feed';
 
 const PING_EVERY_MS = 60_000;
@@ -52,6 +54,8 @@ export class DisplayApp {
   private readonly sidebar = new Sidebar();
   private readonly ticker = new Ticker();
   private readonly alert = new AlertOverlay();
+  private readonly score = new ScoreOverlay();
+  private readonly wx: WeatherAlerts;
   private readonly cache: MediaCache;
   private readonly player: Player;
   private client: SupabaseClient | null = null;
@@ -76,6 +80,8 @@ export class DisplayApp {
   private readonly startedAt = Date.now();
   private lastMinuteKey = '';
   private reloading = false;
+  /** The slideshow waits while the alert or the big scoreboard covers it. */
+  private held = false;
 
   constructor(
     private readonly code: string,
@@ -84,11 +90,12 @@ export class DisplayApp {
   ) {
     this.stage = stage;
     this.mediaArea = h('div', { class: 'media-area' });
-    this.mediaArea.appendChild(this.clockBox.root);
+    this.wx = new WeatherAlerts(() => this.refreshOverlays(), () => this.now());
+    this.mediaArea.append(this.clockBox.root, this.wx.banner, this.score.bug, this.score.full);
     this.weather = new WeatherFeed(() => this.updateClocks(), !preview);
     this.notice = h('div', { class: 'notice hidden' });
     this.netStatus = h('div', { class: 'net-status hidden', text: 'Offline – showing saved content' });
-    stage.append(this.mediaArea, this.sidebar.root, this.sidebar.bar, this.ticker.root, this.alert.root, this.notice, this.netStatus);
+    stage.append(this.mediaArea, this.sidebar.root, this.sidebar.bar, this.ticker.root, this.wx.takeover, this.alert.root, this.notice, this.netStatus);
 
     this.cache = new MediaCache(!preview);
     this.player = new Player(this.mediaArea, {
@@ -291,7 +298,14 @@ export class DisplayApp {
       app: APP_VERSION,
       shell: shell ? `Fire TV app ${shell[1]}` : 'Web browser',
       screen: `${window.innerWidth}x${window.innerHeight}@${Math.round((window.devicePixelRatio || 1) * 100) / 100}`,
-      showing: this.alert.active ? 'Urgent alert' : this.player.describe(),
+      showing: this.alert.active
+        ? 'Urgent alert'
+        : this.wx.takeoverOn
+          ? this.wx.describe()
+          : this.score.fullOn
+            ? 'Live score'
+            : this.player.describe(),
+      weather_alert: this.wx.describe() || null,
       files: `${stats.cached}/${stats.wanted}`,
       storage_mb: stats.usageMB,
       failed: stats.failed,
@@ -321,11 +335,34 @@ export class DisplayApp {
     this.updateMinuteStuff(true);
     this.hideNotice();
 
-    const alertOn = this.alert.update(payload.settings, this.now());
-    if (alertOn) this.player.pause();
+    const hold = this.updateOverlays();
+    if (hold) this.player.pause();
     this.player.setItems(payload.items);
-    if (!alertOn) this.player.resume();
+    if (!hold) this.player.resume();
     this.syncFiles(fresh);
+  }
+
+  /** The urgent alert and the live score. Returns true when one of them covers the slides. */
+  private updateOverlays(): boolean {
+    if (!this.payload) return false;
+    const alertOn = this.alert.update(this.payload.settings, this.now());
+    const cfg = clockConfig(this.payload.settings);
+    const clockAt = effectivePosition(cfg, layoutOf(this.payload.screen.layout));
+    const clockAtTop = clockAt !== 'panel' && clockAt.indexOf('top') === 0 && (cfg.showTime || cfg.showDate || cfg.showWeather);
+    const scoreFull = this.score.update(this.payload.score, this.now(), clockAtTop);
+    const weatherFull = this.wx.update();
+    this.stage.classList.toggle('has-wx', this.wx.bannerOn);
+    this.held = alertOn || weatherFull || scoreFull;
+    return this.held;
+  }
+
+  /** Something changed on its own (a weather warning came or went, a score went stale). */
+  private refreshOverlays(): void {
+    if (!this.payload) return;
+    const wasHeld = this.held;
+    const hold = this.updateOverlays();
+    if (hold && !wasHeld) this.player.pause();
+    else if (!hold && wasHeld && !this.notFound) this.player.resume();
   }
 
   private updateLayout(): void {
@@ -344,6 +381,7 @@ export class DisplayApp {
       `clock-${effectivePosition(cfg, layout)}`,
       `panel-${s.panel_style || 'classic'}`,
       `hs-${s.heading_style || 'slash'}`,
+      this.wx.bannerOn ? 'has-wx' : '',
     ]
       .filter(Boolean)
       .join(' ');
@@ -353,6 +391,7 @@ export class DisplayApp {
     this.areaWidth = area.width;
     this.areaHeight = area.height;
     this.weather.configure(cfg.showWeather ? cfg.weatherLat : null, cfg.showWeather ? cfg.weatherLon : null);
+    this.wx.configure(cfg.weatherLat, cfg.weatherLon, s.weather_alerts, s.timezone || browserTimeZone());
     this.ticker.update(showTicker ? messages : [], this.payload.settings.ticker_speed || 'normal');
   }
 
@@ -464,7 +503,11 @@ export class DisplayApp {
       this.player.poke();
     }
     this.updateNetStatus();
-    if (!force) this.maybeDailyReload(z);
+    if (!force) {
+      // A live score nobody has touched for hours, or a weather warning that ended, goes away on its own.
+      this.refreshOverlays();
+      this.maybeDailyReload(z);
+    }
   }
 
   /** The clock, date & weather: in the side panel or in the box on top of the pictures. */

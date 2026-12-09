@@ -1,5 +1,5 @@
 import type { Session } from '@supabase/supabase-js';
-import { CalendarDays, Ellipsis, House, Images, LogOut, Megaphone, Palette, Tv, UserRound, Library, Users } from 'lucide-react';
+import { CalendarDays, Ellipsis, House, Images, LogOut, Megaphone, Palette, Trophy, Tv, UserRound, Library, Users } from 'lucide-react';
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { IS_CONFIGURED } from '../shared/env';
 import type { Playlist, Screen, Settings } from '../shared/types';
@@ -14,6 +14,7 @@ import { LookPage } from './pages/Look';
 import { MediaPage } from './pages/Media';
 import { MessagesPage } from './pages/Messages';
 import { PeoplePage } from './pages/People';
+import { ScorePage } from './pages/Score';
 import { SlidesPage } from './pages/Slides';
 import { TodayPage } from './pages/Today';
 import { TvsPage } from './pages/Tvs';
@@ -21,7 +22,7 @@ import { Button, ErrorNote, FeedbackProvider, Loading } from './ui';
 
 /* ------------------------------------------------------------------ routing */
 
-export type Route = '' | 'slides' | 'today' | 'calendar' | 'messages' | 'media' | 'tvs' | 'look' | 'people' | 'account';
+export type Route = '' | 'slides' | 'today' | 'calendar' | 'messages' | 'score' | 'media' | 'tvs' | 'look' | 'people' | 'account';
 
 interface NavItem {
   route: Route;
@@ -40,6 +41,7 @@ const NAV_GROUPS: { title?: string; items: NavItem[] }[] = [
       { route: 'slides', label: 'Slideshow', icon: <Images size={22} /> },
       { route: 'today', label: 'Schedule', icon: <CalendarDays size={22} />, also: ['calendar'] },
       { route: 'messages', label: 'Messages & Alerts', short: 'Messages', icon: <Megaphone size={22} /> },
+      { route: 'score', label: 'Live Score', icon: <Trophy size={22} /> },
       { route: 'media', label: 'Photos & Videos', icon: <Library size={22} /> },
     ],
   },
@@ -269,6 +271,8 @@ function Shell({ email }: { email: string }) {
         return <CalendarPage />;
       case 'messages':
         return <MessagesPage />;
+      case 'score':
+        return <ScorePage />;
       case 'media':
         return <MediaPage />;
       case 'tvs':

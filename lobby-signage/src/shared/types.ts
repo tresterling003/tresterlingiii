@@ -28,7 +28,9 @@ export type SlideTemplate =
   | 'bigtype'
   | 'spotlight'
   | 'score'
-  | 'minimal';
+  | 'minimal'
+  | 'scroll'
+  | 'records';
 export type SlideBackground = 'team' | 'solid' | 'accent' | 'light' | 'dark' | 'photo';
 export type SlidePattern = 'stripes' | 'lines' | 'dots' | 'none';
 
@@ -64,9 +66,18 @@ export interface SlideDesign {
   /* Final score */
   home_score?: string;
   away_score?: string;
+  /* Scrolling text: the words that scroll, which way, and how fast */
+  scroll_text?: string;
+  scroll_dir?: 'up' | 'across';
+  scroll_speed?: 'slow' | 'normal' | 'fast';
+  /* Records board / list: 4 column headings and the rows */
+  columns?: string[];
+  rows?: string[][];
   /** "Text on top": text boxes over the slide, any kind of slide (see shared/layers.ts). */
   layers?: unknown[];
 }
+
+export type WeatherAlertMode = 'off' | 'warnings' | 'all';
 
 export interface Settings {
   id?: number;
@@ -100,6 +111,8 @@ export interface Settings {
   weather_lat: number | null;
   weather_lon: number | null;
   temp_unit: TempUnit;
+  /** Automatic weather warnings on the TVs. */
+  weather_alerts: WeatherAlertMode;
   /* Fonts, motion and styles */
   font_heading: HeadingFont;
   font_body: BodyFont;
@@ -192,7 +205,34 @@ export interface CalendarEvent {
   repeat_until: string | null;
   skip_dates: string[];
   notes: string;
+  /** Set when the event comes from a calendar that updates itself (read-only here). */
+  feed_id?: string | null;
+  feed_uid?: string | null;
   created_at?: string;
+}
+
+/** A calendar that updates itself (an iCal link). */
+export interface CalendarFeed {
+  id: string;
+  name: string;
+  url: string;
+  category_id: string | null;
+  enabled: boolean;
+  last_synced_at: string | null;
+  last_error: string;
+  event_count: number;
+  created_at?: string;
+}
+
+/** A phone or computer that gets notifications. */
+export interface PushDevice {
+  id: string;
+  endpoint: string;
+  device: string;
+  notify_screens: boolean;
+  notify_weather: boolean;
+  created_at: string;
+  last_sent_at: string | null;
 }
 
 export interface ItineraryItem {
@@ -263,6 +303,28 @@ export interface PayloadEvent {
   color: string | null;
 }
 
+export type ScoreSport = 'basketball' | 'football' | 'volleyball' | 'soccer' | 'baseball' | 'softball' | 'other';
+export type ScoreDisplay = 'corner' | 'full';
+
+/** The live score the TVs show during a game. */
+export interface LiveScore {
+  sport: ScoreSport;
+  home_name: string;
+  away_name: string;
+  home_score: number;
+  away_score: number;
+  period: string;
+  display: ScoreDisplay;
+  note: string;
+  away_color: string;
+  updated_at: string;
+}
+
+export interface Scoreboard extends LiveScore {
+  id: number;
+  active: boolean;
+}
+
 export interface DisplayPayload {
   found: true;
   version: number;
@@ -280,6 +342,8 @@ export interface DisplayPayload {
   events: PayloadEvent[];
   itinerary: ItineraryItem[];
   announcements: Pick<Announcement, 'id' | 'text' | 'start_date' | 'end_date'>[];
+  /** Only while the live score is on (missing from saved copies made before it existed). */
+  score?: LiveScore | null;
 }
 
 export type DisplayPayloadResult = DisplayPayload | { found: false; version?: number };

@@ -7,7 +7,7 @@
 import { HEADING_FONTS } from './fonts';
 import type { HeadingFont } from './types';
 
-export type LayerStyle = 'headline' | 'title' | 'text' | 'label' | 'number' | 'credits';
+export type LayerStyle = 'headline' | 'title' | 'text' | 'label' | 'number' | 'credits' | 'qr';
 export type LayerAnim =
   | 'none'
   | 'fade'
@@ -20,9 +20,12 @@ export type LayerAnim =
   | 'focus'
   | 'wipe'
   | 'liquid'
+  | 'zoom'
+  | 'glitch'
   | 'credits'
   | 'ticker';
 export type LayerBox = 'none' | 'shade' | 'glass' | 'solid' | 'bar' | 'marker';
+export type LayerSpeed = 'slow' | 'normal' | 'fast';
 export type LayerPos = 'tl' | 'tc' | 'tr' | 'ml' | 'mc' | 'mr' | 'bl' | 'bc' | 'br';
 
 /** One text box, as stored. */
@@ -43,6 +46,8 @@ export interface TextLayer {
   box_color: string;
   /** Headline font for this text; '' = the theme's. */
   font: HeadingFont | '';
+  /** How fast a ticker scrolls. */
+  speed: LayerSpeed;
 }
 
 export const MAX_LAYERS = 6;
@@ -55,7 +60,17 @@ export const LAYER_STYLES: { id: LayerStyle; name: string; hint: string }[] = [
   { id: 'label', name: 'Small label', hint: 'Spaced-out capitals, like “SENIOR NIGHT”.' },
   { id: 'number', name: 'Big number', hint: 'A score, a jersey number, a date.' },
   { id: 'credits', name: 'Credits list', hint: 'One name per line. A line ending in “:” becomes a heading.' },
+  { id: 'qr', name: 'QR code', hint: 'People scan it with their phone camera. First line: the web address. Next line: a short caption.' },
 ];
+
+export const LAYER_SPEEDS: { id: LayerSpeed; name: string }[] = [
+  { id: 'slow', name: 'Slow' },
+  { id: 'normal', name: 'Normal' },
+  { id: 'fast', name: 'Fast' },
+];
+
+/** Ticker speed, relative to normal. */
+export const SPEED_FACTOR: Record<LayerSpeed, number> = { slow: 0.6, normal: 1, fast: 1.6 };
 
 export const LAYER_ANIMS: { id: LayerAnim; name: string; hint: string }[] = [
   { id: 'none', name: 'None', hint: 'On screen the whole time.' },
@@ -69,6 +84,8 @@ export const LAYER_ANIMS: { id: LayerAnim; name: string; hint: string }[] = [
   { id: 'focus', name: 'Focus', hint: 'Comes into focus as the letters pull together.' },
   { id: 'wipe', name: 'Wipe', hint: 'A bar of color sweeps across and leaves the text.' },
   { id: 'liquid', name: 'Liquid morph', hint: 'Ripples like water, then settles sharp.' },
+  { id: 'zoom', name: 'Zoom', hint: 'Flies in from big and blurry, then locks into place.' },
+  { id: 'glitch', name: 'Glitch', hint: 'Flickers in with a quick digital glitch.' },
   { id: 'credits', name: 'End credits roll', hint: 'Scrolls up from the bottom to the top for the whole slide.' },
   { id: 'ticker', name: 'Ticker', hint: 'Scrolls across the screen, over and over.' },
 ];
@@ -100,31 +117,31 @@ export const LAYER_PRESETS: { id: string; name: string; hint: string; layer: Omi
     id: 'headline',
     name: 'Big headline',
     hint: 'Line by line, bottom left',
-    layer: { text: 'GAME\nDAY', style: 'headline', anim: 'stack', pos: 'bl', size: 100, delay: 0, box: 'shade', color: '', box_color: '', font: '' },
+    layer: { text: 'GAME\nDAY', style: 'headline', anim: 'stack', pos: 'bl', size: 100, delay: 0, box: 'shade', color: '', box_color: '', font: '', speed: 'normal' },
   },
   {
     id: 'label',
     name: 'Small label',
     hint: 'Fades in, top left',
-    layer: { text: 'SENIOR NIGHT', style: 'label', anim: 'fade', pos: 'tl', size: 100, delay: 0.4, box: 'none', color: '', box_color: '', font: '' },
+    layer: { text: 'SENIOR NIGHT', style: 'label', anim: 'fade', pos: 'tl', size: 100, delay: 0.4, box: 'none', color: '', box_color: '', font: '', speed: 'normal' },
   },
   {
     id: 'caption',
     name: 'Caption',
     hint: 'Rises in, bottom middle',
-    layer: { text: 'Friday · 7:00 PM · Raider Gym', style: 'text', anim: 'rise', pos: 'bc', size: 100, delay: 0.8, box: 'glass', color: '', box_color: '', font: '' },
+    layer: { text: 'Friday · 7:00 PM · Raider Gym', style: 'text', anim: 'rise', pos: 'bc', size: 100, delay: 0.8, box: 'glass', color: '', box_color: '', font: '', speed: 'normal' },
   },
   {
     id: 'lower-third',
     name: 'Name tag',
     hint: 'Slides in with a color bar',
-    layer: { text: 'Athlete of the Week', style: 'title', anim: 'slide', pos: 'bl', size: 100, delay: 0.4, box: 'bar', color: '', box_color: '', font: '' },
+    layer: { text: 'Athlete of the Week', style: 'title', anim: 'slide', pos: 'bl', size: 100, delay: 0.4, box: 'bar', color: '', box_color: '', font: '', speed: 'normal' },
   },
   {
     id: 'number',
     name: 'Big number',
     hint: 'Pops in, right side',
-    layer: { text: '23', style: 'number', anim: 'pop', pos: 'mr', size: 100, delay: 0.4, box: 'none', color: '', box_color: '', font: '' },
+    layer: { text: '23', style: 'number', anim: 'pop', pos: 'mr', size: 100, delay: 0.4, box: 'none', color: '', box_color: '', font: '', speed: 'normal' },
   },
   {
     id: 'credits',
@@ -141,13 +158,20 @@ export const LAYER_PRESETS: { id: string; name: string; hint: string; layer: Omi
       color: '',
       box_color: '',
       font: '',
+      speed: 'normal',
     },
   },
   {
     id: 'ticker',
     name: 'Ticker',
     hint: 'Scrolls across the bottom',
-    layer: { text: 'Go Raiders!  ·  Pack the gym Friday', style: 'text', anim: 'ticker', pos: 'bc', size: 100, delay: 0, box: 'solid', color: '', box_color: '', font: '' },
+    layer: { text: 'Go Raiders!  ·  Pack the gym Friday', style: 'text', anim: 'ticker', pos: 'bc', size: 100, delay: 0, box: 'solid', color: '', box_color: '', font: '', speed: 'normal' },
+  },
+  {
+    id: 'qr',
+    name: 'QR code',
+    hint: 'A code people scan for tickets, forms or a website',
+    layer: { text: 'https://example.com\nScan for tickets', style: 'qr', anim: 'pop', pos: 'br', size: 100, delay: 0.6, box: 'none', color: '', box_color: '', font: '', speed: 'normal' },
   },
 ];
 
@@ -184,6 +208,7 @@ export function toLayer(entry: unknown, index: number): TextLayer | null {
     color: typeof l.color === 'string' && HEX.test(l.color) ? l.color : '',
     box_color: typeof l.box_color === 'string' && HEX.test(l.box_color) ? l.box_color : '',
     font: HEADING_FONTS.some((f) => f.id === l.font) ? (l.font as HeadingFont) : '',
+    speed: oneOf(l.speed, LAYER_SPEEDS, 'normal'),
   };
 }
 
@@ -225,4 +250,17 @@ export function creditLines(text: string): { kind: 'head' | 'name' | 'gap'; text
 /** How long a credits roll takes: the time the slide is up after its delay (never under 6 s). */
 export function creditsMs(slideMs: number, delaySeconds: number): number {
   return Math.max(6000, slideMs - delaySeconds * 1000);
+}
+
+/** A QR code box: the first line is what the code holds (a web address), the rest is its caption. */
+export function qrParts(text: string): { url: string; caption: string } {
+  const lines = text.split('\n').map((line) => line.trim());
+  const first = lines.findIndex((line) => line.length > 0);
+  if (first < 0) return { url: '', caption: '' };
+  return { url: lines[first].slice(0, 600), caption: lines.slice(first + 1).filter(Boolean).join(' ').slice(0, 80) };
+}
+
+/** Animations that work on a QR code (it is never split into lines, words or letters, or scrolled). */
+export function qrAnim(anim: LayerAnim): LayerAnim {
+  return anim === 'stack' || anim === 'words' || anim === 'type' || anim === 'credits' || anim === 'ticker' ? 'fade' : anim;
 }

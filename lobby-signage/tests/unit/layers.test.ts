@@ -26,7 +26,10 @@ describe('text on top', () => {
       color: '',
       box_color: '',
       font: '',
+      speed: 'normal',
     });
+    expect(toLayer({ text: 'GO', speed: 'fast' }, 0)?.speed).toBe('fast');
+    expect(toLayer({ text: 'GO', speed: 'warp' }, 0)?.speed).toBe('normal');
   });
 
   it('ignores bad values instead of breaking the TV', () => {
@@ -46,7 +49,19 @@ describe('text on top', () => {
       },
       0,
     )!;
-    expect(l).toMatchObject({ id: 'l0', text: 'a\nb', style: 'title', anim: 'fade', pos: 'bl', size: 250, delay: 0, box: 'none', color: '', box_color: '', font: '' });
+    expect(l).toMatchObject({
+      id: 'l0',
+      text: 'a\nb',
+      style: 'title',
+      anim: 'fade',
+      pos: 'bl',
+      size: 250,
+      delay: 0,
+      box: 'none',
+      color: '',
+      box_color: '',
+      font: '',
+    });
     expect(toLayer({ text: 'x', size: 33, delay: 2.26 }, 0)).toMatchObject({ size: 50, delay: 2.3 });
     expect(toLayer({ text: 'x', color: '#ffb81c', font: 'graduate' }, 0)).toMatchObject({ color: '#ffb81c', font: 'graduate' });
     expect(toLayer({ text: 'x'.repeat(MAX_LAYER_TEXT + 50) }, 0)!.text).toHaveLength(MAX_LAYER_TEXT);
@@ -104,13 +119,15 @@ describe('campaign-style templates', () => {
     expect(textSlideReady({ template: 'bigtype', title: 'PACK THE GYM', body: '', design: {} }, '2026-12-08')).toBe(true);
     expect(textSlideReady({ template: 'spotlight', title: 'Ava Smith', body: '', design: {} }, '2026-12-08')).toBe(true);
     expect(textSlideReady({ template: 'score', title: '', body: '', design: { away: 'Wildcats', home_score: '56' } }, '2026-12-08')).toBe(false);
-    expect(textSlideReady({ template: 'score', title: '', body: '', design: { away: 'Wildcats', home_score: '56', away_score: '48' } }, '2026-12-08')).toBe(true);
+    expect(
+      textSlideReady({ template: 'score', title: '', body: '', design: { away: 'Wildcats', home_score: '56', away_score: '48' } }, '2026-12-08'),
+    ).toBe(true);
   });
 
   it('name a final score slide by its result', () => {
-    expect(textSlideName({ template: 'score', title: '', body: '', design: { home: 'Raiders', away: 'Wildcats', home_score: '56', away_score: '48' } })).toBe(
-      'Raiders 56–48 Wildcats',
-    );
+    expect(
+      textSlideName({ template: 'score', title: '', body: '', design: { home: 'Raiders', away: 'Wildcats', home_score: '56', away_score: '48' } }),
+    ).toBe('Raiders 56–48 Wildcats');
   });
 
   it('have their own look: no busy patterns, sensible defaults', () => {

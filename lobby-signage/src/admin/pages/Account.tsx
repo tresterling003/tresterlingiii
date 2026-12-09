@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { APP_VERSION } from '../../shared/env';
 import { sb } from '../api';
 import { go, useApp } from '../App';
+import { Notifications } from '../components/Notifications';
 import { Button, Card, Field, useFeedback } from '../ui';
 
 export function AccountPage() {
@@ -40,6 +41,10 @@ export function AccountPage() {
           </p>
         </div>
       </header>
+
+      <Card title="Phone notifications">
+        <Notifications />
+      </Card>
 
       <Card title="Change password">
         <form onSubmit={change} className="stack">

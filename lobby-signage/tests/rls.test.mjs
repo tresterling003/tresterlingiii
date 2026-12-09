@@ -49,8 +49,19 @@ const NOTE = 'RLS test announcement';
 await service.from('screens').delete().eq('name', SCREEN_NAME);
 await service.from('announcements').delete().eq('text', NOTE);
 
-const tables = ['settings', 'playlists', 'screens', 'screen_status', 'media', 'playlist_items',
-  'categories', 'events', 'itinerary_items', 'announcements', 'admin_emails'];
+const tables = [
+  'settings',
+  'playlists',
+  'screens',
+  'screen_status',
+  'media',
+  'playlist_items',
+  'categories',
+  'events',
+  'itinerary_items',
+  'announcements',
+  'admin_emails',
+];
 
 await check('anonymous visitors cannot read any table', async () => {
   for (const t of tables) {
@@ -107,7 +118,10 @@ await check('TV payload works with the right code, and only that', async () => {
   const { data: own } = await service.from('playlist_items').select('id').eq('playlist_id', screen.playlist_id);
   const ownIds = new Set(own.map((r) => r.id));
   assert.ok(data.items.length >= 1, 'has slides');
-  assert.ok(data.items.every((i) => ownIds.has(i.id)), 'only slides from its own playlist');
+  assert.ok(
+    data.items.every((i) => ownIds.has(i.id)),
+    'only slides from its own playlist',
+  );
   assert.ok(data.announcements.some((a) => a.text === NOTE));
   assert.ok(data.settings.facility_name);
   const { data: missing } = await anon.rpc('display_payload', { p_code: '000000' });
@@ -130,7 +144,10 @@ await check('invites: only admins make links; only the server can use them', asy
   const INVITEE = 'rls-invitee@example.com';
   await service.from('admin_emails').delete().eq('email', INVITEE);
 
-  for (const [who, client] of [['anon', anon], ['non-admin', stranger]]) {
+  for (const [who, client] of [
+    ['anon', anon],
+    ['non-admin', stranger],
+  ]) {
     const made = await client.rpc('create_invite', { p_email: INVITEE });
     assert.ok(made.error, `${who} could make an invite`);
     const people = await client.rpc('admin_people');
@@ -205,7 +222,9 @@ await check('slide designs and look settings reach the TV; bad values are refuse
     const { error: badTemplate } = await admin.from('playlist_items').insert({ ...base, template: 'marquee' });
     assert.ok(badTemplate, 'unknown template must be refused');
     for (const template of ['bigtype', 'spotlight', 'score', 'minimal']) {
-      const { error: newTemplate } = await admin.from('playlist_items').insert({ ...base, template, design: { away: 'Wildcats', home_score: '56', away_score: '48' } });
+      const { error: newTemplate } = await admin
+        .from('playlist_items')
+        .insert({ ...base, template, design: { away: 'Wildcats', home_score: '56', away_score: '48' } });
       assert.ifError(newTemplate);
     }
     // Text on top of a picture: a few words with animations, kept in design.layers.
@@ -236,9 +255,16 @@ await check('slide designs and look settings reach the TV; bad values are refuse
     assert.ok(badLayout, 'unknown layout must be refused');
     const { error: frameErr } = await admin.from('screens').update({ layout: 'frame' }).eq('id', screen.id);
     assert.ifError(frameErr);
-    const { error: longLabel } = await admin.from('settings').update({ ticker_label: 'x'.repeat(30) }).eq('id', 1).select();
+    const { error: longLabel } = await admin
+      .from('settings')
+      .update({ ticker_label: 'x'.repeat(30) })
+      .eq('id', 1)
+      .select();
     assert.ok(longLabel, 'overlong ticker label must be refused');
-    const { error: strangerErr } = await stranger.from('playlist_items').update({ design: { away: 'Hacked' } }).eq('id', item.id);
+    const { error: strangerErr } = await stranger
+      .from('playlist_items')
+      .update({ design: { away: 'Hacked' } })
+      .eq('id', item.id);
     void strangerErr;
     const { data: after } = await service.from('playlist_items').select('design').eq('id', item.id).single();
     assert.equal(after.design.away, 'Wildcats', 'a non-admin must not change a design');
@@ -264,6 +290,164 @@ await check('only admins can upload files; anyone can view a file by its link', 
   assert.equal(stillThere.status, 200, 'non-admin must not delete');
   void delErr;
   await admin.storage.from('media').remove(['media/rls-test.jpg']);
+});
+
+await check('game day: scroll and records slides are allowed', async () => {
+  const base = { playlist_id: screen.playlist_id, kind: 'text', position: 9997, title: 'RLS game day test' };
+  try {
+    for (const [template, design] of [
+      ['scroll', { scroll_text: 'Thank you to our sponsors', scroll_dir: 'up', scroll_speed: 'slow' }],
+      ['records', { columns: ['Event', 'Record', 'Name', 'Year'], rows: [['100m', '10.41', 'J. Smith', '2019']] }],
+    ]) {
+      const { error } = await admin.from('playlist_items').insert({ ...base, template, design });
+      assert.ifError(error);
+    }
+  } finally {
+    await admin.from('playlist_items').delete().eq('title', 'RLS game day test');
+  }
+});
+
+await check('live score: only admins keep score; TVs see it only while it is on', async () => {
+  const { data: before } = await service.from('scoreboard').select('*').eq('id', 1).single();
+  try {
+    for (const who of [anon, stranger]) {
+      const { data } = await who.from('scoreboard').select('*');
+      assert.ok(!data || data.length === 0, 'the scoreboard must not be readable without being an admin');
+      const { error } = await who.rpc('score_add', { p_side: 'home', p_points: 3 });
+      assert.ok(error, 'score_add must be refused');
+    }
+    await stranger.from('scoreboard').update({ home_score: 99 }).eq('id', 1);
+
+    const { error: setErr } = await admin
+      .from('scoreboard')
+      .update({ active: true, sport: 'basketball', home_name: 'Raiders', away_name: 'Wildcats', home_score: 997, away_score: 1, period: 'Q1' })
+      .eq('id', 1);
+    assert.ifError(setErr);
+    const { error: addErr } = await admin.rpc('score_add', { p_side: 'home', p_points: 3 });
+    assert.ifError(addErr);
+    await admin.rpc('score_add', { p_side: 'home', p_points: 3 });
+    await admin.rpc('score_add', { p_side: 'away', p_points: -5 });
+    const { data: sb } = await admin.from('scoreboard').select('home_score, away_score').eq('id', 1).single();
+    assert.deepEqual(sb, { home_score: 999, away_score: 0 }, 'scores stay between 0 and 999');
+    const { error: bigErr } = await admin.rpc('score_add', { p_side: 'home', p_points: 50 });
+    assert.ok(bigErr, 'a +50 must be refused');
+    const { error: sideErr } = await admin.rpc('score_add', { p_side: 'referee', p_points: 1 });
+    assert.ok(sideErr, 'an unknown side must be refused');
+    const { error: sportErr } = await admin.from('scoreboard').update({ sport: 'quidditch' }).eq('id', 1).select();
+    assert.ok(sportErr, 'an unknown sport must be refused');
+
+    const { data: on } = await anon.rpc('display_payload', { p_code: screen.code });
+    assert.equal(on.score.home_name, 'Raiders');
+    assert.equal(on.score.home_score, 999);
+    await admin.from('scoreboard').update({ active: false }).eq('id', 1);
+    const { data: off } = await anon.rpc('display_payload', { p_code: screen.code });
+    assert.equal(off.score, null);
+  } finally {
+    const { id: _id, updated_at: _u, ...restore } = before;
+    await service.from('scoreboard').update(restore).eq('id', 1);
+  }
+});
+
+await check('phone notifications: each admin manages only their own devices; server state stays private', async () => {
+  const endpoint = `https://push.example.com/rls-${Date.now()}`;
+  const keys = { p_p256dh: 'B' + 'x'.repeat(86), p_auth: 'y'.repeat(22) };
+  const { error: strangerErr } = await stranger.rpc('push_subscribe', { p_endpoint: endpoint, ...keys, p_device: 'x' });
+  assert.ok(strangerErr, 'a non-admin must not sign up for notifications');
+  const { error: anonErr } = await anon.rpc('push_subscribe', { p_endpoint: endpoint, ...keys, p_device: 'x' });
+  assert.ok(anonErr, 'anon must not sign up for notifications');
+  const { error: httpErr } = await admin.rpc('push_subscribe', { p_endpoint: 'http://push.example.com/x', ...keys, p_device: 'x' });
+  assert.ok(httpErr, 'only https push addresses are allowed');
+
+  const { data: id, error } = await admin.rpc('push_subscribe', { p_endpoint: endpoint, ...keys, p_device: 'RLS phone' });
+  assert.ifError(error);
+  try {
+    const { data: mine } = await admin.from('push_subscriptions').select('id, device, notify_screens').eq('id', id);
+    assert.equal(mine.length, 1);
+    assert.equal(mine[0].notify_screens, true);
+    for (const who of [anon, stranger]) {
+      const { data } = await who.from('push_subscriptions').select('*');
+      assert.ok(!data || data.length === 0, 'devices must not be visible to others');
+    }
+    const { error: toggleErr } = await admin.from('push_subscriptions').update({ notify_weather: false }).eq('id', id);
+    assert.ifError(toggleErr);
+    const { error: moveErr } = await admin.from('push_subscriptions').update({ endpoint: 'https://evil.example.com/x' }).eq('id', id);
+    assert.ok(moveErr, 'the push address cannot be changed');
+    const { error: insertErr } = await admin
+      .from('push_subscriptions')
+      .insert({ endpoint: 'https://push.example.com/direct', p256dh: keys.p_p256dh, auth_key: keys.p_auth });
+    assert.ok(insertErr, 'devices are only added through push_subscribe');
+
+    for (const t of ['background_state', 'screen_watch']) {
+      for (const who of [anon, stranger, admin]) {
+        const { data } = await who.from(t).select('*');
+        assert.ok(!data || data.length === 0, `${t} must stay private (it holds the notification signing key)`);
+      }
+    }
+    for (const [fn, args] of [
+      ['lobby_tick_claim', {}],
+      ['lobby_screen_check', {}],
+    ]) {
+      const { error: callErr } = await admin.rpc(fn, args);
+      assert.ok(callErr, `${fn} must only run on the server`);
+    }
+    const { error: wxErr } = await admin.from('settings').update({ weather_alerts: 'sometimes' }).eq('id', 1).select();
+    assert.ok(wxErr, 'unknown weather alert setting must be refused');
+  } finally {
+    await service.from('push_subscriptions').delete().eq('id', id);
+  }
+});
+
+await check('calendar links: admins only; odd addresses refused; their events can be read but follow the link', async () => {
+  for (const who of [anon, stranger]) {
+    const { error } = await who.from('calendar_feeds').insert({ name: 'Spam', url: 'https://example.com/a.ics' });
+    assert.ok(error, 'only admins can add calendar links');
+  }
+  for (const url of ['javascript:alert(1)', 'ftp://example.com/a.ics', 'file:///etc/passwd']) {
+    const { error } = await admin.from('calendar_feeds').insert({ name: 'Bad', url });
+    assert.ok(error, `${url} must be refused`);
+  }
+  const { data: feed, error } = await admin
+    .from('calendar_feeds')
+    .insert({ name: 'RLS feed', url: 'webcal://example.com/raiders.ics' })
+    .select()
+    .single();
+  assert.ifError(error);
+  try {
+    const events = [
+      {
+        uid: 'g1|2026-12-10',
+        title: 'RLS feed game',
+        date: '2026-12-10',
+        start: '19:00',
+        end: '20:30',
+        all_day: false,
+        location: 'Main Gym',
+        notes: '',
+      },
+    ];
+    const { error: syncErr } = await service.rpc('lobby_feed_replace', { p_feed: feed.id, p_events: events, p_error: null });
+    const { error: adminSync } = await admin.rpc('lobby_feed_replace', { p_feed: feed.id, p_events: [], p_error: null });
+    assert.ok(adminSync, 'only the server updates a calendar link');
+    assert.ifError(syncErr);
+    const { data: imported } = await admin.from('events').select('title, feed_id, feed_uid').eq('feed_id', feed.id);
+    assert.equal(imported.length, 1);
+    assert.equal(imported[0].title, 'RLS feed game');
+    const { data: seen } = await stranger.from('calendar_feeds').select('*');
+    assert.ok(!seen || seen.length === 0);
+    // Running the same update again changes nothing; a failed update records the problem.
+    await service.rpc('lobby_feed_replace', { p_feed: feed.id, p_events: events, p_error: null });
+    const { count } = await admin.from('events').select('*', { count: 'exact', head: true }).eq('feed_id', feed.id);
+    assert.equal(count, 1);
+    await service.rpc('lobby_feed_replace', { p_feed: feed.id, p_events: null, p_error: 'Nothing is at that link (404).' });
+    const { data: failed } = await admin.from('calendar_feeds').select('last_error, event_count').eq('id', feed.id).single();
+    assert.equal(failed.last_error, 'Nothing is at that link (404).');
+    const { count: kept } = await admin.from('events').select('*', { count: 'exact', head: true }).eq('feed_id', feed.id);
+    assert.equal(kept, 1, 'a failed update keeps the events it had');
+  } finally {
+    await admin.from('calendar_feeds').delete().eq('id', feed.id);
+  }
+  const { count: gone } = await service.from('events').select('*', { count: 'exact', head: true }).eq('title', 'RLS feed game');
+  assert.equal(gone, 0, 'removing a calendar link removes its events');
 });
 
 await check('urgent alert reaches a TV over Realtime', async () => {

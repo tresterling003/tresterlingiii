@@ -1,4 +1,4 @@
-import { CalendarDays, ChevronLeft, ChevronRight, Palette, Plus, Repeat, Trash2 } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Link2, Palette, Plus, Repeat, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { occurrencesBetween, repeatDays, type Occurrence } from '../../shared/schedule';
 import {
@@ -13,9 +13,10 @@ import {
   zonedNow,
 } from '../../shared/time';
 import type { CalendarEvent, Category } from '../../shared/types';
-import { deleteCategory, deleteEvent, listCategories, listEvents, saveCategory, saveEvent, skipOccurrence, type EventDraft } from '../api';
+import { deleteCategory, deleteEvent, listCategories, listEvents, listFeeds, saveCategory, saveEvent, skipOccurrence, type EventDraft } from '../api';
 import { useApp } from '../App';
 import { Button, Card, Empty, ErrorNote, Field, IconButton, Loading, Modal, Segmented, Toggle, useFeedback, useLoad } from '../ui';
+import { CalendarFeeds } from '../components/CalendarFeeds';
 import { ScheduleTabs } from '../components/ScheduleTabs';
 
 const DAY_LETTERS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -36,18 +37,21 @@ export function CalendarPage() {
   const { settings } = useApp();
   const today = zonedNow(settings.timezone).date;
   const data = useLoad(async () => {
-    const [events, categories] = await Promise.all([listEvents(), listCategories()]);
-    return { events, categories };
+    const [events, categories, feeds] = await Promise.all([listEvents(), listCategories(), listFeeds()]);
+    return { events, categories, feeds };
   });
   const [view, setView] = useState<'month' | 'list'>(() => (window.innerWidth < 760 ? 'list' : 'month'));
   const [month, setMonth] = useState(monthStart(today));
   const [editing, setEditing] = useState<{ event: CalendarEvent | null; date: string; occurrence?: string } | null>(null);
   const [dayOpen, setDayOpen] = useState<string | null>(null);
   const [catsOpen, setCatsOpen] = useState(false);
+  const [feedsOpen, setFeedsOpen] = useState(false);
+  const [imported, setImported] = useState<Occ | null>(null);
 
   const events = data.data?.events ?? [];
   const categories = data.data?.categories ?? [];
   const catById = useMemo(() => Object.fromEntries(categories.map((c) => [c.id, c])), [categories]);
+  const feedName = (e: CalendarEvent) => (e.feed_id ? (data.data?.feeds.find((f) => f.id === e.feed_id)?.name ?? 'a calendar link') : '');
   const colorOf = (e: CalendarEvent) => (e.category_id ? catById[e.category_id]?.color : undefined) ?? '#6C757D';
 
   const gridStart = addDays(month, -dowOf(month));
@@ -61,7 +65,7 @@ export function CalendarPage() {
     return map;
   }, [monthOccs, listOccs, view]);
 
-  const openOcc = (o: Occ) => setEditing({ event: o.event, date: o.event.event_date, occurrence: o.date });
+  const openOcc = (o: Occ) => (o.event.feed_id ? setImported(o) : setEditing({ event: o.event, date: o.event.event_date, occurrence: o.date }));
   const openNew = (date: string) => setEditing({ event: null, date });
 
   return (
@@ -75,6 +79,9 @@ export function CalendarPage() {
         <div className="page-actions">
           <Button variant="ghost" icon={<Palette size={18} />} onClick={() => setCatsOpen(true)}>
             Categories
+          </Button>
+          <Button variant="ghost" icon={<Link2 size={18} />} onClick={() => setFeedsOpen(true)}>
+            Calendar links
           </Button>
           <Button variant="primary" big icon={<Plus size={22} />} onClick={() => openNew(today)}>
             Add event
@@ -171,7 +178,12 @@ export function CalendarPage() {
                       <span className="ag-title">
                         <strong>{o.event.title}</strong>
                         <small>
-                          {[o.event.location, o.event.category_id ? catById[o.event.category_id]?.name : '', o.event.repeat_weekly ? 'Repeats weekly' : '']
+                          {[
+                            o.event.location,
+                            o.event.category_id ? catById[o.event.category_id]?.name : '',
+                            o.event.repeat_weekly ? 'Repeats weekly' : '',
+                            o.event.feed_id ? `From ${feedName(o.event)}` : '',
+                          ]
                             .filter(Boolean)
                             .join(' · ')}
                         </small>
@@ -239,13 +251,25 @@ export function CalendarPage() {
           }}
         />
       )}
-      {catsOpen && (
-        <CategoriesEditor
-          categories={categories}
-          onClose={() => setCatsOpen(false)}
-          onChanged={() => void data.reload()}
-        />
+      {imported && (
+        <Modal title={imported.event.title} onClose={() => setImported(null)} footer={<Button onClick={() => setImported(null)}>Close</Button>}>
+          <p>
+            <strong>{formatDateLong(imported.date)}</strong>
+            {imported.allDay ? ' · All day' : ` · ${formatTimeRange(imported.start, imported.end)}`}
+          </p>
+          {imported.event.location && <p>{imported.event.location}</p>}
+          {imported.event.notes && <p className="muted">{imported.event.notes}</p>}
+          <p className="note feed-note">
+            <Link2 size={18} aria-hidden />
+            <span>
+              This comes from <strong>{feedName(imported.event)}</strong>, so it can’t be changed here. Change it in that calendar: Lobby TV picks up
+              changes within the hour (or tap <em>Update now</em> under Calendar links).
+            </span>
+          </p>
+        </Modal>
       )}
+      {feedsOpen && <CalendarFeeds categories={categories} onClose={() => setFeedsOpen(false)} onChanged={() => void data.reload()} />}
+      {catsOpen && <CategoriesEditor categories={categories} onClose={() => setCatsOpen(false)} onChanged={() => void data.reload()} />}
     </div>
   );
 }
@@ -372,7 +396,12 @@ function EventEditor({
         </p>
       )}
       <Field label="Event name">
-        <input value={draft.title} maxLength={120} onChange={(e) => set({ title: e.target.value })} placeholder="e.g. Varsity Basketball vs. Lincoln" />
+        <input
+          value={draft.title}
+          maxLength={120}
+          onChange={(e) => set({ title: e.target.value })}
+          placeholder="e.g. Varsity Basketball vs. Lincoln"
+        />
       </Field>
       <div className="row-2">
         <Field label={draft.repeat_weekly ? 'First day' : 'Date'}>

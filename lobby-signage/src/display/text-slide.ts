@@ -1,11 +1,12 @@
 /*
  * Text slide templates: Headline, Centered, Split, Game Day, Big Number, Countdown, Quote, Poster,
- * Big Type, Spotlight, Final Score and Clean.
+ * Big Type, Spotlight, Final Score, Clean, Scrolling Text and Records Board.
  * Each is plain HTML and CSS (see the "text slide templates" part of display.css), drawn at the
  * size of the picture area. Text is always set as text, never as HTML.
  */
 import { countdownDays, readDesign, templateInfo, type Design } from '../shared/design';
 import { headingFont } from '../shared/fonts';
+import { creditLines } from '../shared/layers';
 import { iconMarkup } from '../shared/icons';
 import { formatDateLong } from '../shared/time';
 import type { PayloadItem, Settings, SlideTemplate } from '../shared/types';
@@ -81,7 +82,15 @@ export interface BuiltTextSlide {
   fit(): void;
   /** Heading font in use, so it can be loaded before fitting. */
   headFamily: string;
+  /** Starts the slide's own motion (scrolling text, long lists); leadMs: the transition in. */
+  start(leadMs: number): void;
+  dispose(): void;
 }
+
+/** Scrolling speeds in pixels per second at full size. */
+const ROLL_SPEED = { slow: 42, normal: 68, fast: 105 };
+const CRAWL_SPEED = { slow: 120, normal: 190, fast: 300 };
+const LIST_SPEED = { slow: 28, normal: 44, fast: 70 };
 
 function icon(id: string, className: string, strokeWidth = 2): HTMLElement | null {
   const markup = iconMarkup(id, strokeWidth);
@@ -163,6 +172,9 @@ export function buildTextSlide(item: PayloadItem, opts: TextSlideOptions): Built
   const ownLogo = ['center', 'split', 'game', 'bigtype', 'spotlight', 'score', 'minimal'];
   const corner = d.logo && ownLogo.indexOf(template) < 0 ? logoImg(opts.logoSrc, 'ts-logo-corner') : null;
   const fits: (() => void)[] = [];
+  const starts: ((leadMs: number) => void)[] = [];
+  const animations: Animation[] = [];
+  const canAnimate = typeof el.animate === 'function';
   const fitTitle = (el: HTMLElement | null, max: number, min: number) => {
     if (el) fits.push(() => fitText(el, px(max), px(min), 4));
   };
@@ -366,6 +378,118 @@ export function buildTextSlide(item: PayloadItem, opts: TextSlideOptions): Built
       if (text) fits.push(() => fitText(text, px(44), px(28), 2));
       break;
     }
+    case 'scroll': {
+      const head = d.kicker || item.title ? h('div', { class: 'ts-sx-head' }, kicker(d.kicker), title) : null;
+      const view = h('div', { class: `ts-sx-view dir-${d.scrollDir}` });
+      const inner = h('div', { class: 'ts-sx-inner' });
+      if (d.scrollDir === 'across') {
+        inner.textContent = creditLines(d.scrollText.trim())
+          .filter((line) => line.kind !== 'gap')
+          .map((line) => line.text)
+          .join('   ·   ');
+      } else {
+        for (const line of creditLines(d.scrollText.trim())) {
+          inner.appendChild(
+            line.kind === 'gap' ? h('div', { class: 'ts-sx-gap' }) : h('div', { class: line.kind === 'head' ? 'ts-sx-hd' : 'ts-sx-line', text: line.text }),
+          );
+        }
+      }
+      view.appendChild(inner);
+      el.append(h('div', { class: 'ts-content' }, head, view));
+      if (title) fits.push(() => fitText(title, px(96), px(44), 4));
+      starts.push((leadMs) => {
+        if (!canAnimate) return;
+        if (d.scrollDir === 'across') {
+          // Repeat the words until they are wider than the screen, twice over, so the loop has no gap.
+          const unit = `${inner.textContent}      ·      `;
+          inner.textContent = unit;
+          const unitWidth = inner.offsetWidth;
+          const viewWidth = view.clientWidth;
+          if (unitWidth <= 0) return;
+          const copies = Math.max(1, Math.ceil(viewWidth / unitWidth));
+          let all = '';
+          for (let i = 0; i < copies * 2; i++) all += unit;
+          inner.textContent = all;
+          const loop = unitWidth * copies;
+          const speed = CRAWL_SPEED[d.scrollSpeed] * k;
+          animations.push(
+            inner.animate([{ transform: `translate3d(${viewWidth}px, 0, 0)` }, { transform: 'translate3d(0, 0, 0)' }], {
+              duration: (viewWidth / speed) * 1000,
+              delay: leadMs,
+              easing: 'linear',
+              fill: 'backwards',
+            }),
+            inner.animate([{ transform: 'translate3d(0, 0, 0)' }, { transform: `translate3d(${-loop}px, 0, 0)` }], {
+              duration: (loop / speed) * 1000,
+              delay: leadMs + (viewWidth / speed) * 1000,
+              iterations: Infinity,
+              easing: 'linear',
+            }),
+          );
+        } else {
+          // Up the screen like credits: the list starts just below the bottom edge (CSS) and moves up
+          // until its last line has gone, then again.
+          const from = 0;
+          const to = -(view.clientHeight + inner.offsetHeight);
+          const speed = ROLL_SPEED[d.scrollSpeed] * k;
+          animations.push(
+            inner.animate([{ transform: `translate3d(0, ${from}px, 0)` }, { transform: `translate3d(0, ${to}px, 0)` }], {
+              duration: ((from - to) / speed) * 1000,
+              delay: leadMs,
+              iterations: Infinity,
+              easing: 'linear',
+              fill: 'backwards',
+            }),
+          );
+        }
+      });
+      break;
+    }
+    case 'records': {
+      const head = d.kicker || item.title ? h('div', { class: 'ts-rb-head' }, kicker(d.kicker), title) : null;
+      // Only the columns that are used, each as wide as its longest entry needs (the second column's type is bigger).
+      const used = [0, 1, 2, 3].filter((c) => d.columns[c] || d.rows.some((r) => r[c]));
+      const grid = used
+        .map((c) => {
+          const longest = Math.max((d.columns[c] || '').length, ...d.rows.map((r) => (r[c] || '').length));
+          const weight = Math.max(2.5, Math.min(30, longest * (c === 1 ? 1.25 : 1)));
+          return `minmax(0, ${weight.toFixed(2)}fr)`;
+        })
+        .join(' ');
+      const table = h('div', { class: 'ts-rb-table' });
+      const addRow = (cells: string[], className: string) => {
+        const rowEl = h('div', { class: className });
+        rowEl.style.gridTemplateColumns = grid;
+        for (const c of used) rowEl.appendChild(h('div', { class: `ts-rb-cell c${c}`, text: cells[c] || '' }));
+        return rowEl;
+      };
+      const header = used.some((c) => d.columns[c]) ? addRow(d.columns, 'ts-rb-row ts-rb-th') : null;
+      for (const r of d.rows) table.appendChild(addRow(r, 'ts-rb-row'));
+      const view = h('div', { class: 'ts-rb-view' }, table);
+      el.append(h('div', { class: 'ts-content' }, head, header, view));
+      if (title) fits.push(() => fitText(title, px(96), px(44), 4));
+      starts.push((leadMs) => {
+        const extra = table.offsetHeight - view.clientHeight;
+        if (!canAnimate || extra <= 4) return;
+        view.classList.add('is-scrolling');
+        // Long list: wait, scroll to the end, wait, and back up again.
+        const travel = (extra / (LIST_SPEED[d.scrollSpeed] * k)) * 1000;
+        const hold = 3000;
+        const total = travel + hold * 2;
+        animations.push(
+          table.animate(
+            [
+              { transform: 'translate3d(0, 0, 0)', offset: 0 },
+              { transform: 'translate3d(0, 0, 0)', offset: hold / total },
+              { transform: `translate3d(0, ${-extra}px, 0)`, offset: (hold + travel) / total },
+              { transform: `translate3d(0, ${-extra}px, 0)`, offset: 1 },
+            ],
+            { duration: total, delay: leadMs, iterations: Infinity, direction: 'alternate', easing: 'linear' },
+          ),
+        );
+      });
+      break;
+    }
     case 'poster': {
       el.append(h('div', { class: 'ts-content' }, kicker(d.kicker), title, body));
       fitTitle(title, 150, 56);
@@ -395,6 +519,13 @@ export function buildTextSlide(item: PayloadItem, opts: TextSlideOptions): Built
     headFamily,
     fit() {
       for (const f of fits) f();
+    },
+    start(leadMs: number) {
+      for (const a of animations.splice(0)) a.cancel();
+      for (const f of starts) f(leadMs);
+    },
+    dispose() {
+      for (const a of animations.splice(0)) a.cancel();
     },
   };
 }

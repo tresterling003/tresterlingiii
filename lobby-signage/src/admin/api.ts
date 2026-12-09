@@ -4,6 +4,7 @@ import { SUPABASE_KEY, SUPABASE_URL } from '../shared/env';
 import type {
   Announcement,
   CalendarEvent,
+  CalendarFeed,
   Category,
   DisplayPayloadResult,
   ItineraryItem,
@@ -11,6 +12,8 @@ import type {
   PayloadEvent,
   Playlist,
   PlaylistItem,
+  PushDevice,
+  Scoreboard,
   Screen,
   ScreenStatus,
   Settings,
@@ -340,4 +343,104 @@ export async function deleteAnnouncement(id: string): Promise<void> {
 
 export async function reorderAnnouncements(ids: string[]): Promise<void> {
   data(await sb.rpc('reorder_announcements', { p_ids: ids }));
+}
+
+/* --------------------------------------------------------------- live score */
+
+export async function getScoreboard(): Promise<Scoreboard> {
+  return data(await sb.from('scoreboard').select('*').eq('id', 1).single());
+}
+
+export async function saveScoreboard(patch: Partial<Scoreboard>): Promise<Scoreboard> {
+  const { id: _id, updated_at: _u, ...rest } = patch;
+  void _id;
+  void _u;
+  return data(await sb.from('scoreboard').update(rest).eq('id', 1).select().single());
+}
+
+/** One tap on a score button. The database adds it, so two phones scoring at once never undo each other. */
+export async function addPoints(side: 'home' | 'away', points: number): Promise<Scoreboard> {
+  return data(await sb.rpc('score_add', { p_side: side, p_points: points }).single());
+}
+
+/* ------------------------------------------------- server functions (api/) */
+
+/** Calls one of the website's own server functions as the signed-in person. */
+async function serverCall<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  const { data: session } = await sb.auth.getSession();
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      method: init.method ?? 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(session.session ? { Authorization: `Bearer ${session.session.access_token}` } : {}),
+      },
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+    });
+  } catch (e) {
+    throw friendly(e);
+  }
+  const body = (await response.json().catch(() => ({}))) as T & { error?: string };
+  if (!response.ok) throw new FriendlyError(body.error || 'Lobby TV could not finish this. Please try again in a minute.');
+  return body;
+}
+
+/* --------------------------------------------------------- notifications */
+
+export async function pushPublicKey(): Promise<string> {
+  return (await serverCall<{ publicKey: string }>('/api/push', { method: 'GET' })).publicKey;
+}
+
+export async function savePushDevice(sub: PushSubscriptionJSON, device: string): Promise<void> {
+  data(await sb.rpc('push_subscribe', { p_endpoint: sub.endpoint, p_p256dh: sub.keys?.p256dh, p_auth: sub.keys?.auth, p_device: device }));
+}
+
+export async function listMyDevices(): Promise<PushDevice[]> {
+  return data(await sb.from('push_subscriptions').select('id,endpoint,device,notify_screens,notify_weather,created_at,last_sent_at').order('created_at'));
+}
+
+export async function updateDevice(id: string, patch: Partial<Pick<PushDevice, 'notify_screens' | 'notify_weather'>>): Promise<void> {
+  data(await sb.from('push_subscriptions').update(patch).eq('id', id));
+}
+
+export async function removeDevice(id: string): Promise<void> {
+  data(await sb.from('push_subscriptions').delete().eq('id', id));
+}
+
+export async function sendTestNotification(): Promise<number> {
+  return (await serverCall<{ sent: number }>('/api/push', { body: { action: 'test' } })).sent;
+}
+
+/* --------------------------------------------------------- calendar links */
+
+export async function listFeeds(): Promise<CalendarFeed[]> {
+  return data(await sb.from('calendar_feeds').select('*').order('created_at'));
+}
+
+export async function saveFeed(feed: Partial<CalendarFeed> & { name: string }): Promise<CalendarFeed> {
+  const { id, last_synced_at: _s, last_error: _e, event_count: _c, created_at: _a, ...rest } = feed;
+  void _s;
+  void _e;
+  void _c;
+  void _a;
+  if (id) return data(await sb.from('calendar_feeds').update(rest).eq('id', id).select().single());
+  return data(await sb.from('calendar_feeds').insert(rest).select().single());
+}
+
+export async function deleteFeed(id: string): Promise<void> {
+  data(await sb.from('calendar_feeds').delete().eq('id', id));
+}
+
+export interface FeedPreview {
+  count: number;
+  upcoming: { date: string; start: string | null; title: string; all_day: boolean }[];
+}
+
+export async function checkFeed(url: string): Promise<FeedPreview> {
+  return serverCall<FeedPreview>('/api/calendar', { body: { action: 'check', url } });
+}
+
+export async function syncFeedNow(id: string): Promise<number> {
+  return (await serverCall<{ count: number }>('/api/calendar', { body: { action: 'sync', id } })).count;
 }

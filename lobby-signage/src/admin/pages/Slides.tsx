@@ -23,6 +23,7 @@ import {
   Plus,
   Trash2,
   Type,
+  UsersRound,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { countdownDays, readDesign } from '../../shared/design';
@@ -44,6 +45,7 @@ import {
 } from '../api';
 import { go, useApp } from '../App';
 import { MediaPicker } from '../components/MediaPicker';
+import { RosterImport } from '../components/RosterImport';
 import { DesignFields, IconGlyph, SlidePreview, TemplateFields, TemplatePicker, type DesignState } from '../components/SlideDesigner';
 import { dateState, formatLoop, slideKindLabel, slideSeconds, slideTitle, thumbUrl } from '../components/slideInfo';
 import { TextLayersEditor } from '../components/TextLayers';
@@ -100,6 +102,7 @@ function SlideList({ playlistId }: { playlistId: string }) {
   const slides = useLoad(() => listSlides(playlistId), [playlistId]);
   const [editing, setEditing] = useState<SlideWithMedia | 'new-text' | null>(null);
   const [picking, setPicking] = useState(false);
+  const [rosterOpen, setRosterOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const today = zonedNow(settings.timezone).date;
   const usedBy = screens.filter((s) => s.playlist_id === playlistId);
@@ -187,6 +190,13 @@ function SlideList({ playlistId }: { playlistId: string }) {
                   <span>
                     <strong>Designed text slide</strong>
                     <small>Headline, Game Day, Countdown, Big Number and more</small>
+                  </span>
+                </button>
+                <button type="button" role="menuitem" onClick={() => (setAddOpen(false), setRosterOpen(true))}>
+                  <UsersRound size={20} />
+                  <span>
+                    <strong>Slides from a roster</strong>
+                    <small>Paste a team list: one roster slide, or one per athlete</small>
                   </span>
                 </button>
                 <button type="button" role="menuitem" onClick={addSchedule}>
@@ -289,6 +299,17 @@ function SlideList({ playlistId }: { playlistId: string }) {
             await deleteSlide(editing.id);
             toast('Slide removed.');
             setEditing(null);
+            void slides.reload();
+          }}
+        />
+      )}
+      {rosterOpen && (
+        <RosterImport
+          playlistId={playlistId}
+          onClose={() => setRosterOpen(false)}
+          onDone={(count) => {
+            setRosterOpen(false);
+            toast(count === 1 ? 'Roster slide added at the end.' : `${count} athlete slides added at the end.`);
             void slides.reload();
           }}
         />
@@ -403,6 +424,10 @@ function designProblem(state: DesignState, today: string): string | null {
       return d.homeScore && d.awayScore ? null : 'Type both scores.';
     case 'spotlight':
       return state.title.trim() ? null : 'Type their name.';
+    case 'scroll':
+      return d.scrollText.trim() ? null : 'Type the words that scroll.';
+    case 'records':
+      return d.rows.length ? null : 'Add at least one row.';
     default:
       return state.title.trim() ? null : 'Type a headline.';
   }
@@ -645,6 +670,14 @@ function cleanDesign(design: DesignState['design']): DesignState['design'] {
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(design)) {
     if (value === undefined || value === null) continue;
+    if (key === 'rows' && Array.isArray(value)) {
+      const rows = value
+        .filter((row): row is string[] => Array.isArray(row))
+        .map((row) => row.map((cell) => (typeof cell === 'string' ? cell.trim() : '')))
+        .filter((row) => row.some(Boolean));
+      out.rows = rows;
+      continue;
+    }
     if (key === 'layers') {
       // Empty boxes are dropped; empty colors/fonts mean "the usual", so they are left out.
       const layers = readLayers(design).map((layer) =>
