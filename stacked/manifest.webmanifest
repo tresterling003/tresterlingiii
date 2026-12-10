@@ -1,0 +1,16 @@
+{
+  "name": "Stacked: Money Coach",
+  "short_name": "Stacked",
+  "description": "What to do with every paycheck, how much you can spend today, Impulse Jail and real penalties. No bank login.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b0c0f",
+  "theme_color": "#0b0c0f",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
