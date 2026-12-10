@@ -346,12 +346,12 @@ export function paydaySteps(state, today) {
     if (a > 0.5 || done[id]) steps.push({ id, amount: a, title: title(a), detail, done: !!done[id] });
   };
   add('bills', plan.bills, a => `Set aside $${fmt0(a)} for bills`, billsDue.length ? 'Due before next payday: ' + billsDue.map(b => `${b.name} $${fmt0(b.amount)}`).join(', ') : 'Leave it in your main account for bills.');
-  add('save', plan.save, a => `Move $${fmt0(a)} to savings`, 'Do this first, before you spend anything. That\'s how you hit your goal.');
-  add('fun', funCard, a => `Put $${fmt0(a)} on your spending card`, L.carryIn > 0 || L.halved ? `Smaller this time: ${L.carryIn > 0 ? `$${fmt0(L.carryIn)} pays back last period's overspending` : ''}${L.carryIn > 0 && L.halved ? ' and ' : ''}${L.halved ? 'fun money is cut in half for 3 strikes' : ''}.` : 'Fun, eating out and gifts. When it\'s gone, you\'re done until payday.');
+  add('save', plan.save, a => `Move $${fmt0(a)} to savings`, 'Do this first, before spending anything.');
+  add('fun', funCard, a => `Put $${fmt0(a)} on your spending card`, L.carryIn > 0 || L.halved ? `Smaller this time: ${L.carryIn > 0 ? `$${fmt0(L.carryIn)} pays back last period's overspending` : ''}${L.carryIn > 0 && L.halved ? ' and ' : ''}${L.halved ? 'fun money is cut in half for 3 strikes' : ''}.` : 'Fun, eating out and gifts. When it runs out, spending is locked until payday.');
   const extraTo = done.extraTo || plan.extraTo;
   const dest = extraTo === 'savings' ? 'your emergency fund (savings)' : extraTo === 'debt' ? 'your credit card debt' : 'your Roth IRA / investing';
-  add('extra', plan.extra, a => `Send $${fmt0(a)} extra to ${dest}`, 'Every dollar gets a job. This is your next step on the Invest tab.');
-  add('sweep', sweep, a => `Sweep $${fmt0(a)} you didn't spend last time to savings`, 'Leftovers don\'t roll over into more spending.');
+  add('extra', plan.extra, a => `Send $${fmt0(a)} extra to ${dest}`, 'Your next step on the Invest tab.');
+  add('sweep', sweep, a => `Move last period's unspent $${fmt0(a)} to savings`, 'Unspent money doesn\'t roll over into more spending.');
   return { period, steps, billsDue, extraTo };
 }
 
@@ -359,16 +359,16 @@ export function todos(state, today, nowIso) {
   const out = [];
   const pd = paydaySteps(state, today);
   const open = pd.steps.filter(s => !s.done);
-  if (open.length) out.push({ kind: 'payday', priority: 0, title: pd.period.start === today ? 'It\'s payday. Do your money moves' : 'Finish your payday money moves', detail: `${open.length} step${open.length > 1 ? 's' : ''} left` });
-  for (const p of state.penalties.filter(p => !p.done && p.amount > 0)) out.push({ kind: 'penalty', id: p.id, priority: 1, title: `Penalty owed: move $${fmt2(p.amount)}`, detail: p.reason });
-  for (const j of state.jail.filter(j => j.status === 'jailed' && j.until <= nowIso)) out.push({ kind: 'jail', id: j.id, priority: 2, title: `Decide: ${j.name} ($${fmt2(j.price)})`, detail: 'Its jail time is up. Still want it?' });
+  if (open.length) out.push({ kind: 'payday', priority: 0, title: pd.period.start === today ? 'Payday: complete your transfers' : 'Complete your payday transfers', detail: `${open.length} transfer${open.length > 1 ? 's' : ''} remaining` });
+  for (const p of state.penalties.filter(p => !p.done && p.amount > 0)) out.push({ kind: 'penalty', id: p.id, priority: 1, title: `Penalty due: $${p.amount.toFixed(2)}`, detail: p.reason });
+  for (const j of state.jail.filter(j => j.status === 'jailed' && j.until <= nowIso)) out.push({ kind: 'jail', id: j.id, priority: 2, title: `Hold ended: ${j.name}`, detail: `$${Number(j.price).toFixed(2)} · Decide whether to buy or skip it` });
   const mk = monthKey(today);
   for (const b of state.bills.filter(b => b.due && b.amount > 0)) {
     const due = billDueDate(b, mk);
     const paid = b.paid?.[mk];
     const d = daysBetween(today, due);
     if (state.startedAt && due < state.startedAt) continue; // due before you started using Stacked: assume it's handled
-    if (!paid && d <= 5) out.push({ kind: 'bill', id: b.id, priority: d < 0 ? 1 : 3, title: `${b.name} $${fmt0(b.amount)} ${d < 0 ? `was due ${-d} day${d === -1 ? '' : 's'} ago` : d === 0 ? 'is due today' : `due in ${d} day${d === 1 ? '' : 's'}`}`, detail: 'Tap when it\'s paid' });
+    if (!paid && d <= 5) out.push({ kind: 'bill', id: b.id, priority: d < 0 ? 1 : 3, title: `${b.name} $${fmt0(b.amount)} ${d < 0 ? `was due ${-d} day${d === -1 ? '' : 's'} ago` : d === 0 ? 'is due today' : `due in ${d} day${d === 1 ? '' : 's'}`}`, detail: 'Mark as paid when done' });
   }
   return out.sort((a, b) => a.priority - b.priority);
 }
@@ -417,24 +417,24 @@ export function buildICS(state, today, nowIso) {
   if (plan.save > 0) moves.push(`1. Move $${fmt0(plan.save)} to savings FIRST`);
   if (plan.wants > 0) moves.push(`${moves.length + 1}. Put your fun money on your spending card (open Stacked for the exact amount)`);
   if (plan.extra >= 1) moves.push(`${moves.length + 1}. Send $${fmt0(plan.extra)} extra to ${plan.extraTo === 'savings' ? 'your emergency fund' : plan.extraTo === 'debt' ? 'your card debt' : 'your Roth IRA'}`);
-  ev({ uid: 'payday', start: icsDT(first, '09:00'), end: icsDT(first, '09:15'), rrule, title: '💰 Payday: do your money moves in Stacked', desc: moves.join('\n') + '\nOpen Stacked and check off each step.', alarm: 'PT0M' });
+  ev({ uid: 'payday', start: icsDT(first, '09:00'), end: icsDT(first, '09:15'), rrule, title: 'Payday: complete your transfers in Stacked', desc: moves.join('\n') + '\nOpen Stacked and mark each transfer as done.', alarm: 'PT0M' });
   for (const b of state.bills.filter(b => b.due && b.amount > 0)) {
     let due = billDueDate(b, monthKey(today));
     if (due < today) due = billDueDate(b, monthKey(addMonths(today, 1)));
-    ev({ uid: `bill-${b.id}`, start: icsDT(due, '10:00'), end: icsDT(due, '10:15'), rrule: `FREQ=MONTHLY;BYMONTHDAY=${b.due >= 29 ? -1 : b.due}`, title: `🧾 ${b.name} due ($${fmt0(b.amount)})`, desc: 'Pay it, then mark it paid in Stacked.', alarm: '-P1D' });
+    ev({ uid: `bill-${b.id}`, start: icsDT(due, '10:00'), end: icsDT(due, '10:15'), rrule: `FREQ=MONTHLY;BYMONTHDAY=${b.due >= 29 ? -1 : b.due}`, title: `Bill due: ${b.name} ($${fmt0(b.amount)})`, desc: 'Pay it, then mark it as paid in Stacked.', alarm: '-P1D' });
   }
   const t = state.reminders?.daily || '20:30';
   const [hh, mm] = t.split(':').map(Number);
   const endT = `${pad(hh)}:${pad(Math.min(59, mm + 5))}`;
-  ev({ uid: 'daily-log', start: icsDT(today, t), end: icsDT(today, endT), rrule: 'FREQ=DAILY', title: '✍️ Log today\'s spending (30 sec)', desc: 'Open Stacked and log anything you bought today. Check your safe-to-spend for tomorrow.', alarm: 'PT0M' });
+  ev({ uid: 'daily-log', start: icsDT(today, t), end: icsDT(today, endT), rrule: 'FREQ=DAILY', title: 'Stacked: add today\'s transactions', desc: 'Add anything you bought today and check what is available to spend tomorrow.', alarm: 'PT0M' });
   const sun = addDays(today, (7 - parseYmd(today).getDay()) % 7);
-  ev({ uid: 'weekly-review', start: icsDT(sun, '18:00'), end: icsDT(sun, '18:15'), rrule: 'FREQ=WEEKLY;BYDAY=SU', title: '📊 Weekly money check-in', desc: 'How did the week go? Check your envelopes, Impulse Jail and goal progress in Stacked.', alarm: 'PT0M' });
-  if (state.goal.date && state.goal.target) ev({ uid: 'goal', start: state.goal.date, allDay: true, title: `🎯 Savings goal day: $${fmt0(state.goal.target)}`, desc: 'Did you hit it? Open Stacked.' });
+  ev({ uid: 'weekly-review', start: icsDT(sun, '18:00'), end: icsDT(sun, '18:15'), rrule: 'FREQ=WEEKLY;BYDAY=SU', title: 'Stacked: weekly money review', desc: 'Review your budget, purchase holds and savings goal progress.', alarm: 'PT0M' });
+  if (state.goal.date && state.goal.target) ev({ uid: 'goal', start: state.goal.date, allDay: true, title: `Savings goal date: $${fmt0(state.goal.target)}`, desc: 'Check your progress in Stacked.' });
   for (const j of state.jail.filter(j => j.status === 'jailed' && j.until > nowIso)) {
     const d = new Date(j.until);
     const s = `${icsDate(ymd(d))}T${pad(d.getHours())}${pad(d.getMinutes())}00`;
     const e = `${icsDate(ymd(d))}T${pad(d.getHours())}${pad(Math.min(59, d.getMinutes() + 5))}00`;
-    ev({ uid: `jail-${j.id}`, start: s, end: e, title: `⛓️ Impulse Jail: decide on ${j.name}`, desc: `Jail time is up for ${j.name} ($${fmt2(j.price)}). Still want it? Decide in Stacked.`, alarm: 'PT0M' });
+    ev({ uid: `jail-${j.id}`, start: s, end: e, title: `Hold ended: ${j.name}`, desc: `The hold on ${j.name} ($${fmt2(j.price)}) has ended. Decide whether to buy or skip it in Stacked.`, alarm: 'PT0M' });
   }
   lines.push('END:VCALENDAR');
   return lines.map(icsFold).join('\r\n') + '\r\n';

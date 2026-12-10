@@ -2,13 +2,13 @@
 // Investing content is general education, not personal financial advice.
 
 export const WEAK_SPOTS = [
-  { id: 'bored', label: 'Buying when I\'m bored', emoji: '🥱' },
-  { id: 'tiktok', label: 'Stuff I see on TikTok / IG', emoji: '📱' },
-  { id: 'gifts', label: 'Random gifts for people', emoji: '🎁' },
-  { id: 'fastfood', label: 'Fast food and DoorDash', emoji: '🍟' },
-  { id: 'latenight', label: 'Late-night shopping', emoji: '🌙' },
-  { id: 'friends', label: 'Keeping up with friends', emoji: '👯' },
-  { id: 'sales', label: 'Sales and "limited drops"', emoji: '🏷️' },
+  { id: 'bored', label: 'Buying when I\'m bored' },
+  { id: 'tiktok', label: 'Stuff I see on TikTok / IG' },
+  { id: 'gifts', label: 'Random gifts for people' },
+  { id: 'fastfood', label: 'Fast food and DoorDash' },
+  { id: 'latenight', label: 'Late-night shopping' },
+  { id: 'friends', label: 'Keeping up with friends' },
+  { id: 'sales', label: 'Sales and "limited drops"' },
 ];
 
 export const REASONS = [
@@ -26,19 +26,19 @@ export const TIPS = {
     'Shopping apps are built for boredom. Move them off your home screen into a folder on the last page.',
   ],
   tiktok: [
-    'See it on TikTok? Screenshot it and put it in Impulse Jail instead of tapping Buy. Most things look worse in 48 hours.',
+    'See it on TikTok? Screenshot it and place it on hold instead of tapping Buy. Most things look worse after 48 hours.',
     'Turn off TikTok Shop and Instagram shopping notifications. Fewer pings, fewer buys.',
   ],
   gifts: [
     'Gifts come out of your Gifts envelope, not your fun money. When it\'s empty, write a card instead.',
-    'Random gifts feel good for a day. A planned birthday gift means more. Put the idea in Jail and save it for the real day.',
+    'Random gifts feel good for a day. A planned birthday gift means more. Place the idea on hold and save it for the actual occasion.',
   ],
   fastfood: [
     'Fast food adds up fast. Check the Invest tab to see what your weekly habit would be worth invested.',
     'Keep one no-cook backup meal at home (frozen, instant, sandwich) for the nights you\'d otherwise drive through.',
   ],
   latenight: [
-    'Rule: no buying after 10pm. Anything you want at night goes to Jail until morning.',
+    'Rule: no buying after 10pm. Anything you want at night goes on hold until morning.',
     'Log out of shopping apps so buying at night takes more than one tap.',
   ],
   friends: [
@@ -61,9 +61,9 @@ export const CUTOFF_STEPS = [
   { id: 'second', title: 'Open a free second checking account with its own debit card', detail: 'Most banks and online banks have free checking with no minimum. This becomes your spending card. Your main account keeps bills and savings money.' },
   { id: 'funonly', title: 'On payday, put only your fun money on that card', detail: 'Stacked tells you the exact amount each payday. When it\'s empty, the card declines. That\'s the real cutoff.' },
   { id: 'wallet', title: 'Remove your main card from Apple Pay, Amazon, TikTok Shop, Shein and food apps', detail: 'Only the spending card gets saved anywhere. If buying with the main card takes 2 minutes of typing, you won\'t do it on impulse.' },
-  { id: 'lock', title: 'Turn on your bank\'s purchase alerts and card-lock switch', detail: 'Most bank apps can text you on every purchase and lock a card instantly. Lock the spending card when you hit 3 strikes.' },
+  { id: 'lock', title: 'Turn on your bank\'s purchase alerts and card-lock switch', detail: 'Most bank apps can text you on every purchase and lock a card instantly. Lock the spending card if you reach 3 strikes.' },
   { id: 'auto', title: 'Set an automatic transfer to savings on payday', detail: 'Set it up in your bank app for the amount on your plan. Automatic beats willpower.' },
-  { id: 'buddy', title: 'Pick an accountability buddy', detail: 'Someone who will actually call you out. Add their number and pay link in Me → Rules & penalties.' },
+  { id: 'buddy', title: 'Pick an accountability buddy', detail: 'Someone who will actually call you out. Add their number and payment link in Profile → Spending rules.' },
 ];
 
 // Savings and investing options. Returns are rough ranges, not promises.
@@ -123,7 +123,7 @@ export const LADDER_HOW = {
   starter: { why: 'Without a cushion, one flat tire goes on a credit card at 24% interest. $1,000 stops that.', do: ['Open a high-yield savings account (FDIC insured, no fees). Keep it at a different bank from your checking so it\'s harder to grab.', 'Move your payday savings amount there every payday.', 'Don\'t invest yet. Finish this first.'] },
   match: { why: 'A 401(k) match is free money: an instant 50–100% return on the matched dollars.', do: ['Ask HR or your benefits site: "What\'s the 401(k) match, and how much do I have to put in to get all of it?"', 'Set your contribution to at least that percent of your pay.', 'Inside the 401(k), pick the target-date fund closest to the year you\'ll be about 65.'] },
   debt: { why: 'Credit cards charge around 20–30% a year. Paying them off is a guaranteed return no investment can match.', do: ['List each card with its balance and interest rate.', 'Pay the minimums on all of them, and put every extra dollar on the highest rate (the "avalanche").', 'Stop using the cards for anything you can\'t pay off in full that month.'] },
-  full: { why: 'Three months of essentials means losing a job or a big repair doesn\'t wreck you or your investments.', do: ['Keep sending your payday savings to your high-yield savings account.', 'Put your Impulse Jail "kept" money and leftover sweeps there too.', 'Grow it toward 6 months if your income is irregular.'] },
+  full: { why: 'Three months of essentials means losing a job or a big repair doesn\'t wreck you or your investments.', do: ['Keep sending your payday savings to your high-yield savings account.', 'Add money saved from skipped holds and unspent budget there too.', 'Grow it toward 6 months if your income is irregular.'] },
   roth: { why: 'Money in a Roth IRA grows tax-free forever. Starting at 20 instead of 30 can roughly double what you end up with.', do: ['Open a Roth IRA at a big low-cost brokerage (e.g. Fidelity, Schwab or Vanguard). It takes about 15 minutes.', 'Set an automatic monthly deposit, even $50.', 'IMPORTANT: buy a fund with it, e.g. a target-date index fund. Cash sitting in a Roth doesn\'t grow.'] },
   more: { why: 'Saving 15% of your pay for retirement is the standard target for retiring comfortably.', do: ['Raise your 401(k) contribution 1% each time you get a raise.', 'If your health plan is HSA-eligible, fund the HSA and invest it.', 'Keep the Roth IRA going every year.'] },
   brokerage: { why: 'Once the tax-advantaged accounts are humming, extra money goes to a regular account you can reach anytime.', do: ['Open a regular brokerage account at the same place as your Roth IRA.', 'Buy the same broad index funds on autopilot.', 'This is how the "passive income" balance gets big: years of boring, steady buys.'] },
