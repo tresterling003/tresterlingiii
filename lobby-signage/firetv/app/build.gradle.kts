@@ -24,8 +24,8 @@ android {
         applicationId = "com.lobbytv.display"
         minSdk = 22
         targetSdk = 30 // Fire OS 8 is Android 11 (API 30)
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
         buildConfigField("String", "DEFAULT_SERVER_URL", "\"$serverUrl\"")
     }
 

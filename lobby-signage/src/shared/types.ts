@@ -125,6 +125,17 @@ export interface Settings {
   today_label: string;
   upcoming_label: string;
   ticker_label: string;
+  /* TV power hours (see shared/power.ts) */
+  tv_hours_on: boolean;
+  /** "HH:MM:SS" */
+  tv_on_time: string;
+  tv_off_time: string;
+  /** One character per day, Sunday first: "0111110" = Monday to Friday. */
+  tv_days: string;
+  /** "Turn all TVs on/off now", until tv_override_until (null = until changed). */
+  tv_power_override: '' | 'on' | 'off';
+  tv_override_at: string | null;
+  tv_override_until: string | null;
   updated_at?: string;
 }
 

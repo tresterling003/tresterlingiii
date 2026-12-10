@@ -983,6 +983,18 @@ html, body {
   color: #fff;
 }
 .alert.info { background: var(--primary); }
+
+/* TV power hours: dark outside the usual times (over everything; an urgent alert turns the TVs on). */
+.power-off {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1920px;
+  height: 1080px;
+  z-index: 80;
+  background: #000;
+  cursor: none;
+}
 .alert .hazard {
   position: absolute;
   left: 0;

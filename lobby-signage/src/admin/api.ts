@@ -131,6 +131,11 @@ export async function saveSettings(patch: Partial<Settings>): Promise<Settings> 
   return data(await sb.from('settings').update(rest).eq('id', 1).select().single());
 }
 
+/** "Turn all TVs on/off now", or back to the usual times ('auto'). Returns the settings. */
+export async function tvPowerNow(state: 'on' | 'off' | 'auto'): Promise<Settings> {
+  return data(await sb.rpc('tv_power_now', { p_state: state })) as Settings;
+}
+
 /* ------------------------------------------------------------------ screens */
 
 export async function listScreens(): Promise<Screen[]> {

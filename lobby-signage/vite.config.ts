@@ -6,6 +6,7 @@ import { dirname, resolve } from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import calendar from './api/calendar';
 import join from './api/join';
+import power from './api/power';
 import push from './api/push';
 import tick from './api/tick';
 
@@ -46,6 +47,7 @@ function apiRoutes(): Plugin {
     '/api/tick': tick,
     '/api/push': push,
     '/api/calendar': calendar,
+    '/api/power': power,
   };
   const serve = (req: IncomingMessage, res: ServerResponse, next: () => void) => {
     const handler = handlers[(req.url || '').split('?')[0]];

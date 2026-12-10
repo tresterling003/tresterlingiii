@@ -1912,6 +1912,10 @@ select {
   background: #eceef2;
   color: #5b6577;
 }
+.status-pill.sleep {
+  background: #e7eaf6;
+  color: #2f3a66;
+}
 .tv-code {
   display: flex;
   align-items: baseline;
@@ -3922,4 +3926,67 @@ kbd {
 .note.feed-note svg {
   flex: none;
   margin-top: 2px;
+}
+
+/* ---------------------------------------------------------- TV power hours */
+
+.power-card {
+  margin-top: 20px;
+  display: grid;
+  gap: 14px;
+}
+.power-now {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  font-size: 1.1rem;
+}
+.power-now svg {
+  flex: none;
+}
+.power-now.is-on {
+  background: var(--green-bg);
+  color: #14583a;
+}
+.power-now.is-off {
+  background: #e7eaf6;
+  color: #2f3a66;
+}
+.power-block {
+  display: grid;
+  gap: 12px;
+}
+.power-block.compact {
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.power-block.compact .power-now {
+  padding: 10px 12px;
+  font-size: 1rem;
+}
+.power-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.power-hours {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border: 1.5px solid var(--line-2);
+  border-radius: 12px;
+}
+.power-times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.power-times .field {
+  flex: 1 1 150px;
+  margin: 0;
+}
+.power-how {
+  margin: 0;
 }

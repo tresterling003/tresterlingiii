@@ -4,6 +4,7 @@ import { timeAgo, zonedNow } from '../../shared/time';
 import { go, useApp } from '../App';
 import { AlertControl } from '../components/AlertControl';
 import { GettingStarted } from '../components/GettingStarted';
+import { PowerNow } from '../components/TvPower';
 import { TvPreview } from '../components/TvPreview';
 import { isOnline, useScreenStatus } from '../components/useScreenStatus';
 import { Button, Card, Empty } from '../ui';
@@ -110,19 +111,22 @@ export function HomePage() {
           {screens.length === 0 ? (
             <p className="muted">No TVs set up yet.</p>
           ) : (
-            <ul className="status-list">
-              {screens.map((s) => {
-                const st = statuses[s.id];
-                const on = isOnline(st, now);
-                return (
-                  <li key={s.id}>
-                    <span className={`dot ${on ? 'on' : 'off'}`} aria-hidden />
-                    <span className="status-name">{s.name}</span>
-                    <span className="muted small">{on ? 'On' : st ? `Last seen ${timeAgo(st.last_seen_at, now)}` : 'Never connected'}</span>
-                  </li>
-                );
-              })}
-            </ul>
+            <>
+              <PowerNow compact />
+              <ul className="status-list">
+                {screens.map((s) => {
+                  const st = statuses[s.id];
+                  const on = isOnline(st, now);
+                  return (
+                    <li key={s.id}>
+                      <span className={`dot ${on ? 'on' : 'off'}`} aria-hidden />
+                      <span className="status-name">{s.name}</span>
+                      <span className="muted small">{on ? 'On' : st ? `Last seen ${timeAgo(st.last_seen_at, now)}` : 'Never connected'}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
           )}
         </Card>
       </div>

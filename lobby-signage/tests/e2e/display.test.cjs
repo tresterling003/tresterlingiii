@@ -34,7 +34,8 @@ async function waitFor(page, fn, arg, timeout = 20000) {
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await db.from('settings').update({ alert_active: false, alert_text: '' }).eq('id', 1);
+  const POWER_RESET = { tv_hours_on: false, tv_on_time: '06:30', tv_off_time: '22:00', tv_days: '1111111', tv_power_override: '', tv_override_at: null, tv_override_until: null };
+  await db.from('settings').update({ alert_active: false, alert_text: '', ...POWER_RESET }).eq('id', 1);
   await db.from('announcements').delete().eq('text', 'Back online test message');
 
   console.log('TV display');
@@ -498,6 +499,74 @@ async function waitFor(page, fn, arg, timeout = 20000) {
     await p.waitForTimeout(2500);
     assert.equal(await p.locator('.fs-hint').count(), 0, 'hint showed in the preview');
     await ctx.close();
+  });
+
+  await step('TV power hours: goes dark, tells the Fire TV app when to wake, an alert turns it on', async () => {
+    const ctx = await browser.newContext({
+      viewport: { width: 1280, height: 720 },
+      userAgent: 'Mozilla/5.0 (Linux; Android 9; AFTSS) AppleWebKit/537.36 Chrome/120 Safari/537.36 LobbyTV/1.1',
+    });
+    // Stand-in for the app's bridge: remember what the page tells it.
+    await ctx.addInitScript(() => {
+      window.__power = [];
+      window.LobbyTVApp = { power: (on, at) => window.__power.push([on, at]) };
+    });
+    const p = await ctx.newPage();
+    p.on('pageerror', (e) => errors.push(e.message));
+    const last = () => p.evaluate(() => window.__power[window.__power.length - 1] || null);
+    try {
+      await p.goto(`${BASE}/tv/246810`);
+      await p.waitForSelector('.sb-name');
+      await waitFor(p, () => window.__power.length > 0);
+      assert.deepEqual(await last(), [true, '0']);
+      assert.equal(await p.locator('.power-off:not(.hidden)').count(), 0);
+
+      const until = Date.now() + 60 * 60_000;
+      await db
+        .from('settings')
+        .update({ tv_power_override: 'off', tv_override_at: new Date().toISOString(), tv_override_until: new Date(until).toISOString() })
+        .eq('id', 1);
+      await p.locator('.power-off:not(.hidden)').waitFor({ timeout: 15000 });
+      const [on, at] = await last();
+      assert.equal(on, false);
+      assert.ok(Math.abs(Number(at) - until) < 5000, `wake time ${at} should be about ${until}`);
+      await p.screenshot({ path: path.join(SHOTS, 'tv-power-off.png') });
+
+      // An urgent alert turns the TVs on, even when they were turned off.
+      await db.from('settings').update({ alert_active: true, alert_text: 'Shelter in place' }).eq('id', 1);
+      await waitFor(p, () => document.querySelector('.power-off').classList.contains('hidden') && !document.querySelector('.alert').classList.contains('hidden'), null, 15000);
+      assert.deepEqual(await last(), [true, '0']);
+      await db.from('settings').update({ alert_active: false, alert_text: '' }).eq('id', 1);
+      await p.locator('.power-off:not(.hidden)').waitFor({ timeout: 15000 });
+
+      // Usual times: on from midnight to 12:01 AM only, so it's off now and wakes tomorrow at midnight.
+      await db
+        .from('settings')
+        .update({ tv_power_override: '', tv_override_until: null, tv_hours_on: true, tv_on_time: '00:00', tv_off_time: '00:01' })
+        .eq('id', 1);
+      await waitFor(
+        p,
+        (before) => {
+          const e = window.__power[window.__power.length - 1];
+          return e && e[0] === false && e[1] !== '0' && e[1] !== before;
+        },
+        String(at),
+        15000,
+      );
+      const wake = Number((await last())[1]);
+      const local = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(wake));
+      assert.match(local, /^(00|24):00$/, `wakes at local midnight, got ${local}`);
+      assert.ok(wake > Date.now() && wake - Date.now() <= 24 * 60 * 60_000);
+
+      // Back to always on: the slides come back.
+      await db.from('settings').update(POWER_RESET).eq('id', 1);
+      await waitFor(p, () => document.querySelector('.power-off').classList.contains('hidden'), null, 15000);
+      assert.deepEqual(await last(), [true, '0']);
+      await p.waitForSelector('.slide-layer.current');
+    } finally {
+      await db.from('settings').update({ alert_active: false, alert_text: '', ...POWER_RESET }).eq('id', 1);
+      await ctx.close();
+    }
   });
 
   await step('no script errors on the page', async () => {

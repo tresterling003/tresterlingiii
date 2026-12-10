@@ -110,12 +110,20 @@ It covers **every TV** straight away and stays until you tap **Turn off alert**.
 - Press **Save**.
 
 ### TVs
-**TVs** shows each TV, marked **On** or **Off**, with the time it last checked in.
+**TVs** shows each TV, marked **On**, **Off** (not connected) or **Asleep** (off for the night), with the time it last checked in.
 - **Phone notifications:** **My Account** → **Phone notifications** → **Turn on notifications**. Your phone then tells you when a TV goes **offline** (no check-in for 5 minutes) or comes **back online**, and when a **weather warning** starts. You can switch each kind off, and turn it on for as many phones and computers as you like.
   - **iPhone / iPad:** first open the website in Safari, tap **Share** → **Add to Home Screen**, open Lobby TV from that new icon, then turn notifications on there.
-  - Quiet hours: nothing is sent between **10 PM and 6 AM**. A TV that is still offline at 6 AM is reported then.
+  - Quiet hours: nothing is sent between **10 PM and 6 AM**. A TV that is still offline at 6 AM is reported then. A TV that is asleep on purpose (see below) isn't reported.
 - **Restart TV** fixes a TV that looks stuck.
-- **Put it on a screen** shows a TV's 6-digit code and step-by-step help for what's plugged into it: a **Fire TV stick**, a **computer**, or a **smart TV's web browser**. **Copy these steps** to send them to whoever sets up the TV.
+- **Put it on a screen** shows a TV's 6-digit code and step-by-step help for what's plugged into it: a **Fire TV or Google TV stick** (best: no computer needed), a **computer**, or a **smart TV's web browser**. **Copy these steps** to send them to whoever sets up the TV.
+
+### Turn the TVs on and off (from your phone)
+At the bottom of **TVs**, under **Turn the TVs on and off** (the on/off button is also on **Home**):
+- **Turn all TVs off now** / **Turn all TVs on now**: works from anywhere, no need to go to the TVs. Turning on wakes a sleeping stick within about 5 minutes.
+- Switch on **Turn the TVs on and off by themselves** and pick the **on** and **off** times and the **days** (for example 6:30 AM to 10:00 PM, Monday to Friday). The TVs keep to these times even when the internet is down.
+- Turned on for a weekend game? They go back to the usual times by themselves (at the usual off time). **Back to the usual times** does it straight away.
+- An **urgent alert** or a **live score** turns the TVs on, even at night.
+- With a Fire TV or Google TV stick, the TV itself turns off and on (it needs the TV's HDMI-CEC setting, see SETUP.md step 6f). A computer shows a black screen instead.
 
 ### Showing it on a computer without the address bar
 Open the TV link (**TVs → Put it on a screen → Computer**) and **click anywhere**: it fills the screen.
@@ -137,7 +145,7 @@ Open the TV link (**TVs → Put it on a screen → Computer**) and **click anywh
 | A TV shows the Fire TV menu or home screen | Press **Home** on the remote, then open **Lobby TV**. If you do nothing, it comes back by itself within 5 minutes. |
 | A TV looks frozen | On the website: **TVs → Restart TV**. Or, at the TV: **hold OK on the remote for 2 seconds** → **Reload the screen**. |
 | TV says "Waiting for the internet" | The Wi-Fi is down. Wait; the TV starts again by itself. |
-| TV is black or has no signal | Check the TV is on and set to the right **HDMI** input, and that the stick's power plug is in the wall. |
+| TV is black or has no signal | Check **TVs → Turn the TVs on and off**: if the TVs are off, press **Turn all TVs on now**. Otherwise check the TV is on and set to the right **HDMI** input, and that the stick's power plug is in the wall. |
 | A photo won't upload | Try JPG or PNG. On an iPhone, upload straight from the phone. |
 | Forgot your password | Ask the owner to reset it. |
 

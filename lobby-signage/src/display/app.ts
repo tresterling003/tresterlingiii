@@ -10,11 +10,19 @@
  *            when the internet comes back.
  * Upkeep:    reloads itself once a night (3:00-3:30 AM facility time) and after new
  *            app versions, but only when it can safely come back.
+ * Power:     outside the TV power hours the screen goes dark, and the Fire TV app (if
+ *            this page runs in it) lets the stick sleep, which turns the TV off too.
  */
+
+/** The Fire TV app's bridge (only there when the page runs inside the app). */
+interface LobbyTVAppBridge {
+  power?(on: boolean, wakeAtMs: string): void;
+}
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { clockConfig, effectivePosition, pictureArea } from '../shared/clock';
 import { textSlideReady } from '../shared/design';
 import { APP_VERSION, SUPABASE_KEY, SUPABASE_URL, publicFileUrl } from '../shared/env';
+import { powerState, type PowerState } from '../shared/power';
 import { isActiveOn } from '../shared/schedule';
 import { browserTimeZone, zonedNow, type ZonedNow } from '../shared/time';
 import type { DisplayPayload, DisplayPayloadResult, Layout, PayloadItem, Settings, TransitionSpeed } from '../shared/types';
@@ -51,6 +59,7 @@ export class DisplayApp {
   private readonly weather: WeatherFeed;
   private readonly notice: HTMLElement;
   private readonly netStatus: HTMLElement;
+  private readonly powerCover: HTMLElement;
   private readonly sidebar = new Sidebar();
   private readonly ticker = new Ticker();
   private readonly alert = new AlertOverlay();
@@ -80,8 +89,10 @@ export class DisplayApp {
   private readonly startedAt = Date.now();
   private lastMinuteKey = '';
   private reloading = false;
-  /** The slideshow waits while the alert or the big scoreboard covers it. */
+  /** The slideshow waits while the alert or the big scoreboard covers it, or the TV is off. */
   private held = false;
+  private power: PowerState = { on: true, reason: 'always', until: null };
+  private powerTold = '';
 
   constructor(
     private readonly code: string,
@@ -95,7 +106,18 @@ export class DisplayApp {
     this.weather = new WeatherFeed(() => this.updateClocks(), !preview);
     this.notice = h('div', { class: 'notice hidden' });
     this.netStatus = h('div', { class: 'net-status hidden', text: 'Offline – showing saved content' });
-    stage.append(this.mediaArea, this.sidebar.root, this.sidebar.bar, this.ticker.root, this.wx.takeover, this.alert.root, this.notice, this.netStatus);
+    this.powerCover = h('div', { class: 'power-off hidden' });
+    stage.append(
+      this.mediaArea,
+      this.sidebar.root,
+      this.sidebar.bar,
+      this.ticker.root,
+      this.wx.takeover,
+      this.alert.root,
+      this.notice,
+      this.netStatus,
+      this.powerCover,
+    );
 
     this.cache = new MediaCache(!preview);
     this.player = new Player(this.mediaArea, {
@@ -137,6 +159,13 @@ export class DisplayApp {
       setTimeout(() => void this.ping(), 3_000);
       this.registerServiceWorker();
       this.keepAwake();
+      // Back from sleep (the Fire TV app woke the stick): check the power hours and the content now.
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState !== 'visible') return;
+        this.powerTold = '';
+        this.refreshOverlays();
+        void this.refresh();
+      });
     }
     setInterval(() => void this.refresh(), SAFETY_REFRESH_MS);
     this.scheduleMinuteTick();
@@ -298,7 +327,10 @@ export class DisplayApp {
       app: APP_VERSION,
       shell: shell ? `Fire TV app ${shell[1]}` : 'Web browser',
       screen: `${window.innerWidth}x${window.innerHeight}@${Math.round((window.devicePixelRatio || 1) * 100) / 100}`,
-      showing: this.alert.active
+      power: this.power.on ? 'on' : 'off',
+      showing: !this.power.on
+        ? 'Nothing (TV power hours: off)'
+        : this.alert.active
         ? 'Urgent alert'
         : this.wx.takeoverOn
           ? this.wx.describe()
@@ -352,8 +384,31 @@ export class DisplayApp {
     const scoreFull = this.score.update(this.payload.score, this.now(), clockAtTop);
     const weatherFull = this.wx.update();
     this.stage.classList.toggle('has-wx', this.wx.bannerOn);
-    this.held = alertOn || weatherFull || scoreFull;
+    const powerOff = this.updatePower();
+    this.held = alertOn || weatherFull || scoreFull || powerOff;
     return this.held;
+  }
+
+  /** TV power hours: a dark screen outside the usual times. Returns true while off. */
+  private updatePower(): boolean {
+    if (!this.payload || this.preview) return false;
+    const state = powerState(this.payload.settings, this.payload.score ?? null, this.now());
+    this.power = state;
+    this.powerCover.classList.toggle('hidden', state.on);
+    // The Fire TV app lets the stick sleep while off (the TV goes off with it over HDMI-CEC)
+    // and wakes it at the "on" time, by its own clock: so the time is sent in the stick's time.
+    const wakeAt = state.on || state.until === null ? 0 : state.until - this.clockOffset;
+    const told = `${state.on} ${wakeAt}`;
+    const app = (window as Window & { LobbyTVApp?: LobbyTVAppBridge }).LobbyTVApp;
+    if (told !== this.powerTold && app && typeof app.power === 'function') {
+      this.powerTold = told;
+      try {
+        app.power(state.on, String(wakeAt));
+      } catch (error) {
+        console.warn('[lobbytv] could not tell the Fire TV app about the power hours', error);
+      }
+    }
+    return !state.on;
   }
 
   /** Something changed on its own (a weather warning came or went, a score went stale). */

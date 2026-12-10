@@ -1,6 +1,6 @@
 # Lobby TV
 
-Free, ad-free lobby screens for the facility. The front desk changes everything from a phone or computer, and Fire TV sticks on the lobby TVs show it full screen. It costs $0 a month, using the free plans of Vercel and Supabase.
+Free, ad-free lobby screens for the facility. The front desk changes everything from a phone or computer, and a Fire TV or Google TV stick on each lobby TV shows it full screen over Wi-Fi (no computer needed), turning the TV on and off at set times. It costs $0 a month, using the free plans of Vercel and Supabase.
 
 - **Website:** https://lobby-tv-sigma.vercel.app (admin) and `/tv/<code>` (each TV)
 - **Fire TV app:** https://lobby-tv-sigma.vercel.app/lobbytv.apk (source in [`firetv/`](firetv/))
@@ -17,7 +17,8 @@ Free, ad-free lobby screens for the facility. The front desk changes everything 
 - **Live Score:** keep score from a phone (sport presets, big + buttons, periods or innings); the TVs show a score box or a big scoreboard within a second or two. Save it as a Final Score slide that turns itself off after a week.
 - **Calendar links:** paste an iCal (.ics / webcal) link from a schedule website or Google Calendar; its events are copied in and kept up to date every hour (repeats, moved and cancelled games included).
 - **Phone notifications:** web push to admins' phones when a TV goes offline or comes back, and when a weather warning starts (quiet 10 PM to 6 AM).
-- **TVs:** add a TV to get its 6-digit code, see whether each TV is online and when it last checked in, restart it remotely, and pick a slideshow and layout for it. **Put it on a screen** gives step-by-step help for a Fire TV stick, a computer (install as an app, F11, or a Windows start-up shortcut in kiosk mode) or a smart TV browser, with a copyable message.
+- **TVs:** add a TV to get its 6-digit code, see whether each TV is online and when it last checked in, restart it remotely, and pick a slideshow and layout for it. **Put it on a screen** gives step-by-step help for a Fire TV or Google TV stick (and which ones can install the app), a computer (install as an app, F11, or a Windows start-up shortcut in kiosk mode) or a smart TV browser, with a copyable message.
+- **TV power hours:** the TVs turn on and off by themselves at set times and days, and **Turn all TVs on/off now** works from a phone. An urgent alert or a live score keeps them on.
 - **People:** invite someone by link (they choose their own password, no email needed), make password reset links, see who has joined, remove access.
 - **Getting started:** a checklist on Home for a new facility. The menu is grouped into *What's on the TVs* and *Setup*; on a phone, four tabs plus **More**.
 - **Look & Logo:** name, logo, colours (or exact color codes), layout, fonts (7 headline and 5 text fonts, all bundled so TVs work offline), side panel and heading styles, your own panel and ticker labels, slide transitions and speed, and time zone, with a live preview that is the real TV page.
@@ -29,12 +30,14 @@ Free, ad-free lobby screens for the facility. The front desk changes everything 
 - **Updates:** within seconds, using Supabase Realtime plus a once-a-minute check-in.
 - **Offline:** the page, its data and all media are saved on the TV. If the internet drops, it keeps playing and is never blank.
 - **Light on the Fire TV:** preloads the next slide, hides the cursor and stays awake. It reloads itself nightly.
+- **Power hours:** outside the set times the page goes black (it works this out itself, so it keeps to the times offline) and tells the app, which lets the stick sleep.
 - **In a normal browser:** a short hint says to click for full screen (and offers **Install as an app**, which opens with no address bar). `/tv/` remembers the screen's code.
 
-**Fire TV app** ([`firetv/`](firetv/), Kotlin, 69 KB)
+**Fire TV / Google TV app** ([`firetv/`](firetv/), Kotlin, 75 KB)
 - A fullscreen WebView of the TV page. On first start it asks for the TV's code with the remote, then remembers it.
 - **Stays up:** opens on boot, comes back after it is closed or crashes, and keeps the screen on. **Back** doesn't exit by accident.
-- **Hidden menu:** hold OK to reload, change the code or website, check auto-start, or exit for 30 minutes.
+- **TV on and off:** at the off time it lets the stick sleep (right away, with an optional screen-lock permission), and HDMI-CEC turns the TV off with it. An alarm wakes both at the on time, even offline; while asleep it asks `/api/power` every 5 minutes so **Turn all TVs on now** works.
+- **Hidden menu:** hold OK to reload, change the code or website, check auto-start, let it turn the TV off right at the off time, or exit for 30 minutes.
 
 ## How it fits together
 

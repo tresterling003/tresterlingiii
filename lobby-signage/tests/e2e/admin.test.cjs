@@ -64,6 +64,10 @@ async function cleanup() {
   await db.from('calendar_feeds').delete().like('name', 'E2E%');
   await db.from('playlist_items').delete().eq('template', 'score').eq('design->>home', 'E2E Raiders');
   await db.from('settings').update({ alert_active: false, alert_text: '' }).eq('id', 1);
+  await db
+    .from('settings')
+    .update({ tv_hours_on: false, tv_on_time: '06:30', tv_off_time: '22:00', tv_days: '1111111', tv_power_override: '', tv_override_at: null, tv_override_until: null })
+    .eq('id', 1);
 }
 
 async function signIn(page) {
@@ -654,6 +658,47 @@ const plusDays = (iso, n) => {
     await page.locator('.tv-card.online').first().waitFor({ timeout: 20000 });
   });
 
+  await step('TV power: turn all TVs off and on from the phone, then set times and days', async () => {
+    await go(page, 'tvs');
+    const card = page.locator('.power-card');
+    await card.getByText('On all the time').waitFor();
+    await card.getByRole('button', { name: 'Turn all TVs off now' }).click();
+    await card.getByText('Turned off until you turn them on').waitFor();
+    assert.equal((await one(db.from('settings').select('tv_power_override').eq('id', 1).single())).tv_power_override, 'off');
+    await page.locator('.tv-card .status-pill.sleep').first().waitFor();
+    await page.screenshot({ path: path.join(SHOTS, 'admin-tv-power-off.png'), fullPage: true });
+    await card.getByRole('button', { name: 'Turn all TVs on now' }).click();
+    await card.getByText('On all the time').waitFor();
+    assert.equal((await one(db.from('settings').select('tv_power_override').eq('id', 1).single())).tv_power_override, '');
+
+    // The same button is on Home (the first screen on a phone).
+    await go(page, '');
+    await page.locator('.power-block.compact').getByRole('button', { name: 'Turn all TVs off now' }).waitFor();
+    await go(page, 'tvs');
+
+    await card.getByText('Turn the TVs on and off by themselves').click();
+    await eventually(async () => (await one(db.from('settings').select('tv_hours_on').eq('id', 1).single())).tv_hours_on === true);
+    await card.getByLabel('On at').fill('07:15');
+    await card.getByLabel('Off at').fill('21:30');
+    await eventually(async () => {
+      const s = await one(db.from('settings').select('tv_on_time, tv_off_time').eq('id', 1).single());
+      return s.tv_on_time === '07:15:00' && s.tv_off_time === '21:30:00';
+    });
+    await card.getByRole('button', { name: 'Sunday' }).click();
+    await card.getByRole('button', { name: 'Saturday' }).click();
+    await eventually(async () => (await one(db.from('settings').select('tv_days').eq('id', 1).single())).tv_days === '0111110');
+    await card.getByText(/(On · they turn off at 9:30 PM|Off until 7:15 AM)/).waitFor();
+    // An off time before the on time isn't saved.
+    await card.getByLabel('Off at').fill('05:00');
+    await card.getByText('The off time has to be later').waitFor();
+    await page.waitForTimeout(1200);
+    assert.equal((await one(db.from('settings').select('tv_off_time').eq('id', 1).single())).tv_off_time, '21:30:00');
+    await page.screenshot({ path: path.join(SHOTS, 'admin-tv-power.png'), fullPage: true });
+    await card.getByText('Turn the TVs on and off by themselves').click();
+    await eventually(async () => (await one(db.from('settings').select('tv_hours_on').eq('id', 1).single())).tv_hours_on === false);
+    await db.from('settings').update({ tv_on_time: '06:30', tv_off_time: '22:00', tv_days: '1111111' }).eq('id', 1);
+  });
+
   await step('look & logo: preview before saving, undo, then save colors and a new logo', async () => {
     await go(page, 'look');
     const frame = page.frameLocator('.look-preview iframe');
@@ -871,8 +916,11 @@ const plusDays = (iso, n) => {
     await go(page, 'tvs');
     await page.locator('.tv-card').first().getByRole('button', { name: 'Put it on a screen' }).click();
     const modal = page.locator('.modal');
+    await modal.getByText('Vega OS', { exact: false }).first().waitFor();
+    await modal.getByText('HDMI CEC Device Control', { exact: false }).first().waitFor();
     await modal.getByRole('tab', { name: 'Computer' }).click();
     await modal.getByText('Install page as app').waitFor();
+    await modal.getByText('Keep the computer awake').waitFor();
     assert.match(await modal.locator('.guide-command').textContent(), /chrome\.exe" --kiosk --noerrdialogs http:\/\/127\.0\.0\.1:4173\/tv\/\d{6}$/);
     await page.screenshot({ path: path.join(SHOTS, 'admin-screen-guide.png') });
     await modal.getByRole('tab', { name: 'Smart TV browser' }).click();

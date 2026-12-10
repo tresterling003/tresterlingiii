@@ -450,6 +450,42 @@ await check('calendar links: admins only; odd addresses refused; their events ca
   assert.equal(gone, 0, 'removing a calendar link removes its events');
 });
 
+await check('TV power hours: only admins turn TVs on/off; TVs (and the app) can ask with their code', async () => {
+  for (const who of [anon, stranger]) {
+    const { error } = await who.rpc('tv_power_now', { p_state: 'off' });
+    assert.ok(error, 'only admins can turn the TVs off');
+  }
+  const { error: odd } = await admin.rpc('tv_power_now', { p_state: 'sideways' });
+  assert.ok(odd, 'unknown choice refused');
+  const { error: badDays } = await admin.from('settings').update({ tv_days: '0000000' }).eq('id', 1);
+  assert.ok(badDays, 'at least one day');
+  const { error: badTimes } = await admin.from('settings').update({ tv_on_time: '22:00', tv_off_time: '06:00' }).eq('id', 1);
+  assert.ok(badTimes, 'off must be after on');
+  try {
+    await admin.from('settings').update({ tv_hours_on: false }).eq('id', 1);
+    const { data: off, error } = await admin.rpc('tv_power_now', { p_state: 'off' });
+    assert.ifError(error);
+    assert.equal(off.tv_power_override, 'off');
+    assert.equal(off.tv_override_until, null, 'no power hours: off until turned on');
+    const { data: tv } = await anon.rpc('display_power', { p_code: screen.code });
+    assert.equal(tv.found, true);
+    assert.equal(tv.on, false);
+    assert.equal(tv.reason, 'override');
+    const { data: payload } = await anon.rpc('display_payload', { p_code: screen.code });
+    assert.equal(payload.settings.tv_power_override, 'off', 'the TV page sees it too');
+    const { data: on } = await admin.rpc('tv_power_now', { p_state: 'on' });
+    assert.equal(on.tv_power_override, '', 'no power hours: on means back to always on');
+    assert.equal((await anon.rpc('display_power', { p_code: screen.code })).data.on, true);
+    assert.equal((await anon.rpc('display_power', { p_code: '000000' })).data.found, false);
+    for (const who of [anon, stranger]) {
+      assert.ok((await who.rpc('tv_power', {})).error, 'the private rules are not callable');
+    }
+  } finally {
+    await admin.rpc('tv_power_now', { p_state: 'auto' });
+    await admin.from('settings').update({ tv_hours_on: false, tv_on_time: '06:30', tv_off_time: '22:00', tv_days: '1111111' }).eq('id', 1);
+  }
+});
+
 await check('urgent alert reaches a TV over Realtime', async () => {
   const tv = createClient(URL, PUBLISHABLE, opts);
   let target = Infinity;

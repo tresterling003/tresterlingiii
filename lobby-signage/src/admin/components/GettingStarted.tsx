@@ -62,7 +62,7 @@ export function GettingStarted({ statuses }: { statuses: Record<string, ScreenSt
     {
       id: 'screen',
       title: 'Put it on the screen',
-      detail: 'Fire TV stick, computer or smart TV: step by step.',
+      detail: 'Fire TV or Google TV stick, computer or smart TV: step by step.',
       done: connected,
       action: 'Show me how',
       onClick: () => (screens[0] ? setGuide(screens[0]) : go('tvs')),

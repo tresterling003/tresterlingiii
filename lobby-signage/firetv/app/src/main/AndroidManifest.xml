@@ -54,5 +54,23 @@
         <receiver
             android:name=".WatchdogReceiver"
             android:exported="false" />
+
+        <!-- TV power hours: wake up at the "on" time, and check the website while asleep. -->
+        <receiver
+            android:name=".PowerReceiver"
+            android:exported="false" />
+
+        <!-- Optional (menu: "TV off right at the off time"): only the screen lock, nothing else. -->
+        <receiver
+            android:name=".LobbyAdmin"
+            android:exported="true"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/lobby_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

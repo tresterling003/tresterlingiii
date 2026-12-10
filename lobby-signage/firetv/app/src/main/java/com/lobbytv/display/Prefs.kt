@@ -24,6 +24,16 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("autostartTipShown", false)
         set(value) = sp.edit().putBoolean("autostartTipShown", value).apply()
 
+    /** TV power hours: the page said "off" (see Power). */
+    var powerOff: Boolean
+        get() = sp.getBoolean("powerOff", false)
+        set(value) = sp.edit().putBoolean("powerOff", value).apply()
+
+    /** When to wake up again (this device's clock, ms; 0 = when turned on from the website). */
+    var wakeAt: Long
+        get() = sp.getLong("wakeAt", 0L)
+        set(value) = sp.edit().putLong("wakeAt", value).apply()
+
     val isSetUp: Boolean
         get() = server != null && Setup.isValidCode(code)
 }

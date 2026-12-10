@@ -9,7 +9,7 @@ You do it once. After that, the front desk uses the website (see [SECRETARY_GUID
 |---|---|---|
 | Website | **https://lobby-tv-sigma.vercel.app** (already live on your Vercel account, project `lobby-tv`) | The front desk signs in here, on a phone or a computer, to change what the TVs show. Each TV's page is at `/tv/<6-digit code>`. |
 | Database and file storage | Supabase (free), connected to the Vercel project through the Vercel Marketplace (steps 1 and 2). | Keeps the photos, videos, schedule and settings. |
-| Lobby TV app | On each Fire TV stick. The file is at **https://lobby-tv-sigma.vercel.app/lobbytv.apk** | Opens the TV page full screen, starts by itself and never shows ads. |
+| Lobby TV app | On a Fire TV or Google TV stick behind each TV. The file is at **https://lobby-tv-sigma.vercel.app/lobbytv.apk** | Opens the TV page full screen over Wi-Fi, starts by itself, keeps playing with no internet, turns the TV on and off at the times you set, and never shows ads. No computer needed. |
 
 ---
 
@@ -23,7 +23,7 @@ You do it once. After that, the front desk uses the website (see [SECRETARY_GUID
 | Supabase live updates | 200 connections at once | One for each TV that is switched on. |
 | Supabase "pause" rule | Free projects pause after 7 days with no activity | Every TV checks in once a minute, which counts as activity, so the project stays awake. If every TV is off for over a week (a holiday closure, say), Supabase emails you. Open the project and click **Restore**. TVs keep showing their saved content in the meantime. |
 | Vercel Hobby (the website) | 100 GB of traffic a month | The website is tiny, and photos and videos come from Supabase, not from Vercel. |
-| Vercel Hobby (functions) | 1 million calls and 4 hours of busy time a month | The once-a-minute background check is about 45,000 calls a month, each a fraction of a second, mostly waiting on the network. |
+| Vercel Hobby (functions) | 1 million calls and 4 hours of busy time a month | The once-a-minute background check is about 45,000 calls a month, each a fraction of a second, mostly waiting on the network. A stick asleep for the night (TV power hours) checks in every 5 minutes: about 4,000 calls a month per TV. |
 
 > **Business use and Vercel:** Vercel's free **Hobby** plan is meant for personal, non-commercial projects. If your facility is a business, Vercel expects the Pro plan ($20/month). The free alternative that allows business use is **Cloudflare Pages**. Moving the site there takes a developer about 30 minutes: the build is `npm run build` with output folder `dist`, and the rule that sends `/tv/<code>` to `/tv/index.html` has to be recreated. After moving, change each TV's website address in the app menu (hold OK → *Change website*).
 
@@ -93,9 +93,20 @@ Links work **once**, for **7 days**. The People list shows who has joined and wh
 
 ---
 
-## 6. Put the app on a Fire TV stick (10 minutes per TV)
+## 6. Put the app on a Fire TV or Google TV stick (10 minutes per TV)
 
-**Before you start, check the stick:** go to **Settings → My Fire TV → About**. If the software says **Fire OS**, you're good. If it says **Vega OS** (some sticks sold from late 2025, such as the *Fire TV Stick 4K Select*), it can't install apps from outside the Amazon store. Use a Fire OS stick instead (*Fire TV Stick 4K*, *4K Max*, *HD* or *Lite*).
+A small streaming stick behind each TV is the way to run Lobby TV **without a computer**: it plugs into the TV's HDMI port, uses the Wi-Fi, keeps playing with no internet, starts by itself after a power cut, and turns the TV on in the morning and off at night (step 6f).
+
+**Which stick to use**
+
+| Works | Doesn't work |
+|---|---|
+| **Fire TV Stick 4K Max**, **Fire TV Stick 4K Plus**, **Fire TV Cube**, and older Fire TV sticks that run **Fire OS** | **Fire TV Stick 4K Select** (2025) and the **Fire TV Stick HD** (2026): they run **Vega OS**, which can't install apps from outside Amazon's store |
+| **Google TV** devices: **onn 4K** (Walmart), **Google TV Streamer**, **Chromecast with Google TV**, or a TV with Google TV built in | Roku, Apple TV, the older Chromecast without a remote |
+
+Amazon has said its future Fire TV sticks will use Vega OS, so check before you buy. **To check a Fire TV:** **Settings → My Fire TV → About**: the software must say **Fire OS**. (Google has also announced extra checks for installing apps from outside the Play Store on Google-certified Android devices, starting outside the US in late 2026. Fire OS sticks aren't affected. If it ever reaches Google TV in the US, Google says there will still be a way to install.)
+
+**On Google TV**, steps a) and b) are a little different: turn on developer mode with **Settings → System → About → Android TV OS build → press OK 7 times**, install **Downloader** from the **Play Store**, then allow it under **Settings → Apps → Security & restrictions → Unknown sources → Downloader**. Steps c) to f) are the same.
 
 **a) Turn on developer options** (once per stick)
 1. **Settings → My Fire TV → About**.
@@ -132,17 +143,33 @@ Hold **OK** on the remote for 2 seconds to open the Lobby TV menu, and look at *
      (No computer? The free Android phone app **Remote ADB Shell** can run the same command over Wi-Fi.)
   3. Switch **ADB debugging** back **OFF**. Hold OK in Lobby TV again; it should now say **ON**.
 
-**f) Settings that keep the TV on all day**
-- **Power the stick from its own wall plug** (the adapter in the box), not from the TV's USB port. Then the stick stays on when the TV is off, and it's ready instantly.
-- **The TV's own power saving:** many TVs switch off after about 4 hours without a remote button press. In the TV's menu, turn off **Auto Power Off**, **Eco / Energy saving → Auto power off**, **Sleep timer** and **No-signal power off** (the names vary by brand).
-- On the Fire TV, **Settings → Display & Sounds → Screen Saver → Start Time → Never**. The app already keeps the screen awake; this is a backup.
-- Optional: **Settings → Display & Sounds → HDMI CEC Device Control → ON** lets the Fire TV turn the TV on when the stick starts.
+**f) The TV turns on and off by itself (TV power hours)**
+1. **On the TV, turn on HDMI-CEC.** It's in the TV's settings, under a brand name: Samsung *Anynet+*, LG *SimpLink*, Sony *BRAVIA Sync*, Vizio, TCL and Hisense *CEC*. This lets the stick switch the TV on and off through the HDMI cable.
+2. **On the Fire TV: Settings → Display & Sounds → HDMI CEC Device Control → ON.** (Google TV: **Settings → Display & Sound → HDMI-CEC**, or **Settings → Inputs → HDMI control**: turn on HDMI control, *Device auto power off* and *TV auto power on*.)
+3. **Power the stick from its own wall plug** (the adapter in the box), not from the TV's USB port. A stick powered by the TV loses power when the TV is off, and can't turn it back on.
+4. On the website: **TVs → Turn the TVs on and off** → switch on **Turn the TVs on and off by themselves**, and pick the times and days (for example 6:30 AM to 10:00 PM, Monday to Friday).
+5. Optional, to turn the TV off right at the off time: hold **OK** → **TV off right at the off time** → **Activate**. Without it, the screen goes black at the off time and the stick falls asleep by itself about 20 minutes later. The TV turns off with it either way.
+6. **Test it once:** on the website press **Turn all TVs off now**: the screen goes black, and the TV turns off within about 20 minutes (30 seconds with step 5). Then press **Turn all TVs on now**: the TV comes back on within about 5 minutes. If the TV stays off, check steps 1 and 2. Some TVs don't follow HDMI-CEC well; for those, use the TV's own **On Timer / Off Timer** (in its clock or time settings, with the On Timer set to the stick's HDMI input) at the same times.
+
+How it works: the times are kept on the TV itself, so it keeps to them **with no internet**. An **urgent alert** or a **live score** turns the TVs on. A TV asleep for the night isn't reported as offline in phone notifications.
+
+**Settings that keep the TV on during the day**
+- **The TV's own power saving:** many TVs switch off after about 4 hours without a remote button press. In the TV's menu, turn off **Auto Power Off**, **Eco / Energy saving → Auto power off**, **Sleep timer** and **No-signal power off** (the names vary by brand). Lobby TV turns the TV off at night instead.
+- Leave the stick's own screen saver and sleep settings as they are. The app keeps the screen awake while the TVs are on, and the stick needs its sleep setting to fall asleep at night. (On Google TV, check **Settings → System → Power & energy**: the sleep time must not be *Never*, or use step 5.)
 - Optional: **Settings → Preferences → Featured Content →** turn off video and audio autoplay, so the home screen is silent if it ever shows.
+
+**g) No stick yet? A laptop works in the meantime**
+Plug the laptop into the TV with an HDMI cable and follow the website's **TVs → Put it on a screen → Computer** steps. Then stop it from sleeping, or the TV goes dark:
+- **Windows:** **Settings → System → Power → Screen and sleep**: set the *plugged in* times to **Never**. If the lid is closed: **Control Panel → Power Options → Choose what closing the lid does → When I close the lid: Do nothing** (plugged in).
+- **Mac:** **System Settings → Lock Screen**: *Turn display off on power adapter when inactive*: **Never**. **Battery → Options** (or **Displays → Advanced** on a desktop Mac): **Prevent automatic sleeping on power adapter when the display is off: ON**.
+- Put the Lobby TV shortcut in the Startup folder (the website shows how) so it opens by itself after a restart or a Windows update.
+With TV power hours on, a laptop shows a black screen at night instead of turning the TV off.
 
 **How the app behaves**
 - Once step 6e shows **ON**, it **opens by itself** when the stick turns on. If someone closes it, it **comes back within 5 minutes**. If it crashes, it restarts in seconds.
 - **Back** doesn't leave the slideshow; it shows a hint instead.
-- **Hold OK for 2 seconds** (or press the ☰ menu button) for the Lobby TV menu: *Reload the screen, Change TV code, Change website, Starts by itself after a power cut, Exit Lobby TV for 30 minutes.*
+- **Hold OK for 2 seconds** (or press the ☰ menu button) for the Lobby TV menu: *Reload the screen, Change TV code, Change website, Starts by itself after a power cut, TV off right at the off time, Exit Lobby TV for 30 minutes.*
+- With **TV power hours** on, it goes black at the off time and lets the stick (and the TV) sleep, then wakes both at the on time, even with no internet. **Turn all TVs on now** on the website wakes a sleeping stick within about 5 minutes.
 - If the Wi-Fi drops, the TV **keeps playing what it already has** and catches up when the internet returns. It never goes blank.
 - It refreshes itself **every night at about 3 AM**, and right away when a new version of the website is published.
 - From the website (**TVs** page) you can see if each TV is online, when it last checked in, and **restart** it remotely.
@@ -162,6 +189,7 @@ Hold **OK** on the remote for 2 seconds to open the Lobby TV menu, and look at *
 - On each TV, hold OK → **Change website** and type the new address.
 
 **Updating the Fire TV app:** this is rarely needed, since almost everything lives in the website. If a new `lobbytv.apk` is published, open Downloader on each stick and install it the same way, over the old one. The TV keeps its code.
+- **Version 1.1 (December 2026)** adds TV power hours (the TV turns on and off by itself). Sticks that still run 1.0 just show a black screen at night. The **TVs** page says when a stick needs this update.
 
 **Keep the app's signing key safe.** The release key (`lobbytv-release.keystore` and `keystore.properties`) was handed over separately and is **not** in GitHub. Updates to the app must be signed with the same key. If the key is lost, each stick needs Lobby TV uninstalled and the new version installed fresh. That works, but it's a few extra minutes per TV.
 
@@ -177,6 +205,9 @@ Hold **OK** on the remote for 2 seconds to open the Lobby TV menu, and look at *
 | TV says **"Waiting for the internet"** | The stick is offline. Check the Wi-Fi under **Settings → Network**. The TV starts by itself when it reconnects. |
 | TV shows the Fire TV home screen after a power cut | Do step 6e ("Starts by itself"). |
 | TV turns itself off after a few hours | Turn off the TV's own auto power off (step 6f). |
+| Screen is black during the day | Look at **TVs → Turn the TVs on and off**. If it says *Turned off*, press **Turn all TVs on now** or **Back to the usual times**. Check the times and days. |
+| TV doesn't turn off at night, or on in the morning | Turn on HDMI-CEC on the TV **and** on the stick (step 6f), power the stick from its own wall plug, and update the app to 1.1. Some TVs ignore HDMI-CEC: use the TV's own On Timer / Off Timer instead. |
+| The laptop's TV goes dark | The laptop went to sleep. Step 6g. |
 | A video won't upload or is "too big" | Keep clips under 50 MB, about 1 minute of 1080p. The upload screen explains how to shrink one (Canva → MP4 1080p, or the free HandBrake app → "Fast 1080p30"). |
 | An iPhone photo (HEIC) won't upload from a computer | Upload it from the iPhone itself (it converts automatically), or on the iPhone set **Settings → Camera → Formats → Most Compatible**. |
 | Supabase emailed that the project is **paused** | Open the project in Supabase and click **Restore project**. The TVs keep showing their saved content while it is paused. |
@@ -195,9 +226,11 @@ Hold **OK** on the remote for 2 seconds to open the Lobby TV menu, and look at *
 
 **Security model.**
 - **Admins:** read and write everything. Row-level security checks `public.is_admin()`, which looks up the signed-in email in `admin_emails`.
-- **TVs:** never sign in and can't read any table. They call two `security definer` functions with their code:
+- **TVs:** never sign in and can't read any table. They call `security definer` functions with their code:
   - `display_payload(code)` returns everything that screen needs.
   - `display_ping(code, info)` is a heartbeat that returns the content version.
+  - `display_power(code)` says whether the TVs are on (TV power hours). The app asks it through `api/power.ts` while the stick sleeps.
+- **TV power hours:** the rules live in `lobby_private.tv_power(at)` and, the same, in `src/shared/power.ts` (the TV page works them out itself, so they hold offline). Admins call `tv_power_now('on' | 'off' | 'auto')`. `lobby_screen_check()` doesn't report a TV as offline while it is off, or for 15 minutes after it turns on.
 - **Media:** in a public bucket, but only admins can upload or delete.
 - **People:** admins call `create_invite(email)`, `admin_people()` and `remove_person(email)`. Invite codes are stored only as a SHA-256 hash in `lobby_private.invites` (not reachable through the API), work once and expire after 7 days. The join page reads `invite_info(code)`; the password is set by the Vercel Function `api/join.ts`, which alone can call `invite_for_join` / `invite_used` (granted to `service_role`) and uses the Auth admin API with `SUPABASE_SECRET_KEY` (or `SUPABASE_SERVICE_ROLE_KEY`).
 - **Tests:** `tests/rls.test.mjs` checks all of this.

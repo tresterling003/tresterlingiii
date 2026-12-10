@@ -3,6 +3,7 @@ package com.lobbytv.display
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.admin.DevicePolicyManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Bitmap
@@ -27,6 +28,7 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.webkit.ConsoleMessage
+import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
@@ -62,6 +64,7 @@ class MainActivity : Activity() {
         private const val RED = 0xFFFF8A80.toInt()
         private const val LONG_PRESS_MS = 700L
         private const val RECREATE_AFTER_MS = 20 * 3_600_000L
+        private const val SLEEP_AFTER_MS = 30_000L
 
         /** True while the app is on screen (read by the watchdog). */
         @Volatile
@@ -103,6 +106,7 @@ class MainActivity : Activity() {
         if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true)
         route()
         handler.postDelayed(dailyCheck, 30 * 60_000L)
+        handleWake(intent)
     }
 
     override fun onStart() {
@@ -123,7 +127,7 @@ class MainActivity : Activity() {
         super.onStop()
         isVisible = false
         webView?.onPause()
-        if (!isChangingConfigurations && prefs.isSetUp) {
+        if (!isChangingConfigurations && prefs.isSetUp && !Power.isOff(this)) {
             val paused = prefs.pausedUntil - System.currentTimeMillis()
             Watchdog.scheduleRelaunch(this, if (paused > 0) paused else Watchdog.RELAUNCH_AFTER_CLOSE_MS)
         }
@@ -139,6 +143,68 @@ class MainActivity : Activity() {
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         if (mode == Mode.DISPLAY && mainFrameFailed) load()
+        handleWake(intent)
+    }
+
+    /* ------------------------------------------------------- TV power hours */
+
+    /** The web page tells the app when the TVs are on or off (see Power). */
+    private inner class Bridge {
+        @JavascriptInterface
+        fun power(on: Boolean, wakeAtMs: String?) {
+            val wakeAt = wakeAtMs?.toLongOrNull() ?: 0L
+            handler.post { if (mode == Mode.DISPLAY && !isFinishing) applyPower(on, wakeAt) }
+        }
+    }
+
+    private fun applyPower(on: Boolean, wakeAt: Long) {
+        handler.removeCallbacks(sleepSoon)
+        sleepPending = false
+        if (on) {
+            Power.markOn(this)
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            Log.i(TAG, "TV power hours: off until ${if (wakeAt > 0) java.util.Date(wakeAt) else "turned on"}")
+            Power.markOff(this, wakeAt)
+            // The page is black now. Let the device sleep: right away with the permission
+            // from the menu, otherwise after its own sleep time. HDMI-CEC turns the TV off with it.
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            if (Power.canSleepNow(this)) scheduleSleep()
+        }
+    }
+
+    private var sleepPending = false
+
+    private fun scheduleSleep() {
+        handler.removeCallbacks(sleepSoon)
+        handler.postDelayed(sleepSoon, SLEEP_AFTER_MS)
+        sleepPending = true
+    }
+
+    private val sleepSoon = Runnable {
+        sleepPending = false
+        if (isVisible && menu?.isShowing != true && Power.isOff(this)) Power.sleepNow(this)
+    }
+
+    /** Woken up by the power alarm: turn the screen on (and with it the TV, over HDMI-CEC). */
+    private fun handleWake(intent: Intent?) {
+        if (intent?.getBooleanExtra(Power.EXTRA_WAKE, false) != true) return
+        intent.removeExtra(Power.EXTRA_WAKE)
+        turnScreenOn(true)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        handler.postDelayed({ turnScreenOn(false) }, 15_000L)
+        if (mode == Mode.DISPLAY && (webView == null || mainFrameFailed)) load()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun turnScreenOn(on: Boolean) {
+        if (Build.VERSION.SDK_INT >= 27) {
+            setTurnScreenOn(on)
+            setShowWhenLocked(on)
+        } else {
+            val flags = WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+            if (on) window.addFlags(flags) else window.clearFlags(flags)
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -199,6 +265,8 @@ class MainActivity : Activity() {
         }
         wv.webViewClient = Client()
         wv.webChromeClient = Chrome()
+        // Only this website's pages load here (see shouldOverrideUrlLoading).
+        wv.addJavascriptInterface(Bridge(), "LobbyTVApp")
         root.addView(wv, 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         webView = wv
         webCreatedAt = SystemClock.elapsedRealtime()
@@ -333,6 +401,8 @@ class MainActivity : Activity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (mode != Mode.DISPLAY) return setupKey(event) || super.dispatchKeyEvent(event)
+        // Someone is using the remote while the TVs are off: wait a little longer before sleeping.
+        if (sleepPending) scheduleSleep()
         val code = event.keyCode
         val down = event.action == KeyEvent.ACTION_DOWN
         when {
@@ -383,6 +453,7 @@ class MainActivity : Activity() {
         entries += "Change TV code (now ${Setup.prettyCode(prefs.code)})" to { showCodeSetup(cancelable = true) }
         entries += "Change website (now ${Setup.prettyServer(prefs.server)})" to { showServerSetup(cancelable = true) }
         entries += autostartLabel() to { fixAutostart() }
+        entries += sleepLabel() to { fixSleep() }
         entries += "Exit Lobby TV for 30 minutes" to { exitForAWhile() }
         entries += "Close this menu" to {}
         menu = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
@@ -415,6 +486,39 @@ class MainActivity : Activity() {
             )
         } catch (e: SecurityException) {
             info("Not available", "This Fire TV doesn't allow changing that setting here. See SETUP.md (“Start by itself”).")
+        }
+    }
+
+    private fun sleepLabel() =
+        if (Power.canSleepNow(this)) "TV off right at the off time: ON" else "TV off right at the off time: OFF (turn on)"
+
+    /** Optional: lets the app put the device to sleep at the off time, instead of after its own sleep time. */
+    private fun fixSleep() {
+        if (Power.canSleepNow(this)) {
+            info(
+                "All set",
+                "At the off time (TVs page → “Turn the TVs on and off”) Lobby TV puts this device to sleep, " +
+                    "and the TV turns off with it if the TV's HDMI-CEC setting is on. It wakes both up at the on time.",
+            )
+            return
+        }
+        try {
+            startActivity(
+                Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
+                    .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, Power.admin(this))
+                    .putExtra(
+                        DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                        "Lets Lobby TV turn the screen off at the off time you set. It can't do anything else.",
+                    ),
+            )
+        } catch (e: ActivityNotFoundException) {
+            info(
+                "Not available on this device",
+                "No problem: at the off time the screen goes black, and this device goes to sleep by itself " +
+                    "after its own sleep time. It still wakes up at the on time.",
+            )
+        } catch (e: SecurityException) {
+            info("Not available on this device", "At the off time the screen goes black, and the device sleeps after its own sleep time.")
         }
     }
 

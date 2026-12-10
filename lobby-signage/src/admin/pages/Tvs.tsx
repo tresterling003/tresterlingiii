@@ -1,10 +1,12 @@
-import { ExternalLink, MonitorPlay, Plus, RotateCw, Trash2, Tv, WifiOff } from 'lucide-react';
+import { ExternalLink, MonitorPlay, Moon, Plus, RotateCw, Trash2, Tv, WifiOff } from 'lucide-react';
 import { useState } from 'react';
+import { whenText, type PowerState } from '../../shared/power';
 import { timeAgo } from '../../shared/time';
 import type { Layout, Screen, ScreenStatus } from '../../shared/types';
 import { createScreen, deleteScreen, restartScreen, updateScreen } from '../api';
 import { useApp } from '../App';
 import { ScreenGuide } from '../components/ScreenGuide';
+import { TvPowerCard, usePower } from '../components/TvPower';
 import { isOnline, useScreenStatus } from '../components/useScreenStatus';
 import { Button, Card, Empty, Field, Modal, Toggle, useFeedback } from '../ui';
 import { designSize, sizeText } from '../sizes';
@@ -12,6 +14,7 @@ import { designSize, sizeText } from '../sizes';
 export function TvsPage() {
   const { screens, playlists, reloadScreens } = useApp();
   const { statuses, now, reload } = useScreenStatus(15_000);
+  const { state: power } = usePower();
   const [adding, setAdding] = useState(false);
   const [created, setCreated] = useState<Screen | null>(null);
 
@@ -21,8 +24,8 @@ export function TvsPage() {
         <div>
           <h1>TVs</h1>
           <p className="intro">
-            Each TV has its own 6-digit code. Press <strong>Put it on a screen</strong> for step-by-step help with a Fire TV stick, a
-            computer or a smart TV. To hear about it when a TV goes offline, turn on{' '}
+            Each TV has its own 6-digit code. Press <strong>Put it on a screen</strong> for step-by-step help with a Fire TV or Google TV
+            stick (best: no computer needed), a computer or a smart TV. To hear about it when a TV goes offline, turn on{' '}
             <a href="#/account">phone notifications</a>.
           </p>
         </div>
@@ -40,10 +43,19 @@ export function TvsPage() {
       ) : (
         <div className="tv-grid">
           {screens.map((s) => (
-            <TvCard key={s.id} screen={s} status={statuses[s.id]} now={now} onChanged={() => void Promise.all([reloadScreens(), reload()])} />
+            <TvCard
+              key={s.id}
+              screen={s}
+              status={statuses[s.id]}
+              now={now}
+              power={power}
+              onChanged={() => void Promise.all([reloadScreens(), reload()])}
+            />
           ))}
         </div>
       )}
+
+      {screens.length > 0 && <TvPowerCard />}
 
       {adding && (
         <AddTv
@@ -61,12 +73,25 @@ export function TvsPage() {
   );
 }
 
-function TvCard({ screen, status, now, onChanged }: { screen: Screen; status: ScreenStatus | undefined; now: number; onChanged: () => void }) {
+function TvCard({
+  screen,
+  status,
+  now,
+  power,
+  onChanged,
+}: {
+  screen: Screen;
+  status: ScreenStatus | undefined;
+  now: number;
+  power: PowerState;
+  onChanged: () => void;
+}) {
   const { playlists, settings } = useApp();
   const { toast, fail, confirm } = useFeedback();
   const [name, setName] = useState(screen.name);
   const [steps, setSteps] = useState(false);
   const online = isOnline(status, now);
+  const asleep = !power.on;
   const info = (status?.info ?? {}) as Record<string, unknown>;
   const pendingRestart =
     screen.reload_requested_at && (!status || new Date(status.last_seen_at) < new Date(screen.reload_requested_at)) && online;
@@ -98,9 +123,13 @@ function TvCard({ screen, status, now, onChanged }: { screen: Screen; status: Sc
             else setName(screen.name);
           }}
         />
-        <span className={`status-pill ${online ? 'on' : 'off'}`}>
-          {online ? 'On' : <><WifiOff size={14} /> Off</>}
-        </span>
+        {asleep ? (
+          <span className="status-pill sleep">
+            <Moon size={14} /> Asleep
+          </span>
+        ) : (
+          <span className={`status-pill ${online ? 'on' : 'off'}`}>{online ? 'On' : <><WifiOff size={14} /> Off</>}</span>
+        )}
       </div>
 
       <div className="tv-code">
@@ -109,7 +138,11 @@ function TvCard({ screen, status, now, onChanged }: { screen: Screen; status: Sc
       </div>
 
       <p className="muted small tv-seen">
-        {status
+        {asleep
+          ? `${power.reason === 'override' ? 'Turned off' : 'Asleep (TV power hours)'}${
+              power.until !== null ? ` until ${whenText(power.until, settings.timezone, now)}` : ''
+            }. See “Turn the TVs on and off” below.`
+          : status
           ? online
             ? `Checked in ${timeAgo(status.last_seen_at, now)}${info.showing ? ` · showing ${String(info.showing)}` : ''}`
             : `Last seen ${timeAgo(status.last_seen_at, now)}. Check that the TV is on and connected to Wi-Fi.`
@@ -117,6 +150,12 @@ function TvCard({ screen, status, now, onChanged }: { screen: Screen; status: Sc
         {status && info.shell ? ` · ${String(info.shell)}` : ''}
         {online && typeof info.files === 'string' && /^\d+\/[1-9]/.test(info.files) ? ` · files ready ${info.files}` : ''}
       </p>
+      {online && info.shell === 'Fire TV app 1.0' && (
+        <p className="note">
+          Update the Lobby TV app on this TV so it can turn the TV on and off by itself: open Downloader on it and the same link again
+          ({window.location.host}/lobbytv.apk). It keeps the code.
+        </p>
+      )}
 
       <Field label="Slideshow">
         <select value={screen.playlist_id ?? ''} onChange={(e) => void save({ playlist_id: e.target.value || null })}>

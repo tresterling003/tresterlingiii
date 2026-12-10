@@ -8,11 +8,15 @@ import { Button, Modal, useFeedback } from '../ui';
 type Device = 'firetv' | 'computer' | 'smarttv' | 'other';
 
 const DEVICES: { id: Device; label: string; icon: ReactNode }[] = [
-  { id: 'firetv', label: 'Fire TV stick', icon: <Usb size={20} /> },
+  { id: 'firetv', label: 'Fire TV / Google TV', icon: <Usb size={20} /> },
   { id: 'computer', label: 'Computer', icon: <Laptop size={20} /> },
   { id: 'smarttv', label: 'Smart TV browser', icon: <Tv size={20} /> },
   { id: 'other', label: 'Roku, Apple TV…', icon: <MonitorSmartphone size={20} /> },
 ];
+
+/** Streaming sticks that can install the Lobby TV app (newer Amazon sticks with Vega OS can't). */
+export const GOOD_DEVICES = 'Fire TV Stick 4K Max, Fire TV Stick 4K Plus, Fire TV Cube, or a Google TV device (onn 4K, Google TV Streamer)';
+export const BAD_DEVICES = 'Fire TV Stick 4K Select and the 2026 Fire TV Stick HD run Vega OS and cannot install the app';
 
 export function kioskCommand(url: string): string {
   return `"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe" --kiosk --noerrdialogs ${url}`;
@@ -28,10 +32,16 @@ export function guideText(device: Device, screen: Screen, host: string): string 
       return [
         head,
         '',
-        '1. Open the Lobby TV app on the Fire TV stick.',
+        '1. Open the Lobby TV app on the Fire TV or Google TV device.',
         `2. Type the code ${code} with the remote and press OK. It remembers it, and starts by itself after a power cut.`,
         '',
-        `App not on the stick yet? Install "Downloader" from the Fire TV app store, open it, type ${host}/lobbytv.apk and install.`,
+        `App not on it yet? Install "Downloader" from the app store, open it, type ${host}/lobbytv.apk and install.`,
+        `(The same link updates the app later; it keeps the code.)`,
+        '',
+        'TV turns on and off by itself: turn on HDMI-CEC in the TV\'s settings (Samsung: Anynet+, LG: SimpLink,',
+        'Sony: BRAVIA Sync, Vizio/TCL/Hisense: CEC). On a Fire TV: Settings > Display & Sounds > HDMI CEC Device Control: On.',
+        '',
+        `Buying one? ${GOOD_DEVICES}. Not these: ${BAD_DEVICES}.`,
       ].join('\n');
     case 'computer':
       return [
@@ -51,7 +61,13 @@ export function guideText(device: Device, screen: Screen, host: string): string 
         'Startup folder (Windows key + R, type shell:startup, press Enter). It then opens full screen by itself:',
         kioskCommand(url),
         '',
-        'Also set the computer to never sleep or turn off the screen.',
+        'Keep the computer awake:',
+        '- Windows: Settings > System > Power > Screen and sleep: "Never" when plugged in.',
+        '  Laptop lid closed: Control Panel > Power Options > Choose what closing the lid does > Do nothing (plugged in).',
+        '- Mac: System Settings > Lock Screen: turn display off "Never" on power adapter, and',
+        '  Battery (or Displays > Advanced) > Prevent automatic sleeping when the display is off: On.',
+        '',
+        'Simplest of all: a streaming stick on each TV instead of a computer (see "Fire TV / Google TV").',
       ].join('\n');
     case 'smarttv':
       return [
@@ -61,14 +77,14 @@ export function guideText(device: Device, screen: Screen, host: string): string 
         `2. Go to ${url}`,
         "3. Choose full screen in the browser's menu (or press OK on the remote and pick full screen).",
         '',
-        'Some TV browsers stop after a while or show a screensaver. A Fire TV stick is the most reliable.',
+        'Some TV browsers stop after a while or show a screensaver. A Fire TV or Google TV stick is the most reliable.',
       ].join('\n');
     default:
       return [
         head,
         '',
         'Roku, Apple TV and Chromecast have no proper web browser, so they cannot show Lobby TV by themselves.',
-        '- Easiest: plug in an Amazon Fire TV stick (about $25) and install the Lobby TV app.',
+        `- Easiest: plug in a streaming stick that can install the Lobby TV app: ${GOOD_DEVICES}.`,
         `- Or connect a computer or laptop with an HDMI cable and open ${url}`,
       ].join('\n');
   }
@@ -134,10 +150,13 @@ export function ScreenGuide({ screen, onClose, intro }: { screen: Screen; onClos
       <div className="guide-body" role="tabpanel">
         {device === 'firetv' && (
           <>
-            <p className="guide-best">Best choice: always full screen, starts by itself after a power cut.</p>
+            <p className="guide-best">
+              Best choice: no computer needed. Always full screen, works on Wi-Fi, keeps showing with no internet, starts by itself after a
+              power cut, and can turn the TV on and off by itself.
+            </p>
             <ol className="steps">
               <li>
-                Turn on the TV and open the <strong>Lobby TV</strong> app on the Fire TV stick.
+                Turn on the TV and open the <strong>Lobby TV</strong> app on the Fire TV or Google TV device.
               </li>
               <li>
                 Type the code <strong>{screen.code}</strong> with the remote, then press <strong>OK</strong>.
@@ -145,8 +164,25 @@ export function ScreenGuide({ screen, onClose, intro }: { screen: Screen; onClos
               <li>That's it. The TV remembers the code.</li>
             </ol>
             <p className="muted small">
-              App not on the stick yet? Install the free <strong>Downloader</strong> app from the Fire TV app store, open it and type{' '}
-              <strong>{host}/lobbytv.apk</strong>, then install.
+              App not on it yet? Install the free <strong>Downloader</strong> app from the app store, open it and type{' '}
+              <strong>{host}/lobbytv.apk</strong>, then install. The same link updates the app later (it keeps the code).
+            </p>
+            <h3 className="guide-h">Turn the TV on and off by itself</h3>
+            <ul className="steps">
+              <li>
+                On the TV, turn on <strong>HDMI-CEC</strong> (Samsung: <em>Anynet+</em>, LG: <em>SimpLink</em>, Sony: <em>BRAVIA Sync</em>,
+                Vizio, TCL, Hisense: <em>CEC</em>).
+              </li>
+              <li>
+                On a Fire TV: <em>Settings → Display &amp; Sounds → HDMI CEC Device Control</em> → On.
+              </li>
+              <li>
+                Then set the times on the <strong>TVs</strong> page, under <em>Turn the TVs on and off</em>.
+              </li>
+            </ul>
+            <p className="muted small">
+              Buying one? Get a {GOOD_DEVICES}. Not the {BAD_DEVICES.replace(' run', ': they run')}. To check a Fire TV:{' '}
+              <em>Settings → My Fire TV → About</em> should say Fire OS.
             </p>
           </>
         )}
@@ -213,7 +249,21 @@ export function ScreenGuide({ screen, onClose, intro }: { screen: Screen; onClos
                 </ul>
               </div>
             </div>
-            <p className="muted small">Also set the computer to never sleep or turn off its screen.</p>
+            <h3 className="guide-h">Keep the computer awake</h3>
+            <ul className="steps">
+              <li>
+                <strong>Windows:</strong> <em>Settings → System → Power → Screen and sleep</em>: <em>Never</em> when plugged in. Laptop with
+                the lid closed: <em>Control Panel → Power Options → Choose what closing the lid does</em> → <em>Do nothing</em> (plugged in).
+              </li>
+              <li>
+                <strong>Mac:</strong> <em>System Settings → Lock Screen</em>: turn display off <em>Never</em> on power adapter, and{' '}
+                <em>Battery</em> (or <em>Displays → Advanced</em>) → <em>Prevent automatic sleeping when the display is off</em>.
+              </li>
+            </ul>
+            <p className="muted small">
+              Simplest of all: a streaming stick on each TV instead of a computer (see <strong>Fire TV / Google TV</strong>). No laptop to
+              keep awake.
+            </p>
           </>
         )}
 
@@ -228,7 +278,7 @@ export function ScreenGuide({ screen, onClose, intro }: { screen: Screen; onClos
               </li>
               <li>Choose full screen in the browser's menu, or press OK on the remote and pick full screen.</li>
             </ol>
-            <p className="muted small">Some TV browsers stop after a while or show a screensaver. A Fire TV stick is the most reliable.</p>
+            <p className="muted small">Some TV browsers stop after a while or show a screensaver. A Fire TV or Google TV stick is the most reliable.</p>
           </>
         )}
 
@@ -237,7 +287,7 @@ export function ScreenGuide({ screen, onClose, intro }: { screen: Screen; onClos
             <p>Roku, Apple TV and Chromecast have no proper web browser, so they can't show Lobby TV by themselves.</p>
             <ul className="steps">
               <li>
-                <strong>Easiest:</strong> plug in an Amazon <strong>Fire TV stick</strong> (about $25) and install the Lobby TV app.
+                <strong>Easiest:</strong> plug in a streaming stick that can install the Lobby TV app: {GOOD_DEVICES}.
               </li>
               <li>
                 Or connect a computer or laptop with an HDMI cable and follow the <strong>Computer</strong> steps.
