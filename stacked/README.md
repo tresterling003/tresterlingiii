@@ -2,6 +2,8 @@
 
 Stacked tells you **what to do with every paycheck, when to do it, and how much you can spend today**. It **cuts you off** when your fun money runs out and makes you **pay real-money penalties** when you break your own rules. The **Invest** side shows realistic, boring ways to build passive income.
 
+**Live:** https://stacked-sigma.vercel.app
+
 Built from the brief in [`PROMPT.md`](PROMPT.md).
 
 - **No bank connection, no account, no server.** Everything is saved on your phone (browser storage). Back it up from *Profile → Backup*.
