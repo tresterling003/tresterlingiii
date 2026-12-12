@@ -69,105 +69,105 @@ body.display.nocursor,body.display.nocursor *{cursor:none}
   padding:1.6vh 3vh;border-radius:99px;border:1px solid rgba(255,255,255,.35);z-index:9;pointer-events:none;white-space:nowrap}
 
 /* ================= CONTROL PANEL ================= */
-kbd{font:600 11px/1 var(--ui);padding:3px 5px;border-radius:4px;background:rgba(0,0,0,.07);border:1px solid rgba(0,0,0,.15);margin-left:6px;vertical-align:1px;white-space:nowrap}
-.top{position:sticky;top:0;z-index:10;display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:10px 16px;background:#111827;color:#fff}
-.brand{font-weight:800;font-size:18px;margin-right:auto;display:flex;align-items:center;gap:10px}
-.brand svg{width:26px;height:26px}
-.pills{display:flex;flex-wrap:wrap;gap:6px}
-.pill{font-size:13px;font-weight:600;padding:5px 10px;border-radius:99px;background:#374151;color:#e5e7eb}
+kbd{font:600 12px/1 var(--ui);padding:3px 6px;border-radius:4px;background:#eef0f3;border:1px solid #cfd4db;white-space:nowrap}
+.top{position:sticky;top:0;z-index:10;display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;padding:10px 16px;background:#111827;color:#fff}
+.brand{font-weight:800;font-size:19px;margin-right:auto;display:flex;align-items:center;gap:10px}
+.brand svg{width:28px;height:28px}
+.pill{font-size:14px;font-weight:700;padding:7px 12px;border-radius:99px;background:#374151;color:#e5e7eb}
 .pill.ok{background:#14532d;color:#dcfce7}
-.pill.bad{background:#7f1d1d;color:#fee2e2}
-.top .btn kbd{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.25)}
-.btn{min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:#fff;font-weight:650;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:4px;line-height:1.15}
+.btn{min-height:44px;padding:8px 16px;border-radius:12px;border:1px solid var(--line);background:#fff;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;line-height:1.15;text-align:center}
 .btn:hover{filter:brightness(.96)}
 .btn:active{transform:translateY(1px)}
-.btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
-.btn:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #2563eb;outline-offset:2px}
+.btn:disabled{opacity:.4;cursor:not-allowed;transform:none}
+.btn:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #2563eb;outline-offset:2px}
 .btn.primary{background:#2563eb;border-color:#2563eb;color:#fff}
 .btn.dark{background:#111827;border-color:#111827;color:#fff}
-.btn.ghost{background:transparent;border-color:rgba(255,255,255,.35);color:#fff}
+.btn.go{background:var(--go);border-color:var(--go);color:#fff}
+.btn.stop{background:var(--stop);border-color:var(--stop);color:#fff}
+.btn.ghost{background:transparent;border-color:rgba(255,255,255,.4);color:#fff}
+.btn.ghost.hot{background:#2563eb;border-color:#2563eb}
 .btn.danger{color:var(--stop);border-color:#f0b4b4}
 .btn.danger.armed{background:var(--stop);color:#fff;border-color:var(--stop)}
-.warn{margin:12px 16px 0;padding:12px 14px;border-radius:10px;background:#fef2f2;border:1px solid #fca5a5;color:#7f1d1d;font-weight:600}
-.wrap{max-width:1440px;margin:0 auto;padding:14px 16px 40px;display:grid;gap:14px}
-.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px}
-.card h2{margin:0 0 10px;font-size:15px;font-weight:750}
-.row1{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,1fr);gap:14px}
-.row2{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,1fr);gap:14px}
-.row3{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:14px}
-@media (max-width:1000px){.row1,.row2,.row3{grid-template-columns:minmax(0,1fr)}}
+.big{min-height:64px;font-size:21px;font-weight:800;padding:10px 24px;border-radius:14px}
+.huge{min-height:84px;width:100%;font-size:28px;font-weight:800;border-radius:16px}
+.warn{margin:12px 16px 0;padding:12px 14px;border-radius:12px;background:#fef2f2;border:1px solid #fca5a5;color:#7f1d1d;font-weight:650}
+.wrap{max-width:1200px;margin:0 auto;padding:16px;display:grid;gap:14px}
+.card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px}
+.center{text-align:center}
+.small{font-size:14px;color:var(--mut)}
 
-.team{border-top:10px solid var(--tc,#888);display:flex;flex-direction:column;gap:10px}
-.t-side{font-size:12px;font-weight:700;color:var(--mut)}
-.t-name{width:100%;font-size:22px;font-weight:800;padding:8px 10px;border:1px solid var(--line);border-radius:10px;text-transform:uppercase}
-.t-scorebox{display:grid;grid-template-columns:64px minmax(0,1fr);gap:8px;align-items:stretch}
-.t-score{grid-column:1/-1;width:100%;text-align:center;font:800 76px/1 var(--num);font-variant-numeric:tabular-nums;border:1px solid var(--line);border-radius:12px;padding:6px 0;-moz-appearance:textfield;appearance:textfield}
-.t-score::-webkit-inner-spin-button,.t-score::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
-.t-minus{font-size:20px}
-.t-plus{min-height:60px;font-size:20px;font-weight:800;background:var(--tc);color:var(--tt);border-color:var(--tc)}
-.t-plus kbd{background:rgba(127,127,127,.25);border-color:rgba(127,127,127,.4);color:inherit}
-.t-colors{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-.t-colors>span{font-size:13px;font-weight:650;color:var(--mut);margin-right:2px}
-.swatch{width:28px;height:28px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #9aa1ab;background:var(--c);cursor:pointer;padding:0}
+/* setup */
+.setup-view{max-width:720px}
+.setup-view h1{margin:4px 0 0;font-size:30px;line-height:1.1}
+.step{display:grid;grid-template-columns:44px minmax(0,1fr);gap:14px;align-items:start}
+.num{width:44px;height:44px;border-radius:50%;background:#111827;color:#fff;display:grid;place-items:center;font-weight:800;font-size:21px}
+.step h2{margin:8px 0 12px;font-size:20px}
+.team-edit{display:grid;gap:8px}
+.team-edit + .team-edit{margin-top:16px}
+.t-name{width:100%;font-size:22px;font-weight:800;padding:10px 12px;border:2px solid var(--line);border-radius:12px;text-transform:uppercase;border-left:14px solid var(--tc,#888)}
+.sw-row{display:flex;flex-wrap:wrap;gap:8px}
+.swatch{width:34px;height:34px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px #9aa1ab;background:var(--c);cursor:pointer;padding:0}
 .swatch.on{box-shadow:0 0 0 3px var(--ink)}
-.t-color{width:40px;height:30px;padding:0 2px;border:1px solid var(--line);border-radius:8px;background:#fff;cursor:pointer}
-.t-keys{font-size:12px;color:var(--mut)}
+.stepper{display:flex;align-items:center;gap:10px}
+.stepper .btn{width:60px;height:60px;font-size:30px;padding:0}
+.stepper input{width:110px;height:60px;text-align:center;font:800 32px var(--num);border:2px solid var(--line);border-radius:12px;-moz-appearance:textfield;appearance:textfield}
+.stepper span{font-size:18px;font-weight:700;color:var(--mut)}
+input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.tip{margin:12px 0 0;font-size:16px;color:var(--mut)}
+.tip.ok{color:#14532d;font-weight:700}
+.tip.bad{color:#991b1b;font-weight:700}
 
-.clock{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
-.c-period{font-size:15px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;background:#eef1f5;padding:5px 14px;border-radius:99px}
-.c-time{font:800 84px/1 var(--num);font-variant-numeric:tabular-nums;letter-spacing:.01em}
-.c-time.run{color:var(--go)}
-.c-sub{font-size:14px;font-weight:650;color:var(--mut);min-height:20px}
-.c-sub b{color:var(--stop)}
-.c-start{width:100%;min-height:64px;font-size:22px;font-weight:800;border-radius:12px}
-.c-start.go{background:var(--go);border-color:var(--go);color:#fff}
-.c-start.stop{background:var(--stop);border-color:var(--stop);color:#fff}
-.c-start kbd{background:rgba(255,255,255,.2);border-color:rgba(255,255,255,.35)}
-.c-adj{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;width:100%}
-.c-adj .btn{padding:6px 4px;font-size:15px}
-.c-line{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;width:100%}
-.c-set input{width:96px;min-height:44px;text-align:center;font:700 18px var(--num);border:1px solid var(--line);border-radius:10px}
-.c-added{font-weight:650}
-.c-added .val{display:inline-block;min-width:76px;font:800 22px var(--num);padding:6px 10px;border-radius:8px;background:#dcfce7;color:#14532d}
-.c-added .val.zero{background:#eef1f5;color:var(--mut)}
+/* game */
+.game{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,1fr);gap:14px}
+.gt,.gm{background:#fff;border:1px solid var(--line);border-radius:18px;padding:16px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
+.gt{border-top:14px solid var(--tc)}
+.gt-name{width:100%;font-size:22px;font-weight:800;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gt-score{font:800 112px/1 var(--num);font-variant-numeric:tabular-nums}
+.gt-goal{width:100%;min-height:88px;font-size:30px;font-weight:900;background:var(--tc);color:var(--tt);border:2px solid rgba(0,0,0,.15);border-radius:16px}
+.gt-minus{min-height:40px;font-size:15px;font-weight:600;color:var(--mut);background:transparent;border-color:transparent;text-decoration:underline}
+.gt-pk{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%}
+.gt-pk .btn{min-height:72px;font-size:22px}
+.gt-pk .gt-minus{grid-column:1/-1}
+.gt-dots{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
+.gt-dots i{width:22px;height:22px;border-radius:50%;border:2px solid #c3c8cf}
+.gt-dots i.g{background:#16a34a;border-color:#16a34a}
+.gt-dots i.m{background:#dc2626;border-color:#dc2626}
+.gm{justify-content:center}
+.gm-period{font-size:16px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;background:#eef1f5;padding:6px 16px;border-radius:99px}
+.gm-clock{font:800 96px/1 var(--num);font-variant-numeric:tabular-nums}
+.gm-clock.run{color:var(--go)}
+.gm-sub{font-size:16px;font-weight:650;color:var(--mut);min-height:22px}
+.gm-sub b{color:var(--stop)}
+.nextrow{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+.nextrow .btn{flex:1 1 280px;max-width:560px}
+@media (max-width:820px){.game{grid-template-columns:minmax(0,1fr)}}
 
-.periods{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
-.p-group{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-.p-group>span{font-size:13px;font-weight:700;color:var(--mut);margin:0 2px 0 4px}
+/* more options */
+details.more>summary{cursor:pointer;font-weight:800;font-size:18px;min-height:44px;display:flex;align-items:center;gap:10px;list-style:none}
+details.more>summary::-webkit-details-marker{display:none}
+details.more>summary::before{content:"+";display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#eef1f5;font-size:22px}
+details.more[open]>summary::before{content:"−"}
+details.more>summary span{font-weight:500;font-size:15px;color:var(--mut)}
+.more-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px;margin-top:14px}
+.box{border:1px solid var(--line);border-radius:14px;padding:14px;display:grid;gap:10px;align-content:start}
+.box h3{margin:0;font-size:16px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.adj{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.box input[type=text],.box input[type=number],.box select{min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:#fff;font-size:16px}
+#in-set{width:110px;text-align:center;font:700 20px var(--num)}
+.val{display:inline-block;min-width:90px;text-align:center;font:800 22px var(--num);padding:8px 10px;border-radius:10px;background:#dcfce7;color:#14532d}
+.val.zero{background:#eef1f5;color:var(--mut)}
+#m-text{width:100%}
+#m-toggle.on{background:var(--acc);border-color:#e0b400;color:#111}
+.chips .btn{min-height:38px;padding:5px 12px;font-size:14px;font-weight:600}
 .p-btn.on{background:#111827;border-color:#111827;color:#fff}
-.periods .grow{flex:1}
-#b-next{min-width:200px}
-
+.set label{display:grid;gap:4px;font-size:14px;font-weight:650;color:#374151}
+.set label.chk{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--ink);min-height:40px}
+.set label.chk input{width:22px;height:22px;flex:none}
 .pv-box{aspect-ratio:16/9;width:100%;border-radius:10px;overflow:hidden;background:#000}
 .pv-box .board{width:100%;height:100%}
-.pv-note{font-size:13px;color:var(--mut);margin:8px 0 0}
-
-#m-text,.setup input[type=text],.setup input[type=number],.setup select{width:100%;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:#fff;font-size:16px}
-.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
-.chips .btn{min-height:36px;padding:5px 10px;font-size:14px;font-weight:600}
-#m-toggle.on{background:var(--acc);border-color:#e0b400;color:#111}
-
-.pk-row{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding:10px 0;border-bottom:1px solid #eef0f3}
-.pk-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:800;text-transform:uppercase}
-.pk-head .n{font:800 24px var(--num)}
-.pk-dots{display:flex;flex-wrap:wrap;gap:5px;min-height:22px}
-.pk-dots i{width:20px;height:20px;border-radius:50%;border:2px solid #c3c8cf}
-.pk-dots i.g{background:#16a34a;border-color:#16a34a}
-.pk-dots i.m{background:#dc2626;border-color:#dc2626}
-.pk-btns{display:grid;grid-template-columns:1fr 1fr auto;gap:6px}
-.pk-btns .btn{min-height:40px;font-size:14px}
-.pk-note{font-size:13px;color:var(--mut);margin:8px 0 0}
-
-.setup .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px 14px}
-.setup label{display:grid;gap:4px;font-size:13px;font-weight:650;color:#374151}
-.setup label.chk{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--ink);min-height:44px}
-.setup label.chk input{width:22px;height:22px;flex:none}
-.set-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
-.help ol{margin:0 0 12px;padding-left:20px}
-.help li{margin:0 0 6px}
 .keys{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:14px;align-items:center}
-.keys kbd{margin:0;justify-self:start}
-.small{font-size:13px;color:var(--mut)}
+.keys kbd{justify-self:start}
 </style>
 </head>
 <body>
@@ -193,145 +193,176 @@ kbd{font:600 11px/1 var(--ui);padding:3px 5px;border-radius:4px;background:rgba(
   <header class="top">
     <div class="brand">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.5" fill="#fff" stroke="#fff"/><path d="M12 7.2l3.3 2.4-1.3 3.9h-4l-1.3-3.9z" fill="#111827"/><path d="M12 1.5v5.7M15.3 9.6l5.4-1.8M14 13.5l3.4 4.6M10 13.5l-3.4 4.6M8.7 9.6L3.3 7.8" stroke="#111827" stroke-width="1.3" fill="none"/></svg>
-      Scoreboard control
+      Scoreboard
     </div>
-    <div class="pills">
-      <span id="st-tv" class="pill">TV window not open</span>
-      <span id="st-screen" class="pill" hidden></span>
-      <span id="st-wake" class="pill" hidden></span>
-    </div>
-    <button id="b-undo" class="btn ghost" disabled>Undo <kbd>Ctrl+Z</kbd></button>
-    <button id="b-open" class="btn primary">Open scoreboard on TV</button>
+    <span id="st-tv" class="pill">TV not connected</span>
+    <button id="b-tv" class="btn ghost">Show on TV</button>
+    <button id="b-undo" class="btn ghost" disabled>Undo</button>
   </header>
-  <div id="popup-warn" class="warn" hidden>The browser blocked the scoreboard window. Click the blocked pop-up icon at the right end of the address bar, choose “Always allow pop-ups”, then click “Open scoreboard on TV” again.</div>
+  <div id="popup-warn" class="warn" hidden>The browser blocked the TV window. Click the small blocked-window icon at the right end of the address bar, choose “Always allow”, then press “Show scoreboard on TV” again.</div>
 
-  <main class="wrap">
-    <section class="row1">
-      <div class="card team" data-pos="0">
-        <div class="t-side">Left side of TV</div>
-        <input class="t-name" type="text" maxlength="40" spellcheck="false" aria-label="Left team name">
-        <div class="t-scorebox">
-          <input class="t-score" type="number" min="0" max="99" inputmode="numeric" aria-label="Left team score">
-          <button class="btn t-minus" title="Take away a goal (A)">−1</button>
-          <button class="btn t-plus">GOAL +1 <kbd>Q</kbd></button>
+  <!-- ============ BEFORE THE GAME ============ -->
+  <main id="v-setup" class="wrap setup-view">
+    <h1>Get ready</h1>
+    <section class="card step">
+      <span class="num">1</span>
+      <div>
+        <h2>Team names</h2>
+        <div class="team-edit" data-pos="0">
+          <input class="t-name" type="text" maxlength="40" spellcheck="false" placeholder="Left team" aria-label="Left team name">
+          <div class="sw-row"></div>
         </div>
-        <div class="t-colors"><span>Color</span><span class="sw"></span><input type="color" class="t-color" aria-label="Custom color"></div>
-        <div class="t-keys">Keys: <kbd>Q</kbd> goal · <kbd>A</kbd> take one away</div>
+        <div class="team-edit" data-pos="1">
+          <input class="t-name" type="text" maxlength="40" spellcheck="false" placeholder="Right team" aria-label="Right team name">
+          <div class="sw-row"></div>
+        </div>
       </div>
-
-      <div class="card clock">
-        <div class="c-period" id="c-period">Pre-game</div>
-        <div class="c-time" id="c-time">00:00</div>
-        <div class="c-sub" id="c-sub"></div>
-        <button id="b-start" class="btn c-start go">Start clock <kbd>Space</kbd></button>
-        <div class="c-adj" id="c-adj">
-          <button class="btn" data-adj="-60000">−1m</button>
-          <button class="btn" data-adj="-10000">−10s</button>
-          <button class="btn" data-adj="-1000">−1s</button>
-          <button class="btn" data-adj="1000">+1s</button>
-          <button class="btn" data-adj="10000">+10s</button>
-          <button class="btn" data-adj="60000">+1m</button>
+    </section>
+    <section class="card step">
+      <span class="num">2</span>
+      <div>
+        <h2 class="len-label">Minutes in each half</h2>
+        <div class="stepper">
+          <button class="btn" data-len="-1" aria-label="One minute less">−</button>
+          <input type="number" data-cfg="len" min="1" max="90" aria-label="Minutes">
+          <button class="btn" data-len="1" aria-label="One minute more">+</button>
+          <span>minutes</span>
         </div>
-        <div class="c-line">
-          <form class="c-line c-set" id="f-set" autocomplete="off" style="width:auto">
-            <input id="in-set" placeholder="mm:ss" aria-label="Set clock to (minutes:seconds)">
-            <button class="btn">Set clock</button>
+      </div>
+    </section>
+    <section class="card step">
+      <span class="num">3</span>
+      <div>
+        <h2>Put the scoreboard on the TV</h2>
+        <button class="btn primary big b-open">Show scoreboard on TV</button>
+        <p class="tip" id="tv-tip"></p>
+      </div>
+    </section>
+    <button id="b-kickoff" class="btn go huge">Start the game ▶</button>
+    <p class="small center" style="margin:0">Press it when the referee starts the game. The clock starts counting right away.</p>
+  </main>
+
+  <!-- ============ DURING THE GAME ============ -->
+  <main id="v-game" class="wrap" hidden>
+    <section class="game">
+      <div class="gt" data-pos="0">
+        <div class="gt-name"></div>
+        <div class="gt-score"></div>
+        <div class="gt-dots" hidden></div>
+        <button class="btn gt-goal">+1 Goal</button>
+        <button class="btn gt-minus">Take away a goal</button>
+        <div class="gt-pk" hidden>
+          <button class="btn go" data-pk="G">Scored</button>
+          <button class="btn stop" data-pk="M">Missed</button>
+          <button class="btn gt-minus" data-pk="undo">Undo last kick</button>
+        </div>
+      </div>
+      <div class="gm">
+        <div class="gm-period" id="c-period"></div>
+        <div class="gm-clock" id="c-time"></div>
+        <div class="gm-sub" id="c-sub"></div>
+        <button id="b-start" class="btn huge go">Pause clock</button>
+      </div>
+      <div class="gt" data-pos="1">
+        <div class="gt-name"></div>
+        <div class="gt-score"></div>
+        <div class="gt-dots" hidden></div>
+        <button class="btn gt-goal">+1 Goal</button>
+        <button class="btn gt-minus">Take away a goal</button>
+        <div class="gt-pk" hidden>
+          <button class="btn go" data-pk="G">Scored</button>
+          <button class="btn stop" data-pk="M">Missed</button>
+          <button class="btn gt-minus" data-pk="undo">Undo last kick</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="nextrow">
+      <button id="b-next" class="btn dark big"></button>
+      <button id="b-ot" class="btn big" hidden>Overtime</button>
+      <button id="b-pks" class="btn big" hidden>Penalty kicks</button>
+      <button class="btn big danger b-new" hidden>New game</button>
+    </section>
+
+    <details class="card more" id="more">
+      <summary>More options <span>Fix the clock, added time, messages, team names, settings</span></summary>
+      <div class="more-grid">
+        <div class="box">
+          <h3>Fix the clock</h3>
+          <div class="adj">
+            <button class="btn" data-adj="-60000">−1 min</button>
+            <button class="btn" data-adj="-10000">−10 sec</button>
+            <button class="btn" data-adj="-1000">−1 sec</button>
+            <button class="btn" data-adj="60000">+1 min</button>
+            <button class="btn" data-adj="10000">+10 sec</button>
+            <button class="btn" data-adj="1000">+1 sec</button>
+          </div>
+          <form class="row" id="f-set" autocomplete="off">
+            Set it to <input id="in-set" type="text" inputmode="numeric" placeholder="mm:ss" aria-label="Set clock to minutes and seconds"> <button class="btn">Set</button>
           </form>
-          <button id="b-horn" class="btn" title="Sound the horn (H)">Horn <kbd>H</kbd></button>
         </div>
-        <div class="c-line c-added">
-          Added time
-          <button class="btn" id="add-minus" aria-label="Less added time">−</button>
-          <span class="val" id="add-val">none</span>
-          <button class="btn" id="add-plus" aria-label="More added time">+</button>
-        </div>
-      </div>
 
-      <div class="card team" data-pos="1">
-        <div class="t-side">Right side of TV</div>
-        <input class="t-name" type="text" maxlength="40" spellcheck="false" aria-label="Right team name">
-        <div class="t-scorebox">
-          <input class="t-score" type="number" min="0" max="99" inputmode="numeric" aria-label="Right team score">
-          <button class="btn t-minus" title="Take away a goal (L)">−1</button>
-          <button class="btn t-plus">GOAL +1 <kbd>P</kbd></button>
+        <div class="box">
+          <h3>Added time (shows “+3” on the TV)</h3>
+          <div class="row">
+            <button class="btn" id="add-minus" aria-label="Less added time">−</button>
+            <span class="val" id="add-val">none</span>
+            <button class="btn" id="add-plus" aria-label="More added time">+</button>
+          </div>
+          <p class="small" style="margin:0">Use it when the referee says how many minutes are added at the end of a half.</p>
         </div>
-        <div class="t-colors"><span>Color</span><span class="sw"></span><input type="color" class="t-color" aria-label="Custom color"></div>
-        <div class="t-keys">Keys: <kbd>P</kbd> goal · <kbd>L</kbd> take one away</div>
-      </div>
-    </section>
 
-    <section class="card periods">
-      <div class="p-group" id="p-reg"></div>
-      <div class="p-group" id="p-ot"><span>If tied:</span></div>
-      <div class="grow"></div>
-      <button id="b-next" class="btn dark">Next ▶ <kbd>N</kbd></button>
-    </section>
-
-    <section class="row2">
-      <div class="card">
-        <h2>On the TV right now</h2>
-        <div class="pv-box" id="pv-box"></div>
-        <p class="pv-note">This preview matches the TV. The controls on this page never show on the TV.</p>
-      </div>
-      <div class="card">
-        <h2>Message banner</h2>
-        <input id="m-text" type="text" maxlength="80" placeholder="Type a message for the bottom of the TV">
-        <div class="chips" id="m-presets"></div>
-        <button id="m-toggle" class="btn" style="width:100%">Show message on TV <kbd>M</kbd></button>
-      </div>
-      <div class="card">
-        <h2>Penalty kicks</h2>
-        <div id="pk-rows"></div>
-        <p class="pk-note">Kicks show on the TV when the <b>PKs</b> period is picked, and stay on the final screen.</p>
-        <button id="pk-clear" class="btn" style="margin-top:6px">Clear all kicks</button>
-      </div>
-    </section>
-
-    <section class="row3">
-      <div class="card setup">
-        <h2>Game setup</h2>
-        <div class="grid">
-          <label>Title at top of TV (optional)<input type="text" data-cfg="title" maxlength="60" placeholder="e.g. 8th Grade Boys"></label>
-          <label>Game format<select data-cfg="parts"><option value="2">Two halves</option><option value="4">Four quarters</option></select></label>
-          <label><span id="len-label">Minutes per half</span><input type="number" data-cfg="len" min="1" max="90" step="1"></label>
-          <label>Clock style<select data-cfg="dir"><option value="up">Counts up (soccer style)</option><option value="down">Counts down (time left)</option></select></label>
-          <label>Halftime minutes<input type="number" data-cfg="htLen" min="1" max="60" step="1"></label>
-          <label>Overtime minutes (each)<input type="number" data-cfg="otLen" min="1" max="30" step="1"></label>
-          <label>TV look<select data-cfg="theme"><option value="dark">Dark (best in shade)</option><option value="light">Light (bright sun)</option></select></label>
-          <label class="chk"><input type="checkbox" data-cfg="carry"> <span id="carry-label">2nd half clock keeps counting from 1st half</span></label>
-          <label class="chk"><input type="checkbox" data-cfg="celebrate"> GOAL! animation on TV</label>
-          <label class="chk"><input type="checkbox" data-cfg="horn"> Horn when time runs out</label>
+        <div class="box">
+          <h3>Message on the TV</h3>
+          <input id="m-text" type="text" maxlength="80" placeholder="Type a message">
+          <div class="row chips" id="m-presets"></div>
+          <button id="m-toggle" class="btn">Show message on TV</button>
         </div>
-        <div class="set-actions">
-          <button id="b-swap" class="btn">Swap sides on TV</button>
-          <button id="b-new" class="btn danger">New game…</button>
-        </div>
-        <p class="small" style="margin:10px 0 0">Everything saves on its own. If the browser closes or the laptop restarts, open this file again and the game picks up where it left off, clock included.</p>
-      </div>
 
-      <div class="card help">
-        <h2>Hooking up the TV</h2>
-        <ol>
-          <li>Plug the HDMI cable into the laptop and the TV, and set the TV to that HDMI input.</li>
-          <li><b>Windows:</b> press <kbd>⊞ Win</kbd>+<kbd>P</kbd> and pick <b>Extend</b> (not Duplicate). <b>Mac:</b> System Settings › Displays, set the TV as an <b>extended</b> display, not a mirror.</li>
-          <li>Click <b>Open scoreboard on TV</b>. If the browser asks to manage windows on your displays, allow it and the window moves to the TV by itself. If not, drag the new window onto the TV.</li>
-          <li>Click once on the scoreboard window on the TV (or press <kbd>F11</kbd>) to make it full screen, then come back to this window.</li>
-          <li>Keep the laptop plugged in with the lid open. This page asks the laptop to keep the screen awake while it is open.</li>
-        </ol>
-        <h2>Keyboard shortcuts</h2>
-        <div class="keys">
-          <kbd>Space</kbd><span>Start / stop the clock (in pre-game, kicks off the 1st half)</span>
-          <kbd>Q</kbd><span>Goal for the left team (<kbd>A</kbd> takes one away)</span>
-          <kbd>P</kbd><span>Goal for the right team (<kbd>L</kbd> takes one away)</span>
-          <kbd>N</kbd><span>Next period</span>
-          <kbd>]</kbd><span>Add a minute of added time (<kbd>[</kbd> removes one)</span>
-          <kbd>M</kbd><span>Show / hide the message banner</span>
-          <kbd>H</kbd><span>Horn</span>
-          <kbd>Ctrl+Z</kbd><span>Undo the last change</span>
+        <div class="box">
+          <h3>Team names and colors</h3>
+          <div class="team-edit" data-pos="0"><input class="t-name" type="text" maxlength="40" spellcheck="false" aria-label="Left team name"><div class="sw-row"></div></div>
+          <div class="team-edit" data-pos="1"><input class="t-name" type="text" maxlength="40" spellcheck="false" aria-label="Right team name"><div class="sw-row"></div></div>
+          <button id="b-swap" class="btn">Swap the teams’ sides on the TV</button>
         </div>
-        <p class="small">Shortcuts also work while the TV window is selected. If you can only mirror the screen, open the scoreboard full screen on the laptop and run the whole game from these keys.</p>
+
+        <div class="box">
+          <h3>Jump to a part of the game</h3>
+          <div class="row" id="p-list"></div>
+        </div>
+
+        <div class="box set">
+          <h3>Settings</h3>
+          <label><span class="len-label">Minutes in each half</span><input type="number" data-cfg="len" min="1" max="90"></label>
+          <label>Halftime minutes<input type="number" data-cfg="htLen" min="1" max="60"></label>
+          <label>Overtime minutes (each)<input type="number" data-cfg="otLen" min="1" max="30"></label>
+          <label>Game is played in<select data-cfg="parts"><option value="2">Two halves</option><option value="4">Four quarters</option></select></label>
+          <label>Clock<select data-cfg="dir"><option value="up">Counts up, 0:00 to the end (soccer style)</option><option value="down">Counts down, shows time left</option></select></label>
+          <label>TV colors<select data-cfg="theme"><option value="dark">Dark (best in shade)</option><option value="light">Light (bright sun)</option></select></label>
+          <label>Title at the top of the TV (optional)<input type="text" data-cfg="title" maxlength="60" placeholder="e.g. 8th Grade Boys"></label>
+          <label class="chk"><input type="checkbox" data-cfg="carry"> <span id="carry-label">2nd half clock keeps counting</span></label>
+          <label class="chk"><input type="checkbox" data-cfg="celebrate"> Big “GOAL!” on the TV after a goal</label>
+          <label class="chk"><input type="checkbox" data-cfg="horn"> Horn sound when time runs out</label>
+        </div>
+
+        <div class="box">
+          <h3>What the TV is showing</h3>
+          <div class="pv-box" id="pv-box"></div>
+        </div>
+
+        <div class="box">
+          <h3>Keyboard shortcuts (optional)</h3>
+          <div class="keys">
+            <kbd>Space</kbd><span>Pause / restart the clock</span>
+            <kbd>Q</kbd><span>Goal for the left team (<kbd>A</kbd> takes it back)</span>
+            <kbd>P</kbd><span>Goal for the right team (<kbd>L</kbd> takes it back)</span>
+            <kbd>N</kbd><span>The big “next” button</span>
+            <kbd>Ctrl+Z</kbd><span>Undo</span>
+          </div>
+          <button class="btn danger b-new">Start a new game</button>
+        </div>
       </div>
-    </section>
+    </details>
   </main>
 </div>
 
@@ -363,7 +394,7 @@ function defaults() {
     added: 0,
     msg: '', showMsg: false,
     flash: null,
-    cfg: { title: '', parts: 2, len: 40, dir: 'up', carry: true, htLen: 10, otLen: 10, theme: 'dark', celebrate: true, horn: false }
+    cfg: { title: '', parts: 2, len: 30, dir: 'up', carry: true, htLen: 10, otLen: 10, theme: 'dark', celebrate: true, horn: false }
   };
 }
 function normalize(s) {
@@ -642,7 +673,7 @@ else {
     if (!prev) return;
     S = normalize(JSON.parse(prev));
     publish();
-    render();
+    render(true);
   }
   let editSnap = null;
   const beginEdit = () => { editSnap = snap(S); };
@@ -659,28 +690,32 @@ else {
       else if (s.flash && s.flash.i === i) s.flash = null;
     });
   }
-  function setScore(pos, val) {
-    const i = teamAt(S, pos);
-    commit(s => { const v = clamp(parseInt(val, 10) || 0, 0, 99); if (v === s.teams[i].score) return false; s.teams[i].score = v; s.flash = null; });
-  }
-  function startPeriod(s, id) {
+  function startPeriod(s, id, run) {
     const p = periodsOf(s.cfg).find(x => x.id === id);
     if (!p) return false;
     s.period = id; s.added = 0;
-    s.clock = { base: 0, start: p.type === 'break' ? now() : null };
+    s.clock = { base: 0, start: (run || p.type === 'break') ? now() : null };
   }
-  function setPeriod(id) { commit(s => (s.period === id ? false : startPeriod(s, id))); }
-  function nextPeriod() { const n = nextOf(S); if (n) setPeriod(n.id); }
+  function setPeriod(id, run) { commit(s => (s.period === id ? false : startPeriod(s, id, run))); }
+  function kickoff() { const first = periodsOf(S.cfg).find(x => x.type === 'play'); setPeriod(first.id, true); }
   function toggleClock() {
     const p = cur(S);
-    if (p.type === 'pre') {
-      const first = periodsOf(S.cfg).find(x => x.type === 'play');
-      commit(s => { startPeriod(s, first.id); s.clock.start = now(); });
-      return;
-    }
+    if (p.type === 'pre') { kickoff(); return; }
     if (p.type !== 'play' && p.type !== 'break') return;
     commit(s => { s.clock = isRunning(s) ? { base: elapsed(s), start: null } : { base: s.clock.base, start: now() }; });
   }
+  // The one big "what happens next" button.
+  function nextAction(s) {
+    const p = cur(s), n = nextOf(s);
+    if (p.type === 'pre') return { label: 'Start the game', fn: kickoff };
+    if (!n || p.type === 'final') return null;
+    if (p.type === 'break') return { label: 'Start the ' + n.label.toLowerCase(), fn: () => setPeriod(n.id, true) };
+    if (p.type === 'pk') return { label: 'Shootout over: show final', fn: () => setPeriod('final') };
+    if (n.type === 'final') return { label: 'End the game', fn: () => setPeriod('final') };
+    if (n.type === 'pk') return { label: 'End overtime: go to penalty kicks', fn: () => setPeriod('pk') };
+    return { label: 'End the ' + p.label.toLowerCase(), fn: () => setPeriod(n.id) };
+  }
+  function doNext() { const a = nextAction(S); if (a) a.fn(); }
   function adjust(delta) {
     commit(s => {
       const p = cur(s);
@@ -690,7 +725,7 @@ else {
     });
   }
   function parseTime(str) {
-    const m = /^\s*(\d{1,3})(?:\s*:\s*(\d{1,2}))?\s*$/.exec(String(str));
+    const m = /^\s*(\d{1,3})(?:\s*[:.]\s*(\d{1,2}))?\s*$/.exec(String(str));
     if (!m) return null;
     const sec = m[2] != null ? +m[2] : 0;
     if (sec > 59) return null;
@@ -701,14 +736,12 @@ else {
       const p = cur(s);
       if (p.type !== 'play' && p.type !== 'break') return false;
       const L = p.len * 60000;
-      let e;
-      if (p.type === 'play' && s.cfg.dir === 'up') e = ms - (s.cfg.carry ? p.offset : 0) * 60000;
-      else e = L - ms;
+      const e = (p.type === 'play' && s.cfg.dir === 'up') ? ms - (s.cfg.carry ? p.offset : 0) * 60000 : L - ms;
       setElapsed(s, Math.max(0, e));
     });
   }
   function addTime(d) { commit(s => { if (cur(s).type !== 'play') return false; const v = clamp(s.added + d, 0, 30); if (v === s.added) return false; s.added = v; }); }
-  function toggleMsg(force) { commit(s => { const v = force ?? !s.showMsg; if (v && !s.msg.trim()) return false; s.showMsg = v; }); }
+  function toggleMsg() { commit(s => { const v = !s.showMsg; if (v && !s.msg.trim()) return false; s.showMsg = v; }); }
   function pk(pos, v) {
     const i = teamAt(S, pos);
     commit(s => {
@@ -716,6 +749,14 @@ else {
       if (v === 'undo') { if (!a.length) return false; a.pop(); }
       else { if (a.length >= 30) return false; a.push(v); }
     });
+  }
+  function newGame() {
+    commit(s => {
+      s.teams.forEach(t => { t.score = 0; t.pk = []; });
+      s.period = 'pre'; s.clock = { base: 0, start: null }; s.added = 0; s.flash = null; s.showMsg = false;
+    });
+    $('#more').open = false;
+    window.scrollTo(0, 0);
   }
 
   /* ---- horn (Web Audio, plays through the TV if HDMI carries sound) ---- */
@@ -736,7 +777,7 @@ else {
     lp.connect(g); g.connect(ac.destination);
     [233, 294, 349].forEach(f => { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.connect(lp); o.start(t); o.stop(t + dur + 0.05); });
   }
-  document.addEventListener('pointerdown', audio, { once: true });
+  document.addEventListener('pointerdown', () => audio(), { once: true });
   let hornPrev = null;
   function hornCheck(t) {
     const p = cur(S);
@@ -789,7 +830,6 @@ else {
       lastHello = now();
       handleKey(d);
     } else if (d.type === 'state' && d.state && (d.state.ts || 0) > (S.ts || 0)) {
-      // another control tab changed the game
       S = normalize(d.state);
       render();
     }
@@ -805,20 +845,20 @@ else {
   function handleKey(k) {
     if (k.ctrl && !k.alt && (k.key === 'z' || k.key === 'Z') && !k.shift) { undo(); return true; }
     if (k.ctrl || k.alt) return false;
-    if (k.repeat && k.code === 'Space') return true;
+    const pkMode = cur(S).type === 'pk';
     const map = {
       Space: toggleClock,
-      KeyQ: () => goal(0, 1), KeyA: () => goal(0, -1),
-      KeyP: () => goal(1, 1), KeyL: () => goal(1, -1),
-      KeyN: nextPeriod, KeyH: () => horn(), KeyM: () => toggleMsg(),
+      KeyQ: () => (pkMode ? pk(0, 'G') : goal(0, 1)), KeyA: () => (pkMode ? pk(0, 'undo') : goal(0, -1)),
+      KeyP: () => (pkMode ? pk(1, 'G') : goal(1, 1)), KeyL: () => (pkMode ? pk(1, 'undo') : goal(1, -1)),
+      KeyN: doNext, KeyH: () => horn(), KeyM: toggleMsg,
       BracketRight: () => addTime(1), BracketLeft: () => addTime(-1)
     };
     const f = map[k.code];
-    if (!f || (k.repeat && k.code !== 'BracketRight' && k.code !== 'BracketLeft')) return !!f;
-    f();
+    if (!f) return false;
+    if (!k.repeat) f();
     return true;
   }
-  const isTyping = el => el && el.matches && el.matches('input:not([type=checkbox]):not([type=color]):not([type=button]),textarea,select,[contenteditable],[contenteditable] *');
+  const isTyping = el => el && el.matches && el.matches('input:not([type=checkbox]):not([type=button]),textarea,select,[contenteditable],[contenteditable] *');
   document.addEventListener('keydown', e => {
     if (isTyping(e.target)) {
       if (e.key === 'Escape' || (e.key === 'Enter' && e.target.type === 'text' && !e.target.form)) e.target.blur();
@@ -827,33 +867,44 @@ else {
     if (handleKey({ code: e.code, key: e.key, ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey, alt: e.altKey, repeat: e.repeat })) e.preventDefault();
   });
   document.addEventListener('keyup', e => { if (e.code === 'Space' && !isTyping(e.target)) e.preventDefault(); });
-  // After a mouse click, drop focus from buttons/checkboxes so Space always means the clock.
+  // After a mouse click, drop focus from buttons so Space always means the clock.
   document.addEventListener('click', e => {
-    const el = e.target.closest && e.target.closest('button,input[type=checkbox]');
+    const el = e.target.closest && e.target.closest('button,input[type=checkbox],summary');
     if (el && e.detail > 0) setTimeout(() => el.blur(), 0);
   });
 
-  /* ---- build the controls ---- */
+  /* ---- wire up the page ---- */
   const COLORS = ['#c8102e', '#7a1f2b', '#e85d04', '#f2b705', '#15803d', '#0f766e', '#1f4fd1', '#0b2a5b', '#6d28d9', '#111111', '#ffffff', '#6b7280'];
-  $$('.team').forEach(card => {
-    const pos = +card.dataset.pos;
-    $('.sw', card).outerHTML = COLORS.map(c => `<button class="swatch" data-c="${c}" style="--c:${c}" aria-label="Team color ${c}"></button>`).join('');
-    const name = $('.t-name', card);
+  $$('.team-edit').forEach(ed => {
+    const pos = +ed.dataset.pos;
+    $('.sw-row', ed).innerHTML = COLORS.map(c => `<button class="swatch" data-c="${c}" style="--c:${c}" aria-label="Team color ${c}"></button>`).join('');
+    $$('.swatch', ed).forEach(b => b.addEventListener('click', () => commit(s => { s.teams[teamAt(s, pos)].color = b.dataset.c; })));
+    const name = $('.t-name', ed);
     name.addEventListener('focus', beginEdit);
     name.addEventListener('blur', endEdit);
     name.addEventListener('input', () => commit(s => { s.teams[teamAt(s, pos)].name = name.value; }, { history: false }));
-    $('.t-plus', card).addEventListener('click', () => goal(pos, 1));
-    $('.t-minus', card).addEventListener('click', () => goal(pos, -1));
-    const sc = $('.t-score', card);
-    sc.addEventListener('change', () => setScore(pos, sc.value));
-    sc.addEventListener('focus', () => sc.select());
-    $$('.swatch', card).forEach(b => b.addEventListener('click', () => commit(s => { s.teams[teamAt(s, pos)].color = b.dataset.c; })));
-    const col = $('.t-color', card);
-    col.addEventListener('change', () => { commit(s => { s.teams[teamAt(s, pos)].color = col.value; }); col.blur(); });
   });
-
+  $$('.gt').forEach(gt => {
+    const pos = +gt.dataset.pos;
+    $('.gt-goal', gt).addEventListener('click', () => goal(pos, 1));
+    $(':scope > .gt-minus', gt).addEventListener('click', () => goal(pos, -1));
+    $$('[data-pk]', gt).forEach(b => b.addEventListener('click', () => pk(pos, b.dataset.pk)));
+  });
   $('#b-start').addEventListener('click', toggleClock);
-  $$('#c-adj [data-adj]').forEach(b => b.addEventListener('click', () => adjust(+b.dataset.adj)));
+  $('#b-kickoff').addEventListener('click', kickoff);
+  $('#b-next').addEventListener('click', doNext);
+  $('#b-ot').addEventListener('click', () => setPeriod('ot1'));
+  $('#b-pks').addEventListener('click', () => setPeriod('pk'));
+  $$('.b-open').forEach(b => b.addEventListener('click', openDisplay));
+  $('#b-tv').addEventListener('click', openDisplay);
+  $('#b-undo').addEventListener('click', undo);
+  $('#b-swap').addEventListener('click', () => commit(s => { s.swapped = !s.swapped; }));
+  $$('[data-len]').forEach(b => b.addEventListener('click', () => commit(s => {
+    const v = clamp(s.cfg.len + +b.dataset.len, 1, 90);
+    if (v === s.cfg.len) return false;
+    s.cfg.len = v;
+  })));
+  $$('[data-adj]').forEach(b => b.addEventListener('click', () => adjust(+b.dataset.adj)));
   $('#f-set').addEventListener('submit', e => {
     e.preventDefault();
     const inp = $('#in-set'), ms = parseTime(inp.value);
@@ -863,29 +914,20 @@ else {
     inp.value = '';
     inp.blur();
   });
-  $('#b-horn').addEventListener('click', () => horn());
   $('#add-minus').addEventListener('click', () => addTime(-1));
   $('#add-plus').addEventListener('click', () => addTime(1));
-  $('#b-next').addEventListener('click', nextPeriod);
-  $('#b-open').addEventListener('click', openDisplay);
-  $('#b-undo').addEventListener('click', undo);
-  $('#b-swap').addEventListener('click', () => commit(s => { s.swapped = !s.swapped; }));
 
-  let newArmed = 0;
-  $('#b-new').addEventListener('click', () => {
-    const btn = $('#b-new');
-    if (now() - newArmed < 4000) {
-      newArmed = 0;
-      commit(s => {
-        s.teams.forEach(t => { t.score = 0; t.pk = []; });
-        s.period = 'pre'; s.clock = { base: 0, start: null }; s.added = 0; s.flash = null; s.showMsg = false;
-      });
-      btn.classList.remove('armed'); btn.textContent = 'New game…';
-    } else {
-      newArmed = now();
-      btn.classList.add('armed'); btn.textContent = 'Click again to reset scores and clock';
-      setTimeout(() => { if (now() - newArmed >= 3900) { btn.classList.remove('armed'); btn.textContent = 'New game…'; } }, 4000);
-    }
+  // "New game" needs two presses so it can't be hit by accident.
+  $$('.b-new').forEach(btn => {
+    const label = btn.textContent;
+    let armed = 0;
+    btn.addEventListener('click', () => {
+      if (now() - armed < 4000) { armed = 0; btn.classList.remove('armed'); btn.textContent = label; newGame(); return; }
+      armed = now();
+      btn.classList.add('armed');
+      btn.textContent = 'Press again to clear the scores';
+      setTimeout(() => { if (armed && now() - armed >= 3900) { armed = 0; btn.classList.remove('armed'); btn.textContent = label; } }, 4000);
+    });
   });
 
   const PRESETS = ['Water break', 'Injury timeout', 'Weather delay', 'Lightning: please clear the field', 'Thanks for coming!'];
@@ -895,19 +937,7 @@ else {
   mText.addEventListener('focus', beginEdit);
   mText.addEventListener('blur', endEdit);
   mText.addEventListener('input', () => commit(s => { s.msg = mText.value; if (!mText.value.trim()) s.showMsg = false; }, { history: false }));
-  $('#m-toggle').addEventListener('click', () => {
-    if (!S.showMsg && !S.msg.trim()) { mText.focus(); return; }
-    toggleMsg();
-  });
-
-  $('#pk-rows').innerHTML = [0, 1].map(pos => `
-    <div class="pk-row" data-pos="${pos}">
-      <div class="pk-head"><span class="nm"></span><span class="n"></span></div>
-      <div class="pk-dots"></div>
-      <div class="pk-btns"><button class="btn" data-pk="G">Scored</button><button class="btn" data-pk="M">Missed</button><button class="btn" data-pk="undo" aria-label="Undo last kick">Undo</button></div>
-    </div>`).join('');
-  $$('.pk-row').forEach(row => $$('[data-pk]', row).forEach(b => b.addEventListener('click', () => pk(+row.dataset.pos, b.dataset.pk))));
-  $('#pk-clear').addEventListener('click', () => commit(s => { if (!hasPK(s)) return false; s.teams.forEach(t => { t.pk = []; }); }));
+  $('#m-toggle').addEventListener('click', () => { if (!S.showMsg && !S.msg.trim()) { mText.focus(); return; } toggleMsg(); });
 
   $$('[data-cfg]').forEach(el => {
     const k = el.dataset.cfg;
@@ -933,39 +963,53 @@ else {
     });
   });
 
-  /* ---- render ---- */
+  /* ---- drawing the page ---- */
   const preview = buildBoard($('#pv-box'));
+  const dots = tm => Array.from({ length: Math.max(5, tm.pk.length) }, (_, k) => '<i class="' + ({ G: 'g', M: 'm' }[tm.pk[k]] || '') + '"></i>').join('');
   function setVal(el, v, force) { if ((force || document.activeElement !== el) && el.value !== String(v)) el.value = v; }
   function render(force) {
     const t = now(), s = S, p = cur(s), list = periodsOf(s.cfg);
+    const pre = p.type === 'pre', pkMode = p.type === 'pk', final = p.type === 'final';
+    $('#v-setup').hidden = !pre;
+    $('#v-game').hidden = pre;
 
-    $$('.team').forEach(card => {
-      const pos = +card.dataset.pos, tm = s.teams[teamAt(s, pos)];
-      card.style.setProperty('--tc', tm.color);
-      card.style.setProperty('--tt', textOn(tm.color));
-      setVal($('.t-name', card), tm.name, force);
-      setVal($('.t-score', card), tm.score, force);
-      setVal($('.t-color', card), tm.color.toLowerCase(), force);
-      $$('.swatch', card).forEach(b => b.classList.toggle('on', b.dataset.c.toLowerCase() === tm.color.toLowerCase()));
-      $('.t-minus', card).disabled = tm.score <= 0;
+    $$('.team-edit').forEach(ed => {
+      const tm = s.teams[teamAt(s, +ed.dataset.pos)];
+      ed.style.setProperty('--tc', tm.color);
+      $('.t-name', ed).style.setProperty('--tc', tm.color);
+      setVal($('.t-name', ed), tm.name, force);
+      $$('.swatch', ed).forEach(b => b.classList.toggle('on', b.dataset.c.toLowerCase() === tm.color.toLowerCase()));
     });
 
-    const regHTML = list.filter(x => !x.ot).map(x => `<button class="btn p-btn" data-p="${x.id}">${x.short}</button>`).join('');
-    const otHTML = '<span>If tied:</span>' + list.filter(x => x.ot).map(x => `<button class="btn p-btn" data-p="${x.id}">${x.short}</button>`).join('');
-    const reg = $('#p-reg'), ot = $('#p-ot');
-    if (reg._h !== regHTML) {
-      reg.innerHTML = regHTML; reg._h = regHTML; ot.innerHTML = otHTML;
-      $$('.p-btn').forEach(b => b.addEventListener('click', () => setPeriod(b.dataset.p)));
-    }
-    $$('.p-btn').forEach(b => b.classList.toggle('on', b.dataset.p === p.id));
-    const nx = nextOf(s), nb = $('#b-next');
-    nb.disabled = !nx;
-    nb.innerHTML = (nx ? 'Next: ' + nx.short + ' ▶' : 'Game over') + ' <kbd>N</kbd>';
+    $$('.gt').forEach(gt => {
+      const tm = s.teams[teamAt(s, +gt.dataset.pos)];
+      gt.style.setProperty('--tc', tm.color);
+      gt.style.setProperty('--tt', textOn(tm.color));
+      setText($('.gt-name', gt), tm.name || '—');
+      setText($('.gt-score', gt), String(tm.score));
+      $('.gt-goal', gt).hidden = pkMode;
+      $(':scope > .gt-minus', gt).hidden = pkMode;
+      $(':scope > .gt-minus', gt).disabled = tm.score <= 0;
+      $('.gt-pk', gt).hidden = !pkMode;
+      $('[data-pk=undo]', gt).disabled = !tm.pk.length;
+      const d = $('.gt-dots', gt);
+      d.hidden = !(pkMode || (final && hasPK(s)));
+      const h = dots(tm);
+      if (d._h !== h) { d.innerHTML = h; d._h = h; }
+    });
+
+    const a = nextAction(s), nb = $('#b-next');
+    nb.hidden = !a;
+    if (a) nb.textContent = a.label + ' ▶';
+    const tied = s.teams[0].score === s.teams[1].score;
+    $('#b-ot').hidden = !(final && tied && !hasPK(s));
+    $('#b-pks').hidden = !(final && tied && !hasPK(s));
+    $('.nextrow .b-new').hidden = !final;
 
     tickControl(t);
 
     const timed = p.type === 'play' || p.type === 'break';
-    $$('#c-adj .btn').forEach(b => { b.disabled = !timed; });
+    $$('[data-adj]').forEach(b => { b.disabled = !timed; });
     $('#in-set').disabled = !timed;
     $('#f-set .btn').disabled = !timed;
     $('#add-minus').disabled = p.type !== 'play' || s.added <= 0;
@@ -977,25 +1021,25 @@ else {
     setVal(mText, s.msg, force);
     const mt = $('#m-toggle');
     mt.classList.toggle('on', !!s.showMsg);
-    mt.innerHTML = (s.showMsg ? 'Showing on TV: click to hide' : 'Show message on TV') + ' <kbd>M</kbd>';
+    mt.textContent = s.showMsg ? 'Showing on TV: press to hide' : 'Show message on TV';
 
-    $$('.pk-row').forEach(row => {
-      const tm = s.teams[teamAt(s, +row.dataset.pos)];
-      $('.nm', row).textContent = tm.name || '—';
-      $('.n', row).textContent = pkGoals(tm);
-      const n = Math.max(5, tm.pk.length);
-      $('.pk-dots', row).innerHTML = Array.from({ length: n }, (_, k) => '<i class="' + ({ G: 'g', M: 'm' }[tm.pk[k]] || '') + '"></i>').join('');
-      $('[data-pk=undo]', row).disabled = !tm.pk.length;
-    });
+    const pl = $('#p-list');
+    const plHTML = list.map(x => `<button class="btn p-btn" data-p="${x.id}">${x.short}</button>`).join('');
+    if (pl._h !== plHTML) {
+      pl.innerHTML = plHTML; pl._h = plHTML;
+      $$('.p-btn', pl).forEach(b => b.addEventListener('click', () => setPeriod(b.dataset.p)));
+    }
+    $$('.p-btn', pl).forEach(b => b.classList.toggle('on', b.dataset.p === p.id));
 
     $$('[data-cfg]').forEach(el => {
       const v = s.cfg[el.dataset.cfg];
       if (el.type === 'checkbox') el.checked = !!v; else setVal(el, v, force);
     });
     const q = s.cfg.parts === 4;
-    $('#len-label').textContent = q ? 'Minutes per quarter' : 'Minutes per half';
+    $$('.len-label').forEach(el => { el.textContent = q ? 'Minutes in each quarter' : 'Minutes in each half'; });
     $('#carry-label').textContent = `Clock keeps counting into the ${q ? 'next quarter' : '2nd half'} (${s.cfg.len}:00 → ${2 * s.cfg.len}:00)`;
     $('[data-cfg=carry]').disabled = s.cfg.dir !== 'up';
+    $$('[data-len="-1"]').forEach(b => { b.disabled = s.cfg.len <= 1; });
 
     $('#b-undo').disabled = !undoStack.length;
     renderBoard(preview, s, t);
@@ -1013,57 +1057,57 @@ else {
 
     let sub = '';
     if (p.type === 'play') {
-      sub = v.run ? 'Clock running' : (v.e > 0 ? 'Clock stopped' : 'Ready for kickoff');
-      if (v.over > 0) sub += ` · <b>Time is up, stoppage +${fmtShort(v.over)}</b>`;
-    } else if (p.type === 'break') sub = v.run ? 'Halftime timer running' : 'Halftime timer paused';
-    else if (p.type === 'pre') sub = 'Press Start at kickoff';
-    else if (p.type === 'pk') sub = 'Shootout score (penalty kicks)';
-    else if (p.type === 'final') sub = hasPK(s) ? 'Won on penalty kicks ' + [0, 1].map(pos => pkGoals(s.teams[teamAt(s, pos)])).join('–') : 'Game over';
+      sub = v.run ? 'Clock is running' : (v.e > 0 ? '<b>Clock is paused</b>' : 'Press Start at the whistle');
+      if (v.over > 0) sub = `<b>Time is up (+${fmtShort(v.over)}).</b> Press “End” when the referee blows the whistle.`;
+    } else if (p.type === 'break') sub = v.e >= v.L ? 'Halftime is over' : 'Halftime countdown is on the TV';
+    else if (p.type === 'pk') sub = 'Press Scored or Missed after each kick';
+    else if (p.type === 'final') {
+      const tied = s.teams[0].score === s.teams[1].score;
+      sub = hasPK(s) ? 'Decided on penalty kicks ' + [0, 1].map(pos => pkGoals(s.teams[teamAt(s, pos)])).join('–')
+        : tied ? 'Tied. Going to overtime or penalty kicks? Use the buttons below.' : 'Game over';
+    }
     const cs = $('#c-sub');
     if (cs._h !== sub) { cs.innerHTML = sub; cs._h = sub; }
 
     const b = $('#b-start');
-    let label, cls, dis = false;
-    if (p.type === 'pre') { label = 'Kick off: start ' + (periodsOf(s.cfg).find(x => x.type === 'play').label); cls = 'go'; }
-    else if (p.type === 'play') { label = v.run ? 'Stop clock' : (v.e > 0 ? 'Resume clock' : 'Start clock'); cls = v.run ? 'stop' : 'go'; }
-    else if (p.type === 'break') { label = v.run ? 'Pause halftime timer' : 'Start halftime timer'; cls = v.run ? 'stop' : 'go'; }
-    else { label = 'No clock in this period'; cls = ''; dis = true; }
-    const html = label + ' <kbd>Space</kbd>';
-    if (b._h !== html) { b.innerHTML = html; b._h = html; }
-    b.className = 'btn c-start ' + cls;
-    b.disabled = dis;
+    b.hidden = p.type !== 'play';
+    if (p.type === 'play') {
+      const label = v.run ? 'Pause clock' : (v.e > 0 ? 'Restart clock' : 'Start the ' + p.label.toLowerCase());
+      setText(b, label);
+      b.className = 'btn huge ' + (v.run ? 'stop' : 'go');
+    }
     if (document.activeElement !== $('#in-set')) $('#in-set').placeholder = (p.type === 'play' || p.type === 'break') ? v.text : 'mm:ss';
   }
 
   function tvUI() {
-    const el = $('#st-tv'), t = now();
+    const t = now();
     for (const w of displays) { try { if (w.closed) displays.delete(w); } catch (e) { displays.delete(w); } }
     const on = t - lastHello < 5000;
+    const el = $('#st-tv');
     el.className = 'pill ' + (on ? 'ok' : '');
-    el.textContent = on ? 'TV window connected' : 'TV window not open';
-    $('#b-open').textContent = on ? 'Re-open / move TV window' : 'Open scoreboard on TV';
+    el.textContent = on ? 'TV connected ✓' : 'TV not connected';
+    const tb = $('#b-tv');
+    tb.textContent = on ? 'Move to TV again' : 'Show on TV';
+    tb.classList.toggle('hot', !on && cur(S).type !== 'pre');
+    const tip = $('#tv-tip');
+    if (on) { tip.className = 'tip ok'; tip.textContent = 'The scoreboard is open. If it isn’t on the TV yet, drag it there. Then click it once to fill the screen.'; }
+    else if (screen.isExtended === false) { tip.className = 'tip bad'; tip.textContent = IS_MAC ? 'The laptop doesn’t see the TV as its own screen yet. Plug in the TV, then in Displays settings choose “Extend”.' : 'The laptop doesn’t see the TV as its own screen yet. Plug in the TV, then hold the Windows key and press P, and choose “Extend”.'; }
+    else { tip.className = 'tip'; tip.textContent = 'If the browser asks about your displays, press Allow. Then click the scoreboard once on the TV to fill the screen.'; }
   }
-  function screenUI() {
-    const el = $('#st-screen');
-    if (typeof screen.isExtended !== 'boolean') { el.hidden = true; return; }
-    el.hidden = false;
-    if (screen.isExtended) { el.className = 'pill ok'; el.textContent = 'Second screen found'; }
-    else { el.className = 'pill bad'; el.textContent = IS_MAC ? 'Only one screen: set the TV to Extended in Displays' : 'Only one screen: press Win+P, pick Extend'; }
-  }
-  try { screen.addEventListener('change', screenUI); } catch (e) {}
+  try { screen.addEventListener('change', tvUI); } catch (e) {}
 
   setInterval(() => {
     const t = now();
     tickControl(t);
-    renderBoard(preview, S, t);
+    if ($('#more').open) renderBoard(preview, S, t);
     hornCheck(t);
   }, 150);
-  setInterval(() => { tvUI(); screenUI(); }, 1000);
+  setInterval(tvUI, 1000);
   setInterval(publish, 3000); // heartbeat so a reloaded TV window always catches up
 
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
   render(true);
   tvUI();
-  screenUI();
   keepAwake();
 }
 }
