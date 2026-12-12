@@ -8,5 +8,6 @@
 | [`rival/`](rival/) | **Christmas HQ** (live at https://tresterlingiii.vercel.app). Family Christmas dashboard: wishlists with sizes, photos and links, secret gift claims, gift tracker, budget, gift finder, games with a family leaderboard, and free themes and avatars in Settings (Next.js + Postgres). The folder is named `rival/` because that is the folder the existing Vercel project builds. See its README. |
 | [`rival-fitness/`](rival-fitness/) | **RIVAL — Fantasy Fitness** (retired; replaced on Vercel by Christmas HQ). Next.js + Postgres. Its tables are still in the database, untouched. |
 | [`christmas-list/`](christmas-list/) | **Christmas List.** Shareable wish list for family: exact picks with size, colour, photo and shop links, plus open gift ideas and an "about me" card. Single HTML file, hosted as a claude.ai artifact. |
+| [`scoreboard/`](scoreboard/) | **Soccer Scoreboard.** Sideline scoreboard for a laptop + TV over HDMI: a control panel on the laptop and a clean full-screen board on the TV (score, clock with stoppage/added time, halftime timer, OT, penalty kicks, message banner, goal animation). Single HTML file, works offline. |
 | [`christmas/`](christmas/) | Christmas Broadside trivia game (single HTML file). |
 | [`review/`](review/) | Economics review game (single HTML file). |

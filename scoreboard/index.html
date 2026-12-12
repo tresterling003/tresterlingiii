@@ -1,0 +1,1072 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Soccer scoreboard</title>
+<script>if(/display/i.test(location.hash+location.search))document.documentElement.classList.add('is-display')</script>
+<style>
+:root{
+  --num:"Bahnschrift","DIN Alternate","DIN Condensed","Roboto Condensed","Arial Narrow",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --ui:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+  --ink:#111827;--mut:#5b6472;--line:#d6dae0;--bg:#eceef2;--go:#15803d;--stop:#b91c1c;--acc:#ffd23f;
+}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{font:16px/1.45 var(--ui);color:var(--ink);background:var(--bg)}
+[hidden]{display:none!important}
+button,input,select{font:inherit;color:inherit}
+.is-display #ctl{display:none}
+
+/* ================= BOARD (what the TV shows) ================= */
+.board{container-type:size;position:relative;overflow:hidden;background:#05070a;color:#fff;font-family:var(--num);
+  display:flex;flex-direction:column;gap:3cqh;padding:4.5cqh 3.5cqw;user-select:none;-webkit-user-select:none;line-height:1}
+.board .fit{display:inline-block;white-space:nowrap;flex:none}
+.b-title{flex:none;display:flex;justify-content:center;overflow:hidden;font-size:5.5cqh;font-weight:600;letter-spacing:.03em;color:rgba(255,255,255,.78)}
+.b-main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr) minmax(0,1fr);gap:2.5cqw;min-height:0}
+.b-team{display:flex;flex-direction:column;min-height:0;border-radius:2.2cqh;overflow:hidden;background:#121821;box-shadow:inset 0 0 0 .35cqh rgba(255,255,255,.12)}
+.b-name{flex:none;height:16cqh;background:var(--tc);color:var(--tt);display:flex;align-items:center;justify-content:center;padding:0 2cqw;
+  font-size:9.5cqh;font-weight:800;text-transform:uppercase;letter-spacing:.02em;overflow:hidden}
+.b-score{flex:1;display:flex;align-items:center;justify-content:center;font-size:min(46cqh,22cqw);font-weight:800;font-variant-numeric:tabular-nums;min-height:0}
+.b-pk{flex:none;display:flex;justify-content:center;flex-wrap:wrap;gap:1.2cqh;padding:0 1.5cqw 3.5cqh}
+.b-pk i{width:min(6.5cqh,calc(22cqw / var(--n,5)));aspect-ratio:1;border-radius:50%;border:.5cqh solid rgba(255,255,255,.5)}
+.b-pk i.g{background:#22c55e;border-color:#22c55e}
+.b-pk i.m{background:#ef4444;border-color:#ef4444}
+.b-center{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3cqh;overflow:hidden}
+.b-period{font-size:6.5cqh;font-weight:700;text-transform:uppercase;letter-spacing:.06em;padding:1.3cqh 3.2cqh;border-radius:99px;background:rgba(255,255,255,.13);white-space:nowrap}
+.b-clock{width:100%;display:flex;justify-content:center;overflow:hidden;font-size:min(26cqh,11.5cqw);font-weight:800;font-variant-numeric:tabular-nums;color:var(--acc)}
+.b-clock.stopped{color:#fff}
+.b-clock.word{font-size:min(19cqh,8.5cqw);color:#fff}
+.b-extra{display:flex;align-items:center;justify-content:center;gap:2cqw;font-size:9cqh;font-weight:800;min-height:11cqh;font-variant-numeric:tabular-nums}
+.b-added{background:#16a34a;color:#fff;padding:1cqh 2.2cqh;border-radius:1.4cqh}
+.b-stop{color:#ff8080}
+.b-stop.plain{color:inherit}
+.b-added:empty,.b-stop:empty{display:none}
+.b-msg{flex:none;height:12cqh;background:var(--acc);color:#111;border-radius:1.8cqh;display:flex;align-items:center;justify-content:center;padding:0 3cqw;font-size:7.5cqh;font-weight:800;overflow:hidden}
+.b-goal{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:3cqh;background:var(--tc);color:var(--tt);text-align:center;padding:0 4cqw}
+.b-goal.on{display:flex;animation:gIn .45s cubic-bezier(.2,1.4,.4,1)}
+.g-word{font-size:min(42cqh,30cqw);font-weight:900;letter-spacing:.02em;animation:gPulse .7s ease-in-out infinite alternate}
+.g-team{font-size:10cqh;font-weight:800;text-transform:uppercase;white-space:nowrap}
+.g-score{font-size:9cqh;font-weight:700;opacity:.85;font-variant-numeric:tabular-nums}
+@keyframes gIn{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
+@keyframes gPulse{from{transform:scale(1)}to{transform:scale(1.06)}}
+@media (prefers-reduced-motion:reduce){.b-goal.on,.g-word{animation:none}}
+.board.light{background:#f3f4f6;color:#111}
+.board.light .b-title{color:#374151}
+.board.light .b-team{background:#fff;box-shadow:inset 0 0 0 .35cqh #c9ced6}
+.board.light .b-period{background:#e2e5ea}
+.board.light .b-clock{color:#111}
+.board.light .b-clock.stopped,.board.light .b-clock.word{color:#4b5563}
+.board.light .b-stop{color:#b91c1c}
+.board.light .b-pk i{border-color:#9ca3af}
+.board .b-stop.plain{color:inherit}
+
+/* ================= TV WINDOW ================= */
+body.display{background:#000;overflow:hidden;height:100vh}
+body.display .board{width:100vw;height:100vh}
+body.display.nocursor,body.display.nocursor *{cursor:none}
+#fs-hint{position:fixed;left:50%;bottom:5vh;transform:translateX(-50%);background:rgba(0,0,0,.85);color:#fff;font:600 2.6vh/1.2 var(--ui);
+  padding:1.6vh 3vh;border-radius:99px;border:1px solid rgba(255,255,255,.35);z-index:9;pointer-events:none;white-space:nowrap}
+
+/* ================= CONTROL PANEL ================= */
+kbd{font:600 11px/1 var(--ui);padding:3px 5px;border-radius:4px;background:rgba(0,0,0,.07);border:1px solid rgba(0,0,0,.15);margin-left:6px;vertical-align:1px;white-space:nowrap}
+.top{position:sticky;top:0;z-index:10;display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:10px 16px;background:#111827;color:#fff}
+.brand{font-weight:800;font-size:18px;margin-right:auto;display:flex;align-items:center;gap:10px}
+.brand svg{width:26px;height:26px}
+.pills{display:flex;flex-wrap:wrap;gap:6px}
+.pill{font-size:13px;font-weight:600;padding:5px 10px;border-radius:99px;background:#374151;color:#e5e7eb}
+.pill.ok{background:#14532d;color:#dcfce7}
+.pill.bad{background:#7f1d1d;color:#fee2e2}
+.top .btn kbd{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.25)}
+.btn{min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:#fff;font-weight:650;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:4px;line-height:1.15}
+.btn:hover{filter:brightness(.96)}
+.btn:active{transform:translateY(1px)}
+.btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+.btn:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #2563eb;outline-offset:2px}
+.btn.primary{background:#2563eb;border-color:#2563eb;color:#fff}
+.btn.dark{background:#111827;border-color:#111827;color:#fff}
+.btn.ghost{background:transparent;border-color:rgba(255,255,255,.35);color:#fff}
+.btn.danger{color:var(--stop);border-color:#f0b4b4}
+.btn.danger.armed{background:var(--stop);color:#fff;border-color:var(--stop)}
+.warn{margin:12px 16px 0;padding:12px 14px;border-radius:10px;background:#fef2f2;border:1px solid #fca5a5;color:#7f1d1d;font-weight:600}
+.wrap{max-width:1440px;margin:0 auto;padding:14px 16px 40px;display:grid;gap:14px}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px}
+.card h2{margin:0 0 10px;font-size:15px;font-weight:750}
+.row1{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,1fr);gap:14px}
+.row2{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,1fr);gap:14px}
+.row3{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:14px}
+@media (max-width:1000px){.row1,.row2,.row3{grid-template-columns:minmax(0,1fr)}}
+
+.team{border-top:10px solid var(--tc,#888);display:flex;flex-direction:column;gap:10px}
+.t-side{font-size:12px;font-weight:700;color:var(--mut)}
+.t-name{width:100%;font-size:22px;font-weight:800;padding:8px 10px;border:1px solid var(--line);border-radius:10px;text-transform:uppercase}
+.t-scorebox{display:grid;grid-template-columns:64px minmax(0,1fr);gap:8px;align-items:stretch}
+.t-score{grid-column:1/-1;width:100%;text-align:center;font:800 76px/1 var(--num);font-variant-numeric:tabular-nums;border:1px solid var(--line);border-radius:12px;padding:6px 0;-moz-appearance:textfield;appearance:textfield}
+.t-score::-webkit-inner-spin-button,.t-score::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.t-minus{font-size:20px}
+.t-plus{min-height:60px;font-size:20px;font-weight:800;background:var(--tc);color:var(--tt);border-color:var(--tc)}
+.t-plus kbd{background:rgba(127,127,127,.25);border-color:rgba(127,127,127,.4);color:inherit}
+.t-colors{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.t-colors>span{font-size:13px;font-weight:650;color:var(--mut);margin-right:2px}
+.swatch{width:28px;height:28px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #9aa1ab;background:var(--c);cursor:pointer;padding:0}
+.swatch.on{box-shadow:0 0 0 3px var(--ink)}
+.t-color{width:40px;height:30px;padding:0 2px;border:1px solid var(--line);border-radius:8px;background:#fff;cursor:pointer}
+.t-keys{font-size:12px;color:var(--mut)}
+
+.clock{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
+.c-period{font-size:15px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;background:#eef1f5;padding:5px 14px;border-radius:99px}
+.c-time{font:800 84px/1 var(--num);font-variant-numeric:tabular-nums;letter-spacing:.01em}
+.c-time.run{color:var(--go)}
+.c-sub{font-size:14px;font-weight:650;color:var(--mut);min-height:20px}
+.c-sub b{color:var(--stop)}
+.c-start{width:100%;min-height:64px;font-size:22px;font-weight:800;border-radius:12px}
+.c-start.go{background:var(--go);border-color:var(--go);color:#fff}
+.c-start.stop{background:var(--stop);border-color:var(--stop);color:#fff}
+.c-start kbd{background:rgba(255,255,255,.2);border-color:rgba(255,255,255,.35)}
+.c-adj{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;width:100%}
+.c-adj .btn{padding:6px 4px;font-size:15px}
+.c-line{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;width:100%}
+.c-set input{width:96px;min-height:44px;text-align:center;font:700 18px var(--num);border:1px solid var(--line);border-radius:10px}
+.c-added{font-weight:650}
+.c-added .val{display:inline-block;min-width:76px;font:800 22px var(--num);padding:6px 10px;border-radius:8px;background:#dcfce7;color:#14532d}
+.c-added .val.zero{background:#eef1f5;color:var(--mut)}
+
+.periods{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.p-group{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.p-group>span{font-size:13px;font-weight:700;color:var(--mut);margin:0 2px 0 4px}
+.p-btn.on{background:#111827;border-color:#111827;color:#fff}
+.periods .grow{flex:1}
+#b-next{min-width:200px}
+
+.pv-box{aspect-ratio:16/9;width:100%;border-radius:10px;overflow:hidden;background:#000}
+.pv-box .board{width:100%;height:100%}
+.pv-note{font-size:13px;color:var(--mut);margin:8px 0 0}
+
+#m-text,.setup input[type=text],.setup input[type=number],.setup select{width:100%;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:#fff;font-size:16px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.chips .btn{min-height:36px;padding:5px 10px;font-size:14px;font-weight:600}
+#m-toggle.on{background:var(--acc);border-color:#e0b400;color:#111}
+
+.pk-row{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding:10px 0;border-bottom:1px solid #eef0f3}
+.pk-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:800;text-transform:uppercase}
+.pk-head .n{font:800 24px var(--num)}
+.pk-dots{display:flex;flex-wrap:wrap;gap:5px;min-height:22px}
+.pk-dots i{width:20px;height:20px;border-radius:50%;border:2px solid #c3c8cf}
+.pk-dots i.g{background:#16a34a;border-color:#16a34a}
+.pk-dots i.m{background:#dc2626;border-color:#dc2626}
+.pk-btns{display:grid;grid-template-columns:1fr 1fr auto;gap:6px}
+.pk-btns .btn{min-height:40px;font-size:14px}
+.pk-note{font-size:13px;color:var(--mut);margin:8px 0 0}
+
+.setup .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px 14px}
+.setup label{display:grid;gap:4px;font-size:13px;font-weight:650;color:#374151}
+.setup label.chk{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--ink);min-height:44px}
+.setup label.chk input{width:22px;height:22px;flex:none}
+.set-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.help ol{margin:0 0 12px;padding-left:20px}
+.help li{margin:0 0 6px}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:14px;align-items:center}
+.keys kbd{margin:0;justify-self:start}
+.small{font-size:13px;color:var(--mut)}
+</style>
+</head>
+<body>
+
+<template id="tpl-board">
+<div class="board">
+  <div class="b-title"><span class="fit"></span></div>
+  <div class="b-main">
+    <div class="b-team"><div class="b-name"><span class="fit"></span></div><div class="b-score"></div><div class="b-pk"></div></div>
+    <div class="b-center">
+      <div class="b-period"></div>
+      <div class="b-clock"><span class="fit"></span></div>
+      <div class="b-extra"><span class="b-added"></span><span class="b-stop"></span></div>
+    </div>
+    <div class="b-team"><div class="b-name"><span class="fit"></span></div><div class="b-score"></div><div class="b-pk"></div></div>
+  </div>
+  <div class="b-msg"><span class="fit"></span></div>
+  <div class="b-goal"><div class="g-word">GOAL!</div><div class="g-team"></div><div class="g-score"></div></div>
+</div>
+</template>
+
+<div id="ctl">
+  <header class="top">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.5" fill="#fff" stroke="#fff"/><path d="M12 7.2l3.3 2.4-1.3 3.9h-4l-1.3-3.9z" fill="#111827"/><path d="M12 1.5v5.7M15.3 9.6l5.4-1.8M14 13.5l3.4 4.6M10 13.5l-3.4 4.6M8.7 9.6L3.3 7.8" stroke="#111827" stroke-width="1.3" fill="none"/></svg>
+      Scoreboard control
+    </div>
+    <div class="pills">
+      <span id="st-tv" class="pill">TV window not open</span>
+      <span id="st-screen" class="pill" hidden></span>
+      <span id="st-wake" class="pill" hidden></span>
+    </div>
+    <button id="b-undo" class="btn ghost" disabled>Undo <kbd>Ctrl+Z</kbd></button>
+    <button id="b-open" class="btn primary">Open scoreboard on TV</button>
+  </header>
+  <div id="popup-warn" class="warn" hidden>The browser blocked the scoreboard window. Click the blocked pop-up icon at the right end of the address bar, choose “Always allow pop-ups”, then click “Open scoreboard on TV” again.</div>
+
+  <main class="wrap">
+    <section class="row1">
+      <div class="card team" data-pos="0">
+        <div class="t-side">Left side of TV</div>
+        <input class="t-name" type="text" maxlength="40" spellcheck="false" aria-label="Left team name">
+        <div class="t-scorebox">
+          <input class="t-score" type="number" min="0" max="99" inputmode="numeric" aria-label="Left team score">
+          <button class="btn t-minus" title="Take away a goal (A)">−1</button>
+          <button class="btn t-plus">GOAL +1 <kbd>Q</kbd></button>
+        </div>
+        <div class="t-colors"><span>Color</span><span class="sw"></span><input type="color" class="t-color" aria-label="Custom color"></div>
+        <div class="t-keys">Keys: <kbd>Q</kbd> goal · <kbd>A</kbd> take one away</div>
+      </div>
+
+      <div class="card clock">
+        <div class="c-period" id="c-period">Pre-game</div>
+        <div class="c-time" id="c-time">00:00</div>
+        <div class="c-sub" id="c-sub"></div>
+        <button id="b-start" class="btn c-start go">Start clock <kbd>Space</kbd></button>
+        <div class="c-adj" id="c-adj">
+          <button class="btn" data-adj="-60000">−1m</button>
+          <button class="btn" data-adj="-10000">−10s</button>
+          <button class="btn" data-adj="-1000">−1s</button>
+          <button class="btn" data-adj="1000">+1s</button>
+          <button class="btn" data-adj="10000">+10s</button>
+          <button class="btn" data-adj="60000">+1m</button>
+        </div>
+        <div class="c-line">
+          <form class="c-line c-set" id="f-set" autocomplete="off" style="width:auto">
+            <input id="in-set" placeholder="mm:ss" aria-label="Set clock to (minutes:seconds)">
+            <button class="btn">Set clock</button>
+          </form>
+          <button id="b-horn" class="btn" title="Sound the horn (H)">Horn <kbd>H</kbd></button>
+        </div>
+        <div class="c-line c-added">
+          Added time
+          <button class="btn" id="add-minus" aria-label="Less added time">−</button>
+          <span class="val" id="add-val">none</span>
+          <button class="btn" id="add-plus" aria-label="More added time">+</button>
+        </div>
+      </div>
+
+      <div class="card team" data-pos="1">
+        <div class="t-side">Right side of TV</div>
+        <input class="t-name" type="text" maxlength="40" spellcheck="false" aria-label="Right team name">
+        <div class="t-scorebox">
+          <input class="t-score" type="number" min="0" max="99" inputmode="numeric" aria-label="Right team score">
+          <button class="btn t-minus" title="Take away a goal (L)">−1</button>
+          <button class="btn t-plus">GOAL +1 <kbd>P</kbd></button>
+        </div>
+        <div class="t-colors"><span>Color</span><span class="sw"></span><input type="color" class="t-color" aria-label="Custom color"></div>
+        <div class="t-keys">Keys: <kbd>P</kbd> goal · <kbd>L</kbd> take one away</div>
+      </div>
+    </section>
+
+    <section class="card periods">
+      <div class="p-group" id="p-reg"></div>
+      <div class="p-group" id="p-ot"><span>If tied:</span></div>
+      <div class="grow"></div>
+      <button id="b-next" class="btn dark">Next ▶ <kbd>N</kbd></button>
+    </section>
+
+    <section class="row2">
+      <div class="card">
+        <h2>On the TV right now</h2>
+        <div class="pv-box" id="pv-box"></div>
+        <p class="pv-note">This preview matches the TV. The controls on this page never show on the TV.</p>
+      </div>
+      <div class="card">
+        <h2>Message banner</h2>
+        <input id="m-text" type="text" maxlength="80" placeholder="Type a message for the bottom of the TV">
+        <div class="chips" id="m-presets"></div>
+        <button id="m-toggle" class="btn" style="width:100%">Show message on TV <kbd>M</kbd></button>
+      </div>
+      <div class="card">
+        <h2>Penalty kicks</h2>
+        <div id="pk-rows"></div>
+        <p class="pk-note">Kicks show on the TV when the <b>PKs</b> period is picked, and stay on the final screen.</p>
+        <button id="pk-clear" class="btn" style="margin-top:6px">Clear all kicks</button>
+      </div>
+    </section>
+
+    <section class="row3">
+      <div class="card setup">
+        <h2>Game setup</h2>
+        <div class="grid">
+          <label>Title at top of TV (optional)<input type="text" data-cfg="title" maxlength="60" placeholder="e.g. 8th Grade Boys"></label>
+          <label>Game format<select data-cfg="parts"><option value="2">Two halves</option><option value="4">Four quarters</option></select></label>
+          <label><span id="len-label">Minutes per half</span><input type="number" data-cfg="len" min="1" max="90" step="1"></label>
+          <label>Clock style<select data-cfg="dir"><option value="up">Counts up (soccer style)</option><option value="down">Counts down (time left)</option></select></label>
+          <label>Halftime minutes<input type="number" data-cfg="htLen" min="1" max="60" step="1"></label>
+          <label>Overtime minutes (each)<input type="number" data-cfg="otLen" min="1" max="30" step="1"></label>
+          <label>TV look<select data-cfg="theme"><option value="dark">Dark (best in shade)</option><option value="light">Light (bright sun)</option></select></label>
+          <label class="chk"><input type="checkbox" data-cfg="carry"> <span id="carry-label">2nd half clock keeps counting from 1st half</span></label>
+          <label class="chk"><input type="checkbox" data-cfg="celebrate"> GOAL! animation on TV</label>
+          <label class="chk"><input type="checkbox" data-cfg="horn"> Horn when time runs out</label>
+        </div>
+        <div class="set-actions">
+          <button id="b-swap" class="btn">Swap sides on TV</button>
+          <button id="b-new" class="btn danger">New game…</button>
+        </div>
+        <p class="small" style="margin:10px 0 0">Everything saves on its own. If the browser closes or the laptop restarts, open this file again and the game picks up where it left off, clock included.</p>
+      </div>
+
+      <div class="card help">
+        <h2>Hooking up the TV</h2>
+        <ol>
+          <li>Plug the HDMI cable into the laptop and the TV, and set the TV to that HDMI input.</li>
+          <li><b>Windows:</b> press <kbd>⊞ Win</kbd>+<kbd>P</kbd> and pick <b>Extend</b> (not Duplicate). <b>Mac:</b> System Settings › Displays, set the TV as an <b>extended</b> display, not a mirror.</li>
+          <li>Click <b>Open scoreboard on TV</b>. If the browser asks to manage windows on your displays, allow it and the window moves to the TV by itself. If not, drag the new window onto the TV.</li>
+          <li>Click once on the scoreboard window on the TV (or press <kbd>F11</kbd>) to make it full screen, then come back to this window.</li>
+          <li>Keep the laptop plugged in with the lid open. This page asks the laptop to keep the screen awake while it is open.</li>
+        </ol>
+        <h2>Keyboard shortcuts</h2>
+        <div class="keys">
+          <kbd>Space</kbd><span>Start / stop the clock (in pre-game, kicks off the 1st half)</span>
+          <kbd>Q</kbd><span>Goal for the left team (<kbd>A</kbd> takes one away)</span>
+          <kbd>P</kbd><span>Goal for the right team (<kbd>L</kbd> takes one away)</span>
+          <kbd>N</kbd><span>Next period</span>
+          <kbd>]</kbd><span>Add a minute of added time (<kbd>[</kbd> removes one)</span>
+          <kbd>M</kbd><span>Show / hide the message banner</span>
+          <kbd>H</kbd><span>Horn</span>
+          <kbd>Ctrl+Z</kbd><span>Undo the last change</span>
+        </div>
+        <p class="small">Shortcuts also work while the TV window is selected. If you can only mirror the screen, open the scoreboard full screen on the laptop and run the whole game from these keys.</p>
+      </div>
+    </section>
+  </main>
+</div>
+
+<noscript>This scoreboard needs JavaScript turned on.</noscript>
+
+<script>
+{
+'use strict';
+const KEY = 'soccer-scoreboard-v1';
+const WIN_NAME = 'soccer-scoreboard-tv';
+const IS_DISPLAY = /display/i.test(location.hash + location.search);
+const IS_MAC = /Mac/i.test(navigator.platform || navigator.userAgent);
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const now = () => Date.now();
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+/* ---------------- state ---------------- */
+function defaults() {
+  return {
+    v: 1, ts: 0,
+    teams: [
+      { name: 'Home', color: '#c8102e', score: 0, pk: [] },
+      { name: 'Away', color: '#1f4fd1', score: 0, pk: [] }
+    ],
+    swapped: false,
+    period: 'pre',
+    clock: { base: 0, start: null },
+    added: 0,
+    msg: '', showMsg: false,
+    flash: null,
+    cfg: { title: '', parts: 2, len: 40, dir: 'up', carry: true, htLen: 10, otLen: 10, theme: 'dark', celebrate: true, horn: false }
+  };
+}
+function normalize(s) {
+  const d = defaults();
+  if (!s || typeof s !== 'object') return d;
+  const o = { ...d, ...s, cfg: { ...d.cfg, ...(s.cfg || {}) }, clock: { ...d.clock, ...(s.clock || {}) } };
+  o.teams = [0, 1].map(i => {
+    const t = { ...d.teams[i], ...((Array.isArray(s.teams) && s.teams[i]) || {}) };
+    t.score = clamp(parseInt(t.score, 10) || 0, 0, 99);
+    t.pk = Array.isArray(t.pk) ? t.pk.filter(v => v === 'G' || v === 'M') : [];
+    t.name = String(t.name ?? '');
+    if (!/^#[0-9a-f]{6}$/i.test(t.color)) t.color = d.teams[i].color;
+    return t;
+  });
+  o.cfg.parts = o.cfg.parts == 4 ? 4 : 2;
+  o.added = clamp(parseInt(o.added, 10) || 0, 0, 30);
+  o.msg = String(o.msg ?? '');
+  return o;
+}
+function load() { try { return normalize(JSON.parse(localStorage.getItem(KEY))); } catch (e) { return defaults(); } }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+const snap = s => JSON.stringify({ ...s, ts: 0 });
+
+/* ---------------- periods & clock ---------------- */
+const ord = n => n + (['th', 'st', 'nd', 'rd'][n] || 'th');
+function periodsOf(cfg) {
+  const n = cfg.parts, q = n === 4;
+  const list = [{ id: 'pre', label: 'Pre-game', short: 'Pre-game', type: 'pre' }];
+  for (let i = 1; i <= n; i++) {
+    list.push({ id: 'p' + i, label: ord(i) + (q ? ' Quarter' : ' Half'), short: ord(i) + (q ? ' Qtr' : ' Half'), type: 'play', len: cfg.len, offset: (i - 1) * cfg.len });
+    if (i === n / 2) list.push({ id: 'ht', label: 'Halftime', short: 'Halftime', type: 'break', len: cfg.htLen });
+  }
+  list.push({ id: 'final', label: 'Final', short: 'Final', type: 'final' });
+  list.push({ id: 'ot1', label: 'Overtime 1', short: 'OT 1', type: 'play', len: cfg.otLen, offset: n * cfg.len, ot: true });
+  list.push({ id: 'ot2', label: 'Overtime 2', short: 'OT 2', type: 'play', len: cfg.otLen, offset: n * cfg.len + cfg.otLen, ot: true });
+  list.push({ id: 'pk', label: 'Penalty Kicks', short: 'PKs', type: 'pk', ot: true });
+  return list;
+}
+function cur(s) { const l = periodsOf(s.cfg); return l.find(p => p.id === s.period) || l[0]; }
+function nextOf(s) {
+  const list = periodsOf(s.cfg), id = cur(s).id;
+  const jump = { ot1: 'ot2', ot2: 'pk', pk: 'final' };
+  if (jump[id]) return list.find(p => p.id === jump[id]);
+  const reg = list.filter(p => !p.ot);
+  return reg[reg.findIndex(p => p.id === id) + 1] || null;
+}
+const isRunning = s => s.clock.start != null;
+function elapsed(s, t = now()) { const c = s.clock; return Math.max(0, (+c.base || 0) + (c.start != null ? t - c.start : 0)); }
+function setElapsed(s, e) { s.clock = s.clock.start != null ? { base: e, start: now() } : { base: e, start: null }; }
+function fmt(ms, up) {
+  const sec = up ? Math.floor(ms / 1000 + 1e-6) : Math.ceil(ms / 1000 - 1e-6);
+  return String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
+}
+function fmtShort(ms) { const sec = Math.floor(ms / 1000); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); }
+function clockView(s, t) {
+  const p = cur(s), e = elapsed(s, t), run = isRunning(s);
+  if (p.type === 'play') {
+    const L = p.len * 60000, up = s.cfg.dir === 'up', off = (up && s.cfg.carry ? p.offset : 0) * 60000;
+    return { p, run, e, L, up, over: Math.max(0, e - L), text: up ? fmt(off + Math.min(e, L), true) : fmt(Math.max(0, L - e), false) };
+  }
+  if (p.type === 'break') { const L = p.len * 60000; return { p, run, e, L, up: false, over: 0, text: fmt(Math.max(0, L - e), false) }; }
+  if (p.type === 'pre') {
+    const first = periodsOf(s.cfg).find(x => x.type === 'play');
+    return { p, run: false, e: 0, L: 0, over: 0, text: s.cfg.dir === 'up' ? fmt(0, true) : fmt(first.len * 60000, false) };
+  }
+  return { p, run: false, e: 0, L: 0, over: 0, text: '' };
+}
+const teamAt = (s, pos) => (s.swapped ? 1 - pos : pos);
+const pkGoals = t => t.pk.filter(v => v === 'G').length;
+const hasPK = s => s.teams.some(t => t.pk.length);
+function textOn(hex) {
+  const n = parseInt(String(hex).slice(1), 16);
+  if (isNaN(n)) return '#fff';
+  const lin = c => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+  const L = 0.2126 * lin(n >> 16 & 255) + 0.7152 * lin(n >> 8 & 255) + 0.0722 * lin(n & 255);
+  return (L + 0.05) / 0.05 > 1.05 / (L + 0.05) ? '#111' : '#fff';
+}
+
+/* ---------------- board rendering (TV + preview) ---------------- */
+function buildBoard(container) {
+  const b = $('#tpl-board').content.firstElementChild.cloneNode(true);
+  container.appendChild(b);
+  return b;
+}
+function setText(el, txt) { if (el.textContent !== txt) el.textContent = txt; }
+function fit(el, box) {
+  const key = el.textContent + '|' + box.clientWidth + 'x' + box.clientHeight + '|' + box.className;
+  if (el._fk === key) return;
+  el._fk = key;
+  el.style.fontSize = '';
+  const cs = getComputedStyle(box);
+  const avail = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const w = el.offsetWidth;
+  if (w > avail && w > 0 && avail > 0) el.style.fontSize = (parseFloat(getComputedStyle(el).fontSize) * avail / w * 0.97) + 'px';
+}
+function renderBoard(b, s, t) {
+  b.classList.toggle('light', s.cfg.theme === 'light');
+  const title = (s.cfg.title || '').trim();
+  const tBox = $('.b-title', b);
+  tBox.hidden = !title;
+  setText($('.fit', tBox), title);
+
+  const p = cur(s);
+  const pkMode = p.type === 'pk' || (p.type === 'final' && hasPK(s));
+  const nKicks = Math.max(5, s.teams[0].pk.length, s.teams[1].pk.length);
+  $$('.b-team', b).forEach((el, pos) => {
+    const tm = s.teams[teamAt(s, pos)];
+    el.style.setProperty('--tc', tm.color);
+    el.style.setProperty('--tt', textOn(tm.color));
+    setText($('.b-name .fit', el), tm.name);
+    setText($('.b-score', el), String(tm.score));
+    const pk = $('.b-pk', el);
+    pk.hidden = !pkMode;
+    if (pkMode) {
+      const html = Array.from({ length: nKicks }, (_, k) => '<i class="' + ({ G: 'g', M: 'm' }[tm.pk[k]] || '') + '"></i>').join('');
+      if (pk._h !== html) { pk.innerHTML = html; pk._h = html; pk.style.setProperty('--n', nKicks); }
+    }
+  });
+
+  const v = clockView(s, t);
+  const per = $('.b-period', b), clkBox = $('.b-clock', b), clk = $('.fit', clkBox);
+  const added = $('.b-added', b), stop = $('.b-stop', b);
+  let perTxt = p.label, clkTxt = v.text, word = false, stopped = !v.run, addTxt = '', stopTxt = '';
+  if (p.type === 'play') {
+    if (s.added > 0) addTxt = '+' + s.added;
+    if (v.over > 0) stopTxt = '+' + fmtShort(v.over);
+  } else if (p.type === 'pk') {
+    const [a, c] = [0, 1].map(pos => pkGoals(s.teams[teamAt(s, pos)]));
+    clkTxt = a + ' – ' + c; stopped = false;
+  } else if (p.type === 'final') {
+    perTxt = 'Full time'; clkTxt = 'FINAL'; word = true;
+    if (hasPK(s)) stopTxt = 'PKs ' + [0, 1].map(pos => pkGoals(s.teams[teamAt(s, pos)])).join(' – ');
+  }
+  stop.classList.toggle('plain', p.type === 'final');
+  setText(per, perTxt);
+  setText(clk, clkTxt);
+  clkBox.classList.toggle('stopped', stopped && p.type !== 'pk');
+  clkBox.classList.toggle('word', word);
+  setText(added, addTxt);
+  setText(stop, stopTxt);
+
+  const showMsg = s.showMsg && s.msg.trim();
+  const mBox = $('.b-msg', b);
+  mBox.hidden = !showMsg;
+  setText($('.fit', mBox), showMsg ? s.msg.trim() : '');
+
+  $$('.b-name', b).forEach(box => fit($('.fit', box), box));
+  fit(clk, clkBox);
+  if (title) fit($('.fit', tBox), tBox);
+  if (showMsg) fit($('.fit', mBox), mBox);
+
+  const g = $('.b-goal', b), f = s.flash;
+  const on = !!(s.cfg.celebrate && f && s.teams[f.i] && t - f.at < 6000 && t - f.at > -1000);
+  if (on) {
+    const tm = s.teams[f.i];
+    g.style.setProperty('--tc', tm.color);
+    g.style.setProperty('--tt', textOn(tm.color));
+    setText($('.g-team', g), tm.name);
+    setText($('.g-score', g), [0, 1].map(pos => s.teams[teamAt(s, pos)].score).join(' – '));
+    if (g._at !== f.at) { g.classList.remove('on'); void g.offsetWidth; g._at = f.at; }
+    g.classList.add('on');
+  } else g.classList.remove('on');
+}
+
+/* ---------------- wake lock ---------------- */
+let wake = null;
+async function keepAwake() {
+  try {
+    if ('wakeLock' in navigator && document.visibilityState === 'visible' && !wake) {
+      wake = await navigator.wakeLock.request('screen');
+      wake.addEventListener('release', () => { wake = null; wakeUI(); });
+    }
+  } catch (e) {}
+  wakeUI();
+}
+function wakeUI() {
+  const el = $('#st-wake');
+  if (IS_DISPLAY || !el || !('wakeLock' in navigator)) return;
+  el.hidden = false;
+  el.className = 'pill' + (wake ? ' ok' : '');
+  el.textContent = wake ? 'Screen kept awake' : 'Screen may sleep: click anywhere';
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
+document.addEventListener('pointerdown', () => { if (!wake) keepAwake(); });
+
+let bc = null;
+try { bc = new BroadcastChannel('soccer-scoreboard'); } catch (e) {}
+
+let S = load();
+
+/* =============================================================
+   TV WINDOW
+   ============================================================= */
+if (IS_DISPLAY) {
+  document.title = 'Scoreboard (TV)';
+  document.body.className = 'display';
+  const board = buildBoard(document.body);
+  const hint = document.createElement('div');
+  hint.id = 'fs-hint';
+  hint.textContent = 'Click anywhere for full screen (or press F11)';
+  document.body.appendChild(hint);
+  setTimeout(() => { hint.hidden = true; }, 25000);
+
+  const apply = st => {
+    if (!st || typeof st !== 'object') return;
+    if ((st.ts || 0) < (S.ts || 0)) return;
+    S = normalize(st);
+    renderBoard(board, S, now());
+  };
+  window.addEventListener('message', e => { const d = e.data; if (d && d.type === 'state') apply(d.state); });
+  if (bc) bc.addEventListener('message', e => { const d = e.data; if (d && d.type === 'state') apply(d.state); });
+  window.addEventListener('storage', e => { if (e.key === KEY && e.newValue) { try { apply(JSON.parse(e.newValue)); } catch (_) {} } });
+
+  const hello = () => {
+    const m = { type: 'hello' };
+    try { if (window.opener && !window.opener.closed) window.opener.postMessage(m, '*'); } catch (e) {}
+    try { bc && bc.postMessage(m); } catch (e) {}
+  };
+  hello();
+  setInterval(hello, 2000);
+  setInterval(() => renderBoard(board, S, now()), 100);
+  renderBoard(board, S, now());
+
+  document.addEventListener('click', () => {
+    hint.hidden = true;
+    if (!document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+  });
+  let curT;
+  document.addEventListener('mousemove', () => {
+    document.body.classList.remove('nocursor');
+    clearTimeout(curT);
+    curT = setTimeout(() => document.body.classList.add('nocursor'), 2000);
+  });
+  // Pass shortcut keys back to the control panel, so the game still runs if the TV window has focus.
+  let kid = 0;
+  document.addEventListener('keydown', e => {
+    if (['F11', 'Escape', 'Tab', 'F5'].includes(e.key) || /^F\d+$/.test(e.key)) return;
+    if (e.code === 'Space') e.preventDefault();
+    const m = { type: 'key', id: Math.random().toString(36).slice(2) + (kid++), code: e.code, key: e.key, ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey, alt: e.altKey, repeat: e.repeat };
+    let sent = false;
+    try { if (window.opener && !window.opener.closed) { window.opener.postMessage(m, '*'); sent = true; } } catch (err) {}
+    if (!sent) try { bc && bc.postMessage(m); } catch (err) {}
+  });
+  keepAwake();
+}
+
+/* =============================================================
+   CONTROL PANEL
+   ============================================================= */
+else {
+  document.title = 'Scoreboard control';
+  const undoStack = [];
+  const displays = new Set();
+  let lastHello = 0;
+
+  function pushUndo(str) { undoStack.push(str); if (undoStack.length > 300) undoStack.shift(); }
+  function publish() {
+    S.ts = now();
+    save();
+    const msg = { type: 'state', state: S };
+    for (const w of displays) {
+      try { if (w.closed) { displays.delete(w); continue; } w.postMessage(msg, '*'); } catch (e) { displays.delete(w); }
+    }
+    try { bc && bc.postMessage(msg); } catch (e) {}
+  }
+  // Every change goes through here: snapshot for undo, change, save, send to the TV, redraw.
+  function commit(fn, opts = {}) {
+    const before = snap(S);
+    if (fn(S) === false) return;
+    if (opts.history !== false && before !== snap(S)) pushUndo(before);
+    publish();
+    render();
+  }
+  function undo() {
+    const prev = undoStack.pop();
+    if (!prev) return;
+    S = normalize(JSON.parse(prev));
+    publish();
+    render();
+  }
+  let editSnap = null;
+  const beginEdit = () => { editSnap = snap(S); };
+  const endEdit = () => { if (editSnap && editSnap !== snap(S)) pushUndo(editSnap); editSnap = null; render(); };
+
+  /* ---- actions ---- */
+  function goal(pos, d) {
+    const i = teamAt(S, pos);
+    commit(s => {
+      const t = s.teams[i], v = clamp(t.score + d, 0, 99);
+      if (v === t.score) return false;
+      t.score = v;
+      if (d > 0) s.flash = { i, at: now() };
+      else if (s.flash && s.flash.i === i) s.flash = null;
+    });
+  }
+  function setScore(pos, val) {
+    const i = teamAt(S, pos);
+    commit(s => { const v = clamp(parseInt(val, 10) || 0, 0, 99); if (v === s.teams[i].score) return false; s.teams[i].score = v; s.flash = null; });
+  }
+  function startPeriod(s, id) {
+    const p = periodsOf(s.cfg).find(x => x.id === id);
+    if (!p) return false;
+    s.period = id; s.added = 0;
+    s.clock = { base: 0, start: p.type === 'break' ? now() : null };
+  }
+  function setPeriod(id) { commit(s => (s.period === id ? false : startPeriod(s, id))); }
+  function nextPeriod() { const n = nextOf(S); if (n) setPeriod(n.id); }
+  function toggleClock() {
+    const p = cur(S);
+    if (p.type === 'pre') {
+      const first = periodsOf(S.cfg).find(x => x.type === 'play');
+      commit(s => { startPeriod(s, first.id); s.clock.start = now(); });
+      return;
+    }
+    if (p.type !== 'play' && p.type !== 'break') return;
+    commit(s => { s.clock = isRunning(s) ? { base: elapsed(s), start: null } : { base: s.clock.base, start: now() }; });
+  }
+  function adjust(delta) {
+    commit(s => {
+      const p = cur(s);
+      if (p.type !== 'play' && p.type !== 'break') return false;
+      const up = p.type === 'play' && s.cfg.dir === 'up';
+      setElapsed(s, Math.max(0, elapsed(s) + (up ? delta : -delta)));
+    });
+  }
+  function parseTime(str) {
+    const m = /^\s*(\d{1,3})(?:\s*:\s*(\d{1,2}))?\s*$/.exec(String(str));
+    if (!m) return null;
+    const sec = m[2] != null ? +m[2] : 0;
+    if (sec > 59) return null;
+    return (+m[1] * 60 + sec) * 1000;
+  }
+  function setClockTo(ms) {
+    commit(s => {
+      const p = cur(s);
+      if (p.type !== 'play' && p.type !== 'break') return false;
+      const L = p.len * 60000;
+      let e;
+      if (p.type === 'play' && s.cfg.dir === 'up') e = ms - (s.cfg.carry ? p.offset : 0) * 60000;
+      else e = L - ms;
+      setElapsed(s, Math.max(0, e));
+    });
+  }
+  function addTime(d) { commit(s => { if (cur(s).type !== 'play') return false; const v = clamp(s.added + d, 0, 30); if (v === s.added) return false; s.added = v; }); }
+  function toggleMsg(force) { commit(s => { const v = force ?? !s.showMsg; if (v && !s.msg.trim()) return false; s.showMsg = v; }); }
+  function pk(pos, v) {
+    const i = teamAt(S, pos);
+    commit(s => {
+      const a = s.teams[i].pk;
+      if (v === 'undo') { if (!a.length) return false; a.pop(); }
+      else { if (a.length >= 30) return false; a.push(v); }
+    });
+  }
+
+  /* ---- horn (Web Audio, plays through the TV if HDMI carries sound) ---- */
+  let AC = null;
+  function audio() {
+    try { if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume(); } catch (e) {}
+    return AC;
+  }
+  function horn(dur = 1.3) {
+    const ac = audio();
+    if (!ac) return;
+    const t = ac.currentTime, g = ac.createGain(), lp = ac.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.value = 1800;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.22, t + 0.03);
+    g.gain.setValueAtTime(0.22, t + dur - 0.1);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    lp.connect(g); g.connect(ac.destination);
+    [233, 294, 349].forEach(f => { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.connect(lp); o.start(t); o.stop(t + dur + 0.05); });
+  }
+  document.addEventListener('pointerdown', audio, { once: true });
+  let hornPrev = null;
+  function hornCheck(t) {
+    const p = cur(S);
+    if (p.type !== 'play' && p.type !== 'break') { hornPrev = null; return; }
+    const done = elapsed(S, t) >= p.len * 60000;
+    if (hornPrev && hornPrev.id === p.id && !hornPrev.done && done && isRunning(S) && S.cfg.horn) horn();
+    hornPrev = { id: p.id, done };
+  }
+
+  /* ---- opening the TV window ---- */
+  let tvScreen = null;
+  function openDisplay() {
+    const url = location.href.split('#')[0] + '#display';
+    const feat = tvScreen
+      ? `popup=yes,left=${tvScreen.availLeft},top=${tvScreen.availTop},width=${tvScreen.availWidth},height=${tvScreen.availHeight}`
+      : `popup=yes,width=1280,height=720,left=${(screen.availLeft || 0) + 80},top=${(screen.availTop || 0) + 80}`;
+    let w = null;
+    try { w = window.open(url, WIN_NAME, feat); } catch (e) {}
+    $('#popup-warn').hidden = !!w;
+    if (!w) return;
+    displays.add(w);
+    try { w.focus(); } catch (e) {}
+    setTimeout(publish, 400);
+    setTimeout(publish, 1500);
+    if (screen.isExtended && window.getScreenDetails) {
+      window.getScreenDetails().then(d => {
+        const other = d.screens.find(x => x !== d.currentScreen) || d.screens.find(x => !x.isPrimary);
+        if (!other) return;
+        tvScreen = other;
+        try { w.moveTo(other.availLeft, other.availTop); w.resizeTo(other.availWidth, other.availHeight); } catch (e) {}
+      }).catch(() => {});
+    }
+  }
+
+  /* ---- messages from the TV window / other tabs ---- */
+  const seenKeys = new Set();
+  function onMsg(d, source) {
+    if (!d || typeof d !== 'object') return;
+    if (d.type === 'hello') {
+      lastHello = now();
+      if (source && source !== window && typeof source.postMessage === 'function') {
+        displays.add(source);
+        try { source.postMessage({ type: 'state', state: S }, '*'); } catch (e) {}
+      } else if (bc) { try { bc.postMessage({ type: 'state', state: S }); } catch (e) {} }
+      tvUI();
+    } else if (d.type === 'key') {
+      if (seenKeys.has(d.id)) return;
+      seenKeys.add(d.id);
+      if (seenKeys.size > 200) seenKeys.clear();
+      lastHello = now();
+      handleKey(d);
+    } else if (d.type === 'state' && d.state && (d.state.ts || 0) > (S.ts || 0)) {
+      // another control tab changed the game
+      S = normalize(d.state);
+      render();
+    }
+  }
+  window.addEventListener('message', e => onMsg(e.data, e.source));
+  if (bc) bc.addEventListener('message', e => onMsg(e.data, null));
+  window.addEventListener('storage', e => {
+    if (e.key !== KEY || !e.newValue) return;
+    try { const st = JSON.parse(e.newValue); if ((st.ts || 0) > (S.ts || 0)) { S = normalize(st); render(); } } catch (_) {}
+  });
+
+  /* ---- keyboard ---- */
+  function handleKey(k) {
+    if (k.ctrl && !k.alt && (k.key === 'z' || k.key === 'Z') && !k.shift) { undo(); return true; }
+    if (k.ctrl || k.alt) return false;
+    if (k.repeat && k.code === 'Space') return true;
+    const map = {
+      Space: toggleClock,
+      KeyQ: () => goal(0, 1), KeyA: () => goal(0, -1),
+      KeyP: () => goal(1, 1), KeyL: () => goal(1, -1),
+      KeyN: nextPeriod, KeyH: () => horn(), KeyM: () => toggleMsg(),
+      BracketRight: () => addTime(1), BracketLeft: () => addTime(-1)
+    };
+    const f = map[k.code];
+    if (!f || (k.repeat && k.code !== 'BracketRight' && k.code !== 'BracketLeft')) return !!f;
+    f();
+    return true;
+  }
+  const isTyping = el => el && el.matches && el.matches('input:not([type=checkbox]):not([type=color]):not([type=button]),textarea,select,[contenteditable],[contenteditable] *');
+  document.addEventListener('keydown', e => {
+    if (isTyping(e.target)) {
+      if (e.key === 'Escape' || (e.key === 'Enter' && e.target.type === 'text' && !e.target.form)) e.target.blur();
+      return;
+    }
+    if (handleKey({ code: e.code, key: e.key, ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey, alt: e.altKey, repeat: e.repeat })) e.preventDefault();
+  });
+  document.addEventListener('keyup', e => { if (e.code === 'Space' && !isTyping(e.target)) e.preventDefault(); });
+  // After a mouse click, drop focus from buttons/checkboxes so Space always means the clock.
+  document.addEventListener('click', e => {
+    const el = e.target.closest && e.target.closest('button,input[type=checkbox]');
+    if (el && e.detail > 0) setTimeout(() => el.blur(), 0);
+  });
+
+  /* ---- build the controls ---- */
+  const COLORS = ['#c8102e', '#7a1f2b', '#e85d04', '#f2b705', '#15803d', '#0f766e', '#1f4fd1', '#0b2a5b', '#6d28d9', '#111111', '#ffffff', '#6b7280'];
+  $$('.team').forEach(card => {
+    const pos = +card.dataset.pos;
+    $('.sw', card).outerHTML = COLORS.map(c => `<button class="swatch" data-c="${c}" style="--c:${c}" aria-label="Team color ${c}"></button>`).join('');
+    const name = $('.t-name', card);
+    name.addEventListener('focus', beginEdit);
+    name.addEventListener('blur', endEdit);
+    name.addEventListener('input', () => commit(s => { s.teams[teamAt(s, pos)].name = name.value; }, { history: false }));
+    $('.t-plus', card).addEventListener('click', () => goal(pos, 1));
+    $('.t-minus', card).addEventListener('click', () => goal(pos, -1));
+    const sc = $('.t-score', card);
+    sc.addEventListener('change', () => setScore(pos, sc.value));
+    sc.addEventListener('focus', () => sc.select());
+    $$('.swatch', card).forEach(b => b.addEventListener('click', () => commit(s => { s.teams[teamAt(s, pos)].color = b.dataset.c; })));
+    const col = $('.t-color', card);
+    col.addEventListener('change', () => { commit(s => { s.teams[teamAt(s, pos)].color = col.value; }); col.blur(); });
+  });
+
+  $('#b-start').addEventListener('click', toggleClock);
+  $$('#c-adj [data-adj]').forEach(b => b.addEventListener('click', () => adjust(+b.dataset.adj)));
+  $('#f-set').addEventListener('submit', e => {
+    e.preventDefault();
+    const inp = $('#in-set'), ms = parseTime(inp.value);
+    if (ms == null) { inp.select(); inp.style.borderColor = 'var(--stop)'; return; }
+    inp.style.borderColor = '';
+    setClockTo(ms);
+    inp.value = '';
+    inp.blur();
+  });
+  $('#b-horn').addEventListener('click', () => horn());
+  $('#add-minus').addEventListener('click', () => addTime(-1));
+  $('#add-plus').addEventListener('click', () => addTime(1));
+  $('#b-next').addEventListener('click', nextPeriod);
+  $('#b-open').addEventListener('click', openDisplay);
+  $('#b-undo').addEventListener('click', undo);
+  $('#b-swap').addEventListener('click', () => commit(s => { s.swapped = !s.swapped; }));
+
+  let newArmed = 0;
+  $('#b-new').addEventListener('click', () => {
+    const btn = $('#b-new');
+    if (now() - newArmed < 4000) {
+      newArmed = 0;
+      commit(s => {
+        s.teams.forEach(t => { t.score = 0; t.pk = []; });
+        s.period = 'pre'; s.clock = { base: 0, start: null }; s.added = 0; s.flash = null; s.showMsg = false;
+      });
+      btn.classList.remove('armed'); btn.textContent = 'New game…';
+    } else {
+      newArmed = now();
+      btn.classList.add('armed'); btn.textContent = 'Click again to reset scores and clock';
+      setTimeout(() => { if (now() - newArmed >= 3900) { btn.classList.remove('armed'); btn.textContent = 'New game…'; } }, 4000);
+    }
+  });
+
+  const PRESETS = ['Water break', 'Injury timeout', 'Weather delay', 'Lightning: please clear the field', 'Thanks for coming!'];
+  $('#m-presets').innerHTML = PRESETS.map((p, i) => `<button class="btn" data-i="${i}"></button>`).join('');
+  $$('#m-presets .btn').forEach(b => { b.textContent = PRESETS[+b.dataset.i]; b.addEventListener('click', () => commit(s => { s.msg = PRESETS[+b.dataset.i]; s.showMsg = true; })); });
+  const mText = $('#m-text');
+  mText.addEventListener('focus', beginEdit);
+  mText.addEventListener('blur', endEdit);
+  mText.addEventListener('input', () => commit(s => { s.msg = mText.value; if (!mText.value.trim()) s.showMsg = false; }, { history: false }));
+  $('#m-toggle').addEventListener('click', () => {
+    if (!S.showMsg && !S.msg.trim()) { mText.focus(); return; }
+    toggleMsg();
+  });
+
+  $('#pk-rows').innerHTML = [0, 1].map(pos => `
+    <div class="pk-row" data-pos="${pos}">
+      <div class="pk-head"><span class="nm"></span><span class="n"></span></div>
+      <div class="pk-dots"></div>
+      <div class="pk-btns"><button class="btn" data-pk="G">Scored</button><button class="btn" data-pk="M">Missed</button><button class="btn" data-pk="undo" aria-label="Undo last kick">Undo</button></div>
+    </div>`).join('');
+  $$('.pk-row').forEach(row => $$('[data-pk]', row).forEach(b => b.addEventListener('click', () => pk(+row.dataset.pos, b.dataset.pk))));
+  $('#pk-clear').addEventListener('click', () => commit(s => { if (!hasPK(s)) return false; s.teams.forEach(t => { t.pk = []; }); }));
+
+  $$('[data-cfg]').forEach(el => {
+    const k = el.dataset.cfg;
+    if (el.type === 'text') {
+      el.addEventListener('focus', beginEdit);
+      el.addEventListener('blur', endEdit);
+      el.addEventListener('input', () => commit(s => { s.cfg[k] = el.value; }, { history: false }));
+      return;
+    }
+    el.addEventListener('change', () => {
+      let v;
+      if (el.type === 'checkbox') v = el.checked;
+      else if (el.type === 'number') { v = parseInt(el.value, 10); if (isNaN(v)) { render(true); return; } v = clamp(v, +el.min, +el.max); }
+      else if (k === 'parts') v = +el.value;
+      else v = el.value;
+      commit(s => {
+        if (s.cfg[k] === v) return false;
+        s.cfg[k] = v;
+        if (!periodsOf(s.cfg).some(p => p.id === s.period)) { s.period = 'pre'; s.clock = { base: 0, start: null }; }
+      });
+      render(true);
+      if (el.tagName === 'SELECT') el.blur();
+    });
+  });
+
+  /* ---- render ---- */
+  const preview = buildBoard($('#pv-box'));
+  function setVal(el, v, force) { if ((force || document.activeElement !== el) && el.value !== String(v)) el.value = v; }
+  function render(force) {
+    const t = now(), s = S, p = cur(s), list = periodsOf(s.cfg);
+
+    $$('.team').forEach(card => {
+      const pos = +card.dataset.pos, tm = s.teams[teamAt(s, pos)];
+      card.style.setProperty('--tc', tm.color);
+      card.style.setProperty('--tt', textOn(tm.color));
+      setVal($('.t-name', card), tm.name, force);
+      setVal($('.t-score', card), tm.score, force);
+      setVal($('.t-color', card), tm.color.toLowerCase(), force);
+      $$('.swatch', card).forEach(b => b.classList.toggle('on', b.dataset.c.toLowerCase() === tm.color.toLowerCase()));
+      $('.t-minus', card).disabled = tm.score <= 0;
+    });
+
+    const regHTML = list.filter(x => !x.ot).map(x => `<button class="btn p-btn" data-p="${x.id}">${x.short}</button>`).join('');
+    const otHTML = '<span>If tied:</span>' + list.filter(x => x.ot).map(x => `<button class="btn p-btn" data-p="${x.id}">${x.short}</button>`).join('');
+    const reg = $('#p-reg'), ot = $('#p-ot');
+    if (reg._h !== regHTML) {
+      reg.innerHTML = regHTML; reg._h = regHTML; ot.innerHTML = otHTML;
+      $$('.p-btn').forEach(b => b.addEventListener('click', () => setPeriod(b.dataset.p)));
+    }
+    $$('.p-btn').forEach(b => b.classList.toggle('on', b.dataset.p === p.id));
+    const nx = nextOf(s), nb = $('#b-next');
+    nb.disabled = !nx;
+    nb.innerHTML = (nx ? 'Next: ' + nx.short + ' ▶' : 'Game over') + ' <kbd>N</kbd>';
+
+    tickControl(t);
+
+    const timed = p.type === 'play' || p.type === 'break';
+    $$('#c-adj .btn').forEach(b => { b.disabled = !timed; });
+    $('#in-set').disabled = !timed;
+    $('#f-set .btn').disabled = !timed;
+    $('#add-minus').disabled = p.type !== 'play' || s.added <= 0;
+    $('#add-plus').disabled = p.type !== 'play';
+    const av = $('#add-val');
+    av.textContent = s.added > 0 ? '+' + s.added + ' min' : 'none';
+    av.classList.toggle('zero', !s.added);
+
+    setVal(mText, s.msg, force);
+    const mt = $('#m-toggle');
+    mt.classList.toggle('on', !!s.showMsg);
+    mt.innerHTML = (s.showMsg ? 'Showing on TV: click to hide' : 'Show message on TV') + ' <kbd>M</kbd>';
+
+    $$('.pk-row').forEach(row => {
+      const tm = s.teams[teamAt(s, +row.dataset.pos)];
+      $('.nm', row).textContent = tm.name || '—';
+      $('.n', row).textContent = pkGoals(tm);
+      const n = Math.max(5, tm.pk.length);
+      $('.pk-dots', row).innerHTML = Array.from({ length: n }, (_, k) => '<i class="' + ({ G: 'g', M: 'm' }[tm.pk[k]] || '') + '"></i>').join('');
+      $('[data-pk=undo]', row).disabled = !tm.pk.length;
+    });
+
+    $$('[data-cfg]').forEach(el => {
+      const v = s.cfg[el.dataset.cfg];
+      if (el.type === 'checkbox') el.checked = !!v; else setVal(el, v, force);
+    });
+    const q = s.cfg.parts === 4;
+    $('#len-label').textContent = q ? 'Minutes per quarter' : 'Minutes per half';
+    $('#carry-label').textContent = `Clock keeps counting into the ${q ? 'next quarter' : '2nd half'} (${s.cfg.len}:00 → ${2 * s.cfg.len}:00)`;
+    $('[data-cfg=carry]').disabled = s.cfg.dir !== 'up';
+
+    $('#b-undo').disabled = !undoStack.length;
+    renderBoard(preview, s, t);
+  }
+
+  function tickControl(t) {
+    const s = S, p = cur(s), v = clockView(s, t);
+    setText($('#c-period'), p.label);
+    const ct = $('#c-time');
+    let txt = v.text;
+    if (p.type === 'pk') txt = [0, 1].map(pos => pkGoals(s.teams[teamAt(s, pos)])).join(' – ');
+    if (p.type === 'final') txt = 'FINAL';
+    setText(ct, txt);
+    ct.classList.toggle('run', v.run);
+
+    let sub = '';
+    if (p.type === 'play') {
+      sub = v.run ? 'Clock running' : (v.e > 0 ? 'Clock stopped' : 'Ready for kickoff');
+      if (v.over > 0) sub += ` · <b>Time is up, stoppage +${fmtShort(v.over)}</b>`;
+    } else if (p.type === 'break') sub = v.run ? 'Halftime timer running' : 'Halftime timer paused';
+    else if (p.type === 'pre') sub = 'Press Start at kickoff';
+    else if (p.type === 'pk') sub = 'Shootout score (penalty kicks)';
+    else if (p.type === 'final') sub = hasPK(s) ? 'Won on penalty kicks ' + [0, 1].map(pos => pkGoals(s.teams[teamAt(s, pos)])).join('–') : 'Game over';
+    const cs = $('#c-sub');
+    if (cs._h !== sub) { cs.innerHTML = sub; cs._h = sub; }
+
+    const b = $('#b-start');
+    let label, cls, dis = false;
+    if (p.type === 'pre') { label = 'Kick off: start ' + (periodsOf(s.cfg).find(x => x.type === 'play').label); cls = 'go'; }
+    else if (p.type === 'play') { label = v.run ? 'Stop clock' : (v.e > 0 ? 'Resume clock' : 'Start clock'); cls = v.run ? 'stop' : 'go'; }
+    else if (p.type === 'break') { label = v.run ? 'Pause halftime timer' : 'Start halftime timer'; cls = v.run ? 'stop' : 'go'; }
+    else { label = 'No clock in this period'; cls = ''; dis = true; }
+    const html = label + ' <kbd>Space</kbd>';
+    if (b._h !== html) { b.innerHTML = html; b._h = html; }
+    b.className = 'btn c-start ' + cls;
+    b.disabled = dis;
+    if (document.activeElement !== $('#in-set')) $('#in-set').placeholder = (p.type === 'play' || p.type === 'break') ? v.text : 'mm:ss';
+  }
+
+  function tvUI() {
+    const el = $('#st-tv'), t = now();
+    for (const w of displays) { try { if (w.closed) displays.delete(w); } catch (e) { displays.delete(w); } }
+    const on = t - lastHello < 5000;
+    el.className = 'pill ' + (on ? 'ok' : '');
+    el.textContent = on ? 'TV window connected' : 'TV window not open';
+    $('#b-open').textContent = on ? 'Re-open / move TV window' : 'Open scoreboard on TV';
+  }
+  function screenUI() {
+    const el = $('#st-screen');
+    if (typeof screen.isExtended !== 'boolean') { el.hidden = true; return; }
+    el.hidden = false;
+    if (screen.isExtended) { el.className = 'pill ok'; el.textContent = 'Second screen found'; }
+    else { el.className = 'pill bad'; el.textContent = IS_MAC ? 'Only one screen: set the TV to Extended in Displays' : 'Only one screen: press Win+P, pick Extend'; }
+  }
+  try { screen.addEventListener('change', screenUI); } catch (e) {}
+
+  setInterval(() => {
+    const t = now();
+    tickControl(t);
+    renderBoard(preview, S, t);
+    hornCheck(t);
+  }, 150);
+  setInterval(() => { tvUI(); screenUI(); }, 1000);
+  setInterval(publish, 3000); // heartbeat so a reloaded TV window always catches up
+
+  render(true);
+  tvUI();
+  screenUI();
+  keepAwake();
+}
+}
+</script>
+</body>
+</html>
