@@ -1,0 +1,72 @@
+// Persistent profile, settings and season, stored in localStorage on the headset.
+import { defaultProfile, TEAMS, STATS, STAT_MIN, STAT_MAX, STAT_BUDGET } from '../game/data.js';
+
+const KEY = 'gridiron-vr-save-v1';
+
+export function defaultSettings() {
+  return {
+    turn: 'snap45',        // snap30 | snap45 | smooth
+    vignette: 'low',       // off | low | high
+    aimAssist: 'medium',   // off | low | medium | high
+    routeLines: true,
+    yellowLine: true,
+    showBody: true,
+    helmetView: false,
+    seated: false,
+    moveDir: 'head',       // head | hand
+    crowdVol: 0.9,
+    sfxVol: 0.9,
+    musicVol: 0.6,
+    announcer: true,
+    quality: 'auto',       // auto | low | high
+    difficulty: 'pro',
+    quarterMin: 3,
+    weather: 'night',
+  };
+}
+
+export function defaultSeason(teamId) {
+  const others = TEAMS.filter((t) => t.id !== teamId).map((t) => t.id);
+  // shuffle deterministic-ish
+  for (let i = others.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [others[i], others[j]] = [others[j], others[i]];
+  }
+  const schedule = others.slice(0, 10).map((opp, i) => ({ week: i + 1, opp, home: i % 2 === 0, result: null }));
+  const standings = {};
+  for (const t of TEAMS) standings[t.id] = { w: 0, l: 0, pf: 0, pa: 0 };
+  return { team: teamId, week: 0, schedule, standings, playoff: null, champion: false };
+}
+
+function sanitizeProfile(p) {
+  const d = defaultProfile();
+  const out = { ...d, ...p, stats: { ...d.stats, ...(p && p.stats) }, career: { ...d.career, ...(p && p.career) } };
+  let sum = 0;
+  for (const s of STATS) {
+    out.stats[s.key] = Math.max(STAT_MIN, Math.min(STAT_MAX, Math.round(out.stats[s.key] || 70)));
+    sum += out.stats[s.key];
+  }
+  if (sum > STAT_BUDGET) out.stats = { ...d.stats };
+  out.number = Math.max(0, Math.min(99, out.number | 0));
+  return out;
+}
+
+export function loadSave() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) {
+      const s = JSON.parse(raw);
+      return {
+        profile: sanitizeProfile(s.profile),
+        settings: { ...defaultSettings(), ...s.settings },
+        season: s.season || null,
+        records: s.records || { longestPass: 0, longestRun: 0, mostPassYds: 0 },
+      };
+    }
+  } catch (e) { /* corrupted save: start fresh */ }
+  return { profile: defaultProfile(), settings: defaultSettings(), season: null, records: { longestPass: 0, longestRun: 0, mostPassYds: 0 } };
+}
+
+export function writeSave(save) {
+  try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { /* storage full or blocked */ }
+}

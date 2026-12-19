@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#0b0e14">
+  <title>Gridiron VR: Stadium Legends</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: #05070c; color: #fff; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+    canvas { display: block; }
+    #overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at 50% 30%, rgba(255,90,31,0.25), transparent 60%), rgba(3,5,10,0.82); z-index: 10; padding: 24px; }
+    #overlay.hidden { display: none; }
+    .card { max-width: 720px; width: 100%; text-align: center; }
+    h1 { font-family: Impact, "Arial Black", sans-serif; font-size: clamp(40px, 8vw, 84px); letter-spacing: 2px; margin: 0; line-height: 0.95; text-shadow: 0 4px 0 #ff5a1f, 0 10px 30px rgba(0,0,0,0.6); }
+    h2 { font-weight: 600; letter-spacing: 6px; font-size: 14px; color: #ffb38a; margin: 10px 0 26px; text-transform: uppercase; }
+    .buttons { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+    button { font: inherit; font-weight: 800; font-size: 20px; letter-spacing: 1px; padding: 18px 30px; border-radius: 14px; border: 0; cursor: pointer; color: #111; background: #fff; min-width: 240px; }
+    button.primary { background: linear-gradient(180deg, #ff7a3d, #ff4d0f); color: #fff; box-shadow: 0 8px 24px rgba(255,77,15,0.45); }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+    #status { margin-top: 18px; color: #c8cfdb; font-size: 15px; min-height: 22px; }
+    .help { margin-top: 26px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; text-align: left; font-size: 13.5px; color: #c8cfdb; }
+    .help div { background: rgba(255,255,255,0.05); border-radius: 12px; padding: 12px 14px; }
+    .help b { color: #fff; display: block; margin-bottom: 6px; font-size: 14px; }
+    @media (max-width: 640px) { .help { grid-template-columns: 1fr; } }
+    #crosshair { position: fixed; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border: 2px solid rgba(255,255,255,0.85); border-radius: 50%; z-index: 5; pointer-events: none; display: none; }
+    #power { position: fixed; left: 50%; bottom: 60px; width: 260px; height: 12px; margin-left: -130px; background: rgba(0,0,0,0.5); border-radius: 6px; overflow: hidden; z-index: 5; display: none; }
+    #power i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ffd400, #ff4d0f); }
+    #err { position: fixed; left: 8px; bottom: 8px; right: 8px; color: #ff8080; font: 12px monospace; z-index: 20; white-space: pre-wrap; pointer-events: none; }
+  </style>
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.min.js" } }
+  </script>
+</head>
+<body>
+  <div id="overlay">
+    <div class="card">
+      <h1>GRIDIRON VR</h1>
+      <h2>Stadium Legends</h2>
+      <div class="buttons">
+        <button id="enterVR" class="primary" disabled>Loading…</button>
+        <button id="enterDesktop" disabled>Play on this screen</button>
+      </div>
+      <div id="status">Building the stadium…</div>
+      <div class="help">
+        <div><b>In VR (Quest / Rift)</b>
+          Left stick: run · click left stick or hold left trigger: sprint<br>
+          Right stick: turn · Ball hand grip: hold, swing and let go to throw<br>
+          A: hike / jump · B: spin · X: juke · right-stick click: truck<br>
+          Duck while running: truck · punch your free hand at a tackler: stiff arm<br>
+          Juke or spin for real with your body!<br>
+          Wrapped up? Shake both controllers to break the sack<br>
+          Y: pause
+        </div>
+        <div><b>On a computer</b>
+          WASD: move · Mouse: look (click to lock) · Shift: sprint<br>
+          Hold left click, release: throw (aim with the ring)<br>
+          Space: hike / jump · E: spin · Q: juke · F: truck · R: stiff arm<br>
+          H: hand off / pitch · C: fair catch · K: kneel<br>
+          Mash Space: break a sack · Esc or P: pause
+        </div>
+      </div>
+    </div>
+  </div>
+  <div id="crosshair"></div>
+  <div id="power"><i></i></div>
+  <div id="err"></div>
+  <script>
+    // Show errors on screen: there is no dev console inside a headset.
+    window.addEventListener('error', function (e) { document.getElementById('err').textContent += (e.message || e) + '\n'; });
+    window.addEventListener('unhandledrejection', function (e) { document.getElementById('err').textContent += 'Promise: ' + (e.reason && e.reason.message || e.reason) + '\n'; });
+  </script>
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

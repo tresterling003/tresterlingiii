@@ -1,0 +1,120 @@
+// Unit tests for the pure game logic (no browser, no three.js).
+// Run from gridiron-vr/:  node --test
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { YD, FIELD, zOfYard, yardOfZ, launchAngle, regressVelocity, downText, spotText, formatClock, angleWrap } from '../js/core/util.js';
+import { simDrive, simPunt, simGame, fgChance } from '../js/game/sim.js';
+import { TEAMS, PLAYS, ROUTES, FORMATIONS, ARCHETYPES, STATS, STAT_BUDGET, DIFFICULTY, defaultProfile } from '../js/game/data.js';
+import { loadSave, defaultSeason, defaultSettings } from '../js/core/save.js';
+
+test('yard lines map to field Z and back (your team drives toward -Z)', () => {
+  assert.equal(zOfYard(0), FIELD.goalZ);
+  assert.ok(Math.abs(zOfYard(50)) < 1e-9, 'midfield is z = 0');
+  assert.ok(zOfYard(100) < zOfYard(0), 'downfield is -Z');
+  for (const y of [0, 7.5, 25, 50, 99]) assert.ok(Math.abs(yardOfZ(zOfYard(y)) - y) < 1e-9);
+  assert.ok(Math.abs(FIELD.goalZ - 50 * YD) < 1e-9);
+});
+
+test('launchAngle hits the target distance', () => {
+  const g = 9.81;
+  for (const [v, d, h] of [[18, 20, 0], [22, 40, -0.3], [15, 10, 0.5]]) {
+    for (const low of [true, false]) {
+      const a = launchAngle(v, d, h, g, low);
+      assert.notEqual(a, null);
+      const vx = v * Math.cos(a), vy = v * Math.sin(a);
+      const t = d / vx;
+      const y = vy * t - 0.5 * g * t * t;
+      assert.ok(Math.abs(y - h) < 1e-6, `height at target ${y} vs ${h}`);
+    }
+  }
+  assert.equal(launchAngle(5, 60, 0), null, 'out of range throws have no solution');
+});
+
+test('regressVelocity recovers a constant-velocity hand path', () => {
+  const s = [];
+  for (let i = 0; i < 6; i++) { const t = i / 72; s.push({ t, x: 1 + 2 * t, y: 1.5 + 0.5 * t, z: -6 * t }); }
+  const v = regressVelocity(s);
+  assert.ok(Math.abs(v.x - 2) < 1e-9 && Math.abs(v.y - 0.5) < 1e-9 && Math.abs(v.z + 6) < 1e-9);
+  assert.deepEqual(regressVelocity([{ t: 0, x: 0, y: 0, z: 0 }]), { x: 0, y: 0, z: 0 });
+});
+
+test('text helpers', () => {
+  assert.equal(formatClock(65), '1:05');
+  assert.equal(formatClock(0), '0:00');
+  assert.match(downText(1, 10, 25), /1st & 10/);
+  assert.match(downText(3, 100 - 95, 95), /GOAL/i);
+  assert.match(spotText(25), /25/);
+  assert.match(spotText(50), /50/);
+  assert.ok(Math.abs(angleWrap(Math.PI * 3) - Math.PI) < 1e-9 || Math.abs(angleWrap(Math.PI * 3) + Math.PI) < 1e-9);
+});
+
+test('simulated drives return valid, plausible results', () => {
+  const results = new Set(['td', 'fg', 'missfg', 'punt', 'int', 'fumble', 'downs', 'safety', 'half']);
+  let pts = 0;
+  const N = 3000;
+  for (let i = 0; i < N; i++) {
+    const r = simDrive({ off: 82, def: 82, bonus: DIFFICULTY.pro.sim, startYard: 25, clockLeft: 1800 });
+    assert.ok(results.has(r.result), `unknown result ${r.result}`);
+    assert.ok(r.timeUsed >= 0 && r.plays >= 1);
+    pts += r.result === 'td' ? 7 : r.result === 'fg' ? 3 : 0;
+  }
+  const perDrive = pts / N;
+  assert.ok(perDrive > 0.6 && perDrive < 3.0, `points per drive ${perDrive.toFixed(2)}`);
+  // harder difficulty means a better opponent offense
+  let easy = 0, hard = 0;
+  for (let i = 0; i < N; i++) {
+    const a = simDrive({ off: 82, def: 82, bonus: DIFFICULTY.rookie.sim, startYard: 25, clockLeft: 1800 });
+    const b = simDrive({ off: 82, def: 82, bonus: DIFFICULTY.legend.sim, startYard: 25, clockLeft: 1800 });
+    easy += a.result === 'td' ? 7 : a.result === 'fg' ? 3 : 0;
+    hard += b.result === 'td' ? 7 : b.result === 'fg' ? 3 : 0;
+  }
+  assert.ok(hard > easy, 'legend opponents score more than rookie ones');
+});
+
+test('punts, field goals and league games', () => {
+  for (let i = 0; i < 200; i++) {
+    const p = simPunt(30);
+    assert.ok(p.oppStart >= 1 && p.oppStart <= 99, `opp start ${p.oppStart}`);
+  }
+  assert.ok(fgChance(25) > fgChance(45) && fgChance(45) > fgChance(60));
+  for (let i = 0; i < 200; i++) {
+    const [a, b] = simGame(TEAMS[0], TEAMS[1]);
+    assert.ok(a >= 0 && b >= 0 && a !== b, 'league games never end tied');
+  }
+});
+
+test('play book data is consistent', () => {
+  for (const pl of PLAYS) {
+    if (pl.type === 'punt' || pl.type === 'fg') continue;
+    const F = FORMATIONS[pl.form];
+    assert.ok(F, `${pl.id}: unknown formation ${pl.form}`);
+    for (const [slot, r] of Object.entries(pl.routes || {})) {
+      assert.ok(F.skill[slot], `${pl.id}: slot ${slot} not in ${pl.form}`);
+      assert.ok(ROUTES[r], `${pl.id}: unknown route ${r}`);
+    }
+  }
+  const ids = PLAYS.map((p) => p.id);
+  assert.equal(new Set(ids).size, ids.length, 'play ids are unique');
+});
+
+test('archetypes fit the stat budget and teams are fictional and complete', () => {
+  for (const a of ARCHETYPES) {
+    const sum = STATS.reduce((s, st) => s + a.stats[st.key], 0);
+    assert.equal(sum, STAT_BUDGET, `${a.id} sums to ${sum}`);
+  }
+  assert.equal(TEAMS.length, 16);
+  assert.equal(new Set(TEAMS.map((t) => t.id)).size, 16);
+  const p = defaultProfile();
+  assert.ok(TEAMS.some((t) => t.id === p.team));
+});
+
+test('save falls back to defaults without storage, and seasons are well formed', () => {
+  const s = loadSave(); // no localStorage in Node: defaults
+  assert.deepEqual(s.settings, defaultSettings());
+  assert.equal(s.season, null);
+  const S = defaultSeason('BLZ');
+  assert.equal(S.schedule.length, 10);
+  assert.ok(S.schedule.every((g) => g.opp !== 'BLZ'));
+  assert.equal(new Set(S.schedule.map((g) => g.opp)).size, 10, 'no repeat opponents');
+  assert.equal(Object.keys(S.standings).length, 16);
+});

@@ -1,0 +1,48 @@
+// Teammates and opponents standing on the sidelines, plus coaches. They celebrate
+// your touchdowns. Animated at a reduced rate to save CPU.
+import { animPose } from '../actors/humanoid.js';
+import { FIELD } from '../core/util.js';
+
+export class Sideline {
+  constructor(humanoids) {
+    this.h = humanoids;
+    this.people = [];
+    this.t = 0; this.acc = 0;
+    this.cel = [0, 0];
+  }
+
+  setTeams(userTeam, oppTeam, skins) {
+    for (const p of this.people) this.h.free(p.slot);
+    this.people = [];
+    // your team stands on the +X sideline (where the match puts you between drives)
+    const sides = [{ team: userTeam, x: FIELD.halfWidth + 9.5, face: -Math.PI / 2 }, { team: oppTeam, x: -(FIELD.halfWidth + 9.5), face: Math.PI / 2 }];
+    sides.forEach((s, si) => {
+      for (let i = 0; i < 16; i++) {
+        const slot = this.h.alloc(this);
+        if (slot < 0) return;
+        const coach = i === 0;
+        const z = -18 + i * 2.4 + (Math.random() - 0.5) * 0.8;
+        const x = s.x + (Math.random() - 0.5) * 2.2 + (coach ? Math.sign(s.x) * -3 : 0);
+        this.h.setColors(slot, coach
+          ? { jersey: s.team.primary, helmet: 0x222222, pants: 0x2b2b2b, socks: 0x111111, skin: skins[i % skins.length], gloves: skins[i % skins.length] }
+          : { jersey: s.team.primary, helmet: s.team.helmet, pants: s.team.pants, socks: s.team.secondary, skin: skins[(i * 7) % skins.length], gloves: 0xf0f0f0 });
+        this.people.push({ slot, side: si, x, z, yaw: s.face + (Math.random() - 0.5) * 0.6, phase: Math.random() * 10, mode: Math.random() < 0.3 ? 'handsOnHips' : 'idle', pose: {}, coach });
+      }
+    });
+  }
+
+  celebrate(side, seconds) { this.cel[side] = seconds; }
+
+  update(dt) {
+    this.t += dt;
+    this.cel[0] = Math.max(0, this.cel[0] - dt); this.cel[1] = Math.max(0, this.cel[1] - dt);
+    this.acc += dt;
+    if (this.acc < 1 / 24) return;
+    this.acc = 0;
+    for (const p of this.people) {
+      const cel = this.cel[p.side] > 0 && !p.coach;
+      const a = { x: p.x, z: p.z, yaw: p.yaw, speed: 0, phase: 0, mode: cel ? 'celebrate' : p.mode, t: this.t + p.phase, hideHead: p.coach };
+      this.h.setPose(p.slot, animPose(a, p.pose));
+    }
+  }
+}

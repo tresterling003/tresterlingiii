@@ -1,0 +1,519 @@
+// Gridiron VR: Stadium Legends. App bootstrap: renderer, XR session, world, menus,
+// game modes (exhibition, season, practice, target range) and the main loop.
+import * as THREE from 'three';
+import { Field } from './world/field.js';
+import { Stadium } from './world/stadium.js';
+import { Environment } from './world/env.js';
+import { FX } from './world/fx.js';
+import { drawBoard } from './world/jumbotron.js';
+import { Sideline } from './world/sideline.js';
+import { HumanoidRenderer, animPose } from './actors/humanoid.js';
+import { Ball } from './actors/ball.js';
+import { UserPlayer } from './actors/user.js';
+import { Input } from './core/input.js';
+import { GameAudio } from './core/audio.js';
+import { loadSave, writeSave, defaultSeason } from './core/save.js';
+import { zOfYard, isQuestBrowser, clamp } from './core/util.js';
+import { UI } from './ui/panel.js';
+import { HUD } from './ui/hud.js';
+import { Screens, nextSeasonGame } from './ui/screens.js';
+import { Match } from './game/match.js';
+import { TargetRange } from './game/targets.js';
+import { fgChance, simGame } from './game/sim.js';
+import { TEAMS, teamById, teamName, SKIN_TONES, GEAR_COLORS } from './game/data.js';
+
+const $ = (id) => document.getElementById(id);
+
+function disposeGroup(scene, group) {
+  scene.remove(group);
+  group.traverse((o) => {
+    if (o.geometry) o.geometry.dispose();
+    const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+    for (const m of mats) {
+      for (const k of ['map', 'alphaMap', 'emissiveMap']) if (m[k]) m[k].dispose();
+      if (m.uniforms) for (const u of Object.values(m.uniforms)) if (u.value && u.value.isTexture) u.value.dispose();
+      m.dispose();
+    }
+  });
+}
+
+class App {
+  constructor() {
+    this.save = loadSave();
+    this.profile = this.save.profile;
+    this.settings = this.save.settings;
+    if (!this.save.records) this.save.records = {};
+    this.time = 0;
+    this.paused = false;
+    this.mode = 'boot'; // boot | menu | match | targets
+    this.match = null; this.targets = null;
+    this.timers = [];
+    this.fgChance = fgChance;
+    this.quest = isQuestBrowser();
+
+    // ---------- renderer ----------
+    const r = this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    r.setPixelRatio(Math.min(devicePixelRatio, this.quest ? 1 : 1.5));
+    r.setSize(innerWidth, innerHeight);
+    r.xr.enabled = true;
+    r.xr.setReferenceSpaceType('local-floor');
+    document.body.appendChild(r.domElement);
+    addEventListener('resize', () => {
+      if (r.xr.isPresenting) return;
+      this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix();
+      r.setSize(innerWidth, innerHeight);
+    });
+
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.05, 1500);
+    this.rig = new THREE.Group();
+    this.rig.add(this.camera);
+    this.scene.add(this.rig);
+
+    // ---------- systems ----------
+    this.input = new Input(r, this.rig, r.domElement);
+    this.audio = new GameAudio();
+    this.env = new Environment(this.scene);
+    this.fx = new FX(this.scene);
+    this.humanoids = new HumanoidRenderer(this.scene, 80);
+    this.ball = new Ball(this.scene);
+    this.ball.hide();
+    this.user = new UserPlayer({ scene: this.scene, camera: this.camera, rig: this.rig, input: this.input, renderer: r, humanoids: this.humanoids, audio: this.audio, app: this });
+    this.ui = new UI(this.scene, this.camera, this.input, this.audio);
+    this.hud = new HUD(this.scene, this.camera, this.input, this.user, this);
+    this.hud.attachWrist();
+    this.sideline = new Sideline(this.humanoids);
+
+    // world for your team
+    const myTeam = teamById(this.profile.team);
+    this.buildWorld(myTeam, TEAMS.find((t) => t.id !== myTeam.id));
+    this.sideline.setTeams(myTeam, this.away, SKIN_TONES);
+    this.stadium.setBenches(myTeam, this.away);
+    this.applyProfile();
+    this.applySettings();
+    this.screens = new Screens(this);
+
+    // preview figure for the player creator
+    this.preview = { on: false, slot: -1, pose: {}, pos: new THREE.Vector3(), yaw: 0 };
+
+    this.setupButtons();
+    this.toTitle(false);
+    this.last = performance.now();
+    r.setAnimationLoop((t, frame) => this.loop(t, frame));
+  }
+
+  // ---------- world ----------
+  quality() {
+    const forced = new URLSearchParams(location.search).get('q'); // testing override: ?q=low
+    const q = forced || this.settings.quality;
+    if (q === 'auto') return this.quest ? 'quest' : 'high';
+    return q;
+  }
+
+  buildWorld(home, away) {
+    const q = this.quality();
+    const key = `${home.id}|${away.id}|${q}`;
+    if (key === this.worldKey) return;
+    this.worldKey = key;
+    if (this.field) disposeGroup(this.scene, this.field.group);
+    if (this.stadium) disposeGroup(this.scene, this.stadium.group);
+    // Crowd stays full on Quest; the field texture drops to 2048 to save memory.
+    this.field = new Field(this.scene, home, away, q === 'high' ? 'high' : 'low');
+    this.stadium = new Stadium(this.scene, home, away, q === 'low' ? 'low' : 'high');
+    this.home = home; this.away = away;
+    this.env.apply(this.settings.weather, this.stadium);
+    this.stadium.setRibbonText([`WELCOME TO ${home.stadium.toUpperCase()}`, `${teamName(away).toUpperCase()} AT ${teamName(home).toUpperCase()}`, 'MAKE SOME NOISE!', 'PRO GRIDIRON LEAGUE']);
+    this.boardT = 0;
+  }
+
+  setBoard(s) { this.boardState = s; this.drawBoardNow(); }
+  drawBoardNow() {
+    if (!this.boardState || !this.stadium) return;
+    drawBoard(this.stadium.boardCanvas, this.boardState, this.time);
+    this.stadium.boardTex.needsUpdate = true;
+  }
+
+  // ---------- profile & settings ----------
+  applyProfile(team) {
+    const t = team || (this.match ? this.match.userTeam : teamById(this.profile.team));
+    this.user.setAppearance(this.profile, t, SKIN_TONES[this.profile.skin] ?? SKIN_TONES[2], GEAR_COLORS[this.profile.gloves] ?? 0xffffff);
+    this.hud.attachWrist();
+  }
+
+  applySettings() {
+    const s = this.settings, a = this.audio;
+    a.vol.crowd = s.crowdVol; a.vol.sfx = s.sfxVol; a.vol.music = s.musicVol;
+    a.announcer = s.announcer;
+    a.applyVolumes();
+  }
+
+  persist() { writeSave(this.save); }
+
+  // ---------- preview (player creator) ----------
+  showPreview(on, panel) {
+    const P = this.preview;
+    P.on = on;
+    if (on) {
+      if (P.slot < 0) P.slot = this.humanoids.alloc(P);
+      const m = panel.mesh;
+      const head = this.user.head;
+      const toPanel = new THREE.Vector3().subVectors(m.position, head); toPanel.y = 0; toPanel.normalize();
+      const right = new THREE.Vector3(-toPanel.z, 0, toPanel.x);
+      P.pos.copy(head).addScaledVector(toPanel, 3.4).addScaledVector(right, 2.3); P.pos.y = 0;
+      P.yaw = Math.atan2(head.x - P.pos.x, head.z - P.pos.z);
+      this.updatePreview();
+    } else if (P.slot >= 0) this.humanoids.hideSlot(P.slot);
+  }
+
+  updatePreview() {
+    const P = this.preview, pr = this.profile;
+    if (!P.on || P.slot < 0) return;
+    const team = teamById(pr.team);
+    this.humanoids.setColors(P.slot, { jersey: team.primary, helmet: team.helmet, pants: team.pants, socks: GEAR_COLORS[pr.cleats] ?? team.secondary, skin: SKIN_TONES[pr.skin], gloves: GEAR_COLORS[pr.gloves] });
+  }
+
+  tickPreview() {
+    const P = this.preview;
+    if (!P.on || P.slot < 0) return;
+    const s = this.profile.heightCm / 188;
+    animPose({ x: P.pos.x, z: P.pos.z, yaw: P.yaw + Math.sin(this.time * 0.6) * 0.5, speed: 0, mode: 'idle', t: this.time, scale: s }, P.pose);
+    this.humanoids.setPose(P.slot, P.pose);
+  }
+
+  // ---------- timers / transitions ----------
+  after(t, fn) { this.timers.push({ t, fn }); }
+  transitionTo(fn) {
+    this.hud.fadeTo(1);
+    this.after(0.35, () => { fn(); this.after(0.25, () => this.hud.fadeTo(0)); });
+  }
+
+  endActivity() {
+    if (this.match) { this.match.dispose(); this.match = null; }
+    if (this.targets) { this.targets.dispose(); this.targets = null; }
+    this.paused = false;
+    this.ui.hideAll();
+    this.ball.hide(); this.ball.onGround = null;
+    this.user.takeBall();
+    this.hud.clearHint();
+    if (this.field) this.field.setLines(25, 35, false);
+  }
+
+  toTitle(fade = true, panel = 'title') {
+    const go = () => {
+      this.endActivity();
+      this.mode = 'menu';
+      this.user.placeAt(0, zOfYard(38), 0);
+      this.applyProfile(teamById(this.profile.team));
+      this.setBoard({ home: this.home, away: this.away, homeScore: 0, awayScore: 0, quarter: 1, clock: 900, quarterLabel: 'PREGAME', clockText: 'LIVE', idleText: 'GRIDIRON VR', idleSub: 'STADIUM LEGENDS', attendance: this.stadium.fanCount });
+      this.hud.setWrist({ practice: true, title: 'GRIDIRON VR', line1: `${this.profile.first} ${this.profile.last}`, line2: `#${this.profile.number} · ${teamById(this.profile.team).name}` });
+      this.after(0.05, () => this.screens.open(panel));
+    };
+    if (fade) this.transitionTo(go); else go();
+  }
+
+  quitToMenu() { this.ui.hideAll(); this.toTitle(true); }
+
+  // ---------- modes ----------
+  startGame(cfg) {
+    this.lastCfg = cfg;
+    const user = teamById(cfg.user), opp = teamById(cfg.opp);
+    const userHome = cfg.userHome !== false;
+    this.ui.hideAll();
+    this.audio.init();
+    this.transitionTo(() => {
+      this.endActivity();
+      const home = userHome ? user : opp, away = userHome ? opp : user;
+      this.buildWorld(home, away);
+      this.stadium.setBenches(user, opp);
+      this.sideline.setTeams(user, opp, SKIN_TONES);
+      this.applyProfile(user);
+      this.match = new Match(this, { mode: cfg.mode, user, opp, userHome, difficulty: this.settings.difficulty, quarterMin: this.settings.quarterMin });
+      this.mode = 'match';
+      this.match.start();
+    });
+  }
+
+  startPractice() {
+    const me = this.profile.team;
+    const opp = TEAMS.filter((t) => t.id !== me)[Math.floor(Math.random() * (TEAMS.length - 1))].id;
+    this.startGame({ mode: 'practice', user: me, opp, userHome: true });
+  }
+
+  startTargets() {
+    this.ui.hideAll();
+    this.audio.init();
+    this.transitionTo(() => {
+      this.endActivity();
+      this.mode = 'targets';
+      this.applyProfile(teamById(this.profile.team));
+      this.targets = new TargetRange(this);
+      this.targets.reset(1);
+    });
+  }
+
+  pause() {
+    if (this.paused || !(this.match || this.targets)) return;
+    if (this.match && this.match.finished) return;
+    this.paused = true;
+    this.pausedPanels = this.ui.open.filter((p) => p !== this.screens.panels.pause);
+    this.screens.open('pause');
+  }
+
+  resume() {
+    if (!this.paused) return;
+    this.paused = false;
+    this.ui.hideAll();
+    for (const p of this.pausedPanels || []) this.ui.show(p);
+    this.pausedPanels = null;
+  }
+
+  // ---------- season ----------
+  newSeason() {
+    this.save.season = defaultSeason(this.profile.team);
+    this.persist();
+    this.screens.open('season');
+  }
+
+  playSeasonGame() {
+    const S = this.save.season;
+    const next = S && nextSeasonGame(S);
+    if (!next) return;
+    this.startGame({ mode: 'season', user: S.team, opp: next.opp, userHome: next.home });
+  }
+
+  simSeasonGame() {
+    const S = this.save.season;
+    const next = S && nextSeasonGame(S);
+    if (!next) return;
+    // Your player gives your team a small edge when simulated.
+    const [us, them] = simGame(teamById(S.team), teamById(next.opp));
+    this.recordSeasonResult(us, them);
+    this.persist();
+    this.screens.open('season');
+  }
+
+  recordSeasonResult(us, them) {
+    const S = this.save.season;
+    const st = S.standings;
+    const credit = (id, pf, pa) => {
+      const r = st[id]; r.pf += pf; r.pa += pa;
+      if (pf > pa) r.w++; else if (pf < pa) r.l++; else r.t = (r.t || 0) + 1;
+    };
+    if (S.week < S.schedule.length) {
+      const gm = S.schedule[S.week];
+      gm.result = { us, them };
+      credit(S.team, us, them); credit(gm.opp, them, us);
+      // the rest of the league plays this week too
+      const rest = TEAMS.map((t) => t.id).filter((id) => id !== S.team && id !== gm.opp).sort(() => Math.random() - 0.5);
+      for (let i = 0; i + 1 < rest.length; i += 2) {
+        const [a, b] = simGame(teamById(rest[i]), teamById(rest[i + 1]));
+        credit(rest[i], a, b); credit(rest[i + 1], b, a);
+      }
+      S.week++;
+      const me = st[S.team];
+      let note = `Week ${gm.week} ${us > them ? 'win' : us < them ? 'loss' : 'tie'} · record ${me.w}-${me.l}`;
+      if (S.week >= S.schedule.length) note = this.startPlayoffs(S);
+      return note;
+    }
+    if (S.playoff && S.playoff.opp) {
+      let won = us > them;
+      if (us === them) won = Math.random() < 0.5; // decided in a second overtime
+      const round = S.playoff.round;
+      S.playoff.results = S.playoff.results || [];
+      S.playoff.results.push({ round, opp: S.playoff.opp, us, them });
+      if (!won) { S.playoff.round = 'done'; S.playoff.opp = null; return `Eliminated in the ${round === 'final' ? 'Gridiron Bowl' : 'semifinal'}.`; }
+      if (round === 'semi') {
+        const [a, b] = S.playoff.others;
+        const [sa, sb] = simGame(teamById(a), teamById(b));
+        S.playoff.round = 'final'; S.playoff.opp = sa >= sb ? a : b;
+        return `Semifinal won! The ${teamName(teamById(S.playoff.opp))} wait in the Gridiron Bowl.`;
+      }
+      S.playoff.round = 'done'; S.playoff.opp = null; S.champion = true;
+      return 'GRIDIRON BOWL CHAMPIONS!';
+    }
+    return '';
+  }
+
+  startPlayoffs(S) {
+    const table = Object.entries(S.standings).sort((a, b) => (b[1].w - a[1].w) || ((b[1].pf - b[1].pa) - (a[1].pf - a[1].pa)));
+    const seeds = table.slice(0, 4).map((e) => e[0]);
+    const seed = seeds.indexOf(S.team);
+    if (seed < 0) { S.playoff = { round: 'done', opp: null, seeds, missed: true }; return `Season over: missed the playoffs (${S.standings[S.team].w}-${S.standings[S.team].l}).`; }
+    const opp = seeds[3 - seed];
+    S.playoff = { round: 'semi', opp, others: seeds.filter((id) => id !== S.team && id !== opp), seeds, results: [] };
+    return `Playoffs! You are the #${seed + 1} seed. Semifinal vs the ${teamName(teamById(opp))}.`;
+  }
+
+  onGameOver(match, { won, tie }) {
+    const g = match.gstats, c = this.profile.career, rec = this.save.records;
+    c.games++; if (won) c.wins++; else if (!tie) c.losses++;
+    for (const k of ['att', 'comp', 'passYds', 'passTD', 'ints', 'rushYds', 'rushTD', 'sacks', 'jukes', 'spins', 'trucks', 'stiffArms', 'brokenSacks']) c[k] = Math.round((c[k] || 0) + (g[k] || 0));
+    rec.longestPass = Math.max(rec.longestPass || 0, g.longPass || 0);
+    rec.longestRun = Math.max(rec.longestRun || 0, g.longRun || 0);
+    rec.mostPassYds = Math.max(rec.mostPassYds || 0, Math.round(g.passYds || 0));
+    let note = '';
+    const season = match.mode === 'season';
+    if (season && this.save.season) note = this.recordSeasonResult(match.score.user, match.score.opp);
+    this.persist();
+    this.screens.open('gameover', {
+      won, tie, score: match.score, user: match.userTeam, opp: match.oppTeam, stats: g, season, seasonNote: note,
+      onContinue: () => this.toTitle(true, season ? 'season' : 'title'),
+      onRematch: () => this.startGame(this.lastCfg),
+    }, { dist: 1.6 });
+  }
+
+  // ---------- buttons / XR session ----------
+  setupButtons() {
+    const vrBtn = $('enterVR'), deskBtn = $('enterDesktop'), status = $('status');
+    const setStatus = (t) => { if (status) status.textContent = t; };
+    setStatus(`Stadium ready: ${this.stadium.fanCount.toLocaleString('en-US')} fans in the stands.`);
+    if (deskBtn) { deskBtn.disabled = false; deskBtn.addEventListener('click', () => this.startDesktop()); }
+    if (navigator.xr && navigator.xr.isSessionSupported) {
+      navigator.xr.isSessionSupported('immersive-vr').then((ok) => {
+        if (!vrBtn) return;
+        vrBtn.disabled = !ok;
+        vrBtn.textContent = ok ? 'Enter VR' : 'VR headset not found';
+        if (!ok) setStatus(window.isSecureContext ? 'Open this page in the Meta Quest Browser to play in VR, or play on this screen.' : 'VR needs an https:// address. Play on this screen, or open the https link.');
+      }).catch(() => { if (vrBtn) { vrBtn.textContent = 'VR unavailable'; vrBtn.disabled = true; } });
+    } else if (vrBtn) {
+      vrBtn.textContent = 'VR unavailable'; vrBtn.disabled = true;
+      setStatus(window.isSecureContext ? 'This browser has no WebXR. Use the Meta Quest Browser for VR.' : 'VR needs an https:// address.');
+    }
+    if (vrBtn) vrBtn.addEventListener('click', () => this.startVR().catch((e) => setStatus('Could not start VR: ' + e.message)));
+    // pointer lock for desktop play
+    this.renderer.domElement.addEventListener('click', () => {
+      if (!this.started || this.input.xr || this.ui.any) return;
+      if (document.pointerLockElement !== this.renderer.domElement) this.renderer.domElement.requestPointerLock();
+    });
+    document.addEventListener('pointerlockchange', () => {
+      const locked = document.pointerLockElement === this.renderer.domElement;
+      const ch = $('crosshair'); if (ch) ch.style.display = locked ? 'block' : 'none';
+      // Losing pointer lock mid-game (Esc) opens the pause menu.
+      if (!locked && this.started && !this.input.xr && !this.ui.any && (this.match || this.targets)) this.pause();
+    });
+  }
+
+  hideOverlay() { const o = $('overlay'); if (o) o.classList.add('hidden'); }
+  showOverlay() { const o = $('overlay'); if (o) o.classList.remove('hidden'); }
+
+  startDesktop() {
+    this.audio.init();
+    this.started = true;
+    this.hideOverlay();
+    this.toTitle(false);
+    this.audio.cheer(0.6, 3);
+  }
+
+  async startVR() {
+    this.audio.init();
+    const q = this.quality();
+    this.renderer.xr.setFramebufferScaleFactor(q === 'low' ? 0.8 : q === 'quest' ? 0.9 : 1.0);
+    this.renderer.xr.setFoveation(q === 'high' ? 0.4 : 1.0);
+    const session = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor'] });
+    session.addEventListener('end', () => this.onXREnd());
+    await this.renderer.xr.setSession(session);
+    this.started = true;
+    this.hideOverlay();
+  }
+
+  onXRStart() {
+    this.user.attachGloves();
+    this.hud.attachWrist();
+    this.camera.rotation.set(0, 0, 0);
+    if (this.mode === 'menu') this.toTitle(false, this.screens.current || 'title');
+    else this.user.placeAt(this.user.head.x, this.user.head.z, 0);
+    this.audio.cheer(0.8, 3);
+  }
+
+  onXREnd() {
+    this.user.attachGloves();
+    this.hud.attachWrist();
+    this.camera.position.set(0, 1.7, 0);
+    this.showOverlay();
+    if (this.match || this.targets) this.pause();
+  }
+
+  // ---------- main loop ----------
+  loop(t, frame) {
+    const now = performance.now();
+    const dt = clamp((now - this.last) / 1000, 0, 0.05);
+    this.last = now;
+    this.time += dt;
+    const input = this.input;
+    input.update(dt);
+    if (input.xr !== this.wasXR) {
+      this.wasXR = input.xr;
+      if (input.xr) this.xrStartFrames = 4; // wait for real head and controller poses
+    }
+    if (this.xrStartFrames > 0 && --this.xrStartFrames === 0 && input.xr) this.onXRStart();
+
+    // timers
+    if (this.timers.length) {
+      for (const tm of this.timers) tm.t -= dt;
+      const due = this.timers.filter((tm) => tm.t <= 0);
+      this.timers = this.timers.filter((tm) => tm.t > 0);
+      for (const tm of due) tm.fn();
+    }
+
+    // pause: Y (left controller) in VR, P or Esc on the keyboard
+    const pausePressed = input.xr ? input.hands.left.pressed('b') : (input.keyPressed('KeyP') || input.keyPressed('Escape'));
+    if (pausePressed && this.started) { if (this.paused) this.resume(); else this.pause(); }
+
+    this.ui.update();
+
+    if (this.paused) {
+      this.user.update(dt, { live: false, canMove: false, canThrow: false, canJump: false }, this.user.hasBall ? this.ball.mesh : null);
+      this.user.events.length = 0;
+      this.user.consumeThrow();
+    } else if (this.match) {
+      this.match.update(dt);
+    } else if (this.targets) {
+      this.targets.update(dt);
+    } else {
+      this.user.update(dt, { live: false, canMove: this.started, canThrow: false, canJump: true }, null);
+      this.user.events.length = 0;
+      this.user.consumeThrow(); this.user.consumeHandoff();
+      this.tickPreview();
+      if (!this.started) {
+        // slow orbit behind the start overlay
+        this.user.desk.yaw = Math.sin(this.time * 0.05) * 0.6;
+      }
+    }
+
+    // world
+    this.sideline.update(dt);
+    this.stadium.crowd.update(dt, this.match ? 0.25 : 0.32);
+    this.stadium.update(dt);
+    this.env.update(dt, this.user.head);
+    this.fx.update(dt);
+    this.audio.update(dt);
+    this.boardT += dt;
+    if (this.boardT > (this.quest ? 0.2 : 0.12)) { this.boardT = 0; this.drawBoardNow(); }
+    this.humanoids.commit();
+    this.hud.update(dt);
+    // on a flat screen the wrist board sits in the corner; hide it while a menu is up
+    this.hud.wristC.mesh.visible = input.xr || !this.ui.any;
+
+    this.renderer.render(this.scene, this.camera);
+    input.endFrame();
+
+    const info = this.renderer.info.render;
+    this.fpsAcc = (this.fpsAcc || 0) + dt; this.fpsN = (this.fpsN || 0) + 1;
+    if (this.fpsAcc > 1) { this.fps = Math.round(this.fpsN / this.fpsAcc); this.fpsAcc = 0; this.fpsN = 0; }
+    window.__info = {
+      fans: this.stadium.fanCount, calls: info.calls, tris: info.triangles, fps: this.fps, mode: this.mode,
+      state: this.match ? this.match.state : null, phase: this.match && this.match.play ? this.match.play.phase : null,
+      panels: this.ui.open.map((p) => p.name), paused: this.paused,
+      score: this.match ? { ...this.match.score } : null,
+    };
+  }
+}
+
+try {
+  const app = new App();
+  window.__app = app;
+} catch (e) {
+  const el = document.getElementById('err');
+  if (el) { el.style.display = 'block'; el.textContent += `Startup error: ${e.message}\n${e.stack || ''}\n`; }
+  throw e;
+}

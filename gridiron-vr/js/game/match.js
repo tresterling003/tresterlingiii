@@ -1,0 +1,786 @@
+// A full game: coin toss, kickoffs, your drives play-by-play in first person,
+// simulated opponent drives, scoring, clock, quarters, halftime, overtime, final.
+import * as THREE from 'three';
+import { Play } from './play.js';
+import { simDrive, simPunt, fgChance } from './sim.js';
+import { DIFFICULTY, COVERAGES, teamName } from './data.js';
+import { YD, FIELD, zOfYard, clamp, rand, chance, downText, spotText } from '../core/util.js';
+
+const MOVE_LABEL = { juke: 'JUKE!', spin: 'SPIN MOVE!', truck: 'TRUCKED HIM!', stiff: 'STIFF ARM!', hurdle: 'HURDLE!' };
+
+export class Match {
+  constructor(app, cfg) {
+    this.app = app;
+    this.cfg = cfg;
+    this.mode = cfg.mode; // exhibition | season | practice
+    this.userTeam = cfg.user; this.oppTeam = cfg.opp;
+    this.diffKey = cfg.difficulty || 'pro';
+    this.diff = DIFFICULTY[this.diffKey];
+    this.score = { user: 0, opp: 0 };
+    this.quarter = 1;
+    this.clock = 900;
+    this.scale = 900 / ((cfg.quarterMin || 3) * 60);
+    this.los = 25; this.ballX = 0; this.down = 1; this.fd = 35;
+    this.state = 'intro';
+    this.timers = [];
+    this.play = null;
+    this.paused = false;
+    this.gstats = { att: 0, comp: 0, passYds: 0, passTD: 0, ints: 0, rushYds: 0, rushTD: 0, sacks: 0, longPass: 0, longRun: 0, jukes: 0, spins: 0, trucks: 0, stiffArms: 0, brokenSacks: 0 };
+    this.twoPoint = false;
+    this.routeLines = new THREE.Group();
+    app.scene.add(this.routeLines);
+    this.message = null;
+    this.practice = this.mode === 'practice';
+    this.practiceSpot = 25;
+    this.practiceCov = 'random';
+    this.lastPlay = null;
+    this.otPossession = 0;
+    this.finished = false;
+    this.playLog = [];
+  }
+
+  // ---------- utilities ----------
+  after(t, fn) { this.timers.push({ t, fn }); }
+  get user() { return this.app.user; }
+  get hud() { return this.app.hud; }
+  get audio() { return this.app.audio; }
+  get crowd() { return this.app.stadium.crowd; }
+  isHomeUser() { return this.cfg.userHome !== false; }
+
+  transition(fn, hold = 0.35) {
+    this.hud.fadeTo(1);
+    this.after(0.3, () => { fn(); this.after(hold, () => this.hud.fadeTo(0)); });
+  }
+
+  board(extra = {}) {
+    const home = this.isHomeUser() ? this.userTeam : this.oppTeam;
+    const away = this.isHomeUser() ? this.oppTeam : this.userTeam;
+    const s = {
+      home, away,
+      homeScore: this.isHomeUser() ? this.score.user : this.score.opp,
+      awayScore: this.isHomeUser() ? this.score.opp : this.score.user,
+      quarter: this.quarter, clock: this.clock,
+      quarterLabel: this.practice ? 'PRACTICE' : this.quarter > 4 ? 'OVERTIME' : undefined,
+      clockText: this.practice ? '--:--' : undefined,
+      poss: this.state === 'opp' ? (this.isHomeUser() ? 'away' : 'home') : (this.isHomeUser() ? 'home' : 'away'),
+      down: this.state === 'call' || this.state === 'presnap' ? this.down : 0,
+      downText: downText(this.down, this.fd - this.los, this.los),
+      yardLine: this.los,
+      possName: this.userTeam.name.toUpperCase(),
+      message: this.message && this.message.until > this.app.time ? this.message : null,
+      attendance: this.app.stadium.fanCount,
+      noise: this.state === 'opp',
+      ...extra,
+    };
+    this.app.setBoard(s);
+  }
+
+  flashBoard(text, sub = '', color = '#ff5a1f', dur = 4) {
+    this.message = { text, sub, color, until: this.app.time + dur };
+    this.board();
+  }
+
+  wrist() {
+    if (this.practice) {
+      this.hud.setWrist({ practice: true, title: 'PRACTICE', line1: `${downText(this.down, this.fd - this.los, this.los)} · ${spotText(this.los)}`, line2: `${this.gstats.comp}/${this.gstats.att}  ${Math.round(this.gstats.passYds)} YDS` });
+      return;
+    }
+    this.hud.setWrist({
+      userAbbr: this.userTeam.id, oppAbbr: this.oppTeam.id, userScore: this.score.user, oppScore: this.score.opp,
+      userColor: this.userTeam.primary, oppColor: this.oppTeam.primary,
+      quarter: this.quarter, clock: Math.ceil(this.clock),
+      downText: this.state === 'opp' ? `${this.oppTeam.id} BALL` : downText(this.down, this.fd - this.los, this.los),
+    });
+  }
+
+  // ---------- flow ----------
+  start() {
+    const app = this.app;
+    this.user.placeAt(0, 0, 0);
+    this.board({ idleText: `${this.oppTeam.name.toUpperCase()} @ ${this.isHomeUser() ? this.userTeam.name.toUpperCase() : this.oppTeam.name.toUpperCase()}`, idleSub: (this.isHomeUser() ? this.userTeam : this.oppTeam).stadium.toUpperCase() });
+    if (this.practice) {
+      this.hud.toast('PRACTICE', 'No clock. Run any play, any time.', '#38d996', 2.5);
+      this.after(0.6, () => this.setupDrive(this.practiceSpot, 'call'));
+      return;
+    }
+    // Intro: fireworks, horn, crowd
+    app.fx.fireworks([this.userTeam.primary, this.userTeam.secondary, 0xffffff], 5);
+    this.crowd.cheer(1, 0.3, 5);
+    this.audio.cheer(1, 5);
+    this.audio.horn();
+    const stadium = (this.isHomeUser() ? this.userTeam : this.oppTeam).stadium;
+    this.audio.say(`Welcome to ${stadium}! It's the ${teamName(this.oppTeam)} against the ${teamName(this.userTeam)}!`);
+    this.hud.toast('GAME DAY', `${teamName(this.userTeam)} vs ${teamName(this.oppTeam)}`, '#ff5a1f', 3.5);
+    this.flashBoard('GAME DAY', `${this.app.stadium.fanCount.toLocaleString('en-US')} FANS IN THE HOUSE`, '#ff5a1f', 4);
+    this.after(3.8, () => this.coinToss());
+  }
+
+  coinToss() {
+    this.state = 'coin';
+    this.app.screens.open('coin', {
+      onCall: (call) => {
+        const flip = chance(0.5) ? 'heads' : 'tails';
+        const won = flip === call;
+        this.audio.tone(900, 0.08, 'triangle', 0.2);
+        this.app.screens.open('coinResult', {
+          flip, won,
+          onChoose: (choice) => {
+            this.app.ui.hideAll();
+            this.openingReceiver = (won && choice === 'defer') ? 'opp' : 'user';
+            if (!won) this.openingReceiver = 'user'; // opponent defers
+            this.hud.toast(this.openingReceiver === 'user' ? 'YOU RECEIVE' : 'YOU KICK OFF', '', '#ffb38a', 2);
+            this.after(1.6, () => (this.openingReceiver === 'user' ? this.kickReturn() : this.kickoffToOpp()));
+          },
+        });
+      },
+    });
+  }
+
+  // ---------- kick / punt returns ----------
+  kickReturn(punt = false, puntLos = 40) {
+    this.state = 'kickret';
+    this.transition(() => {
+      this.disposePlay();
+      this.app.ball.hide();
+      this.play = new Play(this.playCtx({ kind: punt ? 'puntReturn' : 'kickReturn', puntLos }));
+      this.app.ball.onGround = () => this.play && this.play.ballGrounded();
+      const p = this.play.returnerStart;
+      this.user.placeAt(p.x, p.z, 0);
+      this.user.takeBall();
+      this.hud.hint(punt ? 'PUNT RETURN' : 'KICKOFF RETURN', this.app.input.xr ? 'Catch it with your hands, then run! Hand above head = fair catch' : 'Stand under the ball to catch it, then run! (C = fair catch)');
+      this.crowd.cheer(0.55, null, 3);
+      this.board({ idleText: punt ? 'PUNT RETURN' : 'KICKOFF', idleSub: 'BRING IT BACK!' });
+    });
+  }
+
+  kickoffToOpp() {
+    // You kick off: simulate the return
+    const tb = chance(0.6);
+    const start = tb ? 30 : clamp(Math.round(rand(18, 38)), 10, 50);
+    this.hud.toast('KICKOFF', tb ? 'Touchback' : `Returned to the ${start}`, '#ffb38a', 2.2);
+    this.audio.tone(70, 0.3, 'sine', 0.6);
+    this.after(1.8, () => this.oppDrive(start));
+  }
+
+  // ---------- your drives ----------
+  setupDrive(yard, next = 'call') {
+    this.los = clamp(yard, 1, 99);
+    this.down = 1;
+    this.fd = Math.min(100, this.los + 10);
+    this.ballX = 0;
+    if (next === 'call') this.playCall();
+  }
+
+  playCall() {
+    if (this.finished) return;
+    this.state = 'call';
+    this.board();
+    this.wrist();
+    this.disposePlay();
+    this.app.field.setLines(this.los, this.fd, this.app.settings.yellowLine);
+    // Put you in the huddle spot behind the line, facing downfield
+    this.transition(() => {
+      this.user.placeAt(this.ballX, zOfYard(this.los) + 7 * YD, 0);
+      this.user.takeBall();
+      this.app.ball.hide();
+      this.app.screens.open('playcall', {
+        situation: `${downText(this.down, this.fd - this.los, this.los)} · Ball on ${spotText(this.los)}`,
+        fourth: this.down === 4 && !this.practice,
+        fgDist: 100 - this.los + 17,
+        twoPoint: this.twoPoint,
+        practice: this.practice,
+        last: this.lastPlay,
+        onPick: (play, flip) => { this.lastPlay = play.id; this.app.ui.hideAll(); this.callPlay(play, flip); },
+      });
+      if (this.app.audio.vol.music > 0 && chance(0.4)) this.audio.drumline(2);
+    }, 0.2);
+  }
+
+  pickCoverage() {
+    if (this.practice && this.practiceCov !== 'random') return this.practiceCov;
+    const toGo = this.fd - this.los;
+    const w = { cover1: 1, cover2: 1, cover3: 1.3, blitz: 0.6, cover4: 0.8 };
+    if (this.down === 3 && toGo > 7) { w.cover2 += 1; w.cover4 += 1; w.blitz += 0.6; }
+    if (toGo <= 2) { w.cover1 += 1; w.blitz += 0.8; }
+    if (this.los > 80) { w.cover1 += 0.8; w.blitz += 0.4; w.cover4 -= 0.5; }
+    if (this.diffKey === 'legend') w.blitz += 0.4;
+    const tot = Object.values(w).reduce((a, b) => a + Math.max(0, b), 0);
+    let r = Math.random() * tot;
+    for (const c of COVERAGES) { r -= Math.max(0, w[c]); if (r <= 0) return c; }
+    return 'cover3';
+  }
+
+  playCtx(extra) {
+    const app = this.app;
+    return {
+      renderer: app.humanoids, ball: app.ball, user: this.user, settings: app.settings, diff: this.diff,
+      offTeam: this.userTeam, defTeam: this.oppTeam, profile: app.profile,
+      skins: [0xf1c8a5, 0xd9a47a, 0xb57b52, 0x8a5634, 0x5e3a22, 0x3d2516],
+      ...extra,
+    };
+  }
+
+  callPlay(play, flip) {
+    if (play.type === 'punt') return this.doPunt();
+    if (play.type === 'fg') return this.doFieldGoal();
+    this.state = 'presnap';
+    this.transition(() => {
+      this.disposePlay();
+      this.app.ball.hide();
+      const coverage = this.pickCoverage();
+      this.play = new Play(this.playCtx({ kind: 'scrimmage', play, losYard: this.los, ballX: this.ballX, fdYard: this.fd, coverage, flip }));
+      this.app.ball.onGround = () => this.play && this.play.ballGrounded();
+      const q = this.play.qbSpot;
+      this.user.placeAt(q.x, q.z, 0);
+      // ball sits at the centre
+      const c = this.play.offense.find((a) => a.slot === 'C');
+      this.app.ball.mesh.visible = true;
+      this.app.ball.state = 'snap';
+      this.app.ball.mesh.position.set(c.pos.x, 0.12, c.pos.z - 0.35);
+      this.app.ball.mesh.rotation.set(0, 0, 0);
+      this.drawRoutes();
+      this.hud.hint(this.app.input.xr ? 'Press A to hike' : 'Press SPACE to hike', `${play.name} vs ${this.practice ? this.coverageName(coverage) : 'defense'}`);
+      this.crowd.cheer(this.isHomeUser() ? 0.08 : 0.7, null, 30); // home crowd hushes for its offense
+      this.audio.setExcitement(this.isHomeUser() ? 0.12 : 0.7);
+      this.presnapT = 0;
+    }, 0.15);
+  }
+
+  coverageName(c) { return { cover1: 'Cover 1', cover2: 'Cover 2', cover3: 'Cover 3', blitz: 'Blitz', cover4: 'Quarters' }[c]; }
+
+  drawRoutes() {
+    this.routeLines.clear();
+    if (!this.app.settings.routeLines || !this.play) return;
+    const colors = [0xffd400, 0x3ddcff, 0xff5ad1, 0x7dff6a, 0xff8a3d];
+    let i = 0;
+    for (const a of this.play.offense) {
+      if (!a.route || a.role === 'OL') continue;
+      const pts = [new THREE.Vector3(a.pos.x, 0.06, a.pos.z), ...a.route.map((p) => new THREE.Vector3(p.x, 0.06, p.z))];
+      const geo = new THREE.BufferGeometry().setFromPoints(pts);
+      const col = colors[i++ % colors.length];
+      const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: 0.9, depthWrite: false }));
+      line.renderOrder = 3;
+      this.routeLines.add(line);
+      // arrow head
+      const last = pts[pts.length - 1], prev = pts[pts.length - 2];
+      const dir = new THREE.Vector3().subVectors(last, prev).normalize();
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.9, 8), new THREE.MeshBasicMaterial({ color: col }));
+      cone.position.copy(last);
+      cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+      cone.rotateX(0); cone.position.y = 0.1;
+      this.routeLines.add(cone);
+    }
+    this.routeLines.visible = true;
+    this.routeFade = 0;
+  }
+
+  snap() {
+    this.state = 'live';
+    this.hud.clearHint();
+    this.audio.cadence();
+    this.play.snap();
+    this.crowd.cheer(0.55, null, 2);
+    this.audio.setExcitement(0.5);
+    this.routeFade = 1.6;
+  }
+
+  // ---------- per-frame ----------
+  update(dt) {
+    // timers
+    for (const t of this.timers) t.t -= dt;
+    const due = this.timers.filter((t) => t.t <= 0);
+    this.timers = this.timers.filter((t) => t.t > 0);
+    for (const t of due) t.fn();
+
+    const input = this.app.input;
+    const xr = input.xr;
+    const live = this.state === 'live' || this.state === 'kickret';
+    const play = this.play;
+
+    // user controls
+    const ctx = {
+      live: live && play && play.phase === 'live',
+      canMove: live && !(play && play.phase === 'dead') || this.state === 'call' || this.state === 'opp' || this.state === 'intro' || this.state === 'coin',
+      canThrow: true,
+      canJump: live && play && play.phase === 'live',
+    };
+    if (this.state === 'presnap') ctx.canMove = false;
+    this.user.update(dt, ctx, this.user.hasBall ? this.app.ball.mesh : null);
+    for (const e of this.user.events) this.onUserEvent(e);
+    this.user.events.length = 0;
+
+    if (this.state === 'presnap' && play) {
+      this.presnapT += dt;
+      play.update(dt);
+      const hike = xr ? (input.hands.right.pressed('a') || input.hands.right.pressed('trigger')) : input.keyPressed('Space');
+      if (hike && this.presnapT > 0.4) this.snap();
+    } else if (play && (this.state === 'live' || this.state === 'kickret')) {
+      play.update(dt);
+      for (const ev of play.events) this.onPlayEvent(ev);
+      play.events.length = 0;
+      if (!this.practice && play.phase !== 'presnap' && play.phase !== 'dead' && this.state === 'live') this.tickClock(dt * this.scale);
+      if (play.done) this.handleResult(play.result);
+    } else if (play) {
+      play.update(dt);
+      play.events.length = 0;
+    }
+    // route lines fade after the snap
+    if (this.routeFade > 0) {
+      this.routeFade -= dt;
+      if (this.routeFade <= 0) this.routeLines.visible = false;
+    }
+    if (this.message && this.message.until < this.app.time) { this.message = null; this.board(); }
+    if (!this._wristT || this.app.time - this._wristT > 0.25) { this._wristT = this.app.time; this.wrist(); }
+  }
+
+  tickClock(sec) {
+    const before = this.clock;
+    this.clock = Math.max(0, this.clock - sec);
+    if ((this.quarter === 2 || this.quarter === 4) && before > 120 && this.clock <= 120) {
+      this.clock = 120;
+      this.twoMinute = true;
+    }
+    if (Math.floor(before) !== Math.floor(this.clock)) this.board();
+  }
+
+  onUserEvent(e) {
+    const a = this.audio;
+    if (e === 'juke' || e === 'spin' || e === 'truck' || e === 'stiff') a.moveSound(e);
+    if (e === 'wrap') { this.hud.flash(0xff2020, 0.35); }
+  }
+
+  onPlayEvent(ev) {
+    const a = this.audio, c = this.crowd, hud = this.hud, input = this.app.input;
+    switch (ev.type) {
+      case 'throw': a.whoosh(); c.cheer(0.5, null, 2); a.setExcitement(0.6); break;
+      case 'catch': a.catchSound(); c.cheer(0.75, null, 2.5); a.cheer(0.6, 2); break;
+      case 'drop': a.groan('ooh'); c.cheer(-0.3, null, 1.5); break;
+      case 'tip': a.groan('ooh'); a.hit(false); break;
+      case 'int': a.groan('aww'); c.cheer(-0.5, 0.95, 3); hud.toast('INTERCEPTED!', 'Chase him down!', '#ff5d5d', 2); input.pulseBoth(0.6, 200); break;
+      case 'hit':
+        a.hit(ev.big);
+        if (ev.wrap) { input.pulseBoth(1, 160); hud.flash(0xff1a1a, 0.4); }
+        if (ev.user) { input.pulseBoth(1, 160); c.cheer(0.9, null, 2.5); a.cheer(0.9, 2.5); }
+        break;
+      case 'evade': {
+        const label = MOVE_LABEL[ev.move] || 'MISSED!';
+        hud.toast(label, '', '#38d996', 1.2);
+        a.moveSound(ev.move === 'hurdle' ? 'spin' : ev.move);
+        c.cheer(0.85, null, 2); a.cheer(0.7, 1.8);
+        const key = { juke: 'jukes', spin: 'spins', truck: 'trucks', stiff: 'stiffArms' }[ev.move];
+        if (key) this.gstats[key]++;
+        input.pulseBoth(0.7, 90);
+        break;
+      }
+      case 'brokeSack': hud.toast('BROKE FREE!', ev.sack ? 'Sack avoided' : '', '#38d996', 1.4); c.cheer(1, null, 2.5); a.cheer(1, 2.5); this.gstats.brokenSacks++; break;
+      case 'brokenTackle': a.groan('ooh'); c.cheer(0.8, null, 1.5); break;
+      case 'crossed': hud.hint('PAST THE LINE: RUN!', 'You can only pitch it backward now'); this.after(1.5, () => hud.clearHint()); break;
+      case 'handoff': a.catchSound(); break;
+      case 'kick': a.tone(75, 0.3, 'sine', 0.8); a.noiseBurst(0.08, 'lowpass', 900, 0.6); c.cheer(0.6, null, 3); break;
+      case 'returnCatch': a.catchSound(); input.pulseBoth(0.7, 120); hud.clearHint(); if (ev.fair) hud.toast('FAIR CATCH', '', '#ffb38a', 1.5); break;
+      case 'toast': hud.toast(ev.text, '', '#ffb38a', 1.5); break;
+      case 'dead': a.whistle(); break;
+    }
+  }
+
+  disposePlay() {
+    if (this.play) { this.play.dispose(); this.play = null; }
+    this.routeLines.clear();
+    this.app.ball.onGround = null;
+  }
+
+  // ---------- results ----------
+  addStats(s) {
+    const g = this.gstats;
+    for (const k of ['att', 'comp', 'passYds', 'passTD', 'ints', 'rushYds', 'rushTD', 'sacks']) g[k] += s[k] || 0;
+  }
+
+  handleResult(r) {
+    if (this.handling) return;
+    this.handling = true;
+    this.after(0.01, () => { this.handling = false; });
+    const play = this.play;
+    this.addStats(play.stats);
+    this.state = 'post';
+    const hud = this.hud, c = this.crowd, a = this.audio;
+    const passYdsThisPlay = play.stats.passYds;
+    if (passYdsThisPlay > this.gstats.longPass) this.gstats.longPass = Math.round(passYdsThisPlay);
+    if (play.stats.rushYds > this.gstats.longRun) this.gstats.longRun = Math.round(play.stats.rushYds);
+
+    if (r.kind !== 'scrimmage') return this.handleReturn(r);
+
+    if (this.twoPoint) {
+      this.twoPoint = false;
+      if (r.type === 'td') { this.score.user += 2; hud.toast('TWO-POINT GOOD!', '', '#38d996', 2.2); c.cheer(1, null, 3); a.cheer(1, 3); }
+      else { hud.toast('NO GOOD', 'Two-point try fails', '#ff5d5d', 2.2); a.groan('aww'); }
+      this.board();
+      return this.after(2.4, () => this.afterUserScore());
+    }
+
+    let next;
+    switch (r.type) {
+      case 'td':
+        return this.userTD(r);
+      case 'safety':
+        hud.toast('SAFETY', 'Two points for the defense', '#ff5d5d', 2.5);
+        this.score.opp += 2; a.boo(); c.cheer(-0.6, 1, 3);
+        if (this.practice) return this.after(2.5, () => this.setupDrive(this.practiceSpot));
+        return this.after(2.8, () => this.afterSafetyAgainst());
+      case 'int':
+        hud.toast('INTERCEPTION', `${this.oppTeam.name} ball at the ${spotText(r.endYard)}`, '#ff5d5d', 2.5);
+        this.playLog.push('INT');
+        if (this.practice) return this.after(2.5, () => this.setupDrive(this.practiceSpot));
+        return this.after(2.8, () => this.oppDrive(clamp(100 - Math.round(r.endYard), 1, 99)));
+      case 'pick6':
+        hud.toast('PICK SIX', 'Returned for a touchdown', '#ff5d5d', 2.5);
+        this.score.opp += chance(0.95) ? 7 : 6; a.boo(2.5); c.cheer(-0.7, 1, 4);
+        this.flashBoard('PICK SIX', this.oppTeam.name.toUpperCase(), '#ff5d5d');
+        if (this.practice) return this.after(2.5, () => this.setupDrive(this.practiceSpot));
+        return this.after(3, () => this.kickReturn());
+      default: {
+        // tackle / sack / out of bounds / incomplete
+        const newLos = clamp(r.type === 'incomplete' ? this.los : r.endYard, 0.5, 99.5);
+        const gained = newLos - this.los;
+        this.ballX = clamp(r.carrier === 'user' ? this.user.body.x : (r.carrier && r.carrier.pos ? r.carrier.pos.x : this.ballX), -5.6, 5.6);
+        let sub = '';
+        if (r.type === 'sack') { c.cheer(-0.4, 0.9, 2); a.groan('aww'); }
+        else if (gained >= 15) { c.cheer(1, null, 3); a.cheer(1, 3); }
+        else if (r.type === 'incomplete') { a.groan('aww'); }
+        if (newLos >= this.fd) {
+          this.los = newLos; this.down = 1; this.fd = Math.min(100, newLos + 10);
+          sub = 'FIRST DOWN!';
+          if (!this.practice) { this.flashBoard('FIRST DOWN', '', '#ffd400', 2.5); this.audio.say('First down!'); }
+          c.cheer(0.9, null, 2.5); a.cheer(0.7, 2);
+          if (chance(0.15)) this.crowd.startWave();
+        } else {
+          this.los = newLos; this.down++;
+          if (this.down > 4) {
+            hud.toast('TURNOVER ON DOWNS', '', '#ff5d5d', 2.5);
+            a.boo(1.5);
+            if (this.practice) return this.after(2.5, () => this.setupDrive(this.practiceSpot));
+            return this.after(2.8, () => this.oppDrive(clamp(100 - Math.round(this.los), 1, 99)));
+          }
+        }
+        hud.toast(r.text, sub || downText(this.down, this.fd - this.los, this.los), sub ? '#ffd400' : '#ffb38a', 2.2);
+        // clock runoff between plays
+        if (!this.practice && !r.clockStops) this.tickClock(Math.min(this.clock, this.quarter % 2 === 0 && this.clock < 120 ? 12 : 24));
+        next = () => (this.checkQuarterEnd() ? null : this.playCall());
+        return this.after(2.4, next);
+      }
+    }
+  }
+
+  handleReturn(r) {
+    const hud = this.hud;
+    if (r.type === 'td') return this.userTD(r, true);
+    hud.toast(r.text, `Ball on the ${spotText(r.endYard)}`, '#ffb38a', 2.2);
+    if (r.big) { this.crowd.cheer(1, null, 3); this.audio.cheer(1, 3); }
+    this.after(2.4, () => { this.setupDrive(r.endYard, 'none'); if (!this.checkQuarterEnd()) this.playCall(); });
+  }
+
+  userTD(r, isReturn = false) {
+    const app = this.app, hud = this.hud, a = this.audio, c = this.crowd;
+    this.score.user += 6;
+    const p = app.profile;
+    const scorer = r.carrier === 'user' ? `${p.first} ${p.last}` : (this.play.lastCatcher ? this.play.lastCatcher.name : 'your running back');
+    hud.toast('TOUCHDOWN!', r.carrier === 'user' ? `${p.first} ${p.last}!` : `Pass to ${scorer}`, '#ffd400', 3.5);
+    this.flashBoard('TOUCHDOWN', scorer.toUpperCase(), '#ffd400', 5);
+    c.cheer(1, 0, 7); a.cheer(1, 5); a.horn();
+    this.after(0.4, () => a.say(`Touchdown! ${scorer}!`));
+    app.fx.fireworks([this.userTeam.primary, this.userTeam.secondary, 0xffffff], 7);
+    app.fx.flames(-1);
+    app.fx.confettiAt(this.user.head);
+    app.sideline.celebrate(0, 6);
+    this.app.input.pulseBoth(1, 300);
+    if (chance(0.5)) this.after(4, () => this.crowd.startWave());
+    if (isReturn) this.gstats.rushTD += 0; // return TDs counted in play stats
+    if (this.practice) return this.after(4, () => this.setupDrive(this.practiceSpot));
+    if (this.quarter > 4) return this.after(4, () => this.gameOver());
+    this.after(4.2, () => this.patChoice());
+  }
+
+  patChoice() {
+    this.state = 'pat';
+    this.transition(() => {
+      this.user.placeAt(0, zOfYard(85), 0);
+      this.app.screens.open('pat', {
+        onKick: () => {
+          this.app.ui.hideAll();
+          const good = chance(0.96);
+          this.kickCinematic(zOfYard(98) + 7 * YD, good, 20, () => {
+            if (good) { this.score.user += 1; this.hud.toast('EXTRA POINT GOOD', '', '#38d996', 1.8); }
+            else { this.hud.toast('NO GOOD!', 'Extra point missed', '#ff5d5d', 1.8); this.audio.groan('aww'); }
+            this.board();
+            this.after(2, () => this.afterUserScore());
+          });
+        },
+        onTwo: () => {
+          this.app.ui.hideAll();
+          this.twoPoint = true;
+          this.los = 98; this.down = 1; this.fd = 100; this.ballX = 0;
+          this.playCall();
+        },
+      });
+    });
+  }
+
+  afterUserScore() {
+    if (this.checkQuarterEnd(true)) return;
+    this.kickoffToOpp();
+  }
+
+  afterSafetyAgainst() {
+    // free kick from your 20: opponent starts around their 40
+    if (this.checkQuarterEnd(true)) return;
+    this.oppDrive(clamp(Math.round(rand(30, 45)), 20, 60));
+  }
+
+  // Ball through (or past) the uprights at the -Z end
+  kickCinematic(fromZ, good, distYd, done) {
+    const ball = this.app.ball;
+    const fromX = this.ballX;
+    const from = new THREE.Vector3(fromX, 0.25, fromZ);
+    const tx = good ? rand(-1.6, 1.6) : (chance(0.5) ? -1 : 1) * rand(3.5, 5.5);
+    const tz = -FIELD.backZ - 3;
+    const T = clamp(distYd / 24, 1.4, 2.6);
+    const h = good ? rand(6, 9) : rand(4, 8);
+    const vy = (h - 0.25 + 0.5 * 9.81 * T * T) / T;
+    ball.launch(from, new THREE.Vector3((tx - fromX) / T, vy, (tz - fromZ) / T), 'kicker', 0.2);
+    ball.onGround = null;
+    this.audio.tone(80, 0.25, 'sine', 0.8);
+    this.crowd.cheer(0.6, null, 2);
+    this.kicking = true;
+    this.after(T + 0.2, () => {
+      this.kicking = false;
+      if (good) { this.crowd.cheer(0.95, null, 3); this.audio.cheer(0.8, 2.5); } else { this.audio.groan('aww'); this.crowd.cheer(-0.4, null, 2); }
+      done();
+    });
+  }
+
+  doFieldGoal() {
+    const dist = 100 - this.los + 17;
+    const good = chance(fgChance(dist));
+    this.state = 'special';
+    this.hud.toast(`${dist}-YARD FIELD GOAL`, 'Here is the kick...', '#ffb38a', 2);
+    this.transition(() => {
+      this.user.placeAt(this.ballX + 1.5, zOfYard(this.los) + 10 * YD, 0);
+      this.after(0.8, () => this.kickCinematic(zOfYard(this.los) + 7 * YD, good, dist, () => {
+        if (good) {
+          this.score.user += 3;
+          this.hud.toast('IT\'S GOOD!', `${dist}-yard field goal`, '#38d996', 2.5);
+          this.flashBoard('FIELD GOAL', `${dist} YARDS`, '#38d996', 3);
+          this.audio.say('The kick is good!');
+          this.board();
+          if (this.practice) return this.after(2.5, () => this.setupDrive(this.practiceSpot));
+          this.after(2.8, () => this.afterUserScore());
+        } else {
+          this.hud.toast('NO GOOD!', `${dist}-yard try misses`, '#ff5d5d', 2.5);
+          if (this.practice) return this.after(2.5, () => this.setupDrive(this.practiceSpot));
+          this.after(2.8, () => this.oppDrive(clamp(Math.max(20, 100 - (this.los - 7)), 1, 99)));
+        }
+      }));
+    });
+  }
+
+  doPunt() {
+    this.state = 'special';
+    const res = simPunt(this.los);
+    this.transition(() => {
+      this.user.placeAt(this.ballX + 2, zOfYard(this.los) + 16 * YD, 0);
+      this.after(0.7, () => {
+        const ball = this.app.ball;
+        const from = new THREE.Vector3(this.ballX, 1.0, zOfYard(this.los) + 14 * YD);
+        const land = zOfYard(Math.min(this.los + res.gross, 108));
+        const T = 4.3;
+        ball.launch(from, new THREE.Vector3(rand(-1, 1), (0 - 1 + 0.5 * 9.81 * T * T) / T, (land - from.z) / T), 'kicker', 0.6);
+        ball.onGround = null;
+        this.audio.tone(70, 0.3, 'sine', 0.8);
+        this.hud.toast('PUNT', `${res.gross} yards${res.touchback ? ', touchback' : res.ret ? `, returned ${res.ret}` : ''}`, '#ffb38a', 3);
+        this.after(3.4, () => {
+          if (this.practice) return this.setupDrive(this.practiceSpot);
+          this.oppDrive(res.oppStart);
+        });
+      });
+    });
+  }
+
+  // ---------- opponent possessions (simulated) ----------
+  oppDrive(startYard) {
+    if (this.finished) return;
+    if (this.practice) return this.setupDrive(this.practiceSpot);
+    this.state = 'opp';
+    this.disposePlay();
+    this.app.ball.hide();
+    const clockLeft = this.quarter > 4 ? this.clock : this.clock + (this.quarter % 2 === 1 ? 900 : 0);
+    const res = simDrive({ off: this.oppTeam.off, def: this.userTeam.def, bonus: this.diff.sim, startYard, clockLeft });
+    this.lastOpp = res;
+    // move you to the sideline to watch
+    this.transition(() => {
+      this.user.placeAt(FIELD.halfWidth + 6, 0, Math.PI / 2);
+      this.app.screens.open('oppDrive', {
+        team: this.oppTeam, start: startYard, res,
+        scoreLine: () => `${this.userTeam.id} ${this.score.user}  -  ${this.oppTeam.id} ${this.score.opp}`,
+        onContinue: () => { this.app.ui.hideAll(); this.applyOppDrive(res); },
+      });
+      this.board({ message: null });
+      this.crowd.cheer(0.75, 0.6, 6);
+      this.audio.setExcitement(0.75);
+      this.audio.claps(4);
+      if (chance(0.35)) this.crowd.startWave();
+      // reactions to the result after a beat
+      this.after(2.2, () => {
+        if (res.result === 'td') { this.audio.boo(2.5); this.crowd.cheer(-0.6, 1, 4); this.flashBoard('TOUCHDOWN', this.oppTeam.name.toUpperCase(), '#888888', 3); }
+        else if (res.result === 'fg') { this.audio.groan('aww'); this.crowd.cheer(-0.3, 0.9, 2); }
+        else if (res.result === 'int' || res.result === 'fumble' || res.result === 'downs' || res.result === 'missfg') { this.audio.cheer(1, 3); this.crowd.cheer(1, -0.4, 4); this.flashBoard('TURNOVER!', 'DEFENSE!', '#38d996', 3); }
+        else if (res.result === 'punt') { this.audio.cheer(0.7, 2); this.crowd.cheer(0.8, null, 3); this.flashBoard('DEFENSE!', 'THREE AND OUT', '#38d996', 3); }
+      });
+      this.oppAuto = this.after(12, () => { if (this.state === 'opp' && this.app.ui.isOpen(this.app.screens.panels.oppDrive)) { this.app.ui.hideAll(); this.applyOppDrive(res); } });
+    });
+  }
+
+  applyOppDrive(res) {
+    if (this.state !== 'opp') return;
+    this.state = 'post';
+    // clock
+    if (this.quarter > 4) this.clock = Math.max(0, this.clock - res.timeUsed);
+    else if (res.timeUsed >= this.clock && this.quarter % 2 === 1) {
+      const spill = res.timeUsed - this.clock;
+      this.quarter++; this.clock = Math.max(1, 900 - spill);
+      this.hud.toast(`END OF ${this.quarter - 1 === 1 ? '1ST' : '3RD'} QUARTER`, '', '#ffb38a', 1.8);
+    } else this.clock = Math.max(0, this.clock - res.timeUsed);
+    switch (res.result) {
+      case 'td':
+        this.score.opp += 6 + (res.pat ? 1 : 0);
+        if (this.quarter > 4) return this.gameOver();
+        return this.afterOppScore();
+      case 'fg':
+        this.score.opp += 3;
+        if (this.quarter > 4) return this.gameOver();
+        return this.afterOppScore();
+      case 'safety':
+        this.score.user += 2;
+        if (this.quarter > 4) return this.gameOver();
+        if (this.checkQuarterEnd(true)) return;
+        return this.kickReturn();
+      case 'punt': {
+        if (this.checkQuarterEnd(true)) return;
+        return this.kickReturn(true, clamp(100 - Math.round(res.endYard), 5, 95));
+      }
+      case 'int': case 'fumble': case 'downs': {
+        if (this.checkQuarterEnd(true)) return;
+        let start = clamp(100 - Math.round(res.endYard), 1, 99);
+        if (res.result === 'int' && start <= 3) { start = 20; this.hud.toast('TOUCHBACK', 'Picked off in the end zone', '#38d996', 2); }
+        this.setupDrive(start, 'none');
+        return this.playCall();
+      }
+      case 'missfg':
+        if (this.checkQuarterEnd(true)) return;
+        this.setupDrive(clamp(Math.max(20, 100 - (Math.round(res.endYard) - 7)), 1, 99), 'none');
+        return this.playCall();
+      case 'half':
+      default:
+        this.clock = 0;
+        return this.checkQuarterEnd(true);
+    }
+  }
+
+  afterOppScore() {
+    this.board();
+    if (this.checkQuarterEnd(true)) return;
+    this.kickReturn();
+  }
+
+  // Returns true if the quarter/half/game ended (and the flow was taken over).
+  checkQuarterEnd(possessionChange = false) {
+    if (this.practice) return false;
+    if (this.twoMinute) {
+      this.twoMinute = false;
+      this.hud.toast('TWO MINUTE WARNING', '', '#ffd400', 2);
+      this.audio.horn();
+    }
+    if (this.clock > 0) return false;
+    const q = this.quarter;
+    if (q === 1 || q === 3) {
+      this.quarter++; this.clock = 900;
+      this.hud.toast(`END OF ${q === 1 ? '1ST' : '3RD'} QUARTER`, '', '#ffb38a', 2);
+      this.board();
+      return false; // keep playing the same possession
+    }
+    if (q === 2) { this.halftime(); return true; }
+    if (q === 4 || q > 4) {
+      if (this.score.user === this.score.opp && q === 4) { this.overtime(); return true; }
+      this.gameOver();
+      return true;
+    }
+    return false;
+  }
+
+  halftime() {
+    this.state = 'half';
+    this.disposePlay();
+    this.app.ball.hide();
+    this.flashBoard('HALFTIME', `${this.userTeam.id} ${this.score.user} - ${this.oppTeam.id} ${this.score.opp}`, '#ff5a1f', 8);
+    this.app.fx.fireworks([0xffffff, this.userTeam.primary, 0xffd400], 6);
+    this.audio.charge();
+    this.transition(() => {
+      this.user.placeAt(0, 0, 0);
+      this.app.screens.open('halftime', {
+        stats: this.gstats, score: this.score, user: this.userTeam, opp: this.oppTeam,
+        onContinue: () => {
+          this.app.ui.hideAll();
+          this.quarter = 3; this.clock = 900;
+          const receiver = this.openingReceiver === 'user' ? 'opp' : 'user';
+          this.hud.toast('SECOND HALF', receiver === 'user' ? 'You receive' : 'You kick off', '#ffb38a', 2);
+          this.after(1.5, () => (receiver === 'user' ? this.kickReturn() : this.kickoffToOpp()));
+        },
+      });
+    });
+  }
+
+  overtime() {
+    this.quarter = 5; this.clock = 600;
+    this.hud.toast('OVERTIME', 'Sudden death: next score wins', '#ffd400', 3);
+    this.flashBoard('OVERTIME', 'SUDDEN DEATH', '#ffd400', 4);
+    this.audio.horn();
+    this.crowd.cheer(1, 0.8, 4);
+    const userFirst = chance(0.5);
+    this.after(3, () => (userFirst ? this.kickReturn() : this.kickoffToOpp()));
+  }
+
+  gameOver() {
+    if (this.finished) return;
+    this.finished = true;
+    this.state = 'final';
+    this.disposePlay();
+    this.app.ball.hide();
+    const won = this.score.user > this.score.opp, tie = this.score.user === this.score.opp;
+    this.flashBoard(won ? 'VICTORY!' : tie ? 'TIE GAME' : 'FINAL', `${this.userTeam.id} ${this.score.user} - ${this.oppTeam.id} ${this.score.opp}`, won ? '#ffd400' : '#888888', 30);
+    if (won) {
+      this.app.fx.fireworks([this.userTeam.primary, this.userTeam.secondary, 0xffd400, 0xffffff], 12);
+      this.crowd.cheer(1, -0.5, 12); this.audio.cheer(1, 6); this.audio.horn();
+      this.audio.say(`Final score: ${this.userTeam.name} ${this.score.user}, ${this.oppTeam.name} ${this.score.opp}. What a win!`);
+      this.app.sideline.celebrate(0, 10);
+    } else { this.crowd.cheer(-0.6, 1, 8); this.audio.groan('aww'); }
+    this.transition(() => {
+      this.user.placeAt(0, zOfYard(50), 0);
+      if (won) this.app.fx.confettiAt(this.user.head);
+      this.app.onGameOver(this, { won, tie });
+    });
+  }
+
+  // ---------- pause / practice options ----------
+  setPracticeSpot(y) { this.practiceSpot = y; this.setupDrive(y, 'none'); this.app.ui.hideAll(); this.playCall(); }
+
+  restartPlay() {
+    // practice: re-run from the current spot
+    this.app.ui.hideAll();
+    this.playCall();
+  }
+
+  dispose() {
+    this.disposePlay();
+    this.app.scene.remove(this.routeLines);
+    this.timers = [];
+  }
+}
+
