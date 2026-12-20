@@ -3,26 +3,50 @@ import * as THREE from 'three';
 
 export const GRAVITY = 9.81;
 
+// Pebbled leather with four panel seams and white end stripes. u = around, v = tip to tip.
+function leatherTexture() {
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#6e3518'; g.fillRect(0, 0, 256, 128);
+  for (let i = 0; i < 2600; i++) {
+    const v = Math.random();
+    g.fillStyle = v < 0.5 ? `rgba(40,16,6,${0.25 + v * 0.3})` : `rgba(150,80,40,${(v - 0.5) * 0.35})`;
+    g.beginPath(); g.arc(Math.random() * 256, Math.random() * 128, 0.6 + Math.random() * 1.1, 0, Math.PI * 2); g.fill();
+  }
+  // darker toward the tips (handled/worn)
+  const gr = g.createLinearGradient(0, 0, 0, 128);
+  gr.addColorStop(0, 'rgba(20,8,2,0.35)'); gr.addColorStop(0.2, 'rgba(0,0,0,0)'); gr.addColorStop(0.8, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(20,8,2,0.35)');
+  g.fillStyle = gr; g.fillRect(0, 0, 256, 128);
+  g.fillStyle = 'rgba(25,10,4,0.9)';
+  for (const u of [0, 64, 128, 192]) g.fillRect(u - 1, 0, 2.5, 128);
+  g.fillStyle = '#f1ece2';
+  for (const v of [17, 104]) { g.fillRect(96, v, 64, 6); g.fillRect(224, v, 32, 6); g.fillRect(0, v, 32, 6); }
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
 function buildBallMesh() {
   const g = new THREE.Group();
-  const body = new THREE.Mesh(
-    new THREE.SphereGeometry(0.085, 16, 12).scale(1, 1, 1.65),
-    new THREE.MeshLambertMaterial({ color: 0x7a3e1d }));
+  // prolate, pointed profile: r(z) = R (1 - (z/L)^2)^0.72
+  const R = 0.085, L = 0.142, pts = [];
+  for (let i = 0; i <= 24; i++) {
+    const z = -L + (i / 24) * L * 2;
+    pts.push(new THREE.Vector2(Math.max(0.0005, R * Math.pow(Math.max(0, 1 - (z / L) * (z / L)), 0.72)), z));
+  }
+  const geo = new THREE.LatheGeometry(pts, 28).rotateX(Math.PI / 2);
+  const body = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: leatherTexture(), roughness: 0.62, metalness: 0 }));
+  body.castShadow = true;
   g.add(body);
-  const white = new THREE.MeshLambertMaterial({ color: 0xf4f0e8 });
-  const lace = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.008, 0.09), white);
+  const white = new THREE.MeshStandardMaterial({ color: 0xf4f0e8, roughness: 0.5 });
+  const lace = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.007, 0.095), white);
   lace.position.set(0, 0.084, 0);
   g.add(lace);
-  for (let i = -2; i <= 2; i++) {
-    const s = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.007, 0.007), white);
-    s.position.set(0, 0.085, i * 0.018);
-    g.add(s);
-  }
-  // end stripes
-  for (const z of [-0.105, 0.105]) {
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.056, 0.006, 4, 16), white);
-    ring.position.z = z;
-    g.add(ring);
+  for (let i = -3; i <= 3; i++) {
+    const st = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.006, 0.0065), white);
+    st.position.set(0, 0.0845, i * 0.0135);
+    g.add(st);
   }
   return g;
 }

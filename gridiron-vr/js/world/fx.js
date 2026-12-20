@@ -27,7 +27,7 @@ export class FX {
     geo.setAttribute('position', new THREE.BufferAttribute(this.p, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(this.c, 3));
     this.points = new THREE.Points(geo, new THREE.PointsMaterial({
-      size: 1.6, map: tex, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+      size: 1.6, map: tex, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
     }));
     this.points.frustumCulled = false;
     this.points.renderOrder = 6;
@@ -37,7 +37,7 @@ export class FX {
 
     // Confetti
     this.CN = 700;
-    this.confetti = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.06, 0.1), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), this.CN);
+    this.confetti = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.06, 0.1), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, toneMapped: false }), this.CN);
     this.confetti.frustumCulled = false;
     this.cState = [];
     const col = new THREE.Color();

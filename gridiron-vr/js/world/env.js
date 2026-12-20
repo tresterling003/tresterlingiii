@@ -1,31 +1,86 @@
-// Sky dome, stars, lighting presets and weather particles (snow / rain).
+// Sky dome (gradient, stadium-light glow, moon or sun, daytime clouds), stars, lighting
+// presets, a reflection environment for glossy helmets, the shadow-casting key light,
+// atmospheric haze and weather particles (snow / rain).
 import * as THREE from 'three';
 
+// key = the main light: the sun, or the stadium's light banks at night (high and mostly overhead).
 const PRESETS = {
-  night: { top: 0x02040c, horizon: 0x16213a, hemiSky: 0xbfd3ff, hemiGround: 0x2a3a22, hemi: 1.15, sun: 0xfff6e8, sunI: 1.6, sunPos: [20, 80, 30], stars: true, crowdBright: 0.95, fog: null },
-  day: { top: 0x2b6fd6, horizon: 0xbcd9f2, hemiSky: 0xd8ecff, hemiGround: 0x3d5a2a, hemi: 1.0, sun: 0xffffff, sunI: 2.4, sunPos: [-60, 90, 40], stars: false, crowdBright: 1.0, fog: null },
-  sunset: { top: 0x1d2a5c, horizon: 0xff8a3d, hemiSky: 0xffd2a8, hemiGround: 0x3a2a22, hemi: 0.95, sun: 0xffb070, sunI: 2.0, sunPos: [-120, 25, -40], stars: false, crowdBright: 0.92, fog: null },
-  snow: { top: 0x2a2f38, horizon: 0x8a929e, hemiSky: 0xdfe6f0, hemiGround: 0x7a8088, hemi: 1.2, sun: 0xf0f4ff, sunI: 1.2, sunPos: [20, 80, 30], stars: false, crowdBright: 0.88, fog: 0x9aa2ae },
-  rain: { top: 0x0b0e14, horizon: 0x2b323d, hemiSky: 0xaab6c8, hemiGround: 0x22281f, hemi: 1.05, sun: 0xdde6ff, sunI: 1.3, sunPos: [20, 80, 30], stars: false, crowdBright: 0.85, fog: 0x2b323d },
+  night: {
+    top: 0x01030a, horizon: 0x0e1628, glow: 0xffd9a8, glowAmt: 0.55, hemiSky: 0xc9d8ff, hemiGround: 0x24361f, hemi: 0.9,
+    key: 0xfff3e0, keyI: 2.1, keyPos: [18, 80, 26], amb: 0.12, stars: true, moon: true, clouds: 0, crowdBright: 0.95,
+    haze: 0x1c2333, hazeMul: 1, env: { sky: 0x02050d, ground: 0x123a16, stands: 0.08, lights: 14, sun: 0 }, envI: 0.75, exposure: 1.0,
+  },
+  day: {
+    top: 0x2a6bd1, horizon: 0xb9d6f1, glow: 0xffffff, glowAmt: 0.0, hemiSky: 0xdcebff, hemiGround: 0x3d5a2a, hemi: 0.85,
+    key: 0xfff8ee, keyI: 2.8, keyPos: [-60, 90, 40], amb: 0.08, stars: false, moon: false, clouds: 1, crowdBright: 1.0,
+    haze: 0xa9c3dd, hazeMul: 0.8, env: { sky: 0x5a8fd8, ground: 0x2f6a2c, stands: 0.25, lights: 0, sun: 40 }, envI: 0.65, exposure: 1.0,
+  },
+  sunset: {
+    top: 0x1a2658, horizon: 0xff8a3d, glow: 0xffb070, glowAmt: 0.25, hemiSky: 0xffd2a8, hemiGround: 0x3a2a22, hemi: 0.85,
+    key: 0xffb070, keyI: 2.3, keyPos: [-120, 25, -40], amb: 0.1, stars: false, moon: false, clouds: 0.7, crowdBright: 0.92,
+    haze: 0x7a5a58, hazeMul: 0.9, env: { sky: 0x6a4a6a, ground: 0x2a4a22, stands: 0.18, lights: 6, sun: 25 }, envI: 0.7, exposure: 1.0,
+  },
+  snow: {
+    top: 0x252a33, horizon: 0x7d8693, glow: 0xffe8cc, glowAmt: 0.35, hemiSky: 0xdfe6f0, hemiGround: 0x7a8088, hemi: 1.05,
+    key: 0xf0f4ff, keyI: 1.5, keyPos: [20, 80, 30], amb: 0.14, stars: false, moon: false, clouds: 0, crowdBright: 0.88,
+    haze: 0x8d96a3, hazeMul: 2.4, env: { sky: 0x4a515c, ground: 0x8a9098, stands: 0.15, lights: 9, sun: 0 }, envI: 0.75, exposure: 1.0,
+  },
+  rain: {
+    top: 0x080b10, horizon: 0x263040, glow: 0xffe0bb, glowAmt: 0.45, hemiSky: 0xaab6c8, hemiGround: 0x22281f, hemi: 0.95,
+    key: 0xdde6ff, keyI: 1.7, keyPos: [20, 80, 30], amb: 0.12, stars: false, moon: false, clouds: 0, crowdBright: 0.85,
+    haze: 0x252d3a, hazeMul: 2.0, env: { sky: 0x0b0f16, ground: 0x10301a, stands: 0.08, lights: 12, sun: 0 }, envI: 0.9, exposure: 1.0,
+  },
 };
 
+const SKY_VERT = 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }';
+const SKY_FRAG = /* glsl */`
+  uniform vec3 uTop; uniform vec3 uHorizon; uniform vec3 uGlow; uniform float uGlowAmt;
+  uniform vec3 uSunDir; uniform vec3 uSunCol; uniform float uDisc; uniform float uHalo;
+  uniform float uClouds; uniform float uTime; uniform vec3 uCloudCol;
+  varying vec3 vP;
+  float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+    return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
+  float fbm(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { v += a*noise(p); p = p*2.03 + 17.0; a *= 0.5; } return v; }
+  void main(){
+    vec3 d = normalize(vP);
+    float t = clamp(d.y * 1.6, 0.0, 1.0);
+    vec3 c = mix(uHorizon, uTop, sqrt(t));
+    c += uGlow * uGlowAmt * exp(-max(d.y, 0.0) * 4.5);          // stadium light glowing in the haze
+    float sd = max(dot(d, uSunDir), 0.0);
+    c += uSunCol * (smoothstep(0.99955, 0.9998, sd) * uDisc + pow(sd, 90.0) * uHalo + pow(sd, 8.0) * uHalo * 0.08);
+    if (uClouds > 0.0 && d.y > 0.0) {
+      vec2 p = d.xz / (d.y + 0.12) * 1.4 + vec2(uTime * 0.004, uTime * 0.0015);
+      float n = fbm(p);
+      float cl = smoothstep(0.48, 0.78, n) * smoothstep(0.0, 0.25, d.y) * uClouds;
+      vec3 cc = mix(uCloudCol * 0.78, uCloudCol, smoothstep(0.5, 0.9, n));
+      c = mix(c, cc, cl * 0.9);
+    }
+    gl_FragColor = vec4(c, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
+`;
+
 export class Environment {
-  constructor(scene) {
+  constructor(scene, renderer) {
     this.scene = scene;
-    this.uniforms = { uTop: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() } };
+    this.renderer = renderer;
+    this.uniforms = {
+      uTop: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uGlowAmt: { value: 0 },
+      uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color() }, uDisc: { value: 0 }, uHalo: { value: 0 },
+      uClouds: { value: 0 }, uTime: { value: 0 }, uCloudCol: { value: new THREE.Color(0xffffff) },
+    };
     const sky = new THREE.Mesh(
       new THREE.SphereGeometry(700, 32, 16),
-      new THREE.ShaderMaterial({
-        side: THREE.BackSide, depthWrite: false, uniforms: this.uniforms,
-        vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-        fragmentShader: 'uniform vec3 uTop; uniform vec3 uHorizon; varying vec3 vP; void main(){ float t = clamp(vP.y*1.6, 0.0, 1.0); gl_FragColor = vec4(mix(uHorizon, uTop, sqrt(t)), 1.0); \n#include <colorspace_fragment>\n }',
-      }));
+      new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: this.uniforms, vertexShader: SKY_VERT, fragmentShader: SKY_FRAG }));
     sky.renderOrder = -10;
+    sky.frustumCulled = false;
     scene.add(sky);
     this.sky = sky;
 
     // Stars
-    const n = 1500, sp = new Float32Array(n * 3);
+    const n = 1800, sp = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) {
       const th = Math.random() * Math.PI * 2, ph = Math.acos(Math.random() * 0.9 + 0.1);
       sp[i * 3] = 650 * Math.sin(ph) * Math.cos(th);
@@ -34,32 +89,109 @@ export class Environment {
     }
     const sg = new THREE.BufferGeometry();
     sg.setAttribute('position', new THREE.BufferAttribute(sp, 3));
-    this.stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, transparent: true, opacity: 0.8, depthWrite: false }));
+    this.stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, transparent: true, opacity: 0.75, depthWrite: false, fog: false, toneMapped: false }));
     scene.add(this.stars);
 
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1);
     this.sun = new THREE.DirectionalLight(0xffffff, 2);
-    this.ambient = new THREE.AmbientLight(0xffffff, 0.25);
-    scene.add(this.hemi, this.sun, this.ambient);
+    this.sunDir = new THREE.Vector3(0, 1, 0);
+    this.ambient = new THREE.AmbientLight(0xffffff, 0.2);
+    scene.add(this.hemi, this.sun, this.sun.target, this.ambient);
 
     this.weather = null;
     this.mode = 'night';
+    this.envRT = null;
+    this.time = 0;
+    this.gfx = null;
   }
 
-  apply(mode, stadium) {
+  // Graphics profile: real shadows and haze strength.
+  setProfile(gfx) {
+    this.gfx = gfx;
+    const s = this.sun;
+    s.castShadow = !!gfx.shadows;
+    if (gfx.shadows) {
+      s.shadow.mapSize.set(gfx.shadowMap, gfx.shadowMap);
+      const c = s.shadow.camera;
+      c.left = -24; c.right = 24; c.top = 24; c.bottom = -24; c.near = 10; c.far = 220;
+      c.updateProjectionMatrix();
+      s.shadow.bias = -0.0004;
+      s.shadow.normalBias = 0.03;
+      s.shadow.radius = 2.5;
+      if (s.shadow.map) { s.shadow.map.dispose(); s.shadow.map = null; }
+    }
+  }
+
+  apply(mode, stadium, home) {
     const p = PRESETS[mode] || PRESETS.night;
     this.mode = mode;
-    this.uniforms.uTop.value.set(p.top);
-    this.uniforms.uHorizon.value.set(p.horizon);
+    this.preset = p;
+    const u = this.uniforms;
+    u.uTop.value.set(p.top); u.uHorizon.value.set(p.horizon); u.uGlow.value.set(p.glow); u.uGlowAmt.value = p.glowAmt;
+    this.sunDir.set(...p.keyPos).normalize();
+    if (p.moon) { u.uSunDir.value.set(-0.45, 0.42, -0.79).normalize(); u.uSunCol.value.set(0xdfe8ff); u.uDisc.value = 1.4; u.uHalo.value = 0.25; }
+    else if (p.env.sun) { u.uSunDir.value.copy(this.sunDir); u.uSunCol.value.set(p.key); u.uDisc.value = 6; u.uHalo.value = 0.6; }
+    else { u.uDisc.value = 0; u.uHalo.value = 0; }
+    u.uClouds.value = p.clouds;
+    u.uCloudCol.value.set(mode === 'sunset' ? 0xffc9a0 : 0xffffff);
     this.hemi.color.set(p.hemiSky); this.hemi.groundColor.set(p.hemiGround); this.hemi.intensity = p.hemi;
-    this.sun.color.set(p.sun); this.sun.intensity = p.sunI; this.sun.position.set(...p.sunPos);
+    this.sun.color.set(p.key); this.sun.intensity = p.keyI;
+    this.ambient.intensity = p.amb;
     this.stars.visible = p.stars;
+    if (this.renderer) this.renderer.toneMappingExposure = p.exposure;
+    const haze = this.gfx ? this.gfx.haze : 0.0016;
+    this.scene.fog = new THREE.FogExp2(p.haze, haze * p.hazeMul);
     if (stadium) {
       stadium.crowd.uniforms.uBright.value = p.crowdBright;
       stadium.setNight(mode === 'night' || mode === 'rain' || mode === 'snow');
+      stadium.crowd.setFog(this.scene.fog);
     }
+    this.buildReflections(p, home);
     if (this.weather) { this.scene.remove(this.weather); this.weather.geometry.dispose(); this.weather = null; }
     if (mode === 'snow' || mode === 'rain') this.makeWeather(mode);
+  }
+
+  // A tiny stand-in stadium rendered into a prefiltered environment map: sky, turf, stands and
+  // a ring of light banks. Glossy helmets, facemasks and the ball reflect it.
+  buildReflections(p, home) {
+    if (!this.renderer || (this.gfx && !this.gfx.envMap)) { this.scene.environment = null; return; }
+    const s = new THREE.Scene();
+    const e = p.env;
+    const skyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide, uniforms: { a: { value: new THREE.Color(e.sky) }, b: { value: new THREE.Color(p.horizon) } },
+      vertexShader: SKY_VERT, fragmentShader: 'uniform vec3 a; uniform vec3 b; varying vec3 vP; void main(){ gl_FragColor = vec4(mix(b, a, sqrt(clamp(vP.y*1.5,0.0,1.0))), 1.0); }',
+    });
+    s.add(new THREE.Mesh(new THREE.SphereGeometry(100, 24, 12), skyMat));
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(80, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: e.ground }));
+    ground.position.y = -1.6;
+    s.add(ground);
+    const standCol = new THREE.Color(home ? home.primary : 0x777777).multiplyScalar(e.stands);
+    const stands = new THREE.Mesh(new THREE.CylinderGeometry(70, 45, 34, 32, 1, true), new THREE.MeshBasicMaterial({ color: standCol, side: THREE.BackSide }));
+    stands.position.y = 14;
+    s.add(stands);
+    if (e.lights) {
+      const lm = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.96, 0.9).multiplyScalar(e.lights) });
+      for (let i = 0; i < 20; i++) {
+        const a = (i / 20) * Math.PI * 2;
+        const b = new THREE.Mesh(new THREE.BoxGeometry(9, 3.5, 1), lm);
+        b.position.set(Math.sin(a) * 62, 44, Math.cos(a) * 62);
+        b.lookAt(0, 0, 0);
+        s.add(b);
+      }
+    }
+    if (e.sun) {
+      const sun = new THREE.Mesh(new THREE.SphereGeometry(6, 12, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(p.key).multiplyScalar(e.sun) }));
+      sun.position.copy(this.sunDir).multiplyScalar(85);
+      s.add(sun);
+    }
+    const pm = new THREE.PMREMGenerator(this.renderer);
+    const rt = pm.fromScene(s, 0.035, 0.1, 200);
+    pm.dispose();
+    s.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+    if (this.envRT) this.envRT.dispose();
+    this.envRT = rt;
+    this.scene.environment = rt.texture;
+    this.scene.environmentIntensity = p.envI;
   }
 
   makeWeather(kind) {
@@ -90,6 +222,20 @@ export class Environment {
   }
 
   update(dt, center) {
+    this.time += dt;
+    this.uniforms.uTime.value = this.time;
+    // Key light (and its shadow box) follows the action. Snapped to shadow texels to stop shimmer.
+    const s = this.sun;
+    if (s.castShadow && this.gfx) {
+      const texel = 48 / this.gfx.shadowMap;
+      const cx = Math.round(center.x / texel) * texel, cz = Math.round(center.z / texel) * texel;
+      s.target.position.set(cx, 0, cz);
+      s.position.set(cx + this.sunDir.x * 120, this.sunDir.y * 120, cz + this.sunDir.z * 120);
+    } else {
+      s.target.position.set(0, 0, 0);
+      s.position.copy(this.sunDir).multiplyScalar(100);
+    }
+    s.target.updateMatrixWorld();
     if (!this.weather) return;
     const arr = this.weather.geometry.attributes.position.array;
     const B = this.wBox;

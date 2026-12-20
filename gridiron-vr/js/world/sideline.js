@@ -17,15 +17,15 @@ export class Sideline {
     // your team stands on the +X sideline (where the match puts you between drives)
     const sides = [{ team: userTeam, x: FIELD.halfWidth + 9.5, face: -Math.PI / 2 }, { team: oppTeam, x: -(FIELD.halfWidth + 9.5), face: Math.PI / 2 }];
     sides.forEach((s, si) => {
-      for (let i = 0; i < 16; i++) {
+      for (let i = 0; i < 13; i++) {
         const slot = this.h.alloc(this);
         if (slot < 0) return;
         const coach = i === 0;
-        const z = -18 + i * 2.4 + (Math.random() - 0.5) * 0.8;
+        const z = -17 + i * 2.9 + (Math.random() - 0.5) * 0.8;
         const x = s.x + (Math.random() - 0.5) * 2.2 + (coach ? Math.sign(s.x) * -3 : 0);
         this.h.setColors(slot, coach
-          ? { jersey: s.team.primary, helmet: 0x222222, pants: 0x2b2b2b, socks: 0x111111, skin: skins[i % skins.length], gloves: skins[i % skins.length] }
-          : { jersey: s.team.primary, helmet: s.team.helmet, pants: s.team.pants, socks: s.team.secondary, skin: skins[(i * 7) % skins.length], gloves: 0xf0f0f0 });
+          ? { jersey: s.team.primary, trim: s.team.secondary, helmet: 0x222222, pants: 0x2b2b2b, socks: 0x111111, cleats: 0x111111, skin: skins[i % skins.length], gloves: skins[i % skins.length], number: -1 }
+          : { jersey: s.team.primary, trim: s.team.secondary, helmet: s.team.helmet, pants: s.team.pants, socks: s.team.secondary, skin: skins[(i * 7) % skins.length], gloves: 0xf0f0f0, number: 1 + ((i * 37 + si * 11) % 98), visor: i % 3 === 0 });
         this.people.push({ slot, side: si, x, z, yaw: s.face + (Math.random() - 0.5) * 0.6, phase: Math.random() * 10, mode: Math.random() < 0.3 ? 'handsOnHips' : 'idle', pose: {}, coach });
       }
     });

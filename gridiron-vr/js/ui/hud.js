@@ -7,7 +7,7 @@ import { hex, formatClock, ordinal } from '../core/util.js';
 function canvasPlane(pxW, pxH, w, h, order = 25) {
   const cv = document.createElement('canvas'); cv.width = pxW; cv.height = pxH;
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false }));
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false }));
   mesh.renderOrder = order;
   return { cv, g: cv.getContext('2d'), tex, mesh };
 }
@@ -39,9 +39,9 @@ export class HUD {
     this.wristC = canvasPlane(512, 256, 0.15, 0.075, 35);
     this.wristState = null;
     // Vignette + fade on the camera
-    this.vig = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.5), new THREE.MeshBasicMaterial({ map: vignetteTexture(), transparent: true, depthTest: false, depthWrite: false, opacity: 0 }));
+    this.vig = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.5), new THREE.MeshBasicMaterial({ map: vignetteTexture(), transparent: true, depthTest: false, depthWrite: false, opacity: 0, toneMapped: false, fog: false }));
     this.vig.position.z = -0.12; this.vig.renderOrder = 50;
-    this.fade = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, depthTest: false, depthWrite: false, opacity: 0 }));
+    this.fade = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, depthTest: false, depthWrite: false, opacity: 0, toneMapped: false, fog: false }));
     this.fade.position.z = -0.11; this.fade.renderOrder = 51;
     camera.add(this.vig, this.fade);
     this.fadeTarget = 0; this.fadeColor = new THREE.Color(0x000000);

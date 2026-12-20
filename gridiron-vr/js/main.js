@@ -14,6 +14,7 @@ import { Input } from './core/input.js';
 import { GameAudio } from './core/audio.js';
 import { loadSave, writeSave, defaultSeason } from './core/save.js';
 import { zOfYard, isQuestBrowser, clamp } from './core/util.js';
+import { GFX, questModel, pickProfile } from './core/gfx.js';
 import { UI } from './ui/panel.js';
 import { HUD } from './ui/hud.js';
 import { Screens, nextSeasonGame } from './ui/screens.js';
@@ -50,11 +51,17 @@ class App {
     this.timers = [];
     this.fgChance = fgChance;
     this.quest = isQuestBrowser();
+    this.questModel = questModel();
+    this.gfx = GFX[this.quality()];
 
     // ---------- renderer ----------
     const r = this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    r.setPixelRatio(Math.min(devicePixelRatio, this.quest ? 1 : 1.5));
+    r.setPixelRatio(Math.min(devicePixelRatio, this.gfx.pixelRatio));
     r.setSize(innerWidth, innerHeight);
+    r.toneMapping = THREE.NeutralToneMapping;
+    r.toneMappingExposure = 1.0;
+    r.shadowMap.enabled = this.gfx.shadows;
+    r.shadowMap.type = THREE.PCFSoftShadowMap;
     r.xr.enabled = true;
     r.xr.setReferenceSpaceType('local-floor');
     document.body.appendChild(r.domElement);
@@ -73,16 +80,20 @@ class App {
     // ---------- systems ----------
     this.input = new Input(r, this.rig, r.domElement);
     this.audio = new GameAudio();
-    this.env = new Environment(this.scene);
+    this.env = new Environment(this.scene, r);
     this.fx = new FX(this.scene);
-    this.humanoids = new HumanoidRenderer(this.scene, 80);
+    this.humanoids = new HumanoidRenderer(this.scene, 48, this.gfx.playerDetail);
+    this.humanoids.setRealShadows(this.gfx.shadows);
     this.ball = new Ball(this.scene);
     this.ball.hide();
     this.user = new UserPlayer({ scene: this.scene, camera: this.camera, rig: this.rig, input: this.input, renderer: r, humanoids: this.humanoids, audio: this.audio, app: this });
     this.ui = new UI(this.scene, this.camera, this.input, this.audio);
     this.hud = new HUD(this.scene, this.camera, this.input, this.user, this);
     this.hud.attachWrist();
-    this.sideline = new Sideline(this.humanoids);
+    // sideline people are far away: their own low-detail renderer
+    this.sideHumanoids = new HumanoidRenderer(this.scene, 28, Math.max(0, this.gfx.playerDetail - 1));
+    this.sideHumanoids.setRealShadows(this.gfx.shadows);
+    this.sideline = new Sideline(this.sideHumanoids);
 
     // world for your team
     const myTeam = teamById(this.profile.team);
@@ -105,25 +116,45 @@ class App {
   // ---------- world ----------
   quality() {
     const forced = new URLSearchParams(location.search).get('q'); // testing override: ?q=low
-    const q = forced || this.settings.quality;
-    if (q === 'auto') return this.quest ? 'quest' : 'high';
-    return q;
+    return pickProfile(forced || this.settings.quality, this.questModel);
+  }
+
+  // Apply a graphics profile to everything that outlives a world rebuild.
+  applyGfx(gfx) {
+    const changed = this.gfx !== gfx;
+    this.gfx = gfx;
+    this.env.setProfile(gfx);
+    this.humanoids.setDetail(gfx.playerDetail); this.humanoids.setRealShadows(gfx.shadows);
+    this.sideHumanoids.setDetail(Math.max(0, gfx.playerDetail - 1)); this.sideHumanoids.setRealShadows(gfx.shadows);
+    if (this.renderer.shadowMap.enabled !== gfx.shadows || changed) {
+      this.renderer.shadowMap.enabled = gfx.shadows;
+      this.scene.traverse((o) => { const m = o.material; if (m) for (const x of Array.isArray(m) ? m : [m]) x.needsUpdate = true; });
+    }
+    if (!this.renderer.xr.isPresenting) this.renderer.setPixelRatio(Math.min(devicePixelRatio, gfx.pixelRatio));
   }
 
   buildWorld(home, away) {
     const q = this.quality();
     const key = `${home.id}|${away.id}|${q}`;
-    if (key === this.worldKey) return;
-    this.worldKey = key;
-    if (this.field) disposeGroup(this.scene, this.field.group);
-    if (this.stadium) disposeGroup(this.scene, this.stadium.group);
-    // Crowd stays full on Quest; the field texture drops to 2048 to save memory.
-    this.field = new Field(this.scene, home, away, q === 'high' ? 'high' : 'low');
-    this.stadium = new Stadium(this.scene, home, away, q === 'low' ? 'low' : 'high');
-    this.home = home; this.away = away;
-    this.env.apply(this.settings.weather, this.stadium);
-    this.stadium.setRibbonText([`WELCOME TO ${home.stadium.toUpperCase()}`, `${teamName(away).toUpperCase()} AT ${teamName(home).toUpperCase()}`, 'MAKE SOME NOISE!', 'PRO GRIDIRON LEAGUE']);
-    this.boardT = 0;
+    if (key !== this.worldKey) {
+      this.worldKey = key;
+      if (this.field) disposeGroup(this.scene, this.field.group);
+      if (this.stadium) disposeGroup(this.scene, this.stadium.group);
+      const gfx = GFX[q];
+      this.field = new Field(this.scene, home, away, gfx, this.renderer);
+      this.stadium = new Stadium(this.scene, home, away, gfx);
+      this.home = home; this.away = away;
+      this.applyGfx(gfx);
+      this.stadium.setRibbonText([`WELCOME TO ${home.stadium.toUpperCase()}`, `${teamName(away).toUpperCase()} AT ${teamName(home).toUpperCase()}`, 'MAKE SOME NOISE!', 'PRO GRIDIRON LEAGUE']);
+      this.boardT = 0;
+      this.weatherKey = null;
+    }
+    // weather can change between games without rebuilding the stadium
+    if (this.weatherKey !== this.settings.weather) {
+      this.weatherKey = this.settings.weather;
+      this.env.apply(this.settings.weather, this.stadium, home);
+      this.field.setWeather(this.settings.weather);
+    }
   }
 
   setBoard(s) { this.boardState = s; this.drawBoardNow(); }
@@ -169,7 +200,7 @@ class App {
     const P = this.preview, pr = this.profile;
     if (!P.on || P.slot < 0) return;
     const team = teamById(pr.team);
-    this.humanoids.setColors(P.slot, { jersey: team.primary, helmet: team.helmet, pants: team.pants, socks: GEAR_COLORS[pr.cleats] ?? team.secondary, skin: SKIN_TONES[pr.skin], gloves: GEAR_COLORS[pr.gloves] });
+    this.humanoids.setColors(P.slot, { jersey: team.primary, helmet: team.helmet, pants: team.pants, socks: team.secondary, trim: team.secondary, cleats: GEAR_COLORS[pr.cleats] ?? 0x16171a, skin: SKIN_TONES[pr.skin], gloves: GEAR_COLORS[pr.gloves], number: pr.number, visor: !!pr.visor });
   }
 
   tickPreview() {
@@ -406,9 +437,9 @@ class App {
 
   async startVR() {
     this.audio.init();
-    const q = this.quality();
-    this.renderer.xr.setFramebufferScaleFactor(q === 'low' ? 0.8 : q === 'quest' ? 0.9 : 1.0);
-    this.renderer.xr.setFoveation(q === 'high' ? 0.4 : 1.0);
+    const g = GFX[this.quality()];
+    this.renderer.xr.setFramebufferScaleFactor(g.fbScale);
+    this.renderer.xr.setFoveation(g.foveation);
     const session = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor'] });
     session.addEventListener('end', () => this.onXREnd());
     await this.renderer.xr.setSession(session);
@@ -490,6 +521,7 @@ class App {
     this.boardT += dt;
     if (this.boardT > (this.quest ? 0.2 : 0.12)) { this.boardT = 0; this.drawBoardNow(); }
     this.humanoids.commit();
+    this.sideHumanoids.commit();
     this.hud.update(dt);
     // on a flat screen the wrist board sits in the corner; hide it while a menu is up
     this.hud.wristC.mesh.visible = input.xr || !this.ui.any;

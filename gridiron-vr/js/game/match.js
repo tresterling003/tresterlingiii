@@ -258,13 +258,13 @@ export class Match {
       const pts = [new THREE.Vector3(a.pos.x, 0.06, a.pos.z), ...a.route.map((p) => new THREE.Vector3(p.x, 0.06, p.z))];
       const geo = new THREE.BufferGeometry().setFromPoints(pts);
       const col = colors[i++ % colors.length];
-      const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: 0.9, depthWrite: false }));
+      const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false }));
       line.renderOrder = 3;
       this.routeLines.add(line);
       // arrow head
       const last = pts[pts.length - 1], prev = pts[pts.length - 2];
       const dir = new THREE.Vector3().subVectors(last, prev).normalize();
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.9, 8), new THREE.MeshBasicMaterial({ color: col }));
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.9, 8), new THREE.MeshBasicMaterial({ color: col, toneMapped: false }));
       cone.position.copy(last);
       cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
       cone.rotateX(0); cone.position.y = 0.1;

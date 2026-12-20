@@ -118,3 +118,26 @@ test('save falls back to defaults without storage, and seasons are well formed',
   assert.equal(new Set(S.schedule.map((g) => g.opp)).size, 10, 'no repeat opponents');
   assert.equal(Object.keys(S.standings).length, 16);
 });
+
+test('headset detection picks the right graphics profile', async () => {
+  const { questModel, pickProfile, GFX } = await import('../js/core/gfx.js');
+  const q1 = 'Mozilla/5.0 (X11; Linux x86_64; Quest) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/23.0 Chrome/104 VR Safari/537.36';
+  const q2 = 'Mozilla/5.0 (X11; Linux x86_64; Quest 2) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/30.0 Chrome/116 VR Safari/537.36';
+  const q3 = 'Mozilla/5.0 (X11; Linux x86_64; Quest 3) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/33.0 Chrome/122 VR Safari/537.36';
+  const pro = 'Mozilla/5.0 (X11; Linux x86_64; Quest Pro) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/30.0 Chrome/116 VR Safari/537.36';
+  const pc = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
+  assert.equal(questModel(q1), 1);
+  assert.equal(questModel(q2), 2);
+  assert.equal(questModel(q3), 3);
+  assert.equal(questModel(pro), 2);
+  assert.equal(questModel(pc), 0);
+  assert.equal(pickProfile('auto', 1), 'quest');
+  assert.equal(pickProfile('auto', 2), 'quest');
+  assert.equal(pickProfile('auto', 3), 'high');
+  assert.equal(pickProfile('auto', 0), 'high');
+  assert.equal(pickProfile('medium', 0), 'quest');
+  assert.equal(pickProfile('low', 3), 'low');
+  // the Quest 1 profile must stay lighter than desktop
+  assert.ok(GFX.quest.playerDetail < GFX.high.playerDetail && !GFX.quest.shadows && GFX.quest.fieldTex <= 2048);
+  for (const g of Object.values(GFX)) for (const k of ['crowdStep', 'wideFrom', 'fieldTex', 'playerDetail', 'beams', 'haze', 'fbScale']) assert.ok(k in g, `${g.name}.${k}`);
+});

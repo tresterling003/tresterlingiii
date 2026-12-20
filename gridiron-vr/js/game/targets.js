@@ -40,14 +40,14 @@ export class TargetRange {
       const x = (i % 2 ? 1 : -1) * (2 + i * 1.6) * (level > 1 ? 1 : 0.6);
       const y = 1.8 + (i % 3) * 0.7;
       const z = this.origin - d * YD;
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.07, 10, 40), new THREE.MeshBasicMaterial({ color: colors[i] }));
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.07, 10, 40), new THREE.MeshBasicMaterial({ color: colors[i], toneMapped: false }));
       ring.position.set(x, y, z);
-      const disc = new THREE.Mesh(new THREE.CircleGeometry(r, 32), new THREE.MeshBasicMaterial({ color: colors[i], transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false }));
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(r, 32), new THREE.MeshBasicMaterial({ color: colors[i], transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }));
       ring.add(disc);
-      const bull = new THREE.Mesh(new THREE.RingGeometry(r * 0.3, r * 0.36, 32), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, side: THREE.DoubleSide }));
+      const bull = new THREE.Mesh(new THREE.RingGeometry(r * 0.3, r * 0.36, 32), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, side: THREE.DoubleSide, toneMapped: false }));
       ring.add(bull);
       const pts = 10 + i * 10;
-      const label = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.6), new THREE.MeshBasicMaterial({ map: labelTex(String(pts), '#' + colors[i].toString(16).padStart(6, '0')), transparent: true, depthWrite: false }));
+      const label = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.6), new THREE.MeshBasicMaterial({ map: labelTex(String(pts), '#' + colors[i].toString(16).padStart(6, '0')), transparent: true, depthWrite: false, toneMapped: false }));
       label.position.set(0, r + 0.6, 0);
       ring.add(label);
       // pole

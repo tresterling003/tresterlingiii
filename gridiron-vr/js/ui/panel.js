@@ -23,7 +23,7 @@ export class Panel {
     this.tex = new THREE.CanvasTexture(this.canvas);
     this.tex.colorSpace = THREE.SRGBColorSpace;
     this.tex.anisotropy = 4;
-    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, depthTest: false, depthWrite: false }));
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false }));
     this.mesh.renderOrder = 20;
     this.mesh.userData.panel = this;
     this.drawFn = draw;
@@ -118,9 +118,9 @@ export class UI {
     this.lasers = {};
     for (const k of ['left', 'right']) {
       const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -1)]);
-      const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xff7a3d, transparent: true, opacity: 0.8 }));
+      const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xff7a3d, transparent: true, opacity: 0.8, toneMapped: false, fog: false }));
       line.scale.z = 3; line.visible = false; line.renderOrder = 30;
-      const dot = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false }));
+      const dot = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, toneMapped: false, fog: false }));
       dot.visible = false; dot.renderOrder = 31;
       scene.add(dot);
       this.lasers[k] = { line, dot, hover: null };

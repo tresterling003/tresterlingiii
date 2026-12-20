@@ -55,16 +55,19 @@ export class Play {
       side, role, slot, ratings, scale: ratings.scale, width: ratings.width, name: randomName(), number: Math.floor(rand(1, 99)),
       colors: {
         jersey: team.primary, helmet: team.helmet, pants: team.pants,
-        socks: side === 0 ? team.secondary : 0xf0f0f0,
+        socks: side === 0 ? team.secondary : 0xf0f0f0, trim: team.secondary,
         skin: this.ctx.skins[Math.floor(Math.random() * this.ctx.skins.length)],
         gloves: chance(0.5) ? 0xf2f2f2 : shade(team.secondary, 0.9),
+        cleats: chance(0.55) ? 0x16171a : 0xf2f2f2,
+        sleeve: chance(0.3) ? (chance(0.5) ? 0x15171c : 0xf0f0f0) : undefined,
+        visor: chance(0.35),
       },
     });
     Object.assign(a, extra);
     a.react = side === 1 ? this.ctx.diff.react * rand(0.8, 1.25) : 0.15;
     a.place(x, z, yaw);
     a.slotIdx = this.ctx.renderer.alloc(a);
-    if (a.slotIdx >= 0) this.ctx.renderer.setColors(a.slotIdx, a.colors);
+    if (a.slotIdx >= 0) this.ctx.renderer.setColors(a.slotIdx, { ...a.colors, number: a.number });
     this.athletes.push(a);
     (side === 0 ? this.offense : this.defense).push(a);
     return a;

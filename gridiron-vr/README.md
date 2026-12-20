@@ -6,6 +6,7 @@ A first-person VR American football game that runs in the web browser of an **Oc
 
 ![Play call screen on the field](docs/playcall.jpg)
 ![Pre-snap view from the pocket with the full stadium](docs/presnap.jpg)
+![Close-up of the line: glossy helmets, facemasks and jersey numbers](docs/players.jpg)
 
 ## Features
 
@@ -19,7 +20,8 @@ A first-person VR American football game that runs in the web browser of an **Oc
 - **Practice** (any play, no clock) and a **Target Range** throwing challenge with moving rings and a saved best score.
 - **Create your player.** Name, jersey number, team, height, skin tone, glove and cleat colours, visor, throwing hand, an archetype (Pocket Passer, Scrambler, Dual Threat, Tank) and your own split of 485 attribute points across Speed, Agility, Strength, Arm Power, Accuracy and Stamina.
 - **Career stats** and records are kept across games. Everything saves on the headset (browser local storage).
-- **The stadium.** 118,674 animated fans in one draw call who cheer, groan and roar with the game. Also two benches with your sideline, lights, a jumbotron, end-zone art and weather (night, day, rain or snow).
+- **The stadium.** Over 110,000 animated, shaded fans who cheer, groan, do the wave and flash cameras with the game. Stairways, tunnel entrances, suites, LED ribbon boards, light banks with halos and beams through the night haze, video boards, both sidelines, and weather (night, day with clouds, rain with a wet glossy field, or snow).
+- **Graphics.** Sculpted players with glossy helmets that reflect the stadium lights, facemasks, stripes and logos, jersey numbers front and back, shoulder pads, striped pants, socks and cleats. Your gloves have jointed fingers that close when you grip. The turf has mowing stripes and grass fibres up close. A pebbled-leather ball, real-time shadows (High), soft stadium-light shadows (Quest), haze and tone mapping.
 - **Comfort options.** Snap turning (30° or 45°) or smooth turning, a comfort vignette, seated play, and moving toward where you look or where your hand points.
 
 ## How to get it on your Quest 1
@@ -76,14 +78,25 @@ Lefty? Set **My Player → LEFTY** and the ball goes in your left hand.
 
 ## Settings
 
-Turning, comfort vignette, aim assist, route lines, the yellow first-down line, show my body, seated play, move direction (head or hand), crowd, effects and music volume, PA announcer, and graphics quality (Auto, Low or High). Auto picks Quest-friendly settings on a Quest and full detail elsewhere.
+Turning, comfort vignette, aim assist, route lines, the yellow first-down line, show my body, seated play, move direction (head or hand), crowd, effects and music volume, PA announcer, and graphics quality (Auto, Low, Medium or High).
+
+**Graphics:** Auto picks Medium on a Quest 1, Quest 2 or Quest Pro, and High on a Quest 3 or a computer.
+
+| | Low | Medium (Quest 1/2) | High (PC, Quest 3) |
+|---|---|---|---|
+| Crowd | every fan, lighter crowd drawing | every fan | every fan, full detail |
+| Players | simple | detailed | most detailed |
+| Shadows | soft stadium shadows | soft stadium shadows | real-time shadows |
+| Field texture | 2048 | 2048 | 4096, PBR turf |
+| Light beams | off | some | all |
+| VR resolution | 80% | 90% | 100% |
 
 ## Tips for a smooth Quest 1
 
 - Close other browser tabs before entering VR.
-- If the frame rate dips, use **Graphics: Low**.
+- If the frame rate dips, use **Graphics: Low**. It keeps every fan but draws them more cheaply, with simpler players and a lower VR resolution.
 - Re-centre with the Oculus button (hold it) if the field ends up off to one side.
-- Adding `?q=low` to the address forces Low quality for one visit.
+- Adding `?q=low`, `?q=quest` (Medium) or `?q=high` to the address forces that quality for one visit.
 
 ## For developers
 
@@ -109,11 +122,14 @@ node --test
 ```
 index.html            entry page, import map, VR/desktop buttons, on-screen error box
 js/main.js            App: renderer, WebXR session, world building, modes, season, save, main loop
-js/core/              util (coords, maths), input (XR controllers + keyboard/mouse), audio (synth crowd/SFX/announcer), save, names
-js/actors/            humanoid (instanced player bodies), athlete (AI players), user (you: movement, moves, throwing, body), ball
+js/core/              util (coords, maths), gfx (graphics profiles, headset detection), input (XR controllers + keyboard/mouse),
+                      audio (synth crowd/SFX/announcer), save, names
+js/actors/            humanoid (instanced players: sculpted parts + per-player palette shader with jersey numbers),
+                      athlete (AI players), user (you: movement, moves, throwing, skinned gloves, body), ball
 js/game/              data (teams, ratings, playbook, routes), play (one live play: AI, blocking, tackling, catching),
                       match (game flow, clock, downs, scoring), sim (opponent drives and simulated games), targets (Target Range)
-js/world/             stadium, crowd (instanced fans), field, jumbotron, sideline, env (sky, lights, weather), fx
+js/world/             stadium (bowl, aisles, tunnels, light banks, beams), crowd (instanced fans), field (turf + detail shader),
+                      jumbotron, sideline, env (sky, lights, reflections, shadows, haze, weather), fx
 js/ui/                panel (canvas-texture panels with laser/mouse input), screens (all menus), hud (wrist board + desktop HUD)
 vendor/               three.module.min.js (r170) and its MIT licence
 tests/                node:test unit tests
@@ -124,5 +140,5 @@ Coordinates are in metres. The field runs along Z, and your offense always drive
 ## Credits
 
 - **three.js** r170, MIT licence (see `vendor/three.LICENSE`). It handles all rendering and WebXR.
-- Everything else (code, models, the synthesised crowd and sound effects, textures) was written from scratch for this project. I looked for an open-source VR football game to build on and didn't find one that is maintained and usable, so the gameplay, AI and stadium are original.
+- Everything else (code, procedural models, the synthesised crowd and sound effects, canvas-painted textures) was written from scratch for this project. No downloaded art assets are used. I looked for an open-source VR football game to build on and didn't find one that is maintained and usable, so the gameplay, AI and stadium are original.
 - Reference reading: Meta's WebXR documentation for the Quest Browser, and the WebXR Device API spec.

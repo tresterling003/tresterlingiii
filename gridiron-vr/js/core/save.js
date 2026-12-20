@@ -18,7 +18,7 @@ export function defaultSettings() {
     sfxVol: 0.9,
     musicVol: 0.6,
     announcer: true,
-    quality: 'auto',       // auto | low | high
+    quality: 'auto',       // auto | low | medium | high
     difficulty: 'pro',
     quarterMin: 3,
     weather: 'night',

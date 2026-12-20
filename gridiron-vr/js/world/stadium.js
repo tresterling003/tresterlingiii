@@ -25,8 +25,9 @@ function ringPoly(off) {
   return pts;
 }
 
-// Sample seat positions evenly along the ring at spacing metres.
-function sampleRing(off, spacing) {
+// The ring as 8 segments (4 straights, 4 corner arcs). Straights keep the same length at
+// every offset and arcs keep the same angles, so positions given per segment line up radially.
+function ringSegs(off) {
   const a = BASE.a + off, b = BASE.b + off, r = BASE.r + off;
   // Long axis along Z (a), short along X (b).
   const segs = [];
@@ -41,6 +42,20 @@ function sampleRing(off, spacing) {
   segs.push({ type: 'arc', len: arc, f: (t) => { const ang = Math.PI + t * Math.PI / 2; return { x: -(b - r) + r * Math.cos(ang), z: -(a - r) + r * Math.sin(ang), nx: Math.cos(ang), nz: Math.sin(ang) }; } });
   segs.push({ type: 'line', len: straightX, f: (t) => ({ x: -(b - r) + t * straightX, z: -a, nx: 0, nz: -1 }) });
   segs.push({ type: 'arc', len: arc, f: (t) => { const ang = Math.PI * 1.5 + t * Math.PI / 2; return { x: (b - r) + r * Math.cos(ang), z: -(a - r) + r * Math.sin(ang), nx: Math.cos(ang), nz: Math.sin(ang) }; } });
+  return segs;
+}
+
+// Aisle centres as (segment, t) pairs: 5 per long side, 2 per end, 3 per corner.
+const AISLES = (() => {
+  const out = [];
+  const per = [5, 3, 2, 3, 5, 3, 2, 3];
+  per.forEach((n, si) => { for (let i = 0; i < n; i++) out.push({ si, t: (i + 0.5) / n, vom: si % 4 === 0 && i % 2 === 1 }); });
+  return out;
+})();
+
+// Sample seat positions evenly along the ring at spacing metres.
+function sampleRing(off, spacing) {
+  const segs = ringSegs(off);
   const total = segs.reduce((s, g) => s + g.len, 0);
   const out = [];
   const n = Math.floor(total / spacing);
@@ -48,8 +63,9 @@ function sampleRing(off, spacing) {
   for (let i = 0; i < n; i++) {
     const s = i * spacing;
     while (s > acc + segs[si].len && si < segs.length - 1) { acc += segs[si].len; si++; }
-    const p = segs[si].f((s - acc) / segs[si].len);
-    p.s = s / total;
+    const t = (s - acc) / segs[si].len;
+    const p = segs[si].f(t);
+    p.s = s / total; p.si = si; p.t = t; p.slen = segs[si].len;
     out.push(p);
   }
   return out;
@@ -104,11 +120,11 @@ function drawRibbon(home, away, text) {
 }
 
 export class Stadium {
-  constructor(scene, home, away, quality) {
+  constructor(scene, home, away, gfx) {
     this.scene = scene;
     this.group = new THREE.Group();
     scene.add(this.group);
-    this.quality = quality;
+    this.gfx = gfx;
     this.home = home; this.away = away;
     this.build();
   }
@@ -121,28 +137,77 @@ export class Stadium {
     const seatC = new THREE.Color(shade(home.primary, 0.55));
     const seatC2 = new THREE.Color(shade(home.secondary, 0.5));
     const seats = [];
-    const density = this.quality === 'low' ? 2 : 1; // low: every other row
+    const density = this.gfx.crowdStep; // low: every other row
+    const stairC = new THREE.Color(0x5a5f69);
+    const tmpC = new THREE.Color();
+    const ao = (c, k) => tmpC.copy(c).multiplyScalar(k);
+    const smoothstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    const VOM = { from: 13, to: 19 }; // tier-1 rows taken by tunnel entrances
     let tierIdx = 0;
     for (const T of TIERS) {
       tierIdx++;
       for (let row = 0; row < T.rows; row++) {
         const off = T.off0 + row * T.depth;
         const y = T.y0 + row * T.rise;
+        const f = row / (T.rows - 1);
+        // darker toward the back, most of all under the deck above and the roof
+        const k = tierIdx === 1 ? 1 - 0.38 * smoothstep(0.55, 1, f) : tierIdx === 2 ? 0.9 - 0.25 * f : 1 - 0.5 * smoothstep(0.35, 1, f);
         // riser (vertical) then tread (horizontal)
-        band(pos, col, off, y, off, y + T.rise, concreteDark);
-        band(pos, col, off, y + T.rise, off + T.depth, y + T.rise, row % 2 ? seatC : seatC2);
+        band(pos, col, off, y, off, y + T.rise, ao(concreteDark, k));
+        band(pos, col, off, y + T.rise, off + T.depth, y + T.rise, ao(row % 2 ? seatC : seatC2, k));
+        // stair strip on every aisle, one step per row
+        const segs = ringSegs(off), segs2 = ringSegs(off + T.depth);
+        for (const A of AISLES) {
+          if (tierIdx === 1 && A.vom && row >= VOM.from && row <= VOM.to) continue;
+          const p = segs[A.si].f(A.t), q = segs2[A.si].f(A.t);
+          const tx = -p.nz, tz = p.nx, w = 0.6;
+          const yy = y + T.rise + 0.015;
+          addQuad(pos, col, { x: p.x - tx * w, y: yy, z: p.z - tz * w }, { x: p.x + tx * w, y: yy, z: p.z + tz * w },
+            { x: q.x + tx * w, y: yy, z: q.z + tz * w }, { x: q.x - tx * w, y: yy, z: q.z - tz * w }, ao(stairC, k));
+        }
         if (row % density !== 0) continue;
-        const ring = sampleRing(off + T.depth * 0.45, 1.0);
-        for (let k = 0; k < ring.length; k++) {
-          const p = ring[k];
-          // aisles every 24 quads
-          if (k % 24 === 0) continue;
+        // far decks: one quad shows four fans instead of two (Quest profile)
+        const wide = tierIdx >= this.gfx.wideFrom ? 2 : 1;
+        const ring = sampleRing(off + T.depth * 0.45, wide);
+        for (let i = 0; i < ring.length; i++) {
+          const p = ring[i];
+          let skip = false;
+          for (const A of AISLES) {
+            if (A.si !== p.si) continue;
+            const dist = Math.abs(p.t - A.t) * p.slen;
+            const vom = tierIdx === 1 && A.vom && row >= VOM.from - 1 && row <= VOM.to;
+            if (dist < (vom ? 2.3 : 0.75) + (wide - 1) * 0.5) { skip = true; break; }
+          }
+          if (skip) continue;
           const angle = Math.atan2(p.x, p.z);
-          seats.push({ x: p.x, y: y + T.rise + 0.12, z: p.z, dx: -p.nx, dz: -p.nz, angle, tier: tierIdx });
+          seats.push({ x: p.x, y: y + T.rise + 0.12, z: p.z, dx: -p.nx, dz: -p.nz, angle, tier: tierIdx, f, wide });
         }
       }
     }
-    this.fanCount = seats.length * 2;
+    // Tunnel entrances (vomitories) cut into the lower bowl: dark mouth, concrete lintel and side walls.
+    {
+      const T = TIERS[0];
+      const off = T.off0 + VOM.from * T.depth, y0 = T.y0 + VOM.from * T.rise + T.rise;
+      const back = T.off0 + (VOM.to + 1) * T.depth, yTop = T.y0 + (VOM.to + 1) * T.rise + T.rise;
+      const dark = new THREE.Color(0x07080a), lintel = new THREE.Color(0x4a4f58);
+      for (const A of AISLES) {
+        if (!A.vom) continue;
+        const p = ringSegs(back)[A.si].f(A.t);
+        const q = ringSegs(off)[A.si].f(A.t);
+        const tx = -p.nz, tz = p.nx, w = 1.9;
+        addQuad(pos, col, { x: p.x - tx * w, y: y0, z: p.z - tz * w }, { x: p.x + tx * w, y: y0, z: p.z + tz * w },
+          { x: p.x + tx * w, y: yTop - 0.4, z: p.z + tz * w }, { x: p.x - tx * w, y: yTop - 0.4, z: p.z - tz * w }, dark);
+        addQuad(pos, col, { x: p.x - tx * w, y: yTop - 0.4, z: p.z - tz * w }, { x: p.x + tx * w, y: yTop - 0.4, z: p.z + tz * w },
+          { x: p.x + tx * w, y: yTop + 0.25, z: p.z + tz * w }, { x: p.x - tx * w, y: yTop + 0.25, z: p.z - tz * w }, lintel);
+        for (const sgn of [-1, 1]) {
+          addQuad(pos, col, { x: q.x + sgn * tx * w, y: y0, z: q.z + sgn * tz * w }, { x: p.x + sgn * tx * w, y: y0, z: p.z + sgn * tz * w },
+            { x: p.x + sgn * tx * w, y: yTop + 0.25, z: p.z + sgn * tz * w }, { x: q.x + sgn * tx * w, y: y0 + 0.9, z: q.z + sgn * tz * w }, ao(concrete, 0.8));
+        }
+        addQuad(pos, col, { x: q.x - tx * w, y: y0 + 0.01, z: q.z - tz * w }, { x: q.x + tx * w, y: y0 + 0.01, z: q.z + tz * w },
+          { x: p.x + tx * w, y: y0 + 0.01, z: p.z + tz * w }, { x: p.x - tx * w, y: y0 + 0.01, z: p.z - tz * w }, ao(concrete, 0.7));
+      }
+    }
+    this.fanCount = seats.reduce((a, q) => a + q.wide * 2, 0);
 
     // Field-level wall, front of each tier, back walls between tiers, suites
     const wallC = new THREE.Color(shade(home.primary, 0.45));
@@ -173,7 +238,7 @@ export class Stadium {
     this.ribbonTex = new THREE.CanvasTexture(drawRibbon(home, away));
     this.ribbonTex.colorSpace = THREE.SRGBColorSpace;
     this.ribbonTex.wrapS = THREE.RepeatWrapping;
-    const ribbonMat = new THREE.MeshBasicMaterial({ map: this.ribbonTex, side: THREE.DoubleSide });
+    const ribbonMat = new THREE.MeshBasicMaterial({ map: this.ribbonTex, side: THREE.DoubleSide, toneMapped: false });
     this.ribbons = [];
     for (const [off, y0, h] of [[t2.off0 - 0.25, t2.y0 - 2.6, 2.4], [t3.off0 - 0.25, t3.y0 - 2.8, 2.6], [-0.25, 0.25, 1.8]]) {
       const ring = ringPoly(off);
@@ -224,46 +289,71 @@ export class Stadium {
       const g2 = new THREE.BufferGeometry();
       g2.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
       g2.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2));
-      this.group.add(new THREE.Mesh(g2, new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })));
+      this.group.add(new THREE.Mesh(g2, new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, toneMapped: false })));
     }
 
-    // Light banks on the canopy rim: emissive panels + additive glow sprites
+    // Light banks on the canopy rim: lamp-grid fixtures, soft halos and (at night) beams of
+    // light falling through the haze onto the field.
     {
       const lightRing = sampleRing(t2.off0 + 6.5, 14);
-      const panelGeo = new THREE.PlaneGeometry(5, 2.2);
-      const panels = new THREE.InstancedMesh(panelGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }), lightRing.length);
-      const glowTex = (() => {
-        const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+      const y = t3top + 13;
+      const fixtureTex = (() => {
+        const cv = document.createElement('canvas'); cv.width = 256; cv.height = 112;
         const g = cv.getContext('2d');
-        const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-        gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,250,235,0.55)'); gr.addColorStop(1, 'rgba(255,240,220,0)');
-        g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+        g.fillStyle = '#23262c'; g.fillRect(0, 0, 256, 112);
+        for (let r = 0; r < 4; r++) for (let c = 0; c < 9; c++) {
+          const x = 16 + c * 28, yy = 14 + r * 28;
+          const gr = g.createRadialGradient(x, yy, 0, x, yy, 13);
+          gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.55, '#fff6e2'); gr.addColorStop(0.8, '#c9b88f'); gr.addColorStop(1, '#2a2b2e');
+          g.fillStyle = gr; g.beginPath(); g.arc(x, yy, 12.5, 0, Math.PI * 2); g.fill();
+        }
+        const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+        return t;
+      })();
+      const panels = new THREE.InstancedMesh(new THREE.PlaneGeometry(6, 2.6), new THREE.MeshBasicMaterial({ map: fixtureTex, side: THREE.DoubleSide, toneMapped: false, fog: false }), lightRing.length);
+      const backs = new THREE.InstancedMesh(new THREE.BoxGeometry(6.4, 3.0, 0.6), new THREE.MeshLambertMaterial({ color: 0x1b1d22 }), lightRing.length);
+      const glowTex = (() => {
+        const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+        const g = cv.getContext('2d');
+        const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+        gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.08, 'rgba(255,250,238,0.85)');
+        gr.addColorStop(0.3, 'rgba(255,236,205,0.22)'); gr.addColorStop(1, 'rgba(255,230,200,0)');
+        g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+        // faint horizontal streak, like a camera lens
+        const st = g.createLinearGradient(0, 0, 128, 0);
+        st.addColorStop(0, 'rgba(255,240,220,0)'); st.addColorStop(0.5, 'rgba(255,240,220,0.35)'); st.addColorStop(1, 'rgba(255,240,220,0)');
+        g.fillStyle = st; g.fillRect(0, 62, 128, 4);
         return new THREE.CanvasTexture(cv);
       })();
-      this.glowMat = new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.9 });
-      const glowGeo = new THREE.PlaneGeometry(16, 16);
-      const glows = new THREE.InstancedMesh(glowGeo, this.glowMat, lightRing.length);
-      const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3();
-      const y = t3top + 13;
+      this.glowMat = new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.9, toneMapped: false, fog: false });
+      const glows = new THREE.InstancedMesh(new THREE.PlaneGeometry(24, 24), this.glowMat, lightRing.length);
+      const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3();
+      const aims = [];
       lightRing.forEach((p, i) => {
         v.set(p.x, y, p.z);
         // face the field centre, tilted down
         const yaw = Math.atan2(-p.x, -p.z);
         q.setFromEuler(new THREE.Euler(-0.5, yaw, 0, 'YXZ'));
-        m.compose(v, q, s);
+        m.compose(v, q, sc);
         panels.setMatrixAt(i, m);
+        v.set(p.x * 1.004, y + 0.05, p.z * 1.004);
+        m.compose(v, q, sc);
+        backs.setMatrixAt(i, m);
         v.set(p.x * 0.985, y - 0.5, p.z * 0.985);
-        m.compose(v, q, s);
+        m.compose(v, q, sc);
         glows.setMatrixAt(i, m);
+        aims.push({ from: new THREE.Vector3(p.x * 0.985, y - 0.6, p.z * 0.985), to: new THREE.Vector3(p.x * 0.18, 0, p.z * 0.22) });
       });
       glows.renderOrder = 5;
       this.lightPanels = panels;
       this.lightGlows = glows;
-      this.group.add(panels, glows);
+      this.group.add(backs, panels, glows);
+      this.beams = this.buildBeams(aims, this.gfx.beams);
+      if (this.beams) this.group.add(this.beams);
     }
 
     // Crowd
-    this.crowd = new Crowd(seats, home, away);
+    this.crowd = new Crowd(seats, home, away, { aa: this.gfx.crowdAA });
     this.group.add(this.crowd.mesh);
 
     // Video boards at each end, hung from the canopy
@@ -273,7 +363,7 @@ export class Stadium {
     this.boardCanvas = boardCanvas;
     this.boardTex = new THREE.CanvasTexture(boardCanvas);
     this.boardTex.colorSpace = THREE.SRGBColorSpace;
-    const boardMat = new THREE.MeshBasicMaterial({ map: this.boardTex });
+    const boardMat = new THREE.MeshBasicMaterial({ map: this.boardTex, toneMapped: false });
     const frameMat = new THREE.MeshLambertMaterial({ color: 0x15171c });
     for (const sz of [-1, 1]) {
       const g = new THREE.Group();
@@ -323,6 +413,57 @@ export class Stadium {
     this.ribbonOffset = 0;
   }
 
+  // Faint cones of light from the banks to the field. Additive, brightest near the lamps,
+  // soft at the edges and faded out close to the viewer so they never wash over the screen.
+  buildBeams(aims, count) {
+    if (!count) return null;
+    const step = Math.max(1, Math.floor(aims.length / count));
+    const pos = [], fade = [], idx = [];
+    const seg = 14;
+    const up = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), tmp = new THREE.Vector3();
+    for (let k = 0; k < aims.length; k += step) {
+      const { from, to } = aims[k];
+      dir.subVectors(to, from);
+      const len = dir.length(); dir.normalize();
+      a.crossVectors(dir, up).normalize(); b.crossVectors(a, dir).normalize();
+      const r0 = 2.2, r1 = 17;
+      const base = pos.length / 3;
+      for (let i = 0; i <= seg; i++) {
+        const th = (i / seg) * Math.PI * 2, c = Math.cos(th), sn = Math.sin(th);
+        for (const [t, r] of [[0, r0], [1, r1]]) {
+          tmp.copy(from).addScaledVector(dir, len * t).addScaledVector(a, c * r).addScaledVector(b, sn * r);
+          pos.push(tmp.x, tmp.y, tmp.z);
+          fade.push(t);
+        }
+      }
+      for (let i = 0; i < seg; i++) {
+        const o = base + i * 2;
+        idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('aFade', new THREE.Float32BufferAttribute(fade, 1));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    this.beamUniforms = { uOn: { value: 1 } };
+    const mat = new THREE.ShaderMaterial({
+      uniforms: this.beamUniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false,
+      vertexShader: `attribute float aFade; varying float vF; varying vec3 vN; varying vec3 vV; varying float vD;
+        void main(){ vF = aFade; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); vD = -mv.z; gl_Position = projectionMatrix * mv; }`,
+      fragmentShader: `uniform float uOn; varying float vF; varying vec3 vN; varying vec3 vV; varying float vD;
+        void main(){
+          float edge = pow(abs(dot(normalize(vN), normalize(vV))), 1.6);
+          float a = edge * (1.0 - vF * 0.85) * (1.0 - vF * 0.85) * 0.2 * uOn * smoothstep(6.0, 40.0, vD);
+          gl_FragColor = vec4(vec3(1.0, 0.95, 0.85) * a, 1.0);
+        }`,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.renderOrder = 4;
+    mesh.frustumCulled = false;
+    return mesh;
+  }
+
   setRibbonText(lines) {
     const cv = drawRibbon(this.home, this.away, lines);
     this.ribbonTex.image = cv;
@@ -336,6 +477,7 @@ export class Stadium {
 
   setNight(isNight) {
     this.glowMat.opacity = isNight ? 0.9 : 0.25;
+    if (this.beams) this.beams.visible = isNight;
   }
 
   update(dt) {

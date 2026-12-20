@@ -6,6 +6,71 @@ import { YD, FIELD, zOfYard, hex, shade } from '../core/util.js';
 const W_YD = 53.333; // field width in yards
 const L_YD = 120;    // including end zones
 
+// Tileable grass-fibre detail texture (grey, mean ~0.5), sampled in world space.
+function grassDetail() {
+  const N = 256;
+  const cv = document.createElement('canvas'); cv.width = cv.height = N;
+  const g = cv.getContext('2d');
+  g.fillStyle = 'rgb(128,128,128)'; g.fillRect(0, 0, N, N);
+  const blade = (x, y, len, ang, v) => {
+    const dx = Math.sin(ang) * len, dy = -Math.cos(ang) * len;
+    g.strokeStyle = `rgb(${v},${v},${v})`;
+    for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) {
+      g.beginPath(); g.moveTo(x + ox, y + oy); g.lineTo(x + dx + ox, y + dy + oy); g.stroke();
+    }
+  };
+  g.lineCap = 'round';
+  for (let i = 0; i < 5200; i++) {
+    g.lineWidth = 0.8 + Math.random() * 1.2;
+    const v = Math.round(70 + Math.random() * 120);
+    blade(Math.random() * N, Math.random() * N, 3 + Math.random() * 7, (Math.random() - 0.5) * 1.2, v);
+  }
+  // rubber infill specks
+  for (let i = 0; i < 1400; i++) {
+    const v = Math.round(25 + Math.random() * 40);
+    g.fillStyle = `rgb(${v},${v},${v})`;
+    g.fillRect(Math.random() * N, Math.random() * N, 1.2, 1.2);
+  }
+  const t = new THREE.CanvasTexture(cv);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.NoColorSpace;
+  return t;
+}
+
+// Adds world-space grass detail, wet and snow looks to a turf material.
+function turfShader(mat, detailTex, anis) {
+  detailTex.anisotropy = anis;
+  mat.userData.turf = { uDetail: { value: detailTex }, uWet: { value: 0 }, uSnow: { value: 0 } };
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, mat.userData.turf);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTurfW;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvTurfW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTurfW;\nuniform sampler2D uDetail;\nuniform float uWet;\nuniform float uSnow;\nfloat turfD;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        {
+          float d1 = texture2D(uDetail, vTurfW.xz * vec2(0.9, 0.75)).r;
+          float d2 = texture2D(uDetail, vTurfW.zx * 0.11 + 0.37).r;
+          float d3 = texture2D(uDetail, vTurfW.xz * 0.023 + 0.71).r;
+          float dist = length(vTurfW - cameraPosition);
+          float near = 1.0 - smoothstep(25.0, 80.0, dist);
+          float f = mix(1.0, 0.3 + 1.4 * d1, 0.9 * near) * (0.84 + 0.32 * d2) * (0.9 + 0.2 * d3);
+          turfD = d1;
+          diffuseColor.rgb *= f;
+          diffuseColor.rgb *= 1.0 - uWet * 0.18;
+          float snow = uSnow * smoothstep(0.35, 0.65, d2 * 0.6 + d3 * 0.7 - 0.15);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.88, 0.92), snow);
+        }`);
+    if (sh.fragmentShader.includes('#include <roughnessmap_fragment>')) {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = clamp(roughnessFactor * (0.85 + 0.3 * turfD) - uWet * 0.45, 0.12, 1.0);`);
+    }
+  };
+  mat.customProgramCacheKey = () => 'turf-' + (mat.isMeshStandardMaterial ? 's' : 'l');
+  return mat;
+}
+
 function drawField(home, away, size) {
   const cw = size, ch = size / 2;
   const cv = document.createElement('canvas');
@@ -15,16 +80,35 @@ function drawField(home, away, size) {
   const px = cw / L_YD, py = ch / W_YD;
   const X = (yd) => yd * px, Y = (yd) => yd * py;
 
-  // Mowed stripes every 5 yards
+  // Mowed stripes every 5 yards, each shading slightly toward its edges like real cut grass.
   for (let i = 0; i < 24; i++) {
-    g.fillStyle = i % 2 ? '#2f7a32' : '#357f37';
-    g.fillRect(X(i * 5), 0, X(5) + 1, ch);
+    const x0 = X(i * 5), x1 = X(i * 5 + 5);
+    const gr = g.createLinearGradient(x0, 0, x1, 0);
+    const a = i % 2 ? [0x2c, 0x74, 0x2f] : [0x37, 0x82, 0x37];
+    const c = (k) => `rgb(${Math.round(a[0] * k)},${Math.round(a[1] * k)},${Math.round(a[2] * k)})`;
+    gr.addColorStop(0, c(0.96)); gr.addColorStop(0.5, c(1.03)); gr.addColorStop(1, c(0.96));
+    g.fillStyle = gr;
+    g.fillRect(x0, 0, x1 - x0 + 1, ch);
   }
-  // Turf speckle
+  // Large soft patches and wear between the hashes (lighter, slightly yellow)
+  for (let i = 0; i < 260; i++) {
+    const x = Math.random() * cw, y = Math.random() * ch, r = (0.8 + Math.random() * 3.5) * px;
+    const light = Math.random() < 0.5;
+    const gr = g.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, light ? 'rgba(160,190,90,0.07)' : 'rgba(10,40,10,0.08)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  for (let i = 0; i < 90; i++) {
+    const x = X(15 + Math.random() * 90), y = Y(20 + Math.random() * 13.3), r = (1 + Math.random() * 2.5) * px;
+    const gr = g.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, 'rgba(150,160,90,0.10)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  // Fine speckle
   const img = g.getImageData(0, 0, cw, ch);
   const d = img.data;
   for (let i = 0; i < d.length; i += 4) {
-    const n = (Math.random() - 0.5) * 14;
+    const n = (Math.random() - 0.5) * 12;
     d[i] += n * 0.6; d[i + 1] += n; d[i + 2] += n * 0.5;
   }
   g.putImageData(img, 0, 0);
@@ -56,7 +140,8 @@ function drawField(home, away, size) {
   ez(0, home, false);
   ez(110, home, true);
 
-  g.fillStyle = '#f4f4f4';
+  g.globalAlpha = 0.93;
+  g.fillStyle = '#f6f6f2';
   // Boundary (6 ft wide, outside the field) is drawn on the apron mesh; here draw
   // goal lines, yard lines, hashes.
   const line = (x, w) => g.fillRect(X(x) - X(w) / 2, 0, X(w), ch);
@@ -76,7 +161,7 @@ function drawField(home, away, size) {
   g.fillRect(X(108) - X(0.05), ch / 2 - Y(0.5), X(0.11), Y(1));
 
   // Yard numbers, 12 yards from sideline, 2 yards tall, facing each sideline
-  g.font = `bold ${Math.round(Y(2))}px "Arial Narrow", Arial, sans-serif`;
+  g.font = `900 ${Math.round(Y(2.05))}px "Arial Narrow", "Helvetica Neue", Arial, sans-serif`;
   g.textAlign = 'center'; g.textBaseline = 'middle';
   for (let n = 10; n <= 90; n += 10) {
     const label = String(n <= 50 ? n : 100 - n);
@@ -103,6 +188,22 @@ function drawField(home, away, size) {
     }
   }
 
+  g.globalAlpha = 1;
+  // League marks at both 25-yard lines
+  for (const yd of [35, 85]) {
+    g.save();
+    g.translate(X(yd), ch / 2);
+    g.rotate(-Math.PI / 2);
+    const rr = Y(1.15);
+    g.globalAlpha = 0.82;
+    g.fillStyle = '#f6f6f2'; g.beginPath(); g.arc(0, 0, rr, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#13294b'; g.beginPath(); g.arc(0, 0, rr * 0.86, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#f6f6f2';
+    g.font = `900 ${Math.round(rr * 0.8)}px Impact, "Arial Black", sans-serif`;
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('PGL', 0, rr * 0.05);
+    g.restore();
+  }
   // Midfield emblem
   g.save();
   g.translate(X(60), ch / 2);
@@ -121,20 +222,29 @@ function drawField(home, away, size) {
 }
 
 export class Field {
-  constructor(scene, home, away, quality) {
+  constructor(scene, home, away, gfx, renderer) {
     this.scene = scene;
     this.group = new THREE.Group();
     scene.add(this.group);
-    this.quality = quality;
+    this.gfx = gfx;
+    this.anis = renderer ? renderer.capabilities.getMaxAnisotropy() : 8;
+    this.turfMats = [];
     this.build(home, away);
   }
 
   build(home, away) {
-    const size = this.quality === 'low' ? 2048 : 4096;
-    const tex = new THREE.CanvasTexture(drawField(home, away, size));
+    const gfx = this.gfx;
+    const tex = new THREE.CanvasTexture(drawField(home, away, gfx.fieldTex));
     tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 8;
+    tex.anisotropy = this.anis;
     this.fieldTex = tex;
+    const detail = grassDetail();
+    const turfMat = (opts) => {
+      const m = gfx.turfPBR ? new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0, envMapIntensity: 0.5, ...opts }) : new THREE.MeshLambertMaterial(opts);
+      if (gfx.turfDetail) turfShader(m, detail, this.anis);
+      this.turfMats.push(m);
+      return m;
+    };
     const L = L_YD * YD, W = W_YD * YD;
     const geo = new THREE.PlaneGeometry(L, W);
     geo.rotateX(-Math.PI / 2);
@@ -146,8 +256,8 @@ export class Field {
       const z = pos.getZ(i), x = pos.getX(i);
       uv.setXY(i, (z + L / 2) / L, (x + W / 2) / W);
     }
-    const mat = new THREE.MeshLambertMaterial({ map: tex });
-    this.turf = new THREE.Mesh(geo, mat);
+    this.turf = new THREE.Mesh(geo, turfMat({ map: tex }));
+    this.turf.receiveShadow = true;
     this.turf.position.y = 0.01;
     // Ground layers are a few mm apart, far below depth-buffer precision at range (worse in VR),
     // so they are drawn in a fixed order instead: apron, border, strips, then turf (which writes depth).
@@ -157,13 +267,15 @@ export class Field {
     // Apron + boundary stripe + team-colour sideline area
     const apron = new THREE.Mesh(
       new THREE.PlaneGeometry(W + 30, L + 22).rotateX(-Math.PI / 2),
-      new THREE.MeshLambertMaterial({ color: 0x2a6a2c, depthWrite: false }));
+      turfMat({ color: 0x2b6a2d, depthWrite: false }));
     apron.renderOrder = -6;
+    apron.receiveShadow = true;
     this.group.add(apron);
     const border = new THREE.Mesh(
       new THREE.PlaneGeometry(W + 3.66, L + 3.66).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: 0xe8e8e8, depthWrite: false }));
+      new THREE.MeshLambertMaterial({ color: 0xe6e6e2, depthWrite: false }));
     border.position.y = 0.005;
+    border.receiveShadow = true;
     border.renderOrder = -5;
     this.group.add(border);
     // Coaching box strips along the sidelines (between the 25s)
@@ -176,12 +288,16 @@ export class Field {
     }
 
     // Goalposts at both end lines
-    const yellow = new THREE.MeshLambertMaterial({ color: 0xffd400, emissive: 0x332a00 });
+    const yellow = new THREE.MeshStandardMaterial({ color: 0xffcf00, roughness: 0.35, metalness: 0.1, emissive: 0x1a1500 });
+    const pad = new THREE.MeshStandardMaterial({ color: home.primary, roughness: 0.6 });
     const postGroup = new THREE.Group();
     const mkPost = (z, s) => {
       const g = new THREE.Group();
-      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 3.05, 10), new THREE.MeshLambertMaterial({ color: 0x666666 }));
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 3.05, 16), yellow);
       base.position.set(0, 1.52, z + s * 1.8);
+      const padding = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 2.0, 20), pad);
+      padding.position.set(0, 1.0, z + s * 1.8);
+      g.add(padding);
       const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 1.8, 8), yellow);
       neck.rotation.x = Math.PI / 2; neck.position.set(0, 3.05, z + s * 0.9);
       const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 5.64, 8), yellow);
@@ -204,7 +320,7 @@ export class Field {
 
     // Pylons
     const pylonGeo = new THREE.BoxGeometry(0.1, 0.46, 0.1);
-    const pylonMat = new THREE.MeshLambertMaterial({ color: 0xff6a00, emissive: 0x401800 });
+    const pylonMat = new THREE.MeshStandardMaterial({ color: 0xff6a00, emissive: 0x401800, roughness: 0.5 });
     const pyl = new THREE.InstancedMesh(pylonGeo, pylonMat, 8);
     let k = 0;
     const m = new THREE.Matrix4();
@@ -218,7 +334,7 @@ export class Field {
 
     // Broadcast lines: blue line of scrimmage, yellow line to gain
     const lineGeo = new THREE.PlaneGeometry(W, 0.16).rotateX(-Math.PI / 2);
-    const lineOpts = { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 };
+    const lineOpts = { toneMapped: false, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 };
     this.losLine = new THREE.Mesh(lineGeo, new THREE.MeshBasicMaterial({ color: 0x2f7bff, opacity: 0.85, ...lineOpts }));
     this.fdLine = new THREE.Mesh(lineGeo, new THREE.MeshBasicMaterial({ color: 0xffe600, opacity: 0.9, ...lineOpts }));
     this.losLine.position.y = this.fdLine.position.y = 0.025;
@@ -232,6 +348,16 @@ export class Field {
     this.fdLine.visible = show && fdYard < 100;
     this.losLine.position.z = zOfYard(losYard);
     this.fdLine.position.z = zOfYard(Math.min(100, fdYard));
+  }
+
+  // Rain makes the turf darker and glossy; snow dusts it white.
+  setWeather(mode) {
+    for (const m of this.turfMats) {
+      const u = m.userData.turf;
+      if (!u) continue;
+      u.uWet.value = mode === 'rain' ? 1 : 0;
+      u.uSnow.value = mode === 'snow' ? 0.55 : 0;
+    }
   }
 
   repaint(home, away) {

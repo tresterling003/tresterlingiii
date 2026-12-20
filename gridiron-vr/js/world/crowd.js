@@ -8,11 +8,13 @@ import { SKIN_TONES } from '../game/data.js';
 
 // Atlas mask colours: R = shirt, G = skin, B = hair, RG = white (signs/towels),
 // RB = team secondary (hats/foam fingers), GB = dark (pants/seat back). Black = empty.
+const DARK = [0x16181c, 0x2a2d33, 0x1c2a44, 0x3b3f46, 0x4a3a2c];
 const C = { shirt: '#ff0000', skin: '#00ff00', hair: '#0000ff', white: '#ffff00', sec: '#ff00ff', dark: '#00ffff' };
 
-function drawFan(g, ox, pose, variant) {
+function drawFan(g, ox, pose, variant, P = C) {
   // 64x128 cell. Head centre at (32, 42).
   const hx = ox + 32, hy = 44;
+  const C = typeof P.shirt === 'function' ? { shirt: P.shirt(hx), skin: P.skin(hx, hy), hair: P.hair, white: P.white, sec: P.sec, dark: P.dark } : P;
   const arm = (x0, y0, x1, y1, w = 9) => {
     g.strokeStyle = C.shirt; g.lineWidth = w; g.lineCap = 'round';
     g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
@@ -67,18 +69,37 @@ function drawFan(g, ox, pose, variant) {
   }
 }
 
-function buildAtlas() {
+// shade = true paints the same fans as a grey light/shadow pass instead of colour masks.
+function buildAtlas(shade = false) {
   const cv = document.createElement('canvas');
   cv.width = 512; cv.height = 256;
   const g = cv.getContext('2d');
-  g.fillStyle = '#000'; g.fillRect(0, 0, 512, 256);
+  g.fillStyle = shade ? '#fff' : '#000'; g.fillRect(0, 0, 512, 256);
+  const paint = shade ? {
+    shirt: (hx) => { const gr = g.createLinearGradient(hx, 56, hx, 128); gr.addColorStop(0, '#fff'); gr.addColorStop(0.18, '#e6e6e6'); gr.addColorStop(1, '#8a8a8a'); return gr; },
+    skin: (hx, hy) => { const gr = g.createRadialGradient(hx - 3, hy - 5, 1, hx, hy, 15); gr.addColorStop(0, '#fff'); gr.addColorStop(1, '#9a9a9a'); return gr; },
+    hair: '#c8c8c8', white: '#f4f4f4', sec: '#dcdcdc', dark: '#9a9a9a',
+  } : C;
   for (let pose = 0; pose < 8; pose++) {
     const col = pose % 4, row = Math.floor(pose / 4);
     g.save();
     g.translate(col * 128, row * 128);
     g.beginPath(); g.rect(0, 0, 128, 128); g.clip();
-    drawFan(g, 0, pose, pose);
-    drawFan(g, 64, pose === 3 ? 5 : pose === 5 ? 3 : pose, pose + 1);
+    drawFan(g, 0, pose, pose, paint);
+    drawFan(g, 64, pose === 3 ? 5 : pose === 5 ? 3 : pose, pose + 1, paint);
+    if (shade) {
+      // soft shadow under each head and darker silhouette edges
+      g.globalCompositeOperation = 'multiply';
+      for (const ox of [0, 64]) {
+        const gr = g.createLinearGradient(ox, 0, ox + 64, 0);
+        gr.addColorStop(0, '#b0b0b0'); gr.addColorStop(0.5, '#ffffff'); gr.addColorStop(1, '#b0b0b0');
+        g.fillStyle = gr; g.fillRect(ox, 0, 64, 128);
+        const sh = g.createRadialGradient(ox + 32, 62, 2, ox + 32, 62, 16);
+        sh.addColorStop(0, '#9a9a9a'); sh.addColorStop(1, '#ffffff');
+        g.fillStyle = sh; g.fillRect(ox, 46, 64, 32);
+      }
+      g.globalCompositeOperation = 'source-over';
+    }
     g.restore();
   }
   const tex = new THREE.CanvasTexture(cv);
@@ -95,6 +116,7 @@ const VERT = /* glsl */`
   attribute vec3 aShirt2;
   attribute vec4 aMisc;   // phase, skin1, skin2, angle/PI
   attribute vec4 aMisc2;  // away, basePose, hair, shade
+  attribute float aWide;  // 1 = two fans per quad, 2 = four (far decks on Quest)
   uniform float uTime;
   uniform float uExHome;
   uniform float uExAway;
@@ -103,12 +125,12 @@ const VERT = /* glsl */`
   uniform vec3 uSkins[6];
   uniform vec3 uSecHome;
   uniform vec3 uSecAway;
-  varying vec2 vUv;
-  varying float vSide;
+  varying vec3 vCell;      // atlas column, row, local u * width
   varying vec3 vShirt1; varying vec3 vShirt2;
   varying vec3 vSkin1; varying vec3 vSkin2;
   varying vec3 vHair; varying vec3 vSec;
   varying float vLight;
+  varying float vDist;
   float h1(float n){ return fract(sin(n*127.1+311.7)*43758.5453); }
   void main(){
     float away = aMisc2.x;
@@ -127,11 +149,10 @@ const VERT = /* glsl */`
     if (wave > 0.5) pose = 2.0;
     float col = mod(pose, 4.0);
     float row = floor(pose / 4.0);
-    vUv = vec2((col + uv.x) / 4.0, 1.0 - (row + 1.0 - uv.y) / 2.0);
-    vSide = uv.x;
+    vCell = vec3(col, 1.0 - (row + 1.0 - uv.y) / 2.0, uv.x * aWide);
     vec3 right = vec3(aDir.y, 0.0, -aDir.x);
     float y = position.y + stand*0.42 + bounce + idle + wave*0.2;
-    vec3 wp = aOffset + right*position.x + vec3(0.0, y, 0.0);
+    vec3 wp = aOffset + right*position.x*aWide + vec3(0.0, y, 0.0);
     vShirt1 = aShirt1; vShirt2 = aShirt2;
     vSkin1 = uSkins[int(aMisc.y)];
     vSkin2 = uSkins[int(aMisc.z)];
@@ -139,42 +160,57 @@ const VERT = /* glsl */`
     vSec = mix(uSecHome, uSecAway, away);
     float flash = step(0.99965 - max(ex,0.0)*0.0012, h1(aOffset.x*1.31 + aOffset.z*0.77 + floor(uTime*9.0)));
     vLight = aMisc2.w + flash*4.0;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(wp, 1.0);
+    vec4 mv = modelViewMatrix * vec4(wp, 1.0);
+    vDist = length(mv.xyz);
+    gl_Position = projectionMatrix * mv;
   }
 `;
 
 const FRAG = /* glsl */`
   precision mediump float;
   uniform sampler2D uAtlas;
+  uniform sampler2D uShade;
   uniform float uBright;
-  varying vec2 vUv;
-  varying float vSide;
+  uniform vec3 uFogColor;
+  uniform float uFogD;
+  varying float vDist;
+  varying vec3 vCell;
   varying vec3 vShirt1; varying vec3 vShirt2;
   varying vec3 vSkin1; varying vec3 vSkin2;
   varying vec3 vHair; varying vec3 vSec;
   varying float vLight;
   void main(){
-    vec4 t = texture2D(uAtlas, vUv);
+    // a wide quad repeats the two-fan cell; derivatives come from the unwrapped coordinate
+    float lx = fract(vCell.z);
+    float pair = floor(vCell.z);
+    vec2 vUv = vec2((vCell.x + lx) / 4.0, vCell.y);
+    vec2 cont = vec2((vCell.x + vCell.z) / 4.0, vCell.y);
+    vec2 gx = dFdx(cont), gy = dFdy(cont);
+    vec4 t = textureGrad(uAtlas, vUv, gx, gy);
     float cov = max(t.r, max(t.g, t.b));
-    if (cov < 0.5) discard;
+    if (cov < 0.12) discard;
     float r = t.r, g = t.g, b = t.b;
-    bool left = vSide < 0.5;
+    bool left = (lx < 0.5) != (pair > 0.5);
     vec3 shirt = left ? vShirt1 : vShirt2;
     vec3 skin = left ? vSkin1 : vSkin2;
+    if (pair > 0.5) { shirt *= 0.86; skin = left ? vSkin2 : vSkin1; }
     float w1 = r*(1.0-g)*(1.0-b), w2 = g*(1.0-r)*(1.0-b), w3 = b*(1.0-r)*(1.0-g);
     float w4 = r*g*(1.0-b), w5 = r*b*(1.0-g), w6 = g*b*(1.0-r);
     vec3 c = shirt*w1 + skin*w2 + vHair*w3 + vec3(0.95)*w4 + vSec*w5 + vec3(0.1)*w6;
     c /= max(w1+w2+w3+w4+w5+w6, 0.001);
-    c *= uBright * min(vLight, 1.0);
-    if (vLight > 2.0) c = vec3(1.0);
-    gl_FragColor = vec4(c, 1.0);
+    c *= uBright * min(vLight, 1.0) * textureGrad(uShade, vUv, gx, gy).r;
+    float fogF = 1.0 - exp(-uFogD * uFogD * vDist * vDist);
+    c = mix(c, uFogColor, fogF);
+    if (vLight > 2.0) c = vec3(1.4);
+    gl_FragColor = vec4(c, smoothstep(0.25, 0.6, cov));
+    #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
 `;
 
 export class Crowd {
   // seats: array of {x, y, z, dx, dz, angle, tier}
-  constructor(seats, home, away) {
+  constructor(seats, home, away, opts = {}) {
     const n = seats.length;
     this.count = n;
     const geo = new THREE.InstancedBufferGeometry();
@@ -189,6 +225,7 @@ export class Crowd {
     const s2 = new Uint8Array(n * 3);
     const misc = new Float32Array(n * 4);
     const misc2 = new Float32Array(n * 4);
+    const wide = new Float32Array(n);
     const homeC = [new THREE.Color(home.primary), new THREE.Color(home.secondary), new THREE.Color(0xffffff)];
     const awayC = [new THREE.Color(away.primary), new THREE.Color(away.secondary)];
     const tmp = new THREE.Color();
@@ -196,12 +233,13 @@ export class Crowd {
     const awaySections = [Math.random() * Math.PI * 2, Math.random() * Math.PI * 2];
     const shirt = (isAway, out, o) => {
       const r = Math.random();
-      if (isAway) tmp.copy(r < 0.7 ? awayC[0] : r < 0.9 ? awayC[1] : homeC[2]);
-      else if (r < 0.62) tmp.copy(homeC[0]);
-      else if (r < 0.8) tmp.copy(homeC[1]);
-      else if (r < 0.88) tmp.copy(homeC[2]);
-      else tmp.setHSL(Math.random(), 0.5, 0.35 + Math.random() * 0.3);
-      const v = 0.85 + Math.random() * 0.3;
+      if (isAway) tmp.copy(r < 0.66 ? awayC[0] : r < 0.84 ? awayC[1] : r < 0.92 ? homeC[2] : DARK[Math.floor(Math.random() * DARK.length)]);
+      else if (r < 0.5) tmp.copy(homeC[0]);
+      else if (r < 0.64) tmp.copy(homeC[1]);
+      else if (r < 0.73) tmp.copy(homeC[2]);
+      else if (r < 0.88) tmp.setHex(DARK[Math.floor(Math.random() * DARK.length)]);
+      else tmp.setHSL(Math.random(), 0.35, 0.3 + Math.random() * 0.3);
+      const v = 0.82 + Math.random() * 0.26;
       out[o] = Math.min(255, tmp.r * 255 * v); out[o + 1] = Math.min(255, tmp.g * 255 * v); out[o + 2] = Math.min(255, tmp.b * 255 * v);
     };
     for (let i = 0; i < n; i++) {
@@ -218,10 +256,14 @@ export class Crowd {
       misc[i * 4 + 1] = Math.floor(Math.random() * SKIN_TONES.length);
       misc[i * 4 + 2] = Math.floor(Math.random() * SKIN_TONES.length);
       misc[i * 4 + 3] = s.angle / Math.PI;
+      wide[i] = s.wide || 1;
       misc2[i * 4] = isAway ? 1 : 0;
       misc2[i * 4 + 1] = Math.random() < 0.15 ? 1 : 0;
       misc2[i * 4 + 2] = Math.random() < 0.8 ? 0 : Math.random();
-      misc2[i * 4 + 3] = 0.78 + Math.random() * 0.22 - (s.tier === 1 ? 0.12 : 0);
+      // light falls off toward the back rows, most of all under the overhangs
+      const f = s.f || 0;
+      const tierLight = s.tier === 1 ? 1.0 - f * 0.28 : s.tier === 2 ? 0.86 - f * 0.12 : 0.92 - f * 0.34;
+      misc2[i * 4 + 3] = (0.86 + Math.random() * 0.14) * tierLight;
     }
     geo.setAttribute('aOffset', new THREE.InstancedBufferAttribute(off, 3));
     geo.setAttribute('aDir', new THREE.InstancedBufferAttribute(dir, 2));
@@ -229,11 +271,16 @@ export class Crowd {
     geo.setAttribute('aShirt2', new THREE.InstancedBufferAttribute(s2, 3, true));
     geo.setAttribute('aMisc', new THREE.InstancedBufferAttribute(misc, 4));
     geo.setAttribute('aMisc2', new THREE.InstancedBufferAttribute(misc2, 4));
+    geo.setAttribute('aWide', new THREE.InstancedBufferAttribute(wide, 1));
+    this.fans = seats.reduce((a, q) => a + (q.wide || 1) * 2, 0);
     geo.instanceCount = n;
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 400);
 
     this.uniforms = {
       uAtlas: { value: buildAtlas() },
+      uShade: { value: buildAtlas(true) },
+      uFogColor: { value: new THREE.Color(0x1c2333) },
+      uFogD: { value: 0 },
       uTime: { value: 0 },
       uExHome: { value: 0.2 },
       uExAway: { value: 0.1 },
@@ -244,7 +291,7 @@ export class Crowd {
       uSecHome: { value: new THREE.Color(home.secondary) },
       uSecAway: { value: new THREE.Color(away.secondary) },
     };
-    const mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: this.uniforms });
+    const mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: this.uniforms, alphaToCoverage: !!opts.aa });
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = -1;
@@ -253,6 +300,12 @@ export class Crowd {
     this.targetHome = 0.25; this.targetAway = 0.1;
     this.waveTimer = 0;
     this.time = 0;
+  }
+
+  setFog(fog) {
+    if (!fog) { this.uniforms.uFogD.value = 0; return; }
+    this.uniforms.uFogColor.value.copy(fog.color);
+    this.uniforms.uFogD.value = fog.density;
   }
 
   // React: level -1 (dejected) .. 1 (going wild). Decays back to ambient.
