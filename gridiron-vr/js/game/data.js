@@ -95,15 +95,18 @@ export const ROUTES = {
 
 // ---------- Formations ----------
 // Slots: x = yards right of the ball (+ = right), d = yards from line of scrimmage (- = backfield).
+// d is where the player's FEET are: a lineman's helmet sits ~0.9 m ahead of his feet in a
+// three-point stance, so the centre's helmet stays behind the ball and the guards' and
+// tackles' helmets line up at his waist, all on their own side of the neutral zone.
 export const OL_SLOTS = [
-  { id: 'LT', x: -2.7, d: -0.9 }, { id: 'LG', x: -1.35, d: -0.8 }, { id: 'C', x: 0, d: -0.6 },
-  { id: 'RG', x: 1.35, d: -0.8 }, { id: 'RT', x: 2.7, d: -0.9 },
+  { id: 'LT', x: -2.75, d: -1.5 }, { id: 'LG', x: -1.38, d: -1.35 }, { id: 'C', x: 0, d: -0.82 },
+  { id: 'RG', x: 1.38, d: -1.35 }, { id: 'RT', x: 2.75, d: -1.5 },
 ];
 export const FORMATIONS = {
-  spread: { label: 'Gun Spread', qb: { x: 0, d: -5 }, skill: { RB: { x: 1.6, d: -5.2 }, X: { x: -18, d: -0.6 }, H: { x: -10, d: -1.3 }, S: { x: 10, d: -1.3 }, Z: { x: 18, d: -1.3 } } },
-  trips: { label: 'Gun Trips', qb: { x: 0, d: -5 }, skill: { RB: { x: -1.6, d: -5.2 }, X: { x: -18, d: -0.6 }, Y: { x: 4.2, d: -0.9 }, S: { x: 11, d: -1.3 }, Z: { x: 18, d: -0.6 } } },
-  pistol: { label: 'Pistol', qb: { x: 0, d: -4 }, skill: { RB: { x: 0, d: -7 }, X: { x: -17, d: -0.6 }, Y: { x: 4.2, d: -0.9 }, S: { x: 10, d: -1.3 }, Z: { x: 17, d: -0.6 } } },
-  heavy: { label: 'Pistol Heavy', qb: { x: 0, d: -4 }, skill: { RB: { x: 0, d: -7 }, X: { x: -15, d: -0.6 }, Y: { x: 4.2, d: -0.9 }, Y2: { x: -4.2, d: -0.9 }, Z: { x: 15, d: -0.6 } } },
+  spread: { label: 'Gun Spread', qb: { x: 0, d: -5 }, skill: { RB: { x: 1.6, d: -5.2 }, X: { x: -18, d: -0.75 }, H: { x: -10, d: -1.3 }, S: { x: 10, d: -1.3 }, Z: { x: 18, d: -1.3 } } },
+  trips: { label: 'Gun Trips', qb: { x: 0, d: -5 }, skill: { RB: { x: -1.6, d: -5.2 }, X: { x: -18, d: -0.75 }, Y: { x: 4.3, d: -1.55 }, S: { x: 11, d: -1.3 }, Z: { x: 18, d: -0.75 } } },
+  pistol: { label: 'Pistol', qb: { x: 0, d: -4 }, skill: { RB: { x: 0, d: -7 }, X: { x: -17, d: -0.75 }, Y: { x: 4.3, d: -1.55 }, S: { x: 10, d: -1.3 }, Z: { x: 17, d: -0.75 } } },
+  heavy: { label: 'Pistol Heavy', qb: { x: 0, d: -4 }, skill: { RB: { x: 0, d: -7 }, X: { x: -15, d: -0.75 }, Y: { x: 4.3, d: -1.55 }, Y2: { x: -4.3, d: -1.55 }, Z: { x: 15, d: -0.75 } } },
 };
 
 // ---------- Playbook ----------

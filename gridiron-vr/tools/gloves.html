@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Gridiron VR: glove viewer</title>
+  <style>html, body { margin: 0; height: 100%; background: #111; overflow: hidden; } canvas { display: block; }</style>
+  <script type="importmap">{ "imports": { "three": "../vendor/three.module.min.js" } }</script>
+</head>
+<body>
+  <script type="module">
+    // Developer tool: the first-person gloves at three grip levels, seen from the player's eye
+    // (top row) and from the palm side (bottom row). ?color=hex&team=hex&skin=hex
+    import * as THREE from 'three';
+    import { buildGlove } from '../js/actors/user.js';
+    const q = new URLSearchParams(location.search);
+    const hex = (k, d) => parseInt(q.get(k) || d, 16);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(devicePixelRatio);
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.toneMapping = THREE.NeutralToneMapping;
+    document.body.appendChild(renderer.domElement);
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x24313f);
+    scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x2a4a22, 1.1));
+    const key = new THREE.DirectionalLight(0xfff4e0, 2.6); key.position.set(3, 6, 4); scene.add(key);
+    const pm = new THREE.PMREMGenerator(renderer);
+    const env = new THREE.Scene();
+    env.add(new THREE.Mesh(new THREE.SphereGeometry(50, 16, 8), new THREE.MeshBasicMaterial({ color: 0x2a3340, side: THREE.BackSide })));
+    for (let i = 0; i < 8; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(6, 2, 1), new THREE.MeshBasicMaterial({ color: 0xffffff })); const a = i / 8 * Math.PI * 2; m.position.set(Math.cos(a) * 40, 25, Math.sin(a) * 40); m.lookAt(0, 0, 0); env.add(m); }
+    scene.environment = pm.fromScene(env, 0.04).texture;
+    const view = q.get('view') || 'grid';
+    const make = (side, curl) => {
+      const g = buildGlove(hex('color', 'ffffff'), hex('skin', 'b57b52'), hex('team', 'ff5a1f'), side);
+      g.userData.fingers.forEach((f, i) => {
+        const c = Math.min(1, curl * (0.92 + i * 0.07));
+        f.rotation.y = side * c * 1.15; f.userData.mid.rotation.y = f.rotation.y * 1.12; f.userData.tip.rotation.y = f.rotation.y * 0.72;
+      });
+      g.userData.thumbPivot.rotation.z = side * curl * 0.35;
+      g.userData.thumbTip.rotation.y = side * (0.3 + curl * 0.55);
+      return g;
+    };
+    let cam;
+    if (view === 'grid') {
+      // right hand, fingers up: back of the hand (left three) and palm (right three) at three grips
+      [0.14, 0.52, 1].forEach((curl, ci) => {
+        for (const palm of [0, 1]) {
+          const g = make(+(q.get('side') || 1), curl), side = +(q.get('side') || 1);
+          g.rotation.x = Math.PI / 2;
+          const h = new THREE.Group(); h.add(g);
+          h.rotation.y = (palm ? side : -side) * Math.PI / 2 + 0.35;
+          h.position.set((palm * 3 + ci - 2.5) * 0.15, 0, 0);
+          scene.add(h);
+        }
+      });
+      cam = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.01, 50);
+      cam.position.set(0, 0.12, 1.25); cam.lookAt(0, 0.07, 0);
+    } else {
+      // as seen in the headset: both hands held out in front, grips pressed by ?curl=
+      const curl = +(q.get('curl') || 0.14);
+      cam = new THREE.PerspectiveCamera(90, innerWidth / innerHeight, 0.01, 50);
+      for (const side of [1, -1]) {
+        const g = make(side, curl);
+        g.position.set(side * 0.2, -0.22, -0.36);
+        g.rotation.set(-0.25, side * 0.2, side * 0.15);
+        cam.add(g);
+      }
+      scene.add(cam);
+      const field = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshStandardMaterial({ color: 0x2f6b2a, roughness: 0.95 }));
+      field.rotation.x = -Math.PI / 2; field.position.y = -1.7; scene.add(field);
+    }
+    renderer.render(scene, cam);
+    window.ready = true;
+  </script>
+</body>
+</html>

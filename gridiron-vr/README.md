@@ -7,6 +7,7 @@ A first-person VR American football game that runs in the web browser of an **Oc
 ![Play call screen on the field](docs/playcall.jpg)
 ![Pre-snap view from the pocket with the full stadium](docs/presnap.jpg)
 ![Close-up of the line: glossy helmets, facemasks and jersey numbers](docs/players.jpg)
+![Down the line of scrimmage: both lines in their stances on their own side of the ball](docs/line.jpg)
 
 ## Features
 
@@ -21,7 +22,9 @@ A first-person VR American football game that runs in the web browser of an **Oc
 - **Create your player.** Name, jersey number, team, height, skin tone, glove and cleat colours, visor, throwing hand, an archetype (Pocket Passer, Scrambler, Dual Threat, Tank) and your own split of 485 attribute points across Speed, Agility, Strength, Arm Power, Accuracy and Stamina.
 - **Career stats** and records are kept across games. Everything saves on the headset (browser local storage).
 - **The stadium.** Over 110,000 animated, shaded fans who cheer, groan, do the wave and flash cameras with the game. Stairways, tunnel entrances, suites, LED ribbon boards, light banks with halos and beams through the night haze, video boards, both sidelines, and weather (night, day with clouds, rain with a wet glossy field, or snow).
-- **Graphics.** Sculpted players with glossy helmets that reflect the stadium lights, facemasks, stripes and logos, jersey numbers front and back, shoulder pads, striped pants, socks and cleats. Your gloves have jointed fingers that close when you grip. The turf has mowing stripes and grass fibres up close. A pebbled-leather ball, real-time shadows (High), soft stadium-light shadows (Quest), haze and tone mapping.
+- **Graphics.** Every player is one smooth, skinned body (no more stacked blocks) with a real skeleton: shoulder pads, glossy helmets that reflect the stadium lights, facemasks, chin straps, visors, jersey and sleeve numbers, gloves with fingers, wrist tape, knee pads, striped pants, socks and cleats. Coaches wear caps and headsets; some players have towels. Your own gloves have three-jointed fingers, padded knuckles, a grippy palm and a team-colour back, and they wrap around the ball. The turf has mowing stripes and grass fibres up close. A pebbled-leather ball, real-time shadows (High), soft stadium-light shadows (Quest), haze and tone mapping.
+- **Animation.** Players walk, jog and sprint with proper knee drive and arm swing, lean into cuts, backpedal and shuffle in coverage, and turn their heads to track the ball. Linemen get down in real three-point and four-point stances, receivers and corners in two-point stances, linebackers in a crouch. Blockers punch and hand-fight, pass rushers swim, runners tuck the ball, receivers reach and catch, tacklers dive, and players fall forward or back and get up again. Moves blend smoothly into each other. Coaches fold their arms, players on the sideline clap and celebrate.
+- **A legal line of scrimmage.** The offensive and defensive lines set up on their own side of the ball, with the neutral zone between them.
 - **Comfort options.** Snap turning (30° or 45°) or smooth turning, a comfort vignette, seated play, and moving toward where you look or where your hand points.
 
 ## How to get it on your Quest 1
@@ -124,7 +127,8 @@ index.html            entry page, import map, VR/desktop buttons, on-screen erro
 js/main.js            App: renderer, WebXR session, world building, modes, season, save, main loop
 js/core/              util (coords, maths), gfx (graphics profiles, headset detection), input (XR controllers + keyboard/mouse),
                       audio (synth crowd/SFX/announcer), save, names
-js/actors/            humanoid (instanced players: sculpted parts + per-player palette shader with jersey numbers),
+js/actors/            rig (19-bone skeleton and pose solver), anim (gaits, stances, tackles, celebrations, blending),
+                      humanoid (all players in one skinned, instanced draw call with a per-player palette and numbers),
                       athlete (AI players), user (you: movement, moves, throwing, skinned gloves, body), ball
 js/game/              data (teams, ratings, playbook, routes), play (one live play: AI, blocking, tackling, catching),
                       match (game flow, clock, downs, scoring), sim (opponent drives and simulated games), targets (Target Range)
@@ -133,7 +137,10 @@ js/world/             stadium (bowl, aisles, tunnels, light banks, beams), crowd
 js/ui/                panel (canvas-texture panels with laser/mouse input), screens (all menus), hud (wrist board + desktop HUD)
 vendor/               three.module.min.js (r170) and its MIT licence
 tests/                node:test unit tests
+tools/                poses.html (every animation side by side) and gloves.html (first-person gloves), for checking art
 ```
+
+**Checking animations:** open `http://localhost:8000/tools/poses.html` to see a row of players in different animations. Pick them with the query string, for example `?modes=run:8.5,threepoint:OL,stance:LB,fallen:F&cam=side`. `cam` can be `side`, `front`, `three` or `close`.
 
 Coordinates are in metres. The field runs along Z, and your offense always drives toward −Z.
 

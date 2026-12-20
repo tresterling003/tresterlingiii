@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Gridiron VR: pose viewer</title>
+  <style>html, body { margin: 0; height: 100%; background: #111; overflow: hidden; } canvas { display: block; }
+  #ui { position: fixed; left: 8px; top: 8px; color: #ddd; font: 13px sans-serif; }</style>
+  <script type="importmap">{ "imports": { "three": "../vendor/three.module.min.js" } }</script>
+</head>
+<body>
+  <div id="ui">Pose viewer. Query: ?modes=run:8,stance:LB,threepoint:OL&amp;cam=side|front|three&amp;d=0|1|2</div>
+  <script type="module">
+    // Developer tool: shows a row of athletes in chosen animation modes, to check poses and
+    // cycles. modes = comma list of mode[:arg] where arg is a speed (run/carry/block) or a role.
+    import * as THREE from 'three';
+    import { HumanoidRenderer, animPose } from '../js/actors/humanoid.js';
+    const q = new URLSearchParams(location.search);
+    const modes = (q.get('modes') || 'idle,run:1.5,run:4,run:8.5,carry:8,stance:WR,stance:LB,threepoint:OL,threepoint:DL,block:0').split(',');
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(devicePixelRatio);
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.toneMapping = THREE.NeutralToneMapping;
+    document.body.appendChild(renderer.domElement);
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x1b2430);
+    scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x2a4a22, 1.1));
+    const key = new THREE.DirectionalLight(0xfff4e0, 2.6); key.position.set(6, 12, 8); scene.add(key);
+    const fill = new THREE.DirectionalLight(0xbfd2ff, 0.8); fill.position.set(-8, 6, -6); scene.add(fill);
+    const pm = new THREE.PMREMGenerator(renderer);
+    const envScene = new THREE.Scene();
+    envScene.add(new THREE.Mesh(new THREE.SphereGeometry(50, 16, 8), new THREE.MeshBasicMaterial({ color: 0x2a3340, side: THREE.BackSide })));
+    for (let i = 0; i < 8; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(6, 2, 1), new THREE.MeshBasicMaterial({ color: 0xffffff })); const a = i / 8 * Math.PI * 2; m.position.set(Math.cos(a) * 40, 25, Math.sin(a) * 40); m.lookAt(0, 0, 0); envScene.add(m); }
+    scene.environment = pm.fromScene(envScene, 0.04).texture;
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: 0x2f6b2a, roughness: 0.95 }));
+    ground.rotation.x = -Math.PI / 2; scene.add(ground);
+    const grid = new THREE.GridHelper(80, 80, 0x8fbf88, 0x4f7f48); grid.position.y = 0.002; scene.add(grid);
+    const H = new HumanoidRenderer(scene, 40, +(q.get('d') ?? 2));
+    const gap = +(q.get('gap') || 1.4);
+    const people = modes.map((m, i) => {
+      const [mode, arg] = m.split(':');
+      const slot = H.alloc({});
+      const num = [12, 88, 24, 5, 33, 54, 72, 91, 2, 47][i % 10];
+      const home = i % 2 === 0;
+      H.setColors(slot, home
+        ? { jersey: 0xff5a1f, trim: 0x1b1b1b, helmet: 0x1b1b1b, pants: 0xf2f2f2, socks: 0xff5a1f, skin: [0x8d5524, 0xc68642, 0xe0ac69, 0x5c3a21][i % 4], gloves: 0xf2f2f2, number: num, visor: i % 3 === 0, towel: i % 4 === 1, coach: mode === 'coach' }
+        : { jersey: 0x4b2a8a, trim: 0xf2b705, helmet: 0xf2b705, pants: 0xf2f2f2, socks: 0xf2f2f2, skin: [0x8d5524, 0xc68642, 0xe0ac69, 0x5c3a21][i % 4], gloves: 0x4b2a8a, number: num, coach: mode === 'coach' });
+      const sp = mode === 'run' || mode === 'carry' || mode === 'block' || mode === 'reach' || mode === 'catch' ? +(arg || 0) : 0;
+      return { slot, mode, role: isNaN(+arg) ? arg : 'WR', sp, x: (i - (modes.length - 1) / 2) * gap, z: 0, pose: {}, id: i, back: q.get('back') === '1' };
+    });
+    const cam = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.05, 200);
+    const view = q.get('cam') || 'three';
+    const span = modes.length * gap;
+    if (view === 'side') { cam.position.set(span * 0.75 + 4, 1.2, 0.01); cam.lookAt(0, 0.9, 0); }
+    else if (view === 'front') { cam.position.set(0, 1.2, span * 0.9 + 2.2); cam.lookAt(0, 0.85, 0); }
+    else if (view === 'close') { cam.position.set(+(q.get('cx') || 0) + 1.6, 1.4, 2.6); cam.lookAt(+(q.get('cx') || 0), 1.0, 0); }
+    else { cam.position.set(span * 0.55, 2.4, span * 0.85 + 3); cam.lookAt(0, 0.8, 0); }
+    let t = 0;
+    function frame(dt) {
+      t += dt;
+      for (const p of people) {
+        // movers run in place: the athlete stays at its spot, the stride still cycles
+        const yaw = +(q.get('yaw') || 0);
+        const vz = p.mode === 'block' ? -p.sp : p.sp;
+        const vx = vz * Math.sin(yaw), vzz = vz * Math.cos(yaw);
+        animPose({ x: p.x, y: 0, z: p.z, yaw, speed: p.sp, vx, vz: vzz, mode: p.mode, t, dt, role: p.role, id: p.id, side: p.role === 'DL' ? 1 : 0, scale: 1, width: p.role === 'OL' || p.role === 'DL' ? 1.26 : 1, fall: Math.min(1, t * 1.5), fallDir: p.role === 'B' ? -1 : 1, down: true, dive: Math.max(0, 0.5 - t), look: q.get('look') ? { x: 0, y: 1, z: 6 } : null }, p.pose);
+        H.setPose(p.slot, p.pose);
+      }
+      H.commit();
+      renderer.render(scene, cam);
+    }
+    window.step = (secs, fps = 60) => { const n = Math.max(1, Math.round(secs * fps)); for (let i = 0; i < n; i++) frame(1 / fps); return t; };
+    window.ready = true;
+    if (!q.get('manual')) renderer.setAnimationLoop(() => frame(1 / 60));
+    else frame(0.016);
+  </script>
+</body>
+</html>

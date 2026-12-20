@@ -512,7 +512,7 @@ class App {
     }
 
     // world
-    this.sideline.update(dt);
+    this.sideline.update(dt, this.ball && this.ball.mesh.visible ? this.ball.pos : null);
     this.stadium.crowd.update(dt, this.match ? 0.25 : 0.32);
     this.stadium.update(dt);
     this.env.update(dt, this.user.head);

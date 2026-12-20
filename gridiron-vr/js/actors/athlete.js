@@ -73,6 +73,7 @@ export class Athlete {
   // Steer toward (tx, tz). frac = fraction of max speed. arrive = slow near target.
   steer(tx, tz, frac, dt, arrive = true) {
     if (this.down) return;
+    if (this.fall > 0.35) { this.stop(dt); return; } // still getting up
     const dx = tx - this.pos.x, dz = tz - this.pos.z;
     const d = Math.hypot(dx, dz);
     let sp = this.maxSpeed * frac * this.speedMul * (this.stumble > 0 ? 0.45 : 1);
@@ -111,7 +112,7 @@ export class Athlete {
       this.fallTimer -= dt;
       if (this.fallTimer <= 0 && this.fallTimer > -50) { this.down = false; }
     } else {
-      this.fall = Math.max(0, this.fall - dt * 2.5);
+      this.fall = Math.max(0, this.fall - dt * 1.5); // get-up animation
     }
     this.pos.x += this.vel.x * dt;
     this.pos.z += this.vel.z * dt;
@@ -129,9 +130,17 @@ export class Athlete {
 
   speed() { return Math.hypot(this.vel.x, this.vel.z); }
 
-  // Hand position for carrying / catching the ball.
+  // Hand position for carrying / catching the ball, from the animated arm (stored in body
+  // space by the last solved pose, so it follows the player without a frame of lag).
   handPos(out) {
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw);
+    const inf = this.pose.info;
+    if (inf && inf.carry) {
+      let lx, ly, lz;
+      if (this.mode === 'catch') { lx = (inf.handL[0] + inf.handR[0]) / 2; ly = (inf.handL[1] + inf.handR[1]) / 2; lz = (inf.handL[2] + inf.handR[2]) / 2 + 0.06; }
+      else [lx, ly, lz] = inf.carry;
+      return out.set(this.pos.x + lx * c + lz * s, this.pos.y + ly, this.pos.z - lx * s + lz * c);
+    }
     if (this.mode === 'catch') return out.set(this.pos.x + s * 0.35, 1.85 * this.scale, this.pos.z + c * 0.35);
     return out.set(this.pos.x + s * 0.18 + c * 0.22, 1.1 * this.scale, this.pos.z + c * 0.18 - s * 0.22);
   }
@@ -142,7 +151,11 @@ export class Athlete {
     if (this.down || this.fall > 0.05) mode = 'fallen';
     else if (this.dive > 0) mode = 'dive';
     else if (this.celebrate > 0) mode = 'celebrate';
-    const a = { x: this.pos.x, y: this.pos.y, z: this.pos.z, yaw: this.yaw, speed: this.speed(), phase: this.phase, mode, t: this.t, fall: this.fall, fallDir: this.fallDir, scale: this.scale, width: this.width, lookYaw: this.lookYaw };
+    const a = this._a || (this._a = {});
+    a.x = this.pos.x; a.y = this.pos.y; a.z = this.pos.z; a.yaw = this.yaw;
+    a.speed = this.speed(); a.vx = this.vel.x; a.vz = this.vel.z;
+    a.mode = mode; a.t = this.t; a.fall = this.fall; a.fallDir = this.fallDir; a.down = this.down; a.dive = this.dive;
+    a.scale = this.scale; a.width = this.width; a.role = this.role; a.id = this.id; a.side = this.side; a.look = this.look || null;
     renderer.setPose(this.slotIdx, animPose(a, this.pose));
   }
 }

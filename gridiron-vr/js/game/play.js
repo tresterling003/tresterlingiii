@@ -61,6 +61,7 @@ export class Play {
         cleats: chance(0.55) ? 0x16171a : 0xf2f2f2,
         sleeve: chance(0.3) ? (chance(0.5) ? 0x15171c : 0xf0f0f0) : undefined,
         visor: chance(0.35),
+        towel: (role === 'RB' || role === 'WR' || role === 'CB' || role === 'S') && chance(0.35),
       },
     });
     Object.assign(a, extra);
@@ -146,7 +147,8 @@ export class Play {
     const inside = recv.slice(1, -1);
     const nickel = wrCount >= 3;
     const D = (role, slot, xYd, dYd) => { const p = this.toWorldRaw(xYd, dYd); return this.spawn(1, role, slot, p.x, p.z, 0); };
-    const dl = [D('DL', 'LE', -3.4, 0.9), D('DL', 'DT', -1.1, 0.9), D('DL', 'DT', 1.1, 0.9), D('DL', 'RE', 3.4, 0.9)];
+    // Defensive linemen's feet ~1.25 yd off the ball, so their hands and helmets stay out of the neutral zone.
+    const dl = [D('DL', 'LE', -3.5, 1.3), D('DL', 'DT', -1.15, 1.25), D('DL', 'DT', 1.15, 1.25), D('DL', 'RE', 3.5, 1.3)];
     for (const a of dl) { a.mode = 'threepoint'; a.job = { type: 'rush' }; }
     const wlb = D('LB', 'WLB', -3.6, 5), mlb = D('LB', 'MLB', 0, 5.5);
     const slb = nickel ? D('NB', 'NB', 0, 5) : D('LB', 'SLB', 3.6, 5);
@@ -238,7 +240,7 @@ export class Play {
       // Opponent punts toward YOUR goal (+Z). Their LOS is losZ; punter stands behind it (more -Z).
       for (let i = 0; i < 10; i++) {
         const gunner = i === 0 || i === 9;
-        const a = this.spawn(1, 'ST', gunner ? 'G' : 'PC', xs[i] * (gunner ? 1.05 : 0.35), this.losZ - 0.8, 0);
+        const a = this.spawn(1, 'ST', gunner ? 'G' : 'PC', xs[i] * (gunner ? 1.05 : 0.35), this.losZ - (gunner ? 0.8 : 1.15), 0);
         a.mode = gunner ? 'stance' : 'threepoint';
         a.job = { type: 'cover', lane: a.pos.x, release: gunner ? 0 : rand(1.0, 1.6) };
         if (gunner) a.maxSpeed *= 1.05;
@@ -354,7 +356,8 @@ export class Play {
       if (this.ball.state === 'air' || this.ball.state === 'ground') this.ball.update(dt);
       if (this.deadTimer > 2.6) this.done = true;
     }
-    for (const a of this.athletes) a.render(this.ctx.renderer);
+    // everyone tracks the ball with their eyes
+    for (const a of this.athletes) { a.look = this.ball.pos; a.render(this.ctx.renderer); }
   }
 
   updateKickoffPre(dt) {

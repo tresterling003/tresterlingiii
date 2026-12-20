@@ -24,24 +24,28 @@ export class Sideline {
         const z = -17 + i * 2.9 + (Math.random() - 0.5) * 0.8;
         const x = s.x + (Math.random() - 0.5) * 2.2 + (coach ? Math.sign(s.x) * -3 : 0);
         this.h.setColors(slot, coach
-          ? { jersey: s.team.primary, trim: s.team.secondary, helmet: 0x222222, pants: 0x2b2b2b, socks: 0x111111, cleats: 0x111111, skin: skins[i % skins.length], gloves: skins[i % skins.length], number: -1 }
-          : { jersey: s.team.primary, trim: s.team.secondary, helmet: s.team.helmet, pants: s.team.pants, socks: s.team.secondary, skin: skins[(i * 7) % skins.length], gloves: 0xf0f0f0, number: 1 + ((i * 37 + si * 11) % 98), visor: i % 3 === 0 });
-        this.people.push({ slot, side: si, x, z, yaw: s.face + (Math.random() - 0.5) * 0.6, phase: Math.random() * 10, mode: Math.random() < 0.3 ? 'handsOnHips' : 'idle', pose: {}, coach });
+          ? { jersey: s.team.primary, trim: s.team.secondary, helmet: 0x222222, pants: 0x2b2b2b, socks: 0x111111, cleats: 0x111111, skin: skins[i % skins.length], gloves: skins[i % skins.length], sleeve: s.team.primary, number: -1, coach: true }
+          : { jersey: s.team.primary, trim: s.team.secondary, helmet: s.team.helmet, pants: s.team.pants, socks: s.team.secondary, skin: skins[(i * 7) % skins.length], gloves: 0xf0f0f0, number: 1 + ((i * 37 + si * 11) % 98), visor: i % 3 === 0, towel: i % 4 === 1 });
+        const r = Math.random();
+        this.people.push({ slot, side: si, x, z, yaw: s.face + (Math.random() - 0.5) * 0.6, phase: Math.random() * 10, mode: coach ? 'coach' : r < 0.3 ? 'handsOnHips' : 'idle', pose: {}, coach, id: i * 7 + si * 3 });
       }
     });
   }
 
   celebrate(side, seconds) { this.cel[side] = seconds; }
 
-  update(dt) {
+  // look: the ball position, so the benches follow the play
+  update(dt, look) {
     this.t += dt;
     this.cel[0] = Math.max(0, this.cel[0] - dt); this.cel[1] = Math.max(0, this.cel[1] - dt);
     this.acc += dt;
-    if (this.acc < 1 / 24) return;
+    if (this.acc < 1 / 30) return;
+    const step = this.acc;
     this.acc = 0;
     for (const p of this.people) {
-      const cel = this.cel[p.side] > 0 && !p.coach;
-      const a = { x: p.x, z: p.z, yaw: p.yaw, speed: 0, phase: 0, mode: cel ? 'celebrate' : p.mode, t: this.t + p.phase, hideHead: p.coach };
+      const cel = this.cel[p.side] > 0;
+      const mode = cel ? (p.coach ? 'clap' : 'celebrate') : p.mode;
+      const a = { x: p.x, z: p.z, yaw: p.yaw, speed: 0, mode, t: this.t + p.phase, dt: step, id: p.id, look };
       this.h.setPose(p.slot, animPose(a, p.pose));
     }
   }
