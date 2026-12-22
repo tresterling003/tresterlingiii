@@ -17,7 +17,6 @@ export function defaultSettings() {
     crowdVol: 0.9,
     sfxVol: 0.9,
     musicVol: 0.6,
-    announcer: true,
     quality: 'auto',       // auto | low | medium | high
     difficulty: 'pro',
     quarterMin: 3,

@@ -1,13 +1,12 @@
 // Procedural stadium audio with the Web Audio API: a living crowd bed, roars, groans,
-// boos, claps, whistles, hits, air horn, PA announcer, and (band.js) the marching band,
-// crowd chants, crowd chatter and player chatter.
+// boos, claps, whistles, hits, air horn, and (band.js) the marching band from real
+// recordings, crowd chants and crowd chatter. No synthetic speech: it sounded robotic.
 import { StadiumMusic } from './band.js';
 
 export class GameAudio {
   constructor() {
     this.ctx = null;
     this.vol = { crowd: 0.9, sfx: 0.9, music: 0.6 };
-    this.announcer = true;
     this.excite = 0.25;
     this.musicOn = false;
   }
@@ -266,24 +265,9 @@ export class GameAudio {
     src.start(t, Math.random() * 2); src.stop(t + 0.15);
   }
 
-  // QB cadence: "Set... Hut!" using speech if available
+  // The snap: the ball smacking into the QB's hands and the line firing off
   cadence() {
-    if (this.say('Set... Hut!', 1.15, 0.9, true)) return;
-    this.tone(220, 0.12, 'square', 0.15); this.tone(260, 0.12, 'square', 0.18, 0.45);
-  }
-
-  say(text, rate = 0.95, pitch = 0.8, force = false) {
-    if (!force && !this.announcer) return false;
-    try {
-      if (!('speechSynthesis' in window)) return false;
-      const u = new SpeechSynthesisUtterance(text);
-      u.rate = rate; u.pitch = pitch; u.volume = Math.min(1, this.vol.sfx + 0.1);
-      const voices = speechSynthesis.getVoices();
-      const en = voices.find((v) => /en-US/i.test(v.lang) && /male|david|guy|daniel/i.test(v.name)) || voices.find((v) => /^en/i.test(v.lang));
-      if (en) u.voice = en;
-      speechSynthesis.cancel();
-      speechSynthesis.speak(u);
-      return true;
-    } catch (e) { return false; }
+    this.noiseBurst(0.06, 'bandpass', 700, 0.3);
+    this.noiseBurst(0.12, 'lowpass', 300, 0.35, 0.05);
   }
 }

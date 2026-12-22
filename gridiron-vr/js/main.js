@@ -201,7 +201,6 @@ class App {
   applySettings() {
     const s = this.settings, a = this.audio;
     a.vol.crowd = s.crowdVol; a.vol.sfx = s.sfxVol; a.vol.music = s.musicVol;
-    a.announcer = s.announcer;
     a.applyVolumes();
   }
 
@@ -470,6 +469,7 @@ class App {
     const setStatus = (t) => { if (status) status.textContent = t; };
     const ready = `Stadium ready: ${this.stadium.fanCount.toLocaleString('en-US')} fans in the stands.`;
     setStatus(ready);
+    document.body.classList.add('ready');
     if (deskBtn) {
       deskBtn.disabled = false;
       if (this.mobile) { deskBtn.textContent = 'Play on this phone'; deskBtn.classList.add('primary'); }

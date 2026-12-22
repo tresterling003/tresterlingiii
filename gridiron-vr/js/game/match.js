@@ -2,6 +2,7 @@
 // simulated opponent drives, scoring, clock, quarters, halftime, overtime, final.
 import * as THREE from 'three';
 import { Play } from './play.js';
+import { AssignmentView } from './assign.js';
 import { simDrive, simPunt, fgChance } from './sim.js';
 import { DIFFICULTY, COVERAGES, COVERAGE_LABEL, PLAYS, teamName } from './data.js';
 import { YD, FIELD, zOfYard, clamp, rand, chance, downText, spotText } from '../core/util.js';
@@ -27,8 +28,7 @@ export class Match {
     this.paused = false;
     this.gstats = { att: 0, comp: 0, passYds: 0, passTD: 0, ints: 0, rushYds: 0, rushTD: 0, sacks: 0, longPass: 0, longRun: 0, jukes: 0, spins: 0, trucks: 0, stiffArms: 0, brokenSacks: 0 };
     this.twoPoint = false;
-    this.routeLines = new THREE.Group();
-    app.scene.add(this.routeLines);
+    this.assign = new AssignmentView(app.scene);
     this.message = null;
     this.practice = this.mode === 'practice';
     this.practiceSpot = 25;
@@ -134,8 +134,7 @@ export class Match {
     this.crowd.cheer(1, 0.3, 5);
     this.audio.cheer(1, 5);
     this.audio.horn();
-    const stadium = (this.isHomeUser() ? this.userTeam : this.oppTeam).stadium;
-    this.audio.say(`Welcome to ${stadium}! It's the ${teamName(this.oppTeam)} against the ${teamName(this.userTeam)}!`);
+    if (this.audio.music && this.audio.vol.music > 0) this.after(1.2, () => this.audio.music.play('fight', { once: true, vol: 0.9 }));
     this.hud.toast('GAME DAY', `${teamName(this.userTeam)} vs ${teamName(this.oppTeam)}`, '#ff5a1f', 3.5);
     this.flashBoard('GAME DAY', `${this.app.stadium.fanCount.toLocaleString('en-US')} FANS IN THE HOUSE`, '#ff5a1f', 4);
     this.after(3.8, () => this.coinToss());
@@ -293,59 +292,15 @@ export class Match {
     }
     const j = P.userAth && P.userAth.job;
     if (!j) return 'Stop them!';
-    if (j.type === 'man') return `Man coverage: stick with #${j.target ? j.target.number : '?'} (red line)`;
-    if (j.type === 'zone') return `Zone: guard the ${j.deep ? 'deep' : 'short'} area by the red ring`;
-    return 'Blitz! Get to the quarterback';
+    if (j.type === 'man') return `MAN: stick with #${j.target ? j.target.number : '?'}, follow the red line to the ringed player`;
+    if (j.type === 'zone') return `ZONE: guard the red ${j.deep ? 'deep' : 'short'} area; take whoever runs into it`;
+    return 'BLITZ! Follow the red arrow to the quarterback';
   }
 
+  // Your job this play: route ribbons on offense; on defense the ribbon, ring and marker
+  // on your man, your zone shaded on the turf, or an arrow to the QB on a blitz.
   drawRoutes() {
-    this.routeLines.clear();
-    if (!this.play) return;
-    if (this.play.userDef) return this.drawAssignment();
-    if (!this.app.settings.routeLines && this.role === 'QB') return;
-    const colors = [0xffd400, 0x3ddcff, 0xff5ad1, 0x7dff6a, 0xff8a3d];
-    let i = 0;
-    for (const a of this.play.offense) {
-      if (!a.route || a.role === 'OL') continue;
-      if (this.role !== 'QB' && !a.isUser) continue; // only your own route
-      const pts = [new THREE.Vector3(a.pos.x, 0.06, a.pos.z), ...a.route.map((p) => new THREE.Vector3(p.x, 0.06, p.z))];
-      const geo = new THREE.BufferGeometry().setFromPoints(pts);
-      const col = colors[i++ % colors.length];
-      const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false }));
-      line.renderOrder = 3;
-      this.routeLines.add(line);
-      // arrow head
-      const last = pts[pts.length - 1], prev = pts[pts.length - 2];
-      const dir = new THREE.Vector3().subVectors(last, prev).normalize();
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.9, 8), new THREE.MeshBasicMaterial({ color: col, toneMapped: false }));
-      cone.position.copy(last);
-      cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
-      cone.rotateX(0); cone.position.y = 0.1;
-      this.routeLines.add(cone);
-    }
-    this.routeLines.visible = true;
-    this.routeFade = 0;
-  }
-
-  // On defense: a red line to your man, a ring for your zone, an arrow at the QB for a blitz.
-  drawAssignment() {
-    const P = this.play, me = P.userAth;
-    if (!me || !me.job) return;
-    const j = me.job, red = 0xff3b3b;
-    const mat = new THREE.LineBasicMaterial({ color: red, transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false });
-    let pts;
-    if (j.type === 'man' && j.target) pts = [new THREE.Vector3(me.pos.x, 0.07, me.pos.z), new THREE.Vector3(j.target.pos.x, 0.07, j.target.pos.z)];
-    else if (j.type === 'zone') {
-      pts = [];
-      const r = Math.min(j.r * 0.45, 5);
-      for (let i = 0; i <= 40; i++) { const a = (i / 40) * Math.PI * 2; pts.push(new THREE.Vector3(j.x + Math.cos(a) * r, 0.07, j.z + Math.sin(a) * r)); }
-      this.routeLines.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(me.pos.x, 0.07, me.pos.z), new THREE.Vector3(j.x, 0.07, j.z)]), mat));
-    } else pts = [new THREE.Vector3(me.pos.x, 0.07, me.pos.z), new THREE.Vector3(P.qbSpot.x, 0.07, P.qbSpot.z)];
-    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), mat);
-    line.renderOrder = 3;
-    this.routeLines.add(line);
-    this.routeLines.visible = true;
-    this.routeFade = 0;
+    this.assign.setup(this.play, this.play && this.play.userDef ? 'DEF' : this.role, this.app.settings.routeLines);
   }
 
   snap() {
@@ -356,7 +311,6 @@ export class Match {
     this.play.snap();
     this.crowd.cheer(0.55, null, 2);
     this.audio.setExcitement(0.5);
-    this.routeFade = 1.6;
   }
 
   // ---------- per-frame ----------
@@ -397,16 +351,11 @@ export class Match {
       play.events.length = 0;
       if (!this.practice && play.phase !== 'presnap' && play.phase !== 'dead' && this.state === 'live') this.tickClock(dt * this.scale);
       if (play.done && !play.handled) { play.handled = true; this.handleResult(play.result); }
-      if (play.userDef && this.routeFade <= 0 && this.routeLines.visible && play.phase === 'live') this.routeLines.visible = false;
     } else if (play) {
       play.update(dt);
       play.events.length = 0;
     }
-    // route lines fade after the snap
-    if (this.routeFade > 0) {
-      this.routeFade -= dt;
-      if (this.routeFade <= 0) this.routeLines.visible = false;
-    }
+    this.assign.update(dt, this.play, this.app.time);
     if (this.message && this.message.until < this.app.time) { this.message = null; this.board(); }
     if (!this._wristT || this.app.time - this._wristT > 0.25) { this._wristT = this.app.time; this.wrist(); }
   }
@@ -488,7 +437,7 @@ export class Match {
 
   disposePlay() {
     if (this.play) { this.play.dispose(); this.play = null; }
-    this.routeLines.clear();
+    this.assign.clear();
     this.app.ball.onGround = null;
   }
 
@@ -566,7 +515,7 @@ export class Match {
         if (newLos >= this.fd) {
           this.los = newLos; this.down = 1; this.fd = Math.min(100, newLos + 10);
           sub = 'FIRST DOWN!';
-          if (!this.practice) { this.flashBoard('FIRST DOWN', '', '#ffd400', 2.5); this.audio.say('First down!'); }
+          if (!this.practice) this.flashBoard('FIRST DOWN', '', '#ffd400', 2.5);
           c.cheer(0.9, null, 2.5); a.cheer(0.7, 2);
           if (chance(0.15)) this.crowd.startWave();
         } else {
@@ -603,7 +552,7 @@ export class Match {
     hud.toast('TOUCHDOWN!', r.carrier === 'user' ? `${p.first} ${p.last}!` : this.role === 'QB' ? `Pass to ${scorer}` : scorer, '#ffd400', 3.5);
     this.flashBoard('TOUCHDOWN', scorer.toUpperCase(), '#ffd400', 5);
     c.cheer(1, 0, 7); a.cheer(1, 5); a.horn();
-    this.after(0.4, () => a.say(`Touchdown! ${scorer}!`));
+    if (a.music) this.after(0.3, () => a.music.cheer(0.7));
     if (a.music) { a.music.stop(0.3); this.after(2.4, () => a.music && a.music.play('fight', { once: true })); }
     app.fx.fireworks([this.userTeam.primary, this.userTeam.secondary, 0xffffff], 7);
     app.fx.flames(-1);
@@ -688,7 +637,6 @@ export class Match {
           this.score.user += 3;
           this.hud.toast('IT\'S GOOD!', `${dist}-yard field goal`, '#38d996', 2.5);
           this.flashBoard('FIELD GOAL', `${dist} YARDS`, '#38d996', 3);
-          this.audio.say('The kick is good!');
           this.board();
           if (this.practice) return this.after(2.5, () => this.setupDrive(this.practiceSpot));
           this.after(2.8, () => this.afterUserScore());
@@ -1116,7 +1064,7 @@ export class Match {
     if (won) {
       this.app.fx.fireworks([this.userTeam.primary, this.userTeam.secondary, 0xffd400, 0xffffff], 12);
       this.crowd.cheer(1, -0.5, 12); this.audio.cheer(1, 6); this.audio.horn();
-      this.audio.say(`Final score: ${this.userTeam.name} ${this.score.user}, ${this.oppTeam.name} ${this.score.opp}. What a win!`);
+      if (this.audio.music) { this.audio.music.cheer(0.8); this.audio.music.play('fight', { once: true }); }
       this.app.sideline.celebrate(0, 10);
     } else { this.crowd.cheer(-0.6, 1, 8); this.audio.groan('aww'); }
     this.transition(() => {
@@ -1137,7 +1085,7 @@ export class Match {
 
   dispose() {
     this.disposePlay();
-    this.app.scene.remove(this.routeLines);
+    this.assign.dispose(this.app.scene);
     this.timers = [];
   }
 }

@@ -263,7 +263,6 @@ export class Screens {
           ['crowd', 'Crowd volume', `${Math.round(s.crowdVol * 100)}%`, (k) => { s.crowdVol = clamp(Math.round((s.crowdVol + k * 0.1) * 10) / 10, 0, 1); }],
           ['sfx', 'Effects volume', `${Math.round(s.sfxVol * 100)}%`, (k) => { s.sfxVol = clamp(Math.round((s.sfxVol + k * 0.1) * 10) / 10, 0, 1); }],
           ['music', 'Music volume', `${Math.round(s.musicVol * 100)}%`, (k) => { s.musicVol = clamp(Math.round((s.musicVol + k * 0.1) * 10) / 10, 0, 1); }],
-          ['ann', 'PA announcer', on(s.announcer), () => { s.announcer = !s.announcer; }],
           ['q', 'Graphics (next game)', s.quality.toUpperCase(), (k) => { s.quality = cycle(['auto', 'low', 'medium', 'high'], s.quality, k); }],
         ];
         rows.forEach(([id, label, val, fn], i) => {
