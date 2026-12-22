@@ -1,5 +1,8 @@
 // Procedural stadium audio with the Web Audio API: a living crowd bed, roars, groans,
-// boos, claps, whistles, hits, air horn, organ fanfare, drumline, PA announcer.
+// boos, claps, whistles, hits, air horn, PA announcer, and (band.js) the marching band,
+// crowd chants, crowd chatter and player chatter.
+import { StadiumMusic } from './band.js';
+
 export class GameAudio {
   constructor() {
     this.ctx = null;
@@ -32,6 +35,7 @@ export class GameAudio {
     this.roar = this.loopNoise(this.white, 'bandpass', 1300, 0.6, 0.0);
     this.murmurT = 0;
     this.setExcitement(0.25);
+    try { this.music = new StadiumMusic(this); } catch (e) { this.music = null; }
   }
 
   applyVolumes() {
@@ -83,6 +87,7 @@ export class GameAudio {
 
   update(dt) {
     if (!this.ctx) return;
+    if (this.music) this.music.update(dt);
     this.murmurT -= dt;
     if (this.murmurT <= 0) {
       this.murmurT = 0.25 + Math.random() * 0.5;
@@ -228,8 +233,9 @@ export class GameAudio {
     }
   }
 
-  // Traditional stadium "charge" bugle call on organ
+  // The band's rising fanfare (or the old organ call if the band isn't up)
   charge() {
+    if (this.music && this.vol.music > 0) { this.music.play('charge', { once: true }); setTimeout(() => this.cheer(0.6, 2), 1900); return; }
     const notes = [[392, 0, 0.18], [523, 0.2, 0.18], [659, 0.4, 0.18], [784, 0.6, 0.35], [659, 1.0, 0.16], [784, 1.2, 0.6]];
     for (const [f, w, d] of notes) {
       this.tone(f, d + 0.1, 'square', 0.07, w, this.musicBus);
@@ -238,9 +244,10 @@ export class GameAudio {
     setTimeout(() => this.cheer(0.6, 2), 1900);
   }
 
-  // Short drumline loop between plays
+  // Drumline between plays
   drumline(bars = 2) {
     if (!this.ctx) return;
+    if (this.music) { if (!this.music.playing) this.music.play('cadence'); return; }
     const bpm = 120, beat = 60 / bpm;
     for (let b = 0; b < bars * 4; b++) {
       this.tone(60, 0.2, 'sine', 0.45, b * beat, this.musicBus);           // bass drum

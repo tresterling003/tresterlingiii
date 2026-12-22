@@ -52,6 +52,27 @@ export class Match {
   get crowd() { return this.app.stadium.crowd; }
   isHomeUser() { return this.cfg.userHome !== false; }
 
+  // ---- stadium sound between plays: the band, chants, people talking, players talking ----
+  betweenPlays(onOffense) {
+    const m = this.audio.music;
+    if (!m || this.practice) return;
+    m.setChatter(0.6);
+    m.setFieldChatter(onOffense ? 'offense' : 'defense');
+    if (this.audio.vol.music > 0 && !m.playing) m.play(!onOffense && chance(0.35) ? 'stand' : 'cadence');
+    const home = this.isHomeUser();
+    // the home crowd gets loud when the visitors have the ball, and quiet for its own offense
+    if (onOffense && !home && chance(0.55)) this.after(rand(0.5, 2), () => m.startChant('defense', 4, 0.5));
+    else if (!onOffense && home && chance(0.75)) this.after(rand(0.5, 2), () => m.startChant('defense', 5, 0.55));
+    else if (!onOffense && !home && chance(0.3)) this.after(rand(1, 3), () => m.startChant('letsgo', 3, 0.35));
+  }
+
+  atSnap() {
+    const m = this.audio.music;
+    if (!m) return;
+    m.stop(0.6); m.stopChant(0.4);
+    m.setFieldChatter(null); m.setChatter(0.25);
+  }
+
   transition(fn, hold = 0.35) {
     this.hud.fadeTo(1);
     this.after(0.3, () => { fn(); this.after(hold, () => this.hud.fadeTo(0)); });
@@ -199,7 +220,7 @@ export class Match {
         last: this.lastPlay,
         onPick: (play, flip) => { this.lastPlay = play.id; this.app.ui.hideAll(); this.callPlay(play, flip); },
       });
-      if (this.app.audio.vol.music > 0 && chance(0.4)) this.audio.drumline(2);
+      this.betweenPlays(true);
     }, 0.2);
   }
 
@@ -329,6 +350,7 @@ export class Match {
 
   snap() {
     this.state = 'live';
+    this.atSnap();
     this.hud.clearHint();
     this.audio.cadence();
     this.play.snap();
@@ -582,6 +604,7 @@ export class Match {
     this.flashBoard('TOUCHDOWN', scorer.toUpperCase(), '#ffd400', 5);
     c.cheer(1, 0, 7); a.cheer(1, 5); a.horn();
     this.after(0.4, () => a.say(`Touchdown! ${scorer}!`));
+    if (a.music) { a.music.stop(0.3); this.after(2.4, () => a.music && a.music.play('fight', { once: true })); }
     app.fx.fireworks([this.userTeam.primary, this.userTeam.secondary, 0xffffff], 7);
     app.fx.flames(-1);
     app.fx.confettiAt(this.user.head);
@@ -730,7 +753,7 @@ export class Match {
         pos: this.rtg ? this.rtg.pos : 'LB',
         onPick: (cov) => { this.app.ui.hideAll(); this.callDefPlay(cov); },
       });
-      if (this.app.audio.vol.music > 0 && chance(0.5)) this.audio.drumline(2);
+      this.betweenPlays(false);
     }, 0.2);
   }
 
@@ -946,6 +969,12 @@ export class Match {
     // move you to the sideline to watch
     this.transition(() => {
       this.user.placeAt(FIELD.halfWidth + 6, 0, Math.PI / 2);
+      const mu = this.audio.music;
+      if (mu && !this.practice) {
+        mu.setChatter(0.7); mu.setFieldChatter(null);
+        if (this.audio.vol.music > 0) { mu.stop(0.3); mu.play('stand', { once: true }); }
+        if (this.isHomeUser()) this.after(1.2, () => mu.startChant('defense', 5, 0.55));
+      }
       this.app.screens.open('oppDrive', {
         team: this.oppTeam, start: startYard, res,
         scoreLine: () => `${this.userTeam.id} ${this.score.user}  -  ${this.oppTeam.id} ${this.score.opp}`,
@@ -1050,7 +1079,7 @@ export class Match {
     this.app.ball.hide();
     this.flashBoard('HALFTIME', `${this.userTeam.id} ${this.score.user} - ${this.oppTeam.id} ${this.score.opp}`, '#ff5a1f', 8);
     this.app.fx.fireworks([0xffffff, this.userTeam.primary, 0xffd400], 6);
-    this.audio.charge();
+    if (this.audio.music && this.audio.vol.music > 0) { this.audio.music.stop(0.3); this.audio.music.play('fight', { once: true }); this.audio.music.setChatter(0.8); } else this.audio.charge();
     this.transition(() => {
       this.user.placeAt(0, 0, 0);
       this.app.screens.open('halftime', {

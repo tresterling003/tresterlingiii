@@ -18,6 +18,7 @@ A first-person VR American football game that runs in the web browser of an **Oc
 - **Full games.** Coin toss, kickoffs and returns, a 20-play playbook (passes, play action, screens, runs, read option, QB draw and sneak, punt, field goal), kick the PAT or go for two, a game clock with a two-minute warning, halftime, a scoreboard and jumbotron, and a PA announcer.
 - **Road to Glory.** A career at quarterback, running back, wide receiver, linebacker, cornerback or safety. See [Road to Glory](#road-to-glory) below.
 - **Defense is simulated** in Play Now and Season. When the other team has the ball, the game simulates their drive, shows a drive summary, then hands you the ball back. In Road to Glory on defense you play those drives yourself.
+- **Stadium sound.** A marching band in the stands plays drum cadences between plays, a swaggering stand tune when the other team has the ball, and an original fight song after touchdowns and at halftime, then stops at the snap. The home crowd chants "DE-FENSE!" with claps when the visitors have the ball (and gets quiet for its own offense), "LET'S GO!" when it's behind, and you hear thousands of people talking between plays, players calling out checks and trash talk at the line, and the PA announcer. It's all synthesized in the browser, with no audio files to download.
 - **Smarter defense.** Linemen beat blocks with swim, spin, rip and bull-rush moves you can see coming. Deep safeties and corners stay on top of vertical routes, man defenders backpedal to keep their cushion, and pursuers close on the ball carrier and lay out for diving tackles.
 - **Season mode.** A 10-game schedule against the rest of the league, standings, simmed results for every other game, sim-a-week if you want to skip, and a 4-team playoff ending in the Gridiron Bowl.
 - **Practice** (any play, no clock) and a **Target Range** throwing challenge with moving rings and a saved best score.
@@ -156,7 +157,7 @@ node --test
 index.html            entry page, import map, VR/desktop buttons, on-screen error box
 js/main.js            App: renderer, WebXR session, world building, modes, season, save, main loop
 js/core/              util (coords, maths), gfx (graphics profiles, headset detection), input (XR controllers + keyboard/mouse),
-                      audio (synth crowd/SFX/announcer), save, names
+                      audio (synth crowd/SFX/announcer), band (marching band, chants, crowd and player chatter), save, names
 js/actors/            rig (19-bone skeleton and pose solver), anim (gaits, stances, tackles, celebrations, blending),
                       humanoid (all players in one skinned, instanced draw call with a per-player palette and numbers),
                       athlete (AI players), user (you: movement, moves, throwing, skinned gloves, body), ball

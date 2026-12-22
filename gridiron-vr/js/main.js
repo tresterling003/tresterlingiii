@@ -259,6 +259,8 @@ class App {
       this.setBoard({ home: this.home, away: this.away, homeScore: 0, awayScore: 0, quarter: 1, clock: 900, quarterLabel: 'PREGAME', clockText: 'LIVE', idleText: 'GRIDIRON VR', idleSub: 'STADIUM LEGENDS', attendance: this.stadium.fanCount });
       this.hud.setWrist({ practice: true, title: 'GRIDIRON VR', line1: `${this.profile.first} ${this.profile.last}`, line2: `#${this.profile.number} · ${teamById(this.profile.team).name}` });
       this.after(0.05, () => this.screens.open(panel));
+      const mu = this.audio.music;
+      if (mu) { mu.stopChant(0.3); mu.setFieldChatter(null); mu.setChatter(0.5); if (this.audio.vol.music > 0) { mu.stop(0.4); this.after(1.5, () => this.mode === 'menu' && mu.play('stand', { once: true, vol: 0.75 })); } }
     };
     if (fade) this.transitionTo(go); else go();
   }

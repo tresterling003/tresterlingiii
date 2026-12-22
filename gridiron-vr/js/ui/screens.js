@@ -3,7 +3,7 @@ import { Panel, COLORS, FONT, DISPLAY, roundRect } from './panel.js';
 import { TEAMS, teamById, teamName, ARCHETYPES, STATS, STAT_MIN, STAT_MAX, STAT_BUDGET, SKIN_TONES, GEAR_COLORS, FIRST_NAMES, LAST_NAMES,
   PLAYS, PLAY_CATS, FORMATIONS, ROUTES, OL_SLOTS, DIFFICULTY, QUARTER_OPTIONS, WEATHER, WEATHER_LABEL } from '../game/data.js';
 import { hex, spotText, clamp } from '../core/util.js';
-import { RTG_POS, RTG_ATTR_LABEL, RTG_ATTR_HELP, RTG_GAMES, posInfo, overall, xpToNext, nextGame, statLine, seasonDone } from '../game/rtg.js';
+import { RTG_POS, RTG_ATTR_LABEL, RTG_ATTR_HELP, RTG_GAMES, posInfo, overall, xpToNext, nextGame, statLine } from '../game/rtg.js';
 
 const cycle = (arr, cur, d) => arr[(arr.indexOf(cur) + d + arr.length) % arr.length];
 
