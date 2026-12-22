@@ -206,7 +206,7 @@ export class Screens {
           'TRUCK: click the right stick, or duck your head while sprinting into a defender.',
           'STIFF ARM: punch your free hand at a tackler.  HURDLE: press A to jump over a diving tackle.',
           'Kick returns: catch the ball with your hands. Raise a hand over your head to call a fair catch on punts.',
-          'Y (left controller) pauses. Check your WRIST for the score, clock, down and stamina.',
+          'Tap Y (left controller) to pause. HOLD Y to recenter: forward becomes wherever you are looking. Check your WRIST for the score, clock, down and stamina.',
         ]);
         p.button('back', 910, 920, 400, 100, 'GOT IT', { selected: true, display: true, weight: 400, size: 44, onClick: () => this.open(p.data.back || 'title') });
       },
@@ -370,8 +370,14 @@ export class Screens {
         p.bg('PAUSED', m ? (m.practice ? 'Practice' : `${m.userTeam.id} ${m.score.user} - ${m.oppTeam.id} ${m.score.opp}`) : '');
         p.button('resume', 50, 170, 450, 110, 'RESUME', { selected: true, display: true, weight: 400, size: 50, onClick: () => app.resume() });
         p.button('settings', 540, 170, 450, 110, 'SETTINGS', { size: 34, onClick: () => this.open('settings', { back: 'pause' }) });
-        p.button('howto', 50, 300, 450, 90, 'HOW TO PLAY', { size: 30, onClick: () => this.open('howto', { back: 'pause' }) });
-        p.button('quit', 540, 300, 450, 90, 'QUIT TO MENU', { size: 30, onClick: () => app.quitToMenu() });
+        if (app.input.xr) {
+          p.button('howto', 50, 300, 300, 90, 'HOW TO PLAY', { size: 28, onClick: () => this.open('howto', { back: 'pause' }) });
+          p.button('recenter', 370, 300, 300, 90, 'RECENTER VIEW', { size: 28, onClick: () => app.recenterView() });
+          p.button('quit', 690, 300, 300, 90, 'QUIT TO MENU', { size: 28, onClick: () => app.quitToMenu() });
+        } else {
+          p.button('howto', 50, 300, 450, 90, 'HOW TO PLAY', { size: 30, onClick: () => this.open('howto', { back: 'pause' }) });
+          p.button('quit', 540, 300, 450, 90, 'QUIT TO MENU', { size: 30, onClick: () => app.quitToMenu() });
+        }
         if (m && m.practice) {
           p.text('Practice spot', 50, 430, 24, COLORS.dim, 'left', '700');
           [['Own 25', 25], ['Midfield', 50], ['Red zone', 80], ['Goal line', 97]].forEach(([l, y], i) => p.button('spot' + y, 50 + i * 238, 460, 220, 80, l, { selected: m.practiceSpot === y, size: 26, onClick: () => { app.resume(); m.setPracticeSpot(y); } }));

@@ -269,8 +269,10 @@ export class UserPlayer {
     return Math.atan2(-tv.x, -tv.z);
   }
 
-  // Put your head at (x, z) facing `yaw` (0 = facing downfield, -Z).
+  // Put your head at (x, z) facing `yaw` (0 = facing downfield, -Z). In VR the world turns
+  // to match whichever way your head points right now.
   placeAt(x, z, yaw = 0) {
+    this.homeYaw = yaw;
     const r = this.rig;
     const hl = this.camera.position;
     const desk = !this.input.xr;
@@ -604,6 +606,18 @@ export class UserPlayer {
     this.renderBody(dt);
   }
 
+  // VR: turn the world so the way you're looking right now becomes "forward" for this
+  // spot (downfield at the line). Hold Y, use the pause menu, or the headset's own recenter.
+  recenter() {
+    if (!this.input.xr) return;
+    this.head.setFromMatrixPosition(this.camera.matrixWorld);
+    const cur = this.rig.rotation.y + this.headLocalYaw();
+    const d = Math.atan2(Math.sin((this.homeYaw || 0) - cur), Math.cos((this.homeYaw || 0) - cur));
+    this.rotateAroundHead(d);
+    this.rig.updateMatrixWorld(true);
+    this.lastHead = null;
+  }
+
   rotateAroundHead(a) {
     const r = this.rig;
     tv.subVectors(r.position, this.head); tv.y = 0;
@@ -671,6 +685,17 @@ export class UserPlayer {
       peak = Math.max(peak, Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) / Math.max(1e-3, a.t - b.t));
     }
     const vLocal = new THREE.Vector3(vr.x, vr.y, vr.z); // own vector: helpers below reuse the scratch temps
+    // Quest measures the controller's velocity itself, which is far steadier than fitting
+    // positions: take its direction over the last few frames and its peak speed.
+    const lvs = hand.hist.filter((p) => p.lvx !== undefined && t - p.t <= 0.1);
+    if (lvs.length >= 2) {
+      const tail = lvs.slice(-3);
+      const d = new THREE.Vector3();
+      for (const p of tail) d.x += p.lvx, d.y += p.lvy, d.z += p.lvz;
+      let pk = 0;
+      for (const p of lvs) pk = Math.max(pk, Math.hypot(p.lvx, p.lvy, p.lvz));
+      if (d.lengthSq() > 1e-4 && pk > 1) { vLocal.copy(d.normalize()).multiplyScalar(pk); peak = Math.max(peak, pk); }
+    }
     const sp = vLocal.length();
     if (sp > 1e-3) vLocal.multiplyScalar(Math.max(sp, peak * 0.85) / sp);
     vLocal.applyQuaternion(this.rig.quaternion);
@@ -681,7 +706,10 @@ export class UserPlayer {
     }
     if (!ctx.canThrow) return;
     const pos = this.ballHandPos(new THREE.Vector3());
-    this.throwEvent = { pos, vel: vLocal, addVel: new THREE.Vector3(this.locoVel.x, 0, this.locoVel.z), duress: !!this.wrap, hand: hand.name };
+    // you look where you throw: the play pulls the throw a little toward your gaze
+    tv2.set(0, 0, -1).applyQuaternion(this.camera.getWorldQuaternion(tq));
+    const gazeYaw = Math.atan2(tv2.x, tv2.z);
+    this.throwEvent = { pos, vel: vLocal, gazeYaw, addVel: new THREE.Vector3(this.locoVel.x, 0, this.locoVel.z), duress: !!this.wrap, hand: hand.name };
     this.hasBall = false;
     this.input.pulse(hand.name, 0.6, 50);
     this.events.push('throw');
@@ -700,13 +728,16 @@ export class UserPlayer {
         if (!ctx.canThrow) return;
         const cam = this.camera;
         cam.getWorldQuaternion(tq);
-        const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(tq);
-        // add a little loft
+        const pos = this.ballHandPos(new THREE.Vector3());
+        // aim from the ball (not your eye) at a point far down the crosshair, so the ball
+        // goes where the crosshair points, then add a little loft
+        const look = new THREE.Vector3(0, 0, -1).applyQuaternion(tq);
+        const far = cam.getWorldPosition(new THREE.Vector3()).addScaledVector(look, 35);
+        const dir = far.sub(pos).normalize();
         dir.y += 0.12; dir.normalize();
         const st = this.stats;
         const maxV = 17 + 10 * (st.power - 50) / 49;
         const speed = 8 + (maxV - 8) * this.desk.charge;
-        const pos = this.ballHandPos(new THREE.Vector3());
         this.throwEvent = { pos, vel: dir.multiplyScalar(speed), preScaled: true, addVel: new THREE.Vector3(this.locoVel.x, 0, this.locoVel.z), duress: !!this.wrap, hand: 'right' };
         this.hasBall = false;
         this.events.push('throw');

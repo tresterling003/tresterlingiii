@@ -100,7 +100,10 @@ export class Input {
         slot.grip.getWorldPosition(h.pos);
         slot.grip.getWorldQuaternion(h.quat);
         h.lpos.copy(slot.grip.position);
-        h.hist.push({ t: this.time, x: h.lpos.x, y: h.lpos.y, z: h.lpos.z });
+        const smp = { t: this.time, x: h.lpos.x, y: h.lpos.y, z: h.lpos.z };
+        // the headset's own controller velocity, when it reports one (Quest does)
+        if (slot.grip.hasLinearVelocity) { const lv = slot.grip.linearVelocity; smp.lvx = lv.x; smp.lvy = lv.y; smp.lvz = lv.z; }
+        h.hist.push(smp);
         while (h.hist.length > 2 && this.time - h.hist[0].t > 0.25) h.hist.shift();
       }
     }

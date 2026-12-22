@@ -491,7 +491,20 @@ class App {
     this.hideOverlay();
   }
 
+  // VR: make the way you're facing "forward" again (hold Y, pause menu, or headset recenter).
+  recenterView() {
+    if (!this.input.xr) return;
+    this.user.recenter();
+    this.camera.updateMatrixWorld(true);
+    this.ui.replaceAll();
+    this.hud.toast('VIEW CENTERED', 'Forward is where you look', '#2bb673', 1.4);
+    this.input.pulseBoth(0.3, 60);
+  }
+
   onXRStart() {
+    // the headset's own recenter (hold the Oculus button) resets the floor space: follow it
+    const rs = this.renderer.xr.getReferenceSpace();
+    if (rs && !rs.gvReset) { rs.gvReset = true; rs.addEventListener('reset', () => { this.recenterIn = 3; }); }
     this.user.attachGloves();
     this.hud.attachWrist();
     this.camera.rotation.set(0, 0, 0);
@@ -531,9 +544,16 @@ class App {
       for (const tm of due) tm.fn();
     }
 
-    // pause: Y (left controller) in VR, P or Esc on the keyboard
-    const pausePressed = input.xr ? input.hands.left.pressed('b') : (input.keyPressed('KeyP') || input.keyPressed('Escape'));
+    // pause: tap Y (left controller) in VR, P or Esc on the keyboard. Holding Y recenters.
+    let pausePressed = false;
+    if (input.xr) {
+      const Lh = input.hands.left;
+      if (Lh.pressed('b')) this.yHold = 0;
+      if (Lh.held('b') && this.yHold >= 0) { this.yHold += dt; if (this.yHold > 0.6) { this.yHold = -1; this.recenterView(); } }
+      if (Lh.released('b') && this.yHold >= 0) { pausePressed = true; this.yHold = -1; }
+    } else pausePressed = input.keyPressed('KeyP') || input.keyPressed('Escape');
     if (pausePressed && this.started) { if (this.paused) this.resume(); else this.pause(); }
+    if (this.recenterIn > 0 && --this.recenterIn === 0) this.recenterView();
 
     this.ui.update();
 

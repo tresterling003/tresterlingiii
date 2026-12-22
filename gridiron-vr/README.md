@@ -82,6 +82,7 @@ It plays best held sideways. Android goes full screen on its own; on iPhone, use
 | Fair catch (returns) | Raise a hand above your head | C |
 | Kneel for a touchback | Crouch down in the end zone | K |
 | Pause | Y | Esc or P |
+| Recenter view | Hold Y (or Pause → Recenter View) | — |
 | Menus | Point the laser, pull the trigger | Mouse |
 
 On a phone, see [On your phone](#on-your-phone) above.

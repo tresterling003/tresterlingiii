@@ -553,7 +553,9 @@ export class Play {
   routeAI(a, dt, qbMoved, ballAir) {
     // Ball in the air and I can get there: go get it
     if (ballAir && this.ballTarget && a.canReach) {
-      a.steer(this.ballTarget.x, this.ballTarget.z, 1, dt, false);
+      // stay in bounds (toe-tap at the sideline)
+      const lim = FIELD.halfWidth - 0.4;
+      a.steer(clamp(this.ballTarget.x, -lim, lim), this.ballTarget.z, 1, dt, false);
       a.mode = this.ball.pos.distanceTo(a.pos) < 6 ? 'reach' : 'run';
       return;
     }
@@ -978,8 +980,10 @@ export class Play {
   throwBall(th) {
     const user = this.user;
     const st = this.ctx.profile.stats;
-    const assist = { off: 0, low: 0.45, medium: 0.7, high: 0.9 }[this.ctx.settings.aimAssist] || 0;
-    const cone = { off: 0, low: 0.14, medium: 0.25, high: 0.4 }[this.ctx.settings.aimAssist] || 0;
+    const level = this.ctx.settings.aimAssist;
+    const assist = { off: 0, low: 0.6, medium: 0.85, high: 0.95 }[level] || 0;
+    const cone = { off: 0, low: 0.2, medium: 0.32, high: 0.45 }[level] || 0;
+    const gaze = { off: 0, low: 0.3, medium: 0.5, high: 0.65 }[level] || 0;
     const maxSpeed = 17 + 10 * (st.power - 50) / 49;
     let vel = th.vel.clone();
     if (!th.preScaled) {
@@ -990,6 +994,12 @@ export class Play {
     if (vel.length() < 4) { user.giveBall(); return; } // too soft: treat as a pump fake
     if (th.addVel) vel.add(th.addVel); // the ball carries your running speed
     const pos = th.pos;
+    // VR: swing arcs pull throws off line; you look at your target, so lean toward your gaze
+    if (th.gazeYaw !== undefined && gaze > 0) {
+      const hy = Math.atan2(vel.x, vel.z);
+      const dy = Math.atan2(Math.sin(th.gazeYaw - hy), Math.cos(th.gazeYaw - hy));
+      if (Math.abs(dy) < 0.6) vel.applyAxisAngle(v1.set(0, 1, 0), dy * gaze);
+    }
     // aim assist toward the best receiver in the cone
     let best = null, bestS = Infinity;
     const hdir = Math.atan2(vel.x, vel.z);

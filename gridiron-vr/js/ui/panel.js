@@ -140,6 +140,7 @@ export class UI {
   }
 
   place(panel, o = {}) {
+    panel.placeOpts = o;
     const cam = this.camera;
     cam.updateMatrixWorld();
     const head = cam.getWorldPosition(new THREE.Vector3());
@@ -171,6 +172,8 @@ export class UI {
     panel.visible = false; panel.hover = null;
   }
   hideAll() { for (const p of this.open.slice()) this.hide(p); }
+  // Bring every open menu back in front of you (after the view is recentered).
+  replaceAll() { for (const p of this.open) this.place(p, p.placeOpts || {}); }
   isOpen(p) { return this.open.includes(p); }
   get any() { return this.open.length > 0; }
 
