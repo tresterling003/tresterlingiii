@@ -1,0 +1,1086 @@
+diff --git a/gridiron-vr/js/actors/user.js b/gridiron-vr/js/actors/user.js
+index 261dae8..d9ebaff 100644
+--- a/gridiron-vr/js/actors/user.js
++++ b/gridiron-vr/js/actors/user.js
+@@ -444,7 +444,7 @@ export class UserPlayer {
+ 
+     // --- desktop look ---
+     if (!xr) {
+-      if (input.mouse.locked || input.touchMode) {
++      if (input.mouse.locked || input.touchMode || input.padMode) {
+         this.desk.yaw -= input.mouse.dx * 0.0022;
+         this.desk.pitch = clamp(this.desk.pitch - input.mouse.dy * 0.0022, -1.3, 1.3);
+       }
+@@ -483,6 +483,8 @@ export class UserPlayer {
+       sprint = input.key('ShiftLeft') || input.key('ShiftRight');
+       // phone joystick (analog); pushing it to the rim sprints
+       if (input.move.active) { mx += input.move.x; my += input.move.y; sprint = sprint || input.move.sprint; }
++      const pm = input.padMove; // game controller
++      if (pm.active) { mx += pm.x; my += pm.y; sprint = sprint || pm.sprint; }
+     }
+     const mag = Math.min(1, Math.hypot(mx, my));
+     const dead = mag < 0.15;
+@@ -718,7 +720,7 @@ export class UserPlayer {
+   updateDeskThrow(dt, ctx) {
+     const m = this.input;
+     const pw = document.getElementById('power');
+-    if (m.mousePressed() && (m.mouse.locked || m.touchMode)) { this.desk.charging = true; this.desk.charge = 0; }
++    if (m.mousePressed() && (m.mouse.locked || m.touchMode || m.padMode)) { this.desk.charging = true; this.desk.charge = 0; }
+     if (this.desk.charging) {
+       this.desk.charge = Math.min(1, this.desk.charge + dt / 1.1);
+       if (pw) { pw.style.display = 'block'; pw.firstElementChild.style.width = (this.desk.charge * 100) + '%'; }
+diff --git a/gridiron-vr/js/core/gamepad.js b/gridiron-vr/js/core/gamepad.js
+new file mode 100644
+index 0000000..2ef2a73
+--- /dev/null
++++ b/gridiron-vr/js/core/gamepad.js
+@@ -0,0 +1,118 @@
++// Game controllers (PlayStation DualShock / DualSense, Xbox and others) on a computer or
++// phone, through the browser's Gamepad API. Buttons drive the same controls as the keyboard.
++//
++//   Left stick   run            L3 / L2   sprint          R2      hold to wind up, let go to throw
++//   Right stick  look           Cross     hike / jump     R1      stiff arm
++//   Square       juke           Circle    spin            Triangle truck
++//   L1           hand off / pitch          Options   pause          Touchpad / Share  fair catch
++//   In menus the left stick moves a pointer and Cross clicks.
++const KEYMAP = { 0: 'Space', 2: 'KeyQ', 1: 'KeyE', 3: 'KeyF', 5: 'KeyR', 4: 'KeyH', 8: 'KeyC', 17: 'KeyC' };
++const DEAD = 0.16;
++const dz = (v) => (Math.abs(v) < DEAD ? 0 : (v - Math.sign(v) * DEAD) / (1 - DEAD));
++
++export class GamepadControls {
++  constructor(app) {
++    this.app = app; this.input = app.input;
++    this.prev = [];
++    this.index = -1;
++    this.cursor = null;
++    this.usedT = -99;
++    addEventListener('gamepadconnected', (e) => {
++      this.index = e.gamepad.index;
++      if (this.app.hud) this.app.hud.toast('CONTROLLER CONNECTED', 'Cross: select · Left stick: move the pointer', '#38d996', 2.5);
++    });
++    addEventListener('gamepaddisconnected', (e) => { if (e.gamepad.index === this.index) { this.index = -1; this.releaseAll(); } });
++  }
++
++  pad() {
++    if (!navigator.getGamepads) return null;
++    const pads = navigator.getGamepads();
++    const p = this.index >= 0 ? pads[this.index] : null;
++    if (p && p.connected) return p;
++    for (const q of pads) if (q && q.connected && q.buttons.length >= 12 && q.axes.length >= 2) { this.index = q.index; return q; }
++    return null;
++  }
++
++  btn(gp, i) { const b = gp.buttons[i]; return !!(b && (b.pressed || b.value > 0.5)); }
++
++  update(dt) {
++    const inp = this.input;
++    if (inp.xr) return; // in a headset the Touch controllers do this
++    const gp = this.pad();
++    if (!gp) { if (inp.padMode) this.releaseAll(); return; }
++    const now = [];
++    for (let i = 0; i < gp.buttons.length; i++) now[i] = this.btn(gp, i);
++    const lx = dz(gp.axes[0] || 0), ly = dz(gp.axes[1] || 0), rx = dz(gp.axes[2] || 0), ry = dz(gp.axes[3] || 0);
++    const any = now.some(Boolean) || lx || ly || rx || ry;
++    if (any) { this.usedT = inp.time; inp.padMode = true; }
++    if (!inp.padMode) return;
++    const app = this.app;
++    const edge = (i) => now[i] && !this.prev[i];
++    const up = (i) => !now[i] && this.prev[i];
++
++    // start screen: Cross starts
++    if (!app.started) { if (edge(0) || edge(9)) app.startDesktop(); this.prev = now; return; }
++
++    if (app.ui.any) {
++      // menus: a pointer on screen, moved by either stick or the d-pad; Cross clicks
++      const cx = lx || rx || (now[15] ? 0.8 : now[14] ? -0.8 : 0), cy = ly || ry || (now[13] ? 0.8 : now[12] ? -0.8 : 0);
++      inp.mouse.x = Math.max(-0.98, Math.min(0.98, inp.mouse.x + cx * dt * 1.3));
++      inp.mouse.y = Math.max(-0.98, Math.min(0.98, inp.mouse.y - cy * dt * 1.3));
++      if (edge(0)) inp.mouse.clicked = true;
++      if (edge(1) && app.paused) app.resume();
++      this.showCursor(true);
++      inp.padMove.active = false;
++      this.releaseKeys();
++    } else {
++      this.showCursor(false);
++      // run
++      const m = inp.padMove;
++      m.x = lx; m.y = ly; m.active = !!(lx || ly);
++      m.sprint = now[10] || now[6] || Math.hypot(lx, ly) > 0.97;
++      // look
++      inp.mouse.dx += rx * Math.abs(rx) * dt * 1100;
++      inp.mouse.dy += ry * Math.abs(ry) * dt * 700;
++      // buttons → keys
++      for (const [i, code] of Object.entries(KEYMAP)) {
++        if (edge(+i)) inp.press(code);
++        else if (up(+i)) inp.release(code);
++      }
++      // throw: hold R2 to wind up, let go to throw
++      if (edge(7)) inp.mouseDown();
++      else if (up(7)) inp.mouseUp();
++    }
++    if (edge(9)) inp.press('KeyP'); else if (up(9)) inp.release('KeyP');
++    this.prev = now;
++  }
++
++  releaseKeys() {
++    const inp = this.input;
++    for (const code of Object.values(KEYMAP)) inp.release(code);
++    if (inp.mouse.left && this.prev[7]) inp.mouseUp();
++  }
++
++  releaseAll() {
++    const inp = this.input;
++    this.releaseKeys();
++    inp.release('KeyP');
++    inp.padMove.active = false; inp.padMove.x = inp.padMove.y = 0;
++    inp.padMode = false;
++    this.prev = [];
++    this.showCursor(false);
++  }
++
++  showCursor(on) {
++    if (on && !this.cursor) {
++      const c = this.cursor = document.createElement('div');
++      c.style.cssText = 'position:fixed;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;border:3px solid #fff;background:rgba(255,90,31,0.75);box-shadow:0 0 8px #000;pointer-events:none;z-index:50;display:none';
++      document.body.appendChild(c);
++    }
++    if (!this.cursor) return;
++    this.cursor.style.display = on ? 'block' : 'none';
++    if (on) {
++      const m = this.input.mouse;
++      this.cursor.style.left = ((m.x + 1) / 2 * innerWidth) + 'px';
++      this.cursor.style.top = ((1 - m.y) / 2 * innerHeight) + 'px';
++    }
++  }
++}
+diff --git a/gridiron-vr/js/core/input.js b/gridiron-vr/js/core/input.js
+index e9444fb..63b1db7 100644
+--- a/gridiron-vr/js/core/input.js
++++ b/gridiron-vr/js/core/input.js
+@@ -63,6 +63,9 @@ export class Input {
+     // frame so a quick tap is never missed.
+     this.touchMode = false;
+     this.move = { x: 0, y: 0, active: false, sprint: false };
++    // game controller (js/core/gamepad.js): its left stick, and whether it's in use
++    this.padMove = { x: 0, y: 0, active: false, sprint: false };
++    this.padMode = false;
+     this.keyUpNext = new Set();
+   }
+ 
+diff --git a/gridiron-vr/js/game/match.js b/gridiron-vr/js/game/match.js
+index 728ec63..1a5523f 100644
+--- a/gridiron-vr/js/game/match.js
++++ b/gridiron-vr/js/game/match.js
+@@ -198,6 +198,9 @@ export class Match {
+ 
+   pickCoverage() {
+     if (this.practice && this.practiceCov !== 'random') return this.practiceCov;
++    // a friend playing defense calls the coverage from their own device
++    const host = this.app.coopHost;
++    if (host && host.role === 'DEF' && host.cov) { const c = host.cov; host.cov = null; return c; }
+     const toGo = this.fd - this.los;
+     const w = { cover1: 1, cover2: 1, cover3: 1.3, blitz: 0.6, cover4: 0.8 };
+     if (this.down === 3 && toGo > 7) { w.cover2 += 1; w.cover4 += 1; w.blitz += 0.6; }
+@@ -216,10 +219,19 @@ export class Match {
+       renderer: app.humanoids, ball: app.ball, user: this.user, settings: app.settings, diff: this.diff,
+       offTeam: this.userTeam, defTeam: this.oppTeam, profile: app.profile,
+       skins: [0xf1c8a5, 0xd9a47a, 0xb57b52, 0x8a5634, 0x5e3a22, 0x3d2516],
++      remote: this.remoteCtx(),
+       ...extra,
+     };
+   }
+ 
++  // The friend's part in the next play (multiplayer), or null when playing alone.
++  remoteCtx() {
++    const h = this.app.coopHost;
++    if (!h || !this.app.net || !this.app.net.connected) return null;
++    h.placeSeq++;
++    return { role: h.role, get input() { return h.input; }, placeSeq: h.placeSeq, number: h.number, name: h.name };
++  }
++
+   callPlay(play, flip) {
+     if (play.type === 'punt') return this.doPunt();
+     if (play.type === 'fg') return this.doFieldGoal();
+diff --git a/gridiron-vr/js/game/play.js b/gridiron-vr/js/game/play.js
+index f85a391..af339e7 100644
+--- a/gridiron-vr/js/game/play.js
++++ b/gridiron-vr/js/game/play.js
+@@ -39,6 +39,45 @@ export class Play {
+     this.lastCatcher = null;
+     if (this.kind === 'scrimmage') this.setupScrimmage();
+     else this.setupReturn();
++    if (ctx.remote) this.setupHuman(ctx.remote);
++  }
++
++  // ---------- a friend on another device (multiplayer) ----------
++  // One athlete is played by the friend: its AI is off and it goes wherever their device
++  // says. remote: { role: 'WR' | 'DEF', input, placeSeq, number, name }.
++  setupHuman(remote) {
++    const off = this.offense, def = this.defense;
++    let a = null;
++    if (this.kind === 'scrimmage') {
++      if (remote.role === 'WR') a = off.find((x) => x.slot === 'Z') || off.find((x) => x.slot === 'X') || off.find((x) => x.role === 'WR') || off.find((x) => x.role === 'TE');
++      else a = def.find((x) => x.slot === 'MLB') || def.find((x) => x.role === 'LB') || def.find((x) => x.role === 'S');
++    } else {
++      // returns: a blocker on your team, or a gunner/cover man coming for you
++      const pool = remote.role === 'WR' ? off : def.filter((x) => x !== this.kicker);
++      a = pool[Math.floor(pool.length / 2)] || pool[0];
++    }
++    if (!a) return;
++    a.human = true;
++    a.blocker = false;
++    if (a.side === 1) a.job = { type: 'human' };
++    a.hands = Math.max(a.hands, 88); a.tackle = Math.max(a.tackle, 84);
++    if (remote.number) { a.number = remote.number; if (a.slotIdx >= 0) this.ctx.renderer.setColors(a.slotIdx, { ...a.colors, number: a.number }); }
++    if (remote.name) a.name = remote.name;
++    this.human = a;
++    this.remote = remote;
++  }
++
++  // Move the friend's athlete to where their device says they are.
++  driveHuman(a, dt) {
++    const g = this.remote && this.remote.input;
++    a.update(dt);
++    if (!g || g.ps !== this.remote.placeSeq || a.down) { a.vel.multiplyScalar(0.8); return; }
++    const k = 1 - Math.exp(-dt * 16);
++    a.pos.x += (g.x - a.pos.x) * k; a.pos.z += (g.z - a.pos.z) * k;
++    a.vel.set(g.vx || 0, 0, g.vz || 0);
++    a.yaw = g.yaw;
++    a.stumble = 0;
++    a.mode = a.hasBall ? 'carry' : g.grip ? 'reach' : 'run';
+   }
+ 
+   // ---------- helpers ----------
+@@ -399,6 +438,7 @@ export class Play {
+ 
+     // --- offense / your team ---
+     for (const a of this.offense) {
++      if (a.human) { this.driveHuman(a, dt); continue; }
+       if (a.down) { a.update(dt); continue; }
+       if (a === this.carrier) { this.runCarrier(a, dt, -1); a.update(dt); continue; }
+       if (this.carrier && this.carrier !== 'user' && this.carrier.side === 1) {
+@@ -414,6 +454,7 @@ export class Play {
+     }
+     // --- defense ---
+     for (const d of this.defense) {
++      if (d.human) { this.driveHuman(d, dt); continue; }
+       if (d.down) { d.update(dt); continue; }
+       if (d === this.wrapper && user.isWrapped()) {
+         // hang on to the ball carrier
+@@ -768,6 +809,13 @@ export class Play {
+       const dist = d.pos.distanceTo(c.pos);
+       if (dist > 0.95) continue;
+       d.cooldown = 1.5;
++      // the friend running with the ball: their juke / spin / truck / stiff arm beats tackles
++      const mv = c.human && this.remote && this.remote.input && this.remote.input.mv;
++      if (mv && chance(0.6)) {
++        d.dive = 0.5; d.knockDown(1, 1.6);
++        this.emit('evade', { move: mv, remote: true });
++        continue;
++      }
+       const p = clamp(0.8 * (d.tackle / 80) * (c.side === 0 ? this.ctx.diff.tackleMul : 0.95) * (90 / (c.agility + 10)) + (c.stumble > 0 ? 0.25 : 0), 0.25, 0.95);
+       if (chance(p)) {
+         d.dive = 0.5;
+@@ -797,7 +845,7 @@ export class Play {
+     const A = this.athletes;
+     const up = this.userPos();
+     for (const a of A) {
+-      if (a.down || a === this.wrapper) continue;
++      if (a.down || a === this.wrapper || a.human) continue;
+       const dx = a.pos.x - up.x, dz = a.pos.z - up.z, d2 = dx * dx + dz * dz;
+       if (d2 < 0.36 && d2 > 1e-6) { const d = Math.sqrt(d2); a.pos.x = up.x + (dx / d) * 0.6; a.pos.z = up.z + (dz / d) * 0.6; }
+     }
+@@ -809,9 +857,11 @@ export class Play {
+         const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z;
+         const d2 = dx * dx + dz * dz;
+         if (d2 < 0.49 && d2 > 1e-6) {
++          // the friend's player goes where their device says: only the other one moves
+           const d = Math.sqrt(d2), push = (0.7 - d) * 0.5;
+-          a.pos.x -= (dx / d) * push; a.pos.z -= (dz / d) * push;
+-          b.pos.x += (dx / d) * push; b.pos.z += (dz / d) * push;
++          const ka = a.human ? 0 : b.human ? 2 : 1, kb = b.human ? 0 : a.human ? 2 : 1;
++          a.pos.x -= (dx / d) * push * ka; a.pos.z -= (dz / d) * push * ka;
++          b.pos.x += (dx / d) * push * kb; b.pos.z += (dz / d) * push * kb;
+         }
+       }
+     }
+@@ -1102,12 +1152,12 @@ export class Play {
+         if (a.side === 0) {
+           let contest = 1;
+           for (const d of this.defense) if (!d.down && d.pos.distanceTo(a.pos) < 1.3) contest = Math.min(contest, 0.55);
+-          const p = clamp((a.hands / 100) * this.ctx.diff.catchMul * (1.05 - dh * 0.25) * (sp > 25 ? 0.85 : 1) * (high ? 0.85 : 1) * contest + 0.08, 0.05, 0.98);
++          const p = clamp((a.human ? 0.95 : a.hands / 100) * this.ctx.diff.catchMul * (1.05 - dh * 0.25) * (sp > 25 ? 0.85 : 1) * (high ? 0.85 : 1) * contest + 0.08, 0.05, 0.98);
+           if (chance(p)) return this.completeCatch(a, high);
+           if (contest < 1 && chance(0.35)) return this.tip(a);
+           this.emit('drop', { by: a });
+         } else {
+-          const p = clamp((a.hands / 100) * 0.4 * this.ctx.diff.intMul * (1 - dh * 0.4) * (a === this.closestDef() ? 1 : 0.8), 0.02, 0.7);
++          const p = a.human ? clamp(0.65 * (1 - dh * 0.35), 0.2, 0.7) : clamp((a.hands / 100) * 0.4 * this.ctx.diff.intMul * (1 - dh * 0.4) * (a === this.closestDef() ? 1 : 0.8), 0.02, 0.7);
+           if (chance(p)) return this.intercept(a);
+           if (chance(0.45)) return this.tip(a);
+         }
+diff --git a/gridiron-vr/js/main.js b/gridiron-vr/js/main.js
+index af93f62..bdb64ff 100644
+--- a/gridiron-vr/js/main.js
++++ b/gridiron-vr/js/main.js
+@@ -19,6 +19,9 @@ import { UI } from './ui/panel.js';
+ import { HUD } from './ui/hud.js';
+ import { Screens, nextSeasonGame } from './ui/screens.js';
+ import { TouchControls, isTouchDevice } from './ui/touch.js';
++import { Net, makeCode } from './net/net.js';
++import { GamepadControls } from './core/gamepad.js';
++import { CoopHost, CoopGuest } from './net/coop.js';
+ import { Match } from './game/match.js';
+ import { TargetRange } from './game/targets.js';
+ import { fgChance, simGame } from './game/sim.js';
+@@ -94,6 +97,7 @@ class App {
+     this.hud.attachWrist();
+     // phones and tablets: on-screen joystick and buttons
+     if (this.mobile) this.touch = new TouchControls(this);
++    this.gamepad = new GamepadControls(this);
+     this.fitView();
+     // sideline people are far away: their own low-detail renderer
+     this.sideHumanoids = new HumanoidRenderer(this.scene, 28, Math.max(0, this.gfx.playerDetail - 1));
+@@ -237,7 +241,8 @@ class App {
+     this.after(0.35, () => { fn(); this.after(0.25, () => this.hud.fadeTo(0)); });
+   }
+ 
+-  endActivity() {
++  endActivity(keepNet = false) {
++    if (this.guest && !keepNet) { this.guest.dispose(); this.guest = null; }
+     if (this.match) { this.match.dispose(); this.match = null; }
+     if (this.targets) { this.targets.dispose(); this.targets = null; }
+     this.paused = false;
+@@ -261,7 +266,67 @@ class App {
+     if (fade) this.transitionTo(go); else go();
+   }
+ 
+-  quitToMenu() { this.ui.hideAll(); this.toTitle(true); }
++  quitToMenu() {
++    this.ui.hideAll();
++    if (this.guest) { this.leaveGuest(); return; }
++    if (this.coopHost) { this.coopHost.end('The host left the game'); this.closeNet(); }
++    this.toTitle(true);
++  }
++
++  // ---------- multiplayer ----------
++  // Host: open a room and wait for the friend. role: 'WR' (same team) | 'DEF' (versus).
++  hostGame(role) {
++    this.closeNet();
++    const net = this.net = new Net();
++    const redraw = () => { const p = this.screens.panels.mhost; if (this.ui.isOpen(p)) p.redraw(); };
++    net.on('status', redraw);
++    net.on('open', () => { this.audio.tone(880, 0.12, 'sine', 0.3); this.audio.tone(1320, 0.16, 'sine', 0.3, 0.12); });
++    this.screens.open('mhost', { role });
++    net.host(makeCode()).then(redraw).catch(redraw);
++  }
++
++  startCoopGame(role) {
++    if (!this.net || !this.net.connected) return;
++    const me = this.profile.team;
++    const ex = this.screens.panels.exhibition.data.cfg;
++    const opp = ex && ex.user === me && ex.opp ? ex.opp : TEAMS.filter((t) => t.id !== me)[Math.floor(Math.random() * (TEAMS.length - 1))].id;
++    this.coopHost = new CoopHost(this, this.net, role);
++    this.startGame({ mode: 'exhibition', user: me, opp, userHome: true, coop: role });
++  }
++
++  // Friend: join a room by code, then wait for the host to start.
++  joinGame(code) {
++    this.closeNet();
++    const net = this.net = new Net();
++    const redraw = () => { const p = this.screens.panels.mjoin; if (this.ui.isOpen(p)) p.redraw(); };
++    net.on('status', redraw);
++    net.on('full', () => { net.status = 'error'; net.error = 'That game already has two players.'; redraw(); });
++    net.on('hello', (m) => this.startGuest(m));
++    net.join(code.toUpperCase()).then(redraw).catch(redraw);
++    redraw();
++  }
++
++  startGuest(hello) {
++    this.ui.hideAll();
++    this.audio.init();
++    this.transitionTo(() => {
++      this.endActivity(true);
++      this.guest = new CoopGuest(this, this.net, hello);
++      this.guest.start();
++    });
++  }
++
++  leaveGuest() {
++    if (this.guest) { this.guest.dispose(); this.guest = null; }
++    this.closeNet();
++    this.paused = false;
++    this.toTitle(true, 'multi');
++  }
++
++  closeNet() {
++    if (this.coopHost) { this.coopHost.dispose(); this.coopHost = null; }
++    if (this.net) { this.net.close(); this.net = null; }
++  }
+ 
+   // ---------- modes ----------
+   startGame(cfg) {
+@@ -277,8 +342,9 @@ class App {
+       this.stadium.setBenches(user, opp);
+       this.sideline.setTeams(user, opp, SKIN_TONES);
+       this.applyProfile(user);
+-      this.match = new Match(this, { mode: cfg.mode, user, opp, userHome, difficulty: this.settings.difficulty, quarterMin: this.settings.quarterMin });
++      this.match = new Match(this, { mode: cfg.mode, user, opp, userHome, difficulty: this.settings.difficulty, quarterMin: this.settings.quarterMin, coop: cfg.coop });
+       this.mode = 'match';
++      if (cfg.coop && this.coopHost) { this.coopHost.install(); this.coopHost.hello(this.match); }
+       this.match.start();
+     });
+   }
+@@ -302,7 +368,7 @@ class App {
+   }
+ 
+   pause() {
+-    if (this.paused || !(this.match || this.targets)) return;
++    if (this.paused || !(this.match || this.targets || this.guest)) return;
+     if (this.match && this.match.finished) return;
+     this.paused = true;
+     this.pausedPanels = this.ui.open.filter((p) => p !== this.screens.panels.pause);
+@@ -452,7 +518,7 @@ class App {
+       const locked = document.pointerLockElement === this.renderer.domElement;
+       const ch = $('crosshair'); if (ch) ch.style.display = locked ? 'block' : 'none';
+       // Losing pointer lock mid-game (Esc) opens the pause menu.
+-      if (!locked && this.started && !this.input.xr && !this.ui.any && (this.match || this.targets)) this.pause();
++      if (!locked && this.started && !this.input.xr && !this.ui.any && (this.match || this.targets || this.guest)) this.pause();
+     });
+   }
+ 
+@@ -530,6 +596,7 @@ class App {
+     this.time += dt;
+     const input = this.input;
+     input.update(dt);
++    this.gamepad.update(dt);
+     if (input.xr !== this.wasXR) {
+       this.wasXR = input.xr;
+       if (input.xr) this.xrStartFrames = 4; // wait for real head and controller poses
+@@ -557,12 +624,16 @@ class App {
+ 
+     this.ui.update();
+ 
+-    if (this.paused) {
++    if (this.guest) {
++      // the friend's game keeps running on the host, pause menu or not
++      this.guest.update(dt);
++    } else if (this.paused) {
+       this.user.update(dt, { live: false, canMove: false, canThrow: false, canJump: false }, this.user.hasBall ? this.ball.mesh : null);
+       this.user.events.length = 0;
+       this.user.consumeThrow();
+     } else if (this.match) {
+       this.match.update(dt);
++      if (this.coopHost) this.coopHost.update(dt);
+     } else if (this.targets) {
+       this.targets.update(dt);
+     } else {
+diff --git a/gridiron-vr/js/net/coop.js b/gridiron-vr/js/net/coop.js
+new file mode 100644
+index 0000000..92861e6
+--- /dev/null
++++ b/gridiron-vr/js/net/coop.js
+@@ -0,0 +1,352 @@
++// Multiplayer: two devices, one game. The host plays QB and runs the whole game; the friend
++// plays one athlete from their own device: a receiver on your team (co-op) or a defender
++// against you (versus). The friend's device sends where they are and what they're doing;
++// the host sends back the whole field 20 times a second, plus the sounds, scoreboard and
++// messages, so both players see and hear the same game.
++import * as THREE from 'three';
++import { Athlete } from '../actors/athlete.js';
++import { teamById, SKIN_TONES, GEAR_COLORS } from '../game/data.js';
++import { zOfYard } from '../core/util.js';
++
++const SNAP_HZ = 20, INPUT_HZ = 30;
++const r2 = (v) => Math.round(v * 100) / 100;
++const lerpAngle = (a, b, f) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * f;
++
++// Things the host's game does that the friend should see and hear too: [object key, method].
++const FORWARD = [
++  ['hud', 'toast'], ['hud', 'flash'], ['hud', 'fadeTo'], ['hud', 'setWrist'],
++  ['audio', 'whistle'], ['audio', 'hit'], ['audio', 'cheer'], ['audio', 'groan'], ['audio', 'boo'], ['audio', 'horn'],
++  ['audio', 'charge'], ['audio', 'drumline'], ['audio', 'cadence'], ['audio', 'say'], ['audio', 'whoosh'],
++  ['audio', 'catchSound'], ['audio', 'moveSound'], ['audio', 'setExcitement'], ['audio', 'claps'],
++  ['audio', 'clap'], ['audio', 'snare'], ['audio', 'tone'],
++  ['crowd', 'cheer'], ['fx', 'fireworks'], ['fx', 'burst'], ['fx', 'flames'], ['fx', 'confettiAt'], ['field', 'setLines'], ['app', 'setBoard'],
++];
++function target(app, key) {
++  if (key === 'app') return app;
++  if (key === 'crowd') return app.stadium && app.stadium.crowd;
++  return app[key];
++}
++
++// ---------------------------------------------------------------- host
++export class CoopHost {
++  constructor(app, net, role) {
++    this.app = app; this.net = net;
++    this.role = role;            // 'WR' (friend on your team) | 'DEF' (friend against you)
++    this.input = null;           // latest from the friend: { ps, x, z, yaw, vx, vz, mv, grip }
++    this.placeSeq = 0;           // bumps every play; the friend echoes it once they've moved there
++    this.number = 0; this.name = 'Friend';
++    this.restore = [];
++    this.sendT = 0; this.lastPlay = undefined; this.cov = null;
++    net.on('in', (m) => { this.input = m; });
++    net.on('prof', (m) => { this.number = m.number | 0; this.name = m.name || 'Friend'; this.guestProf = m; });
++    net.on('cov', (m) => { this.cov = m.c; this.app.hud.toast('FRIEND CALLED', String(m.label || m.c).toUpperCase(), '#ffb38a', 1.4); });
++    net.on('close', () => this.guestLeft());
++  }
++
++  // Start forwarding the game's sounds, messages and scoreboard (after the world is built).
++  install() {
++    this.uninstall();
++    for (const [key, name] of FORWARD) {
++      const obj = target(this.app, key);
++      if (!obj || typeof obj[name] !== 'function') continue;
++      const orig = obj[name];
++      obj[name] = (...args) => {
++        if (this.net.connected) this.net.send({ t: 'e', k: key, m: name, a: args });
++        return orig.apply(obj, args);
++      };
++      this.restore.push(() => { obj[name] = orig; });
++    }
++  }
++  uninstall() { for (const f of this.restore) f(); this.restore = []; }
++
++  hello(match) {
++    const pr = this.app.profile;
++    this.net.send({
++      t: 'hello', role: this.role, user: match.userTeam.id, opp: match.oppTeam.id, userHome: match.isHomeUser(),
++      weather: this.app.settings.weather, host: { number: pr.number, name: `${pr.first} ${pr.last}`, skin: pr.skin, gloves: pr.gloves },
++    });
++  }
++
++  guestLeft() {
++    this.input = null;
++    const m = this.app.match;
++    if (m && m.play && m.play.human) {
++      const a = m.play.human;
++      a.human = false;
++      if (a.side === 1) a.job = { type: 'rush' };
++    }
++    if (this.app.match) this.app.hud.toast('YOUR FRIEND LEFT', 'The computer takes over their player', '#ff5d5d', 3);
++  }
++
++  update(dt) {
++    const m = this.app.match;
++    if (!m || !this.net.connected) return;
++    const play = m.play;
++    if (play !== this.lastPlay) { this.lastPlay = play; if (play) this.newPlay(play); }
++    this.sendT += dt;
++    if (this.sendT < 1 / SNAP_HZ) return;
++    this.sendT = 0;
++    this.net.send(this.snapshot(m, play));
++  }
++
++  // A new play: tell the friend who everyone is, where to line up, and their route.
++  newPlay(play) {
++    const h = play.human;
++    if (play.remote) this.placeSeq = play.remote.placeSeq;
++    this.net.send({
++      t: 'roster', pid: this.placeSeq, kind: play.kind, me: h ? h.id : 0,
++      list: play.athletes.filter((a) => a !== h).map((a) => [a.id, a.side, a.role, a.colors, a.number, r2(a.scale), r2(a.width)]),
++      place: h ? { x: r2(h.pos.x), z: r2(h.pos.z), yaw: h.side === 0 ? 0 : Math.PI } : null,
++      route: h && h.route ? h.route.map((p) => [r2(p.x), r2(p.z)]) : null,
++    });
++  }
++
++  snapshot(m, play) {
++    const u = this.app.user, b = this.app.ball;
++    const s = { t: 's', time: r2(this.app.time), st: m.state, ph: play ? play.phase : null, pid: this.placeSeq };
++    if (play) {
++      const h = play.human;
++      s.a = [];
++      for (const a of play.athletes) {
++        if (a === h) continue;
++        s.a.push([a.id, r2(a.pos.x), r2(a.pos.z), r2(a.yaw), r2(a.vel.x), r2(a.vel.z), a.mode, (a.down ? 1 : 0) | (a.hasBall ? 2 : 0) | (a.dive > 0 ? 4 : 0) | (a.celebrate > 0 ? 8 : 0), r2(a.fall)]);
++      }
++      if (h) s.me = [h.down ? 1 : 0, h.hasBall ? 1 : 0];
++    }
++    // the host's own player (QB / returner)
++    s.q = [r2(u.head.x - u.fwd.x * 0.15), r2(u.head.z - u.fwd.z * 0.15), r2(Math.atan2(u.fwd.x, u.fwd.z)), r2(u.vel.x), r2(u.vel.z), u.hasBall ? 1 : 0, u.tackled ? 1 : 0, m.state === 'opp' || m.state === 'call' && !play ? 0 : 1];
++    const carrier = b.state === 'carried' && b.carrier ? (b.carrier === (play && play.human) ? 'me' : b.carrier.id) : b.state === 'held' ? 'q' : 0;
++    s.b = [r2(b.pos.x), r2(b.pos.y), r2(b.pos.z), b.state, carrier, b.mesh.visible ? 1 : 0];
++    return s;
++  }
++
++  end(text) { this.net.send({ t: 'end', text }); }
++  dispose() { this.uninstall(); }
++}
++
++// ---------------------------------------------------------------- guest
++export class CoopGuest {
++  constructor(app, net, hello) {
++    this.app = app; this.net = net; this.hello = hello;
++    this.role = hello.role;
++    this.userTeam = teamById(hello.user); this.oppTeam = teamById(hello.opp);
++    this.myTeam = this.role === 'WR' ? this.userTeam : this.oppTeam;
++    this.proxies = new Map();
++    this.snaps = [];
++    this.renderT = null;
++    this.me = 0; this.pid = -1; this.placedSeq = -1;
++    this.st = 'intro'; this.ph = null; this.meFlags = [0, 0];
++    this.sendT = 0; this.hintKey = '';
++    this.routeLines = new THREE.Group();
++    app.scene.add(this.routeLines);
++    this.v = new THREE.Vector3(); this.v2 = new THREE.Vector3();
++    // the host's own player, drawn from the snapshots
++    this.qb = this.makeProxy(0, 'QB', this.hostColors(), hello.host.number || 12, 1, 1);
++    net.on('s', (m) => this.onSnap(m));
++    net.on('roster', (m) => this.onRoster(m));
++    net.on('e', (m) => this.onEvent(m));
++    net.on('end', (m) => this.onEnd(m));
++    net.on('close', () => this.onHostLeft());
++  }
++
++  hostColors() {
++    const t = this.userTeam, h = this.hello.host;
++    return { jersey: t.primary, helmet: t.helmet, pants: t.pants, socks: t.secondary, trim: t.secondary, skin: SKIN_TONES[h.skin] ?? SKIN_TONES[2], gloves: GEAR_COLORS[h.gloves] ?? 0xffffff };
++  }
++
++  start() {
++    const app = this.app;
++    const home = this.hello.userHome ? this.userTeam : this.oppTeam, away = this.hello.userHome ? this.oppTeam : this.userTeam;
++    if (this.hello.weather) app.settings.weather = this.hello.weather;
++    app.buildWorld(home, away);
++    app.stadium.setBenches(this.userTeam, this.oppTeam);
++    app.sideline.setTeams(this.userTeam, this.oppTeam, SKIN_TONES);
++    app.applyProfile(this.myTeam);
++    app.mode = 'guest';
++    app.user.placeAt(0, zOfYard(30), this.role === 'WR' ? 0 : Math.PI);
++    const pr = app.profile;
++    this.net.send({ t: 'prof', number: pr.number, name: `${pr.first} ${pr.last}` });
++    app.hud.toast('CONNECTED', this.role === 'WR' ? `You're a receiver for the ${this.userTeam.name}` : `You're on defense for the ${this.oppTeam.name}`, '#38d996', 3);
++  }
++
++  makeProxy(id, role, colors, number, scale, width, side = 0) {
++    const a = new Athlete({ side, role, slot: role, ratings: {}, scale, width, colors, number });
++    a.hostId = id;
++    a.slotIdx = this.app.humanoids.alloc(a);
++    if (a.slotIdx >= 0) this.app.humanoids.setColors(a.slotIdx, { ...colors, number });
++    return a;
++  }
++
++  onRoster(m) {
++    for (const a of this.proxies.values()) this.app.humanoids.free(a.slotIdx);
++    this.proxies.clear();
++    for (const [id, side, role, colors, number, scale, width] of m.list) this.proxies.set(id, this.makeProxy(id, role, colors, number, scale, width, side));
++    this.me = m.me; this.pid = m.pid; this.kind = m.kind;
++    const u = this.app.user;
++    u.takeBall();
++    if (m.place) u.placeAt(m.place.x, m.place.z, m.place.yaw);
++    this.placedSeq = m.pid;
++    this.drawRoute(m.route);
++    this.snaps.length = 0; this.renderT = null;
++  }
++
++  drawRoute(route) {
++    this.routeLines.clear();
++    if (!route || !route.length) return;
++    const u = this.app.user;
++    const pts = [new THREE.Vector3(u.body.x, 0.07, u.body.z), ...route.map(([x, z]) => new THREE.Vector3(x, 0.07, z))];
++    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xffd400, transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false }));
++    line.renderOrder = 3;
++    this.routeLines.add(line);
++    const last = pts[pts.length - 1], prev = pts[pts.length - 2];
++    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.9, 8), new THREE.MeshBasicMaterial({ color: 0xffd400, toneMapped: false }));
++    cone.position.set(last.x, 0.1, last.z);
++    cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3().subVectors(last, prev).normalize());
++    this.routeLines.add(cone);
++    this.routeLines.visible = true;
++  }
++
++  onSnap(m) {
++    this.st = m.st; this.ph = m.ph;
++    if (m.me) this.meFlags = m.me;
++    this.snaps.push(m);
++    if (this.snaps.length > 4) this.snaps.shift();
++  }
++
++  onEvent(m) {
++    const obj = target(this.app, m.k);
++    if (!obj || typeof obj[m.m] !== 'function') return;
++    // positions arrive as plain {x, y, z}: give them back their vector methods
++    const args = (m.a || []).map((v) => (v && typeof v === 'object' && 'x' in v && 'y' in v && 'z' in v && Object.keys(v).length === 3 ? new THREE.Vector3(v.x, v.y, v.z) : v));
++    try { obj[m.m](...args); } catch (e) { /* cosmetic */ }
++  }
++
++  onEnd(m) {
++    this.app.hud.toast('GAME OVER', m.text || '', '#ff5a1f', 5);
++    this.app.after(5, () => this.app.leaveGuest());
++  }
++
++  onHostLeft() {
++    if (this.left) return;
++    this.left = true;
++    this.app.hud.toast('THE HOST LEFT', 'Back to the menu', '#ff5d5d', 3);
++    this.app.after(2.5, () => this.app.leaveGuest());
++  }
++
++  // Pick the two snapshots around the render time (100 ms behind the host, to smooth jitter).
++  frame(dt) {
++    const S = this.snaps;
++    if (!S.length) return null;
++    const latest = S[S.length - 1].time;
++    const want = latest - 0.1;
++    if (this.renderT === null || Math.abs(this.renderT - want) > 0.5) this.renderT = want;
++    else this.renderT += dt + (want - this.renderT) * 0.08;
++    let s0 = S[0], s1 = S[0];
++    for (let i = 0; i < S.length - 1; i++) if (S[i].time <= this.renderT) { s0 = S[i]; s1 = S[i + 1]; }
++    if (this.renderT >= latest) { s0 = s1 = S[S.length - 1]; }
++    const f = s1.time > s0.time ? Math.min(1, Math.max(0, (this.renderT - s0.time) / (s1.time - s0.time))) : 1;
++    return { s0, s1, f };
++  }
++
++  update(dt) {
++    const app = this.app, u = app.user;
++    const fr = this.frame(dt);
++    // ---- everyone else
++    if (fr) {
++      const { s0, s1, f } = fr;
++      const prev = new Map();
++      if (s0.a) for (const e of s0.a) prev.set(e[0], e);
++      const ballPos = this.v2.set(s1.b[0], s1.b[1], s1.b[2]);
++      const seen = new Set();
++      if (s1.a) {
++        for (const e of s1.a) {
++          const a = this.proxies.get(e[0]);
++          if (!a) continue;
++          seen.add(a);
++          const p = prev.get(e[0]) || e;
++          a.pos.set(p[1] + (e[1] - p[1]) * f, 0, p[2] + (e[2] - p[2]) * f);
++          a.yaw = lerpAngle(p[3], e[3], f);
++          a.vel.set(e[4], 0, e[5]);
++          a.mode = e[6];
++          a.down = !!(e[7] & 1); a.hasBall = !!(e[7] & 2); a.dive = e[7] & 4 ? 0.3 : 0; a.celebrate = e[7] & 8 ? 1 : 0;
++          a.fall = p[8] + (e[8] - p[8]) * f;
++          a.t += dt; a.look = ballPos;
++          a.render(app.humanoids);
++        }
++      }
++      for (const a of this.proxies.values()) if (!seen.has(a) && a.slotIdx >= 0) app.humanoids.hideSlot(a.slotIdx);
++      // the host's player
++      const q1 = s1.q, q0 = s0.q || q1, qb = this.qb;
++      if (q1 && q1[7]) {
++        qb.pos.set(q0[0] + (q1[0] - q0[0]) * f, 0, q0[1] + (q1[1] - q0[1]) * f);
++        qb.yaw = lerpAngle(q0[2], q1[2], f); qb.vel.set(q1[3], 0, q1[4]);
++        qb.hasBall = !!q1[5];
++        qb.down = !!q1[6]; qb.fall = Math.max(0, Math.min(1, qb.fall + (qb.down ? dt * 3 : -dt * 1.5)));
++        qb.mode = qb.hasBall ? 'carry' : qb.speed() > 0.6 ? 'run' : 'idle';
++        qb.t += dt; qb.look = ballPos;
++        qb.render(app.humanoids);
++      } else if (qb.slotIdx >= 0) app.humanoids.hideSlot(qb.slotIdx);
++      // ---- the ball
++      const b = app.ball, b0 = s0.b, b1 = s1.b;
++      const carrier = b1[4];
++      if (carrier === 'me') { if (!u.hasBall) u.giveBall(); } else if (u.hasBall) u.takeBall();
++      b.mesh.visible = !!b1[5] || carrier === 'me';
++      if (carrier && carrier !== 'me') {
++        const c = carrier === 'q' ? qb : this.proxies.get(carrier);
++        if (c) { c.handPos(b.pos); b.mesh.position.copy(b.pos); b.mesh.rotation.set(0.3, c.yaw, 0); }
++      } else if (carrier !== 'me') {
++        b.pos.set(b0[0] + (b1[0] - b0[0]) * f, b0[1] + (b1[1] - b0[1]) * f, b0[2] + (b1[2] - b0[2]) * f);
++        b.mesh.position.copy(b.pos);
++        if (b1[3] === 'air') {
++          this.v.set(b1[0] - b0[0], b1[1] - b0[1], b1[2] - b0[2]);
++          if (this.v.lengthSq() > 1e-4) { b.mesh.quaternion.setFromUnitVectors(b.fwd, this.v.normalize()); b.mesh.rotateZ(app.time * 30); }
++        }
++      }
++    }
++    // ---- you
++    const live = (this.st === 'live' || this.st === 'kickret') && this.ph === 'live';
++    const ctx = { live, canMove: live || this.st === 'call' || this.st === 'opp' || this.st === 'intro' || this.st === 'coin' || this.st === 'half', canThrow: false, canJump: live, canTurn: true };
++    if (this.st === 'presnap' || this.ph === 'presnap' || this.ph === 'snap') ctx.canMove = this.ph === 'snap';
++    if (this.meFlags[0] && !u.tackled && live) u.goDown();
++    u.update(dt, ctx, u.hasBall ? app.ball.mesh : null);
++    u.events.length = 0; u.consumeThrow(); u.consumeHandoff();
++    if (this.ph === 'live' && this.routeLines.visible) { this.routeT = (this.routeT || 0) + dt; if (this.routeT > 2.5) { this.routeLines.visible = false; this.routeT = 0; } }
++    // ---- tell the host where you are
++    this.sendT += dt;
++    if (this.sendT >= 1 / INPUT_HZ) {
++      this.sendT = 0;
++      const mv = ['juke', 'spin', 'truck', 'stiff'].find((k) => u.moveActive(k)) || 0;
++      this.net.send({ t: 'in', ps: this.placedSeq, x: r2(u.body.x), z: r2(u.body.z), yaw: r2(Math.atan2(u.fwd.x, u.fwd.z)), vx: r2(u.vel.x), vz: r2(u.vel.z), mv, grip: u.gripping() ? 1 : 0 });
++    }
++    this.hints();
++  }
++
++  hints() {
++    const hud = this.app.hud, wr = this.role === 'WR';
++    let key = this.st;
++    if (this.st === 'live' && this.meFlags[1]) key = 'carry';
++    if (key === this.hintKey) return;
++    this.hintKey = key;
++    if (key === 'call') {
++      if (wr) hud.hint('HUDDLE', 'Your QB is calling the play');
++      else { hud.hint('CALL YOUR DEFENSE', 'Pick a coverage'); this.app.screens.open('gcall'); }
++    } else {
++      if (this.app.screens.current === 'gcall' && this.app.ui.isOpen(this.app.screens.panels.gcall)) this.app.ui.hideAll();
++      if (key === 'presnap') hud.hint(wr ? 'RUN YOUR ROUTE' : 'STOP THEM', wr ? 'Follow the yellow line and get open' : 'Rush the QB or cover. Tackle whoever has the ball!');
++      else if (key === 'carry') { hud.hint('RUN!', 'Juke, spin and truck past tacklers'); this.app.after(1.5, () => { if (this.hintKey === 'carry') hud.clearHint(); }); }
++      else if (key === 'opp') hud.hint(wr ? 'DEFENSE ON THE FIELD' : 'YOUR TEAM HAS THE BALL', 'Simulated drive. Back in a moment.');
++      else hud.clearHint();
++    }
++  }
++
++  coverage(c, label) { this.net.send({ t: 'cov', c, label }); this.app.ui.hideAll(); this.app.hud.toast('DEFENSE CALLED', label.toUpperCase(), '#38d996', 1.4); }
++
++  dispose() {
++    for (const a of this.proxies.values()) this.app.humanoids.free(a.slotIdx);
++    this.proxies.clear();
++    this.app.humanoids.free(this.qb.slotIdx);
++    this.app.scene.remove(this.routeLines);
++    this.app.ball.hide();
++    this.app.user.takeBall();
++  }
++}
+diff --git a/gridiron-vr/js/net/net.js b/gridiron-vr/js/net/net.js
+new file mode 100644
+index 0000000..35f3a87
+--- /dev/null
++++ b/gridiron-vr/js/net/net.js
+@@ -0,0 +1,135 @@
++// Peer-to-peer link between two devices: a WebRTC data channel set up through PeerJS
++// (vendor/peerjs.min.js, MIT). The host opens a room named by a 4-letter code; the friend
++// joins with the code. After the handshake the two talk directly (or through PeerJS's
++// relay when a network blocks direct connections).
++//
++// Testing against your own PeerJS server: add ?peer=host:port to the page address.
++
++const PREFIX = 'gridironvr-room-';
++export const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O: easy to read out loud
++
++let loading = null;
++function loadPeerJS() {
++  if (window.Peer) return Promise.resolve(window.Peer);
++  if (!loading) {
++    loading = new Promise((res, rej) => {
++      const s = document.createElement('script');
++      s.src = 'vendor/peerjs.min.js';
++      s.onload = () => (window.Peer ? res(window.Peer) : rej(new Error('Network library failed to start')));
++      s.onerror = () => { loading = null; rej(new Error('Could not load the network library')); };
++      document.head.appendChild(s);
++    });
++  }
++  return loading;
++}
++
++function serverOpts() {
++  const q = new URLSearchParams(location.search).get('peer');
++  if (!q) return { debug: 0 };
++  const [host, port] = q.split(':');
++  return { host, port: +(port || 9000), path: '/', secure: location.protocol === 'https:' && host !== 'localhost', debug: 0 };
++}
++
++export function makeCode() {
++  let s = '';
++  for (let i = 0; i < 4; i++) s += CODE_LETTERS[Math.floor(Math.random() * CODE_LETTERS.length)];
++  return s;
++}
++
++function errText(e) {
++  const t = e && e.type;
++  if (t === 'peer-unavailable') return 'No game with that code. Check the code and try again.';
++  if (t === 'unavailable-id') return 'That room code is taken.';
++  if (t === 'network' || t === 'server-error' || t === 'socket-error' || t === 'socket-closed') return 'Could not reach the matchmaking server. Check your internet connection.';
++  if (t === 'browser-incompatible' || t === 'webrtc') return 'This browser cannot do online play.';
++  return (e && e.message) || 'Connection problem';
++}
++
++export class Net {
++  constructor() {
++    this.peer = null; this.conn = null;
++    this.handlers = {};
++    this.status = 'idle'; // idle | opening | waiting | connecting | connected | closed | error
++    this.error = '';
++    this.isHost = false;
++    this.code = '';
++  }
++
++  on(type, fn) { (this.handlers[type] || (this.handlers[type] = [])).push(fn); }
++  off(type) { delete this.handlers[type]; }
++  emit(type, data) { for (const fn of this.handlers[type] || []) { try { fn(data); } catch (e) { console.error(e); } } }
++  setStatus(s, err = '') { this.status = s; if (err) this.error = err; this.emit('status', s); }
++
++  // Open a room. Resolves with the code once the matchmaking server has it.
++  async host(code, tries = 4) {
++    const Peer = await loadPeerJS();
++    this.isHost = true;
++    this.setStatus('opening');
++    for (let i = 0; i < tries; i++) {
++      try {
++        await new Promise((res, rej) => {
++          const p = new Peer(PREFIX + code.toLowerCase(), serverOpts());
++          this.peer = p;
++          p.on('open', () => res());
++          p.on('error', (e) => {
++            if (this.status === 'opening') { try { p.destroy(); } catch (x) { /* already gone */ } rej(e); return; }
++            if (e && e.type === 'peer-unavailable') return;
++            this.setStatus('error', errText(e));
++          });
++          p.on('connection', (c) => {
++            if (this.conn && this.conn.open) { c.on('open', () => { c.send({ t: 'full' }); setTimeout(() => c.close(), 400); }); return; }
++            this.attach(c);
++          });
++          p.on('disconnected', () => { if (this.status !== 'closed') { try { p.reconnect(); } catch (x) { /* will report an error */ } } });
++        });
++        this.code = code;
++        this.setStatus('waiting');
++        return code;
++      } catch (e) {
++        if (e && e.type === 'unavailable-id' && i < tries - 1) { code = makeCode(); continue; }
++        this.setStatus('error', errText(e));
++        throw e;
++      }
++    }
++    return code;
++  }
++
++  // Join a friend's room by its code.
++  async join(code) {
++    const Peer = await loadPeerJS();
++    this.isHost = false;
++    this.code = code;
++    this.setStatus('connecting');
++    return new Promise((res, rej) => {
++      const p = new Peer(serverOpts());
++      this.peer = p;
++      let done = false;
++      const fail = (e) => { if (done) return; done = true; this.setStatus('error', errText(e)); rej(e); };
++      const timer = setTimeout(() => fail({ message: 'The game did not answer. Is the host still in the room?' }), 20000);
++      p.on('open', () => {
++        const c = p.connect(PREFIX + code.toLowerCase(), { reliable: true, serialization: 'json' });
++        this.attach(c);
++        c.on('open', () => { clearTimeout(timer); done = true; res(); });
++      });
++      p.on('error', (e) => { clearTimeout(timer); if (!done) fail(e); else this.setStatus('error', errText(e)); });
++    });
++  }
++
++  attach(c) {
++    this.conn = c;
++    c.on('open', () => { this.setStatus('connected'); this.emit('open'); });
++    c.on('data', (m) => { if (m && m.t) this.emit(m.t, m); });
++    c.on('close', () => { if (this.conn === c) { this.conn = null; this.setStatus('closed'); this.emit('close'); } });
++    c.on('error', (e) => this.emit('connError', e));
++  }
++
++  send(m) { if (this.conn && this.conn.open) { try { this.conn.send(m); } catch (e) { /* closing */ } } }
++  get connected() { return !!(this.conn && this.conn.open); }
++
++  close() {
++    this.status = 'closed';
++    try { if (this.conn) this.conn.close(); } catch (e) { /* gone */ }
++    try { if (this.peer) this.peer.destroy(); } catch (e) { /* gone */ }
++    this.conn = null; this.peer = null; this.handlers = {};
++  }
++}
+diff --git a/gridiron-vr/js/ui/screens.js b/gridiron-vr/js/ui/screens.js
+index e285e0d..6099c3e 100644
+--- a/gridiron-vr/js/ui/screens.js
++++ b/gridiron-vr/js/ui/screens.js
+@@ -52,12 +52,69 @@ export class Screens {
+         B('practice', 60, 430, 360, 120, 'PRACTICE', 'Any play, no clock', () => app.startPractice());
+         B('targets', 450, 430, 380, 120, 'TARGET RANGE', 'Learn to throw', () => app.startTargets());
+         B('creator', 860, 430, 360, 120, 'MY PLAYER', 'Create & customize', () => this.open('creator'));
+-        B('settings', 60, 580, 560, 100, 'SETTINGS', '', () => this.open('settings', { back: 'title' }), { size: 40 });
+-        B('howto', 660, 580, 560, 100, 'HOW TO PLAY', '', () => this.open('howto'), { size: 40 });
++        B('settings', 60, 580, 360, 100, 'SETTINGS', '', () => this.open('settings', { back: 'title' }), { size: 38 });
++        B('multi', 450, 580, 380, 100, 'MULTIPLAYER', 'Play with a friend online', () => this.open('multi'), { size: 38 });
++        B('howto', 860, 580, 360, 100, 'HOW TO PLAY', '', () => this.open('howto'), { size: 38 });
+         p.text('An original game. All teams, players and the league are fictional.', 640, 736, 20, COLORS.dim, 'center', '500');
+       },
+     });
+ 
++    // ---------------- MULTIPLAYER ----------------
++    P('multi', {
++      w: 1.6, h: 1.0, px: 1280, draw: (g, p) => {
++        p.bg('MULTIPLAYER', 'Two devices, one game: headset, phone, tablet or computer');
++        const B = (id, x, y, w, h, label, sub, fn, o = {}) => p.button(id, x, y, w, h, label, { sub, onClick: fn, display: true, weight: 400, size: 44, ...o });
++        p.text('HOST A GAME: you play quarterback', 60, 200, 26, COLORS.accent2, 'left', '800');
++        B('hostwr', 60, 220, 560, 160, 'FRIEND PLAYS WR', 'Same team: you throw, they catch', () => app.hostGame('WR'), { selected: true });
++        B('hostdef', 660, 220, 560, 160, 'FRIEND PLAYS DEFENSE', 'Versus: they try to stop you', () => app.hostGame('DEF'));
++        p.text('JOIN A FRIEND\'S GAME', 60, 450, 26, COLORS.accent2, 'left', '800');
++        B('join', 60, 470, 560, 130, 'JOIN WITH A CODE', 'Type the 4-letter room code', () => this.open('mjoin', { code: '' }));
++        p.text('Both devices need internet. Same Wi-Fi works best.', 660, 520, 22, COLORS.dim, 'left', '500');
++        p.text('A PlayStation controller works on a computer or phone.', 660, 556, 22, COLORS.dim, 'left', '500');
++        p.button('back', 60, 690, 300, 90, 'BACK', { onClick: () => this.open('title') });
++      },
++    });
++    P('mhost', {
++      w: 1.4, h: 0.9, px: 1120, draw: (g, p) => {
++        const n = app.net;
++        const role = p.data.role;
++        p.bg('HOSTING', role === 'WR' ? 'Your friend joins as your receiver' : 'Your friend joins as a defender');
++        p.text('ROOM CODE', 560, 200, 28, COLORS.dim, 'center', '800');
++        p.text(n && n.code ? n.code.split('').join(' ') : '· · · ·', 560, 320, 130, '#fff', 'center', '400', DISPLAY);
++        const st = !n ? '' : n.status === 'opening' ? 'Opening the room...' : n.status === 'waiting' ? 'Waiting for your friend: Multiplayer → Join with a code' : n.status === 'connected' ? 'Friend connected! Press START.' : n.status === 'error' ? n.error : n.status === 'closed' ? 'Your friend left.' : '';
++        p.text(st, 560, 410, 28, n && n.status === 'connected' ? '#38d996' : n && n.status === 'error' ? '#ff5d5d' : COLORS.text, 'center', '700');
++        p.button('cancel', 60, 640, 300, 100, 'CANCEL', { onClick: () => { app.closeNet(); this.open('multi'); } });
++        p.button('start', 660, 600, 400, 140, 'START', { selected: true, display: true, weight: 400, size: 64, disabled: !(n && n.connected), onClick: () => app.startCoopGame(role) });
++      },
++    });
++    P('mjoin', {
++      w: 1.4, h: 1.0, px: 1120, draw: (g, p) => {
++        const d = p.data, n = app.net;
++        p.bg('JOIN A GAME', 'Type the code shown on your friend\'s screen');
++        const code = (d.code || '').padEnd(4, '_');
++        p.text(code.split('').join(' '), 560, 240, 110, '#fff', 'center', '400', DISPLAY);
++        const L = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
++        for (let i = 0; i < L.length; i++) {
++          const x = 70 + (i % 8) * 124, y = 300 + Math.floor(i / 8) * 96;
++          p.button('k' + L[i], x, y, 110, 82, L[i], { size: 40, onClick: () => { if ((d.code || '').length < 4) d.code = (d.code || '') + L[i]; } });
++        }
++        p.button('del', 70, 600, 234, 80, '⌫ DELETE', { size: 28, onClick: () => { d.code = (d.code || '').slice(0, -1); } });
++        const busy = n && n.status === 'connecting';
++        p.button('go', 690, 600, 360, 80, busy ? 'CONNECTING...' : 'JOIN', { selected: true, size: 36, disabled: (d.code || '').length !== 4 || busy, onClick: () => app.joinGame(d.code) });
++        const err = n && n.status === 'error' ? n.error : busy ? 'Looking for the game...' : n && n.status === 'connected' ? 'Connected! Waiting for the host to start...' : '';
++        p.text(err, 560, 720, 26, n && n.status === 'error' ? '#ff5d5d' : '#38d996', 'center', '700');
++        p.button('back', 70, 760, 234, 80, 'BACK', { size: 28, onClick: () => { app.closeNet(); this.open('multi'); } });
++      },
++    });
++    P('gcall', {
++      w: 1.2, h: 0.6, px: 960, draw: (g, p) => {
++        p.bg('CALL YOUR DEFENSE', 'Your friend is the QB. Pick a coverage before the snap.');
++        [['Cover 1', 'cover1', 'Man + deep safety'], ['Cover 2', 'cover2', 'Two deep halves'], ['Cover 3', 'cover3', 'Three deep zones'], ['Quarters', 'cover4', 'Stop the deep ball'], ['Blitz', 'blitz', 'Send the house']].forEach(([l, c, sub], i) => {
++          p.button('c' + c, 40 + (i % 3) * 300, 170 + Math.floor(i / 3) * 140, 280, 120, l, { sub, size: 34, onClick: () => app.guest && app.guest.coverage(c, l) });
++        });
++      },
++    });
++
+     // ---------------- EXHIBITION SETUP ----------------
+     P('exhibition', {
+       w: 1.6, h: 1.0, px: 1280, draw: (g, p) => {
+diff --git a/gridiron-vr/js/ui/touch.js b/gridiron-vr/js/ui/touch.js
+index 9342894..280c841 100644
+--- a/gridiron-vr/js/ui/touch.js
++++ b/gridiron-vr/js/ui/touch.js
+@@ -257,6 +257,7 @@ export class TouchControls {
+       this.stick.style.display = menu ? 'none' : '';
+       this.pauseEl.classList.toggle('off', menu);
+     }
++    if (app.guest) return this.updateGuest(menu, app.guest, u);
+     const play = m && m.play;
+     const presnap = !!(m && m.state === 'presnap' && play && play.phase === 'presnap');
+     const live = !menu && (!!app.targets || !!(play && play.phase === 'live' && (m.state === 'live' || m.state === 'kickret')));
+@@ -282,4 +283,21 @@ export class TouchControls {
+     const ch = document.getElementById('crosshair');
+     if (ch) ch.style.display = (!menu && ball && (live || app.targets)) ? 'block' : 'none';
+   }
++
++  // Multiplayer, playing on a friend's game: run, jump, and the moves once you have the ball.
++  updateGuest(menu, g, u) {
++    const live = !menu && (g.st === 'live' || g.st === 'kickret') && g.ph === 'live';
++    const wrapped = !!u.wrap, ball = u.hasBall;
++    this.mainMode = '';
++    this.setBtn('main', false);
++    this.setBtn('jump', live, wrapped ? 'BREAK<br>FREE!' : 'JUMP');
++    this.btns.jump.el.classList.toggle('pulse', wrapped);
++    this.setBtn('juke', live && !wrapped);
++    this.setBtn('spin', live && !wrapped);
++    this.setBtn('truck', live && !wrapped);
++    this.setBtn('stiff', live && ball && !wrapped);
++    this.setBtn('fair', false); this.setBtn('kneel', false); this.setBtn('pitch', false);
++    const ch = document.getElementById('crosshair');
++    if (ch) ch.style.display = 'none';
++  }
+ }
