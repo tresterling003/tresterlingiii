@@ -96,7 +96,7 @@ export class Athlete {
 
   knockDown(dirSign = 1, time = 2.2) {
     if (this.down) return;
-    this.down = true; this.fallTimer = time; this.fallDir = dirSign; this.engaged && (this.engaged.engaged = null); this.engaged = null;
+    this.down = true; this.fallTimer = time; this.fallDir = dirSign; this.rushMove = null; this.engaged && (this.engaged.engaged = null); this.engaged = null;
     this.vel.multiplyScalar(0.3);
   }
 
@@ -119,7 +119,8 @@ export class Athlete {
     const sp = Math.hypot(this.vel.x, this.vel.z);
     this.phase += dt * (2.5 + sp * 1.55);
     if (!this.down) {
-      if (sp > 0.6 && !this.engaged && this.faceYaw === undefined) this.yaw = turnToward(this.yaw, Math.atan2(this.vel.x, this.vel.z), dt * 9);
+      if (this.rushMove && this.rushMove.type === 'spin') { /* yaw driven by the spin */ }
+      else if (sp > 0.6 && !this.engaged && this.faceYaw === undefined) this.yaw = turnToward(this.yaw, Math.atan2(this.vel.x, this.vel.z), dt * 9);
       else if (this.faceYaw !== undefined) this.yaw = turnToward(this.yaw, this.faceYaw, dt * 8);
     }
     this.faceYaw = undefined;
@@ -156,6 +157,8 @@ export class Athlete {
     a.speed = this.speed(); a.vx = this.vel.x; a.vz = this.vel.z;
     a.mode = mode; a.t = this.t; a.fall = this.fall; a.fallDir = this.fallDir; a.down = this.down; a.dive = this.dive;
     a.scale = this.scale; a.width = this.width; a.role = this.role; a.id = this.id; a.side = this.side; a.look = this.look || null;
+    const m = this.rushMove;
+    a.move = m ? m.type : null; a.moveK = m ? Math.min(1, m.t / m.dur) : 0; a.moveDir = m ? m.dir : 1;
     renderer.setPose(this.slotIdx, animPose(a, this.pose));
   }
 }

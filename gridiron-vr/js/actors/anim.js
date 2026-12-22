@@ -261,6 +261,29 @@ function fadeTime(from, to) {
   return 0.18;
 }
 
+// Pass-rush moves. k = 0..1 through the move; dir picks the side it goes to.
+function rushMove(T, type, k, dir) {
+  const s = Math.sin(k * Math.PI);
+  const mv = dir > 0 ? L0 : R0, off = dir > 0 ? R0 : L0; // the arm that does the work, and the other one
+  const set = (b, shF, shA, elF, w) => { T[b + 2] += (shF * D - T[b + 2]) * w; T[b + 3] += (shA * D - T[b + 3]) * w; T[b + 5] += (elF * D - T[b + 5]) * w; };
+  if (type === 'swim') {
+    set(off, 55, 20, 35, 1);                       // club the blocker's arm down
+    set(mv, 40 + 125 * s, 25 + 20 * s, 95 - 35 * s, 1); // and swim over the top
+    T[CH.chTwist] += -dir * 24 * D * s; T[CH.spFlex] += 18 * D;
+  } else if (type === 'rip') {
+    set(off, 60, 25, 40, 1);
+    set(mv, -35 + 185 * smooth(k), 15, 100, 1);   // uppercut under the blocker's arm
+    T[CH.chTwist] += -dir * 20 * D * s; T[CH.spFlex] += (22 + 12 * s) * D;
+  } else if (type === 'spin') {
+    set(L0, 45, 55, 115, 1); set(R0, 45, 55, 115, 1); // arms tucked through the spin
+    T[CH.spFlex] += 14 * D;
+  } else { // bull rush: long arms into the chest, low and driving
+    const p = 0.5 + 0.5 * Math.sin(k * Math.PI * 3);
+    set(L0, 78, 14, 20 + 30 * p, 1); set(R0, 78, 14, 20 + 30 * (1 - p), 1);
+    T[CH.spFlex] += 30 * D;
+  }
+}
+
 function newState() {
   return {
     t: 0, mode: '', blend: 1, dur: 0.2, ph: Math.random(), vf: 1, vl: 0, sp: 0, acc: 0, yaw: null,
@@ -311,9 +334,9 @@ export function animPose(a, out = {}) {
   const T = st.tgt;
   let lift = 0, lookW = 1, moving = false;
   switch (mode) {
-    case 'run': case 'carry': case 'reach': case 'catch': case 'block': {
+    case 'run': case 'carry': case 'reach': case 'catch': case 'block': case 'rushmove': {
       moving = true;
-      locomotion(T, st, sp, fw, bw, lw, mode === 'block' ? 0.75 : 0);
+      locomotion(T, st, sp, fw, bw, lw, mode === 'block' ? 0.75 : mode === 'rushmove' ? 0.5 : 0);
       if (mode === 'carry') overlay(T, CARRY, ARM_L, 1);
       else if (mode === 'reach') { overlay(T, REACH, ARMS, 0.9); T[CH.spFlex] += 8 * D; }
       else if (mode === 'catch') { overlay(T, CATCH, ARMS, 1); T[CH.chFlex] += CATCH[CH.chFlex]; T[CH.clElevL] += 14 * D; T[CH.clElevR] += 14 * D; }
@@ -330,7 +353,8 @@ export function animPose(a, out = {}) {
           if (st.swim > 0) { const k = Math.sin((1 - st.swim / 0.45) * Math.PI), b = (id & 1) ? L0 : R0; T[b + 2] += 85 * D * k; T[b + 5] -= 30 * D * k; T[CH.chTwist] += ((id & 1) ? -1 : 1) * 14 * D * k; }
         }
       }
-      lookW = mode === 'block' ? 0.4 : 0.8;
+      else if (mode === 'rushmove') rushMove(T, a.move, a.moveK || 0, a.moveDir || 1);
+      lookW = mode === 'block' ? 0.4 : mode === 'rushmove' ? 0.2 : 0.8;
       break;
     }
     case 'stance': {

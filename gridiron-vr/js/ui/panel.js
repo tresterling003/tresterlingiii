@@ -87,7 +87,25 @@ export class Panel {
     g.textAlign = o.align || 'center'; g.textBaseline = 'middle';
     const tx = o.align === 'left' ? x + 22 : x + w / 2;
     if (label) g.fillText(label, tx, y + h / 2 + (o.sub ? -h * 0.14 : 0));
-    if (o.sub) { g.font = `500 ${Math.round(h * 0.2)}px ${FONT}`; g.fillStyle = o.selected ? '#fff' : COLORS.dim; g.fillText(o.sub, tx, y + h / 2 + h * 0.2); }
+    if (o.sub) {
+      // shrink the subtitle to fit the button, and wrap it onto two lines if it still won't
+      let size = Math.round(h * 0.2);
+      const room = w - 30;
+      g.font = `500 ${size}px ${FONT}`;
+      while (size > 17 && g.measureText(o.sub).width > room) { size--; g.font = `500 ${size}px ${FONT}`; }
+      g.fillStyle = o.selected ? '#fff' : COLORS.dim;
+      if (g.measureText(o.sub).width <= room) g.fillText(o.sub, tx, y + h / 2 + h * 0.2);
+      else {
+        const words = o.sub.split(' ');
+        let best = 1, bestD = 1e9;
+        for (let i = 1; i < words.length; i++) {
+          const d = Math.abs(g.measureText(words.slice(0, i).join(' ')).width - g.measureText(words.slice(i).join(' ')).width);
+          if (d < bestD) { bestD = d; best = i; }
+        }
+        g.fillText(words.slice(0, best).join(' '), tx, y + h / 2 + h * 0.2 - size * 0.55);
+        g.fillText(words.slice(best).join(' '), tx, y + h / 2 + h * 0.2 + size * 0.6);
+      }
+    }
     g.globalAlpha = 1;
     if (o.draw) o.draw(g, x, y, w, h);
     if (!o.disabled) this.buttons.push({ id, x, y, w, h, onClick: o.onClick, repeat: o.repeat });

@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { Play } from './play.js';
 import { simDrive, simPunt, fgChance } from './sim.js';
-import { DIFFICULTY, COVERAGES, teamName } from './data.js';
+import { DIFFICULTY, COVERAGES, COVERAGE_LABEL, PLAYS, teamName } from './data.js';
 import { YD, FIELD, zOfYard, clamp, rand, chance, downText, spotText } from '../core/util.js';
 
 const MOVE_LABEL = { juke: 'JUKE!', spin: 'SPIN MOVE!', truck: 'TRUCKED HIM!', stiff: 'STIFF ARM!', hurdle: 'HURDLE!' };
@@ -37,6 +37,11 @@ export class Match {
     this.otPossession = 0;
     this.finished = false;
     this.playLog = [];
+    // Road to Glory: { pos, role: QB | RB | WR | DEF, slot }. Your own stat line lives in rstats.
+    this.rtg = cfg.rtg || null;
+    this.role = this.rtg ? this.rtg.role : 'QB';
+    this.onDefense = false;
+    this.rstats = { att: 0, comp: 0, passYds: 0, passTD: 0, ints: 0, car: 0, rushYds: 0, rushTD: 0, rec: 0, recYds: 0, recTD: 0, tkl: 0, sacks: 0, defInt: 0, pbu: 0 };
   }
 
   // ---------- utilities ----------
@@ -62,11 +67,11 @@ export class Match {
       quarter: this.quarter, clock: this.clock,
       quarterLabel: this.practice ? 'PRACTICE' : this.quarter > 4 ? 'OVERTIME' : undefined,
       clockText: this.practice ? '--:--' : undefined,
-      poss: this.state === 'opp' ? (this.isHomeUser() ? 'away' : 'home') : (this.isHomeUser() ? 'home' : 'away'),
+      poss: this.state === 'opp' || this.onDefense ? (this.isHomeUser() ? 'away' : 'home') : (this.isHomeUser() ? 'home' : 'away'),
       down: this.state === 'call' || this.state === 'presnap' ? this.down : 0,
       downText: downText(this.down, this.fd - this.los, this.los),
       yardLine: this.los,
-      possName: this.userTeam.name.toUpperCase(),
+      possName: (this.onDefense ? this.oppTeam : this.userTeam).name.toUpperCase(),
       message: this.message && this.message.until > this.app.time ? this.message : null,
       attendance: this.app.stadium.fanCount,
       noise: this.state === 'opp',
@@ -89,7 +94,7 @@ export class Match {
       userAbbr: this.userTeam.id, oppAbbr: this.oppTeam.id, userScore: this.score.user, oppScore: this.score.opp,
       userColor: this.userTeam.primary, oppColor: this.oppTeam.primary,
       quarter: this.quarter, clock: Math.ceil(this.clock),
-      downText: this.state === 'opp' ? `${this.oppTeam.id} BALL` : downText(this.down, this.fd - this.los, this.los),
+      downText: this.state === 'opp' ? `${this.oppTeam.id} BALL` : `${this.onDefense ? this.oppTeam.id + ' · ' : ''}${downText(this.down, this.fd - this.los, this.los)}`,
     });
   }
 
@@ -164,6 +169,7 @@ export class Match {
 
   // ---------- your drives ----------
   setupDrive(yard, next = 'call') {
+    this.onDefense = false;
     this.los = clamp(yard, 1, 99);
     this.down = 1;
     this.fd = Math.min(100, this.los + 10);
@@ -173,6 +179,7 @@ export class Match {
 
   playCall() {
     if (this.finished) return;
+    if (this.role === 'DEF' && !this.practice) return this.userSimDrive();
     this.state = 'call';
     this.board();
     this.wrist();
@@ -215,6 +222,8 @@ export class Match {
     return {
       renderer: app.humanoids, ball: app.ball, user: this.user, settings: app.settings, diff: this.diff,
       offTeam: this.userTeam, defTeam: this.oppTeam, profile: app.profile,
+      userRole: this.role === 'DEF' ? 'QB' : this.role, userSlot: this.rtg && this.rtg.slot,
+      qbAccuracy: clamp(this.userTeam.off + 2, 70, 95),
       skins: [0xf1c8a5, 0xd9a47a, 0xb57b52, 0x8a5634, 0x5e3a22, 0x3d2516],
       ...extra,
     };
@@ -224,14 +233,15 @@ export class Match {
     if (play.type === 'punt') return this.doPunt();
     if (play.type === 'fg') return this.doFieldGoal();
     this.state = 'presnap';
+    this.presnapT = -99;
     this.transition(() => {
       this.disposePlay();
       this.app.ball.hide();
       const coverage = this.pickCoverage();
       this.play = new Play(this.playCtx({ kind: 'scrimmage', play, losYard: this.los, ballX: this.ballX, fdYard: this.fd, coverage, flip }));
       this.app.ball.onGround = () => this.play && this.play.ballGrounded();
-      const q = this.play.qbSpot;
-      this.user.placeAt(q.x, q.z, 0);
+      const q = this.play.userSpot || this.play.qbSpot;
+      this.user.placeAt(q.x, q.z, q.yaw || 0);
       // ball sits at the centre
       const c = this.play.offense.find((a) => a.slot === 'C');
       this.app.ball.mesh.visible = true;
@@ -239,7 +249,8 @@ export class Match {
       this.app.ball.mesh.position.set(c.pos.x, 0.12, c.pos.z - 0.35);
       this.app.ball.mesh.rotation.set(0, 0, 0);
       this.drawRoutes();
-      this.hud.hint(this.app.input.xr ? 'Press A to hike' : this.app.input.touchMode ? 'Tap HIKE' : 'Press SPACE to hike', `${play.name} vs ${this.practice ? this.coverageName(coverage) : 'defense'}`);
+      if (this.role === 'QB') this.hud.hint(this.app.input.xr ? 'Press A to hike' : this.app.input.touchMode ? 'Tap HIKE' : 'Press SPACE to hike', `${play.name} vs ${this.practice ? this.coverageName(coverage) : 'defense'}`);
+      else this.hud.hint(this.roleHint(play), `${play.name} · snap coming up`);
       this.crowd.cheer(this.isHomeUser() ? 0.08 : 0.7, null, 30); // home crowd hushes for its offense
       this.audio.setExcitement(this.isHomeUser() ? 0.12 : 0.7);
       this.presnapT = 0;
@@ -248,13 +259,34 @@ export class Match {
 
   coverageName(c) { return { cover1: 'Cover 1', cover2: 'Cover 2', cover3: 'Cover 3', blitz: 'Blitz', cover4: 'Quarters' }[c]; }
 
+  // What you do this play, when you're not the quarterback.
+  roleHint(play) {
+    const P = this.play;
+    if (this.role === 'RB') {
+      if (play.type === 'run' || play.type === 'option') return 'Run to the QB for the handoff, then hit the hole';
+      return P.userAth && P.userAth.route ? 'Run the yellow route: you\'re a target' : 'Stay in and block, then slip out';
+    }
+    if (this.role === 'WR') {
+      if (play.type === 'run' || play.type === 'option' || play.type === 'qbrun') return 'Run play: block downfield for the runner';
+      return 'Run the yellow route and get open';
+    }
+    const j = P.userAth && P.userAth.job;
+    if (!j) return 'Stop them!';
+    if (j.type === 'man') return `Man coverage: stick with #${j.target ? j.target.number : '?'} (red line)`;
+    if (j.type === 'zone') return `Zone: guard the ${j.deep ? 'deep' : 'short'} area by the red ring`;
+    return 'Blitz! Get to the quarterback';
+  }
+
   drawRoutes() {
     this.routeLines.clear();
-    if (!this.app.settings.routeLines || !this.play) return;
+    if (!this.play) return;
+    if (this.play.userDef) return this.drawAssignment();
+    if (!this.app.settings.routeLines && this.role === 'QB') return;
     const colors = [0xffd400, 0x3ddcff, 0xff5ad1, 0x7dff6a, 0xff8a3d];
     let i = 0;
     for (const a of this.play.offense) {
       if (!a.route || a.role === 'OL') continue;
+      if (this.role !== 'QB' && !a.isUser) continue; // only your own route
       const pts = [new THREE.Vector3(a.pos.x, 0.06, a.pos.z), ...a.route.map((p) => new THREE.Vector3(p.x, 0.06, p.z))];
       const geo = new THREE.BufferGeometry().setFromPoints(pts);
       const col = colors[i++ % colors.length];
@@ -270,6 +302,27 @@ export class Match {
       cone.rotateX(0); cone.position.y = 0.1;
       this.routeLines.add(cone);
     }
+    this.routeLines.visible = true;
+    this.routeFade = 0;
+  }
+
+  // On defense: a red line to your man, a ring for your zone, an arrow at the QB for a blitz.
+  drawAssignment() {
+    const P = this.play, me = P.userAth;
+    if (!me || !me.job) return;
+    const j = me.job, red = 0xff3b3b;
+    const mat = new THREE.LineBasicMaterial({ color: red, transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false });
+    let pts;
+    if (j.type === 'man' && j.target) pts = [new THREE.Vector3(me.pos.x, 0.07, me.pos.z), new THREE.Vector3(j.target.pos.x, 0.07, j.target.pos.z)];
+    else if (j.type === 'zone') {
+      pts = [];
+      const r = Math.min(j.r * 0.45, 5);
+      for (let i = 0; i <= 40; i++) { const a = (i / 40) * Math.PI * 2; pts.push(new THREE.Vector3(j.x + Math.cos(a) * r, 0.07, j.z + Math.sin(a) * r)); }
+      this.routeLines.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(me.pos.x, 0.07, me.pos.z), new THREE.Vector3(j.x, 0.07, j.z)]), mat));
+    } else pts = [new THREE.Vector3(me.pos.x, 0.07, me.pos.z), new THREE.Vector3(P.qbSpot.x, 0.07, P.qbSpot.z)];
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), mat);
+    line.renderOrder = 3;
+    this.routeLines.add(line);
     this.routeLines.visible = true;
     this.routeFade = 0;
   }
@@ -301,7 +354,7 @@ export class Match {
     const ctx = {
       live: live && play && play.phase === 'live',
       canMove: live && !(play && play.phase === 'dead') || this.state === 'call' || this.state === 'opp' || this.state === 'intro' || this.state === 'coin',
-      canThrow: true,
+      canThrow: this.role === 'QB' || this.state === 'kickret',
       canJump: live && play && play.phase === 'live',
     };
     if (this.state === 'presnap') ctx.canMove = false;
@@ -313,13 +366,16 @@ export class Match {
       this.presnapT += dt;
       play.update(dt);
       const hike = xr ? (input.hands.right.pressed('a') || input.hands.right.pressed('trigger')) : input.keyPressed('Space');
-      if (hike && this.presnapT > 0.4) this.snap();
+      if (play.userQB && hike && this.presnapT > 0.4) this.snap();
+      // someone else takes the snap: the ball's hiked on a count (or now, if you're ready on offense)
+      else if (!play.userQB && (this.presnapT > (play.userDef ? 3.2 : 3.6) || (hike && !play.userDef && this.presnapT > 0.8))) this.snap();
     } else if (play && (this.state === 'live' || this.state === 'kickret')) {
       play.update(dt);
       for (const ev of play.events) this.onPlayEvent(ev);
       play.events.length = 0;
       if (!this.practice && play.phase !== 'presnap' && play.phase !== 'dead' && this.state === 'live') this.tickClock(dt * this.scale);
-      if (play.done) this.handleResult(play.result);
+      if (play.done && !play.handled) { play.handled = true; this.handleResult(play.result); }
+      if (play.userDef && this.routeFade <= 0 && this.routeLines.visible && play.phase === 'live') this.routeLines.visible = false;
     } else if (play) {
       play.update(dt);
       play.events.length = 0;
@@ -352,15 +408,40 @@ export class Match {
   onPlayEvent(ev) {
     const a = this.audio, c = this.crowd, hud = this.hud, input = this.app.input;
     switch (ev.type) {
-      case 'throw': a.whoosh(); c.cheer(0.5, null, 2); a.setExcitement(0.6); break;
-      case 'catch': a.catchSound(); c.cheer(0.75, null, 2.5); a.cheer(0.6, 2); break;
+      case 'throw':
+        a.whoosh(); c.cheer(0.5, null, 2); a.setExcitement(0.6);
+        if (ev.toUser) { hud.toast('BALL\'S COMING!', 'Look back and catch it', '#ffd400', 1.2); input.pulseBoth(0.5, 80); }
+        break;
+      case 'catch':
+        a.catchSound();
+        if (this.onDefense) { c.cheer(-0.3, null, 1.5); break; }
+        c.cheer(0.75, null, 2.5); a.cheer(0.6, 2);
+        if (ev.user) { hud.toast('CAUGHT IT!', 'Now run!', '#38d996', 1.2); input.pulseBoth(0.8, 120); }
+        break;
+      case 'shed': hud.toast({ swim: 'SWIM MOVE!', spin: 'SPIN MOVE!', bull: 'BULL RUSH!' }[ev.move] || 'SHED!', 'Off the block', '#38d996', 1.1); a.moveSound(ev.move === 'swim' ? 'juke' : ev.move === 'bull' ? 'truck' : 'spin'); input.pulseBoth(0.6, 80); break;
+      case 'pbu': hud.toast('PASS BROKEN UP!', '', '#38d996', 1.4); c.cheer(0.9, null, 2); a.cheer(0.8, 2); a.hit(false); input.pulseBoth(0.7, 100); break;
+      case 'qbRun': if (this.onDefense) hud.toast('QB SCRAMBLE!', 'Go get him', '#ffb38a', 1.2); break;
       case 'drop': a.groan('ooh'); c.cheer(-0.3, null, 1.5); break;
       case 'tip': a.groan('ooh'); a.hit(false); break;
-      case 'int': a.groan('aww'); c.cheer(-0.5, 0.95, 3); hud.toast('INTERCEPTED!', 'Chase him down!', '#ff5d5d', 2); input.pulseBoth(0.6, 200); break;
+      case 'int':
+        if (ev.user) { hud.toast('PICKED OFF!', 'Take it to the house!', '#38d996', 2); a.cheer(1, 3); c.cheer(1, null, 3); input.pulseBoth(1, 200); }
+        else if (this.onDefense) { hud.toast('INTERCEPTION!', '', '#38d996', 2); a.cheer(1, 3); c.cheer(1, null, 3); }
+        else { a.groan('aww'); c.cheer(-0.5, 0.95, 3); hud.toast('INTERCEPTED!', 'Chase him down!', '#ff5d5d', 2); input.pulseBoth(0.6, 200); }
+        break;
+      case 'rushMove': {
+        // pads popping in the trenches; louder when it's coming at you
+        const near = this.play && ev.by && ev.by.pos.distanceTo(this.user.body) < 7;
+        a.noiseBurst(0.07, 'bandpass', ev.move === 'bull' ? 420 : 700, near ? 0.5 : 0.2);
+        if (near && this.play.userQB) { a.moveSound(ev.move === 'bull' ? 'truck' : ev.move === 'spin' ? 'spin' : 'juke'); input.pulseBoth(0.25, 40); }
+        break;
+      }
       case 'hit':
         a.hit(ev.big);
         if (ev.wrap) { input.pulseBoth(1, 160); hud.flash(0xff1a1a, 0.4); }
         if (ev.user) { input.pulseBoth(1, 160); c.cheer(0.9, null, 2.5); a.cheer(0.9, 2.5); }
+        if (ev.user && ev.sack) hud.toast('SACK!', 'You got him!', '#38d996', 1.6);
+        else if (ev.user && ev.tackle) hud.toast(ev.big ? 'BIG HIT!' : 'TACKLE!', '', '#38d996', 1.1);
+        else if (ev.sack && this.onDefense) { hud.toast('SACK!', '', '#38d996', 1.4); c.cheer(1, null, 2.5); }
         break;
       case 'evade': {
         const label = MOVE_LABEL[ev.move] || 'MISSED!';
@@ -374,8 +455,8 @@ export class Match {
       }
       case 'brokeSack': hud.toast('BROKE FREE!', ev.sack ? 'Sack avoided' : '', '#38d996', 1.4); c.cheer(1, null, 2.5); a.cheer(1, 2.5); this.gstats.brokenSacks++; break;
       case 'brokenTackle': a.groan('ooh'); c.cheer(0.8, null, 1.5); break;
-      case 'crossed': hud.hint('PAST THE LINE: RUN!', 'You can only pitch it backward now'); this.after(1.5, () => hud.clearHint()); break;
-      case 'handoff': a.catchSound(); break;
+      case 'crossed': if (ev.qb) hud.hint('PAST THE LINE: RUN!', 'You can only pitch it backward now'); else hud.hint('RUN!', 'Juke, spin and truck your way upfield'); this.after(1.5, () => hud.clearHint()); break;
+      case 'handoff': a.catchSound(); if (ev.user) { hud.toast('HANDOFF!', 'Find the hole', '#38d996', 1); input.pulseBoth(0.6, 100); } break;
       case 'kick': a.tone(75, 0.3, 'sine', 0.8); a.noiseBurst(0.08, 'lowpass', 900, 0.6); c.cheer(0.6, null, 3); break;
       case 'returnCatch': a.catchSound(); input.pulseBoth(0.7, 120); hud.clearHint(); if (ev.fair) hud.toast('FAIR CATCH', '', '#ffb38a', 1.5); break;
       case 'toast': hud.toast(ev.text, '', '#ffb38a', 1.5); break;
@@ -395,11 +476,25 @@ export class Match {
     for (const k of ['att', 'comp', 'passYds', 'passTD', 'ints', 'rushYds', 'rushTD', 'sacks']) g[k] += s[k] || 0;
   }
 
+  // Your own numbers for Road to Glory.
+  addRtgStats(play, r) {
+    const R = this.rstats, u = play.ustats || {};
+    if (this.role === 'QB') {
+      for (const k of ['att', 'comp', 'passYds', 'passTD', 'ints']) R[k] += play.stats[k] || 0;
+      if (play.carrier === 'user' && !play.passThrown && r.kind === 'scrimmage') { R.car++; R.rushYds += play.stats.rushYds || 0; R.rushTD += play.stats.rushTD || 0; }
+    }
+    R.rec += u.rec || 0; R.recYds += u.recYds || 0; R.recTD += u.recTD || 0;
+    R.car += u.car || 0; R.rushYds += u.rushYds || 0; R.rushTD += u.rushTD || 0;
+    R.tkl += u.tkl || 0; R.sacks += u.sacks || 0; R.defInt += u.ints || 0; R.pbu += u.pbu || 0;
+  }
+
   handleResult(r) {
     if (this.handling) return;
     this.handling = true;
     this.after(0.01, () => { this.handling = false; });
     const play = this.play;
+    if (r.kind === 'scrimmage') this.addRtgStats(play, r);
+    if (this.onDefense && r.kind === 'scrimmage') { this.state = 'post'; return this.handleDefResult(r); }
     this.addStats(play.stats);
     this.state = 'post';
     const hud = this.hud, c = this.crowd, a = this.audio;
@@ -482,8 +577,8 @@ export class Match {
     const app = this.app, hud = this.hud, a = this.audio, c = this.crowd;
     this.score.user += 6;
     const p = app.profile;
-    const scorer = r.carrier === 'user' ? `${p.first} ${p.last}` : (this.play.lastCatcher ? this.play.lastCatcher.name : 'your running back');
-    hud.toast('TOUCHDOWN!', r.carrier === 'user' ? `${p.first} ${p.last}!` : `Pass to ${scorer}`, '#ffd400', 3.5);
+    const scorer = r.carrier === 'user' ? `${p.first} ${p.last}` : (this.play && this.play.lastCatcher ? this.play.lastCatcher.name : r.carrier && r.carrier.name ? r.carrier.name : 'your running back');
+    hud.toast('TOUCHDOWN!', r.carrier === 'user' ? `${p.first} ${p.last}!` : this.role === 'QB' ? `Pass to ${scorer}` : scorer, '#ffd400', 3.5);
     this.flashBoard('TOUCHDOWN', scorer.toUpperCase(), '#ffd400', 5);
     c.cheer(1, 0, 7); a.cheer(1, 5); a.horn();
     this.after(0.4, () => a.say(`Touchdown! ${scorer}!`));
@@ -496,6 +591,7 @@ export class Match {
     if (isReturn) this.gstats.rushTD += 0; // return TDs counted in play stats
     if (this.practice) return this.after(4, () => this.setupDrive(this.practiceSpot));
     if (this.quarter > 4) return this.after(4, () => this.gameOver());
+    if (this.role === 'DEF') return this.after(4.2, () => { if (chance(0.96)) this.score.user += 1; this.board(); this.afterUserScore(); });
     this.after(4.2, () => this.patChoice());
   }
 
@@ -604,10 +700,243 @@ export class Match {
     });
   }
 
+  // ---------- Road to Glory on defense: their drives, played on the field ----------
+  defDrive(startYard) {
+    this.onDefense = true;
+    this.los = clamp(startYard, 1, 99);
+    this.down = 1; this.fd = Math.min(100, this.los + 10); this.ballX = 0;
+    this.hud.toast(`${this.oppTeam.name.toUpperCase()} BALL`, `At their ${spotText(this.los).replace('OWN ', '')} · defense, take the field!`, '#ffb38a', 2.2);
+    this.after(0.4, () => this.defPlayCall());
+  }
+
+  defPlayCall() {
+    if (this.finished) return;
+    // 4th down: they punt, kick or go for it
+    if (this.down === 4) {
+      const toGo = this.fd - this.los, dist = 100 - this.los + 17;
+      const goForIt = (toGo <= 1 && this.los > 45) || (toGo <= 3 && this.los > 60 && dist > 52) || (this.quarter >= 4 && this.score.opp < this.score.user && this.clock < 240);
+      if (!goForIt) return dist <= 55 ? this.oppFieldGoal(dist) : this.oppPunt();
+    }
+    this.state = 'call';
+    this.board(); this.wrist();
+    this.disposePlay();
+    this.app.field.setLines(this.los, this.fd, this.app.settings.yellowLine);
+    this.transition(() => {
+      this.user.placeAt(this.ballX, zOfYard(this.los) - 7 * YD, Math.PI);
+      this.user.takeBall();
+      this.app.ball.hide();
+      this.app.screens.open('defcall', {
+        situation: `${this.oppTeam.name} · ${downText(this.down, this.fd - this.los, this.los)} · Ball on their ${spotText(this.los).replace('OWN ', '')}`,
+        pos: this.rtg ? this.rtg.pos : 'LB',
+        onPick: (cov) => { this.app.ui.hideAll(); this.callDefPlay(cov); },
+      });
+      if (this.app.audio.vol.music > 0 && chance(0.5)) this.audio.drumline(2);
+    }, 0.2);
+  }
+
+  // The offense calls a play from the situation.
+  pickOppPlay() {
+    const toGo = this.fd - this.los;
+    const pool = PLAYS.filter((p) => p.type !== 'punt' && p.type !== 'fg' && p.id !== 'hail' && p.id !== 'sneak' && p.id !== 'draw');
+    let pRun = toGo <= 2 ? 0.6 : toGo >= 8 ? 0.2 : 0.45;
+    if (this.los > 95) pRun = 0.55;
+    const runs = pool.filter((p) => p.type === 'run' || p.type === 'option');
+    const passes = pool.filter((p) => !(p.type === 'run' || p.type === 'option'));
+    const list = chance(pRun) ? runs : passes;
+    return list[Math.floor(Math.random() * list.length)];
+  }
+
+  callDefPlay(cov) {
+    this.state = 'presnap';
+    this.presnapT = -99; // no snap until the new play is on the field
+    this.transition(() => {
+      this.disposePlay();
+      this.app.ball.hide();
+      const play = this.pickOppPlay();
+      this.defPlayName = play.name;
+      this.play = new Play(this.playCtx({ kind: 'scrimmage', play, losYard: this.los, ballX: this.ballX, fdYard: this.fd, coverage: cov, flip: chance(0.5), offTeam: this.oppTeam, defTeam: this.userTeam, userRole: 'DEF', userSlot: this.rtg ? this.rtg.slot : 'MLB', qbAccuracy: clamp(this.oppTeam.off + 2 + this.diff.sim * 0.6, 68, 95) }));
+      this.app.ball.onGround = () => this.play && this.play.ballGrounded();
+      const q = this.play.userSpot || { x: this.ballX, z: zOfYard(this.los) - 5 * YD, yaw: Math.PI };
+      this.user.placeAt(q.x, q.z, q.yaw);
+      this.user.takeBall(); // empty-handed on defense
+      const c = this.play.offense.find((a) => a.slot === 'C');
+      this.app.ball.mesh.visible = true;
+      this.app.ball.state = 'snap';
+      this.app.ball.mesh.position.set(c.pos.x, 0.12, c.pos.z - 0.35);
+      this.app.ball.mesh.rotation.set(0, 0, 0);
+      this.drawRoutes();
+      this.hud.hint(this.roleHint(play), `${COVERAGE_LABEL[cov]} · tackle whoever has the ball`);
+      this.crowd.cheer(this.isHomeUser() ? 0.85 : 0.1, null, 30); // home crowd gets loud on defense
+      this.audio.setExcitement(this.isHomeUser() ? 0.8 : 0.15);
+      this.presnapT = 0;
+    }, 0.15);
+  }
+
+  // A defensive snap is over (the result is from their offense's side of the ball).
+  handleDefResult(r) {
+    const hud = this.hud, c = this.crowd, a = this.audio;
+    const mine = r.carrier === 'user';
+    switch (r.type) {
+      case 'td':
+        this.score.opp += 6 + (chance(0.95) ? 1 : 0);
+        hud.toast('TOUCHDOWN', `${this.oppTeam.name} score`, '#ff5d5d', 2.5);
+        this.flashBoard('TOUCHDOWN', this.oppTeam.name.toUpperCase(), '#888888', 3);
+        a.boo(2); c.cheer(-0.6, 1, 4);
+        this.onDefense = false;
+        if (this.quarter > 4) return this.after(3, () => this.gameOver());
+        return this.after(3, () => this.afterOppScore());
+      case 'safety':
+        this.score.user += 2;
+        hud.toast('SAFETY!', 'Two points for your defense', '#38d996', 2.5);
+        a.cheer(1, 3); c.cheer(1, null, 3);
+        this.onDefense = false;
+        if (this.quarter > 4) return this.after(3, () => this.gameOver());
+        return this.after(3, () => (this.checkQuarterEnd(true) ? null : this.kickReturn()));
+      case 'pick6':
+        this.onDefense = false;
+        hud.toast('PICK SIX!', mine ? 'You took it all the way!' : 'Your defense scores!', '#ffd400', 3);
+        return this.userTD({ carrier: mine ? 'user' : r.carrier, type: 'td' });
+      case 'int': {
+        this.onDefense = false;
+        const start = clamp(100 - Math.round(r.endYard), 1, 99);
+        hud.toast(mine ? 'YOU PICKED IT OFF!' : 'INTERCEPTION!', `Your ball at the ${spotText(start)}`, '#38d996', 2.5);
+        this.flashBoard('TURNOVER!', 'DEFENSE!', '#38d996', 3);
+        a.cheer(1, 3); c.cheer(1, -0.4, 4);
+        return this.after(2.8, () => { if (this.checkQuarterEnd(true)) return; this.setupDrive(start, 'none'); this.playCall(); });
+      }
+      default: {
+        const newLos = clamp(r.type === 'incomplete' ? this.los : r.endYard, 0.5, 99.5);
+        const gained = newLos - this.los;
+        this.ballX = clamp(r.carrier && r.carrier.pos ? r.carrier.pos.x : this.ballX, -5.6, 5.6);
+        let text, color = '#38d996';
+        if (r.type === 'sack') { text = 'SACK!'; c.cheer(1, null, 2.5); a.cheer(0.9, 2); }
+        else if (r.type === 'incomplete') { text = 'INCOMPLETE'; c.cheer(0.7, null, 2); a.cheer(0.5, 1.5); }
+        else if (gained <= 0) { text = gained < 0 ? `STUFFED! LOSS OF ${Math.round(-gained)}` : 'NO GAIN!'; c.cheer(0.9, null, 2); a.cheer(0.7, 2); }
+        else { text = `${Math.round(gained)} YD GAIN`; color = gained >= 10 ? '#ff5d5d' : '#ffb38a'; if (gained >= 15) { a.groan('aww'); c.cheer(-0.4, null, 2); } }
+        let sub = '';
+        this.los = newLos;
+        if (newLos >= this.fd) {
+          this.down = 1; this.fd = Math.min(100, newLos + 10);
+          sub = `${this.oppTeam.name} first down`;
+        } else {
+          this.down++;
+          if (this.down > 4) {
+            this.onDefense = false;
+            hud.toast('STOPPED ON DOWNS!', 'Your ball', '#38d996', 2.5);
+            this.flashBoard('DEFENSE!', 'TURNOVER ON DOWNS', '#38d996', 3);
+            a.cheer(1, 3); c.cheer(1, -0.4, 4);
+            const start = clamp(100 - Math.round(this.los), 1, 99);
+            return this.after(2.8, () => { if (this.checkQuarterEnd(true)) return; this.setupDrive(start, 'none'); this.playCall(); });
+          }
+        }
+        hud.toast(text, sub || downText(this.down, this.fd - this.los, this.los), color, 2.2);
+        if (!r.clockStops) this.tickClock(Math.min(this.clock, this.quarter % 2 === 0 && this.clock < 120 ? 12 : 26));
+        return this.after(2.4, () => (this.checkQuarterEnd() ? null : this.defPlayCall()));
+      }
+    }
+  }
+
+  oppFieldGoal(dist) {
+    const good = chance(fgChance(dist));
+    this.state = 'special';
+    this.hud.toast(`${this.oppTeam.name.toUpperCase()} FIELD GOAL`, `${dist} yards...`, '#ffb38a', 2);
+    this.transition(() => {
+      this.disposePlay();
+      this.user.placeAt(this.ballX + 2, zOfYard(this.los) - 8 * YD, Math.PI);
+      this.after(0.8, () => this.kickCinematic(zOfYard(this.los) + 7 * YD, good, dist, () => {
+        this.onDefense = false;
+        if (good) {
+          this.score.opp += 3;
+          this.hud.toast('IT\'S GOOD', `${this.oppTeam.name} +3`, '#ff5d5d', 2.2);
+          this.board();
+          if (this.quarter > 4) return this.after(2.5, () => this.gameOver());
+          return this.after(2.5, () => this.afterOppScore());
+        }
+        this.hud.toast('NO GOOD!', 'They missed it', '#38d996', 2.2);
+        this.audio.cheer(1, 2.5);
+        this.after(2.5, () => { if (this.checkQuarterEnd(true)) return; this.setupDrive(clamp(Math.max(20, 100 - (this.los - 7)), 1, 99), 'none'); this.playCall(); });
+      }));
+    });
+  }
+
+  oppPunt() {
+    this.onDefense = false;
+    this.hud.toast(`${this.oppTeam.name.toUpperCase()} PUNT`, 'Defense held!', '#38d996', 2);
+    this.audio.cheer(0.8, 2);
+    this.after(1.6, () => (this.checkQuarterEnd(true) ? null : this.kickReturn(true, clamp(100 - Math.round(this.los), 5, 95))));
+  }
+
+  // You play defense: your team's offense is simulated.
+  userSimDrive() {
+    if (this.finished) return;
+    this.state = 'opp';
+    this.onDefense = false;
+    this.disposePlay();
+    this.app.ball.hide();
+    const startYard = this.los;
+    const clockLeft = this.quarter > 4 ? this.clock : this.clock + (this.quarter % 2 === 1 ? 900 : 0);
+    const res = simDrive({ off: this.userTeam.off, def: this.oppTeam.def, bonus: -this.diff.sim * 0.4, startYard, clockLeft });
+    this.transition(() => {
+      this.user.placeAt(FIELD.halfWidth + 6, 0, Math.PI / 2);
+      this.app.screens.open('oppDrive', {
+        team: this.userTeam, start: startYard, res, mine: true,
+        scoreLine: () => `${this.userTeam.id} ${this.score.user}  -  ${this.oppTeam.id} ${this.score.opp}`,
+        onContinue: () => { this.app.ui.hideAll(); this.applyUserDrive(res); },
+      });
+      this.board({ message: null });
+      this.crowd.cheer(0.6, null, 6);
+      this.after(2.2, () => {
+        if (res.result === 'td') { this.audio.cheer(1, 3); this.crowd.cheer(1, 0, 4); this.flashBoard('TOUCHDOWN', this.userTeam.name.toUpperCase(), '#ffd400', 3); this.app.fx.fireworks([this.userTeam.primary, 0xffffff], 4); }
+        else if (res.result === 'fg') { this.audio.cheer(0.7, 2); }
+        else if (res.result === 'int' || res.result === 'fumble' || res.result === 'downs') { this.audio.groan('aww'); this.crowd.cheer(-0.4, 0.9, 2); }
+      });
+      this.oppAuto = this.after(12, () => { if (this.state === 'opp' && this.app.ui.isOpen(this.app.screens.panels.oppDrive)) { this.app.ui.hideAll(); this.applyUserDrive(res); } });
+    });
+  }
+
+  applyUserDrive(res) {
+    if (this.state !== 'opp') return;
+    this.state = 'post';
+    if (this.quarter > 4) this.clock = Math.max(0, this.clock - res.timeUsed);
+    else if (res.timeUsed >= this.clock && this.quarter % 2 === 1) {
+      const spill = res.timeUsed - this.clock;
+      this.quarter++; this.clock = Math.max(1, 900 - spill);
+    } else this.clock = Math.max(0, this.clock - res.timeUsed);
+    switch (res.result) {
+      case 'td':
+        this.score.user += 6 + (res.pat ? 1 : 0); this.board();
+        if (this.quarter > 4) return this.gameOver();
+        return this.afterUserScore();
+      case 'fg':
+        this.score.user += 3; this.board();
+        if (this.quarter > 4) return this.gameOver();
+        return this.afterUserScore();
+      case 'safety':
+        this.score.opp += 2; this.board();
+        if (this.quarter > 4) return this.gameOver();
+        if (this.checkQuarterEnd(true)) return;
+        return this.oppDrive(clamp(Math.round(rand(30, 45)), 20, 60));
+      case 'punt':
+        if (this.checkQuarterEnd(true)) return;
+        return this.oppDrive(simPunt(Math.round(res.endYard)).oppStart);
+      case 'int': case 'fumble': case 'downs':
+        if (this.checkQuarterEnd(true)) return;
+        return this.oppDrive(clamp(100 - Math.round(res.endYard), 1, 99));
+      case 'missfg':
+        if (this.checkQuarterEnd(true)) return;
+        return this.oppDrive(clamp(Math.max(20, 100 - (Math.round(res.endYard) - 7)), 1, 99));
+      case 'half':
+      default:
+        this.clock = 0;
+        return this.checkQuarterEnd(true);
+    }
+  }
+
   // ---------- opponent possessions (simulated) ----------
   oppDrive(startYard) {
     if (this.finished) return;
     if (this.practice) return this.setupDrive(this.practiceSpot);
+    if (this.role === 'DEF') return this.defDrive(startYard);
     this.state = 'opp';
     this.disposePlay();
     this.app.ball.hide();

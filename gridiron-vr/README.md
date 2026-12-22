@@ -16,7 +16,9 @@ A first-person VR American football game that runs in the web browser of an **Oc
 - **Run however you want.** Left stick to run, sprint with a stamina bar, jump over divers (A), juke (X), spin (B) and truck (right-stick click). You can also do it with your body: duck into a tackler to truck him, punch your free hand at him to stiff-arm, or step and turn for real jukes and spins.
 - **Break sacks.** When you get wrapped up, shake both controllers hard (or mash Space on a computer) before the meter runs out.
 - **Full games.** Coin toss, kickoffs and returns, a 20-play playbook (passes, play action, screens, runs, read option, QB draw and sneak, punt, field goal), kick the PAT or go for two, a game clock with a two-minute warning, halftime, a scoreboard and jumbotron, and a PA announcer.
-- **Defense is simulated.** When the other team has the ball, the game simulates their drive, shows a drive summary, then hands you the ball back.
+- **Road to Glory.** A career at quarterback, running back, wide receiver, linebacker, cornerback or safety. See [Road to Glory](#road-to-glory) below.
+- **Defense is simulated** in Play Now and Season. When the other team has the ball, the game simulates their drive, shows a drive summary, then hands you the ball back. In Road to Glory on defense you play those drives yourself.
+- **Smarter defense.** Linemen beat blocks with swim, spin, rip and bull-rush moves you can see coming. Deep safeties and corners stay on top of vertical routes, man defenders backpedal to keep their cushion, and pursuers close on the ball carrier and lay out for diving tackles.
 - **Season mode.** A 10-game schedule against the rest of the league, standings, simmed results for every other game, sim-a-week if you want to skip, and a 4-team playoff ending in the Gridiron Bowl.
 - **Practice** (any play, no clock) and a **Target Range** throwing challenge with moving rings and a saved best score.
 - **Create your player.** Name, jersey number, team, height, skin tone, glove and cleat colours, visor, throwing hand, an archetype (Pocket Passer, Scrambler, Dual Threat, Tank) and your own split of 485 attribute points across Speed, Agility, Strength, Arm Power, Accuracy and Stamina.
@@ -93,8 +95,19 @@ Lefty? Set **My Player → LEFTY** and the ball goes in your left hand.
 
 - **Play Now.** An exhibition game. Pick both teams, difficulty (Rookie, Pro, All-Pro, Legend), quarter length and weather.
 - **Season.** Play as your player's team. Play or sim each week, see the standings, and win the top-4 playoff to lift the Gridiron Bowl.
+- **Road to Glory.** Your own career at any position (see below).
 - **Practice.** Call any play, see how it develops, and repeat it with no clock.
 - **Target Range.** 10 throws at rings from 10 to 50 yards. Bullseyes count double. Later levels move the rings.
+
+## Road to Glory
+
+Start a career from the title screen. Your name, number and look come from **My Player**; then pick a position and the team that drafts you. Each season is 10 games.
+
+- **Quarterback.** You run the offense as in a normal game. The other team's drives are simulated.
+- **Running back and wide receiver.** A computer quarterback runs the offense and you only play your own snaps. Call the play, line up where the arrow shows (your route is drawn on the field), and the ball is hiked on a count (or press hike once you're set). Run your route and catch the ball with your hands (grip on a controller, or just run under it on a computer), or take the handoff and find the hole. The QB looks your way first when you're open.
+- **Linebacker, cornerback and safety.** You play the other team's drives on defense. Call the coverage (Cover 3, Cover 2, Cover 1 man, Quarters, Zero Blitz, or let the coach pick), and a line on the field shows your job: your man, your zone, or your blitz lane. Tackle the ball carrier by running into him (grip for a surer tackle), get your hands on passes for breakups and interceptions, and juke or spin to shed blockers. Your team's offense is simulated while you rest on the sideline.
+
+Every game earns XP for yards, touchdowns, catches, tackles, sacks, picks and wins, plus a game grade. Levelling up gives upgrade points to raise the attributes your position uses (Hands and Tackling join the usual Speed, Agility, Strength, Arm Power, Accuracy and Stamina). Your season and career stats are saved, and a new season starts after week 10.
 
 ## Settings
 
@@ -147,8 +160,9 @@ js/core/              util (coords, maths), gfx (graphics profiles, headset dete
 js/actors/            rig (19-bone skeleton and pose solver), anim (gaits, stances, tackles, celebrations, blending),
                       humanoid (all players in one skinned, instanced draw call with a per-player palette and numbers),
                       athlete (AI players), user (you: movement, moves, throwing, skinned gloves, body), ball
-js/game/              data (teams, ratings, playbook, routes), play (one live play: AI, blocking, tackling, catching),
-                      match (game flow, clock, downs, scoring), sim (opponent drives and simulated games), targets (Target Range)
+js/game/              data (teams, ratings, playbook, routes), play (one live play: AI, blocking, pass rush moves, coverage,
+                      tackling, catching, the computer QB), match (game flow, clock, downs, scoring, defensive drives),
+                      sim (opponent drives and simulated games), rtg (Road to Glory careers), targets (Target Range)
 js/world/             stadium (bowl, aisles, tunnels, light banks, beams), crowd (instanced fans), field (turf + detail shader),
                       jumbotron, sideline, env (sky, lights, reflections, shadows, haze, weather), fx
 js/ui/                panel (canvas-texture panels with laser/mouse/touch input), screens (all menus), hud (wrist board + flat-screen HUD), touch (phone joystick and buttons)

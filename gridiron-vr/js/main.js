@@ -23,6 +23,7 @@ import { Match } from './game/match.js';
 import { TargetRange } from './game/targets.js';
 import { fgChance, simGame } from './game/sim.js';
 import { TEAMS, teamById, teamName, SKIN_TONES, GEAR_COLORS } from './game/data.js';
+import { newCareer, nextGame, recordGame, startNextSeason, upgrade, posInfo } from './game/rtg.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -239,6 +240,7 @@ class App {
 
   endActivity() {
     if (this.match) { this.match.dispose(); this.match = null; }
+    if (this.rtgActive) { this.rtgActive = false; this.profile = this.save.profile; }
     if (this.targets) { this.targets.dispose(); this.targets = null; }
     this.paused = false;
     this.ui.hideAll();
@@ -261,7 +263,37 @@ class App {
     if (fade) this.transitionTo(go); else go();
   }
 
-  quitToMenu() { this.ui.hideAll(); this.toTitle(true); }
+  quitToMenu() { const rtg = this.match && this.match.rtg; this.ui.hideAll(); this.toTitle(true, rtg ? 'rtg' : 'title'); }
+
+  // ---------- Road to Glory ----------
+  newRtgCareer(pos, team) {
+    this.save.rtg = newCareer(this.save.profile, pos, team);
+    this.persist();
+  }
+
+  copyLookToRtg() {
+    const r = this.save.rtg, m = this.save.profile;
+    if (!r) return;
+    for (const k of ['first', 'last', 'number', 'skin', 'gloves', 'cleats', 'visor', 'hand', 'heightCm']) r.profile[k] = m[k];
+    this.persist();
+    this.hud.toast('LOOK COPIED', `${m.first} ${m.last} #${m.number}`, '#38d996', 1.5);
+  }
+
+  rtgUpgrade(key) { if (this.save.rtg && upgrade(this.save.rtg, key)) { this.persist(); this.audio.tone(990, 0.08, 'triangle', 0.25); } }
+
+  nextRtgSeason() { if (this.save.rtg) { startNextSeason(this.save.rtg); this.persist(); } }
+
+  playRtgGame() {
+    const r = this.save.rtg;
+    if (!r) return;
+    const g = nextGame(r);
+    if (!g) return;
+    const P = posInfo(r.pos);
+    // you play as your career player for this game
+    this.profile = r.profile;
+    this.rtgActive = true;
+    this.startGame({ mode: 'rtg', user: r.profile.team, opp: g.opp, userHome: g.home, rtg: { pos: r.pos, role: P.role, slot: P.slot } });
+  }
 
   // ---------- modes ----------
   startGame(cfg) {
@@ -277,7 +309,7 @@ class App {
       this.stadium.setBenches(user, opp);
       this.sideline.setTeams(user, opp, SKIN_TONES);
       this.applyProfile(user);
-      this.match = new Match(this, { mode: cfg.mode, user, opp, userHome, difficulty: this.settings.difficulty, quarterMin: this.settings.quarterMin });
+      this.match = new Match(this, { mode: cfg.mode, user, opp, userHome, difficulty: this.settings.difficulty, quarterMin: this.settings.quarterMin, rtg: cfg.rtg });
       this.mode = 'match';
       this.match.start();
     });
@@ -395,6 +427,17 @@ class App {
   }
 
   onGameOver(match, { won, tie }) {
+    if (match.rtg && this.save.rtg) {
+      const r = this.save.rtg;
+      const last = recordGame(r, match.rstats, won, tie, match.oppTeam.id, { ...match.score });
+      this.persist();
+      this.screens.open('gameover', {
+        won, tie, score: match.score, user: match.userTeam, opp: match.oppTeam, stats: match.gstats,
+        rtg: last, rtgPos: `YOUR GAME · ${posInfo(r.pos).label.toUpperCase()}`, rtgPosId: r.pos,
+        onContinue: () => this.toTitle(true, 'rtg'),
+      }, { dist: 1.6 });
+      return;
+    }
     const g = match.gstats, c = this.profile.career, rec = this.save.records;
     c.games++; if (won) c.wins++; else if (!tie) c.losses++;
     for (const k of ['att', 'comp', 'passYds', 'passTD', 'ints', 'rushYds', 'rushTD', 'sacks', 'jukes', 'spins', 'trucks', 'stiffArms', 'brokenSacks']) c[k] = Math.round((c[k] || 0) + (g[k] || 0));

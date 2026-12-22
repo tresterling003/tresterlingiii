@@ -60,11 +60,12 @@ export function loadSave() {
         profile: sanitizeProfile(s.profile),
         settings: { ...defaultSettings(), ...s.settings },
         season: s.season || null,
+        rtg: s.rtg && s.rtg.v === 1 && s.rtg.profile && s.rtg.profile.stats ? s.rtg : null,
         records: s.records || { longestPass: 0, longestRun: 0, mostPassYds: 0 },
       };
     }
   } catch (e) { /* corrupted save: start fresh */ }
-  return { profile: defaultProfile(), settings: defaultSettings(), season: null, records: { longestPass: 0, longestRun: 0, mostPassYds: 0 } };
+  return { profile: defaultProfile(), settings: defaultSettings(), season: null, rtg: null, records: { longestPass: 0, longestRun: 0, mostPassYds: 0 } };
 }
 
 export function writeSave(save) {
