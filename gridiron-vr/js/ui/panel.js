@@ -2,14 +2,133 @@
 // (desktop) interaction.
 import * as THREE from 'three';
 
-export const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
-export const DISPLAY = 'Impact, "Arial Black", "Arial Narrow", sans-serif';
-export const COLORS = { bg: 'rgba(10,13,20,0.93)', card: '#1a2030', cardHi: '#26304a', accent: '#ff5a1f', accent2: '#ffb38a', text: '#ffffff', dim: '#9aa4b8', good: '#38d996', bad: '#ff5d5d' };
+// Two open-source (SIL OFL) faces ship with the game in fonts/: Jost, a clean geometric sans
+// for the menus, and Teko for the logo and the stadium boards. They look the same on every
+// device, the headset included (which has neither Impact nor Arial Black).
+export const FONT = '"Jost", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
+export const DISPLAY = '"Jost", system-ui, Arial, sans-serif';
+export const LOGO = '"Teko", Impact, "Arial Narrow", sans-serif';
+export const dispWeight = (w) => (+w >= 800 ? 800 : 700);
+export const disp = (px, weight = 700) => `${dispWeight(weight)} ${Math.round(px)}px ${DISPLAY}`;
+export const COLORS = { bg: 'rgba(14,16,21,0.94)', card: '#24272e', cardHi: '#2f333c', accent: '#ff5a1f', accent2: '#ffb38a', text: '#ffffff', dim: '#a3abba', good: '#38d996', bad: '#ff5d5d', gold: '#ffd400' };
+// The menu colour follows your team (set by the app); ribbons and highlights use it.
+export const THEME = { team: 0xc8102e };
+
+// Wait (briefly) for the fonts so the first menus aren't drawn in a fallback face.
+export function loadFonts(timeout = 3500) {
+  if (!document.fonts || !document.fonts.load) return Promise.resolve();
+  const want = ['600 40px Teko', '700 40px Teko', '500 30px Jost', '600 30px Jost', '700 30px Jost', '800 30px Jost'];
+  return Promise.race([Promise.all(want.map((f) => document.fonts.load(f))).catch(() => {}), new Promise((r) => setTimeout(r, timeout))]);
+}
+
+const rgb = (c) => [(c >> 16) & 255, (c >> 8) & 255, c & 255];
+const css = (c, f = 1, a = 1) => { const [r, g, b] = rgb(c).map((v) => Math.max(0, Math.min(255, Math.round(v * f)))); return a === 1 ? `rgb(${r},${g},${b})` : `rgba(${r},${g},${b},${a})`; };
+const lum = (c) => { const [r, g, b] = rgb(c); return (0.299 * r + 0.587 * g + 0.114 * b) / 255; };
+// How much to darken a team colour so white text reads on it.
+export function deep(c) { const l = lum(c); return l > 0.45 ? 0.45 / l : 1; }
+export function teamCss(c, f = 1, a = 1) { return css(c, deep(c) * f, a); }
 
 export function roundRect(g, x, y, w, h, r) {
   g.beginPath();
   g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
   g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+}
+
+// A box with its top-left and bottom-right corners cut off.
+export function chamfer(g, x, y, w, h, c) {
+  c = Math.min(c, w / 2, h / 2);
+  g.beginPath();
+  g.moveTo(x + c, y); g.lineTo(x + w, y); g.lineTo(x + w, y + h - c); g.lineTo(x + w - c, y + h); g.lineTo(x, y + h); g.lineTo(x, y + c); g.closePath();
+}
+
+// Baseline that centres capital letters on cy.
+function capBaseline(g, cy) {
+  const m = g.measureText('H');
+  return cy + (m.actualBoundingBoxAscent || 0) / 2;
+}
+
+// ---- shared drawing pieces (also used by screens.js) ----
+
+// Glossy plate: dark (default), light (white/silver, dark text) or a team-colour gradient.
+export function plate(g, x, y, w, h, o = {}) {
+  let gr = g.createLinearGradient(0, y, 0, y + h);
+  if (o.light) { gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.5, '#eef0f3'); gr.addColorStop(0.52, '#dfe2e7'); gr.addColorStop(1, '#c9cdd4'); }
+  else if (o.color !== undefined) {
+    gr = g.createLinearGradient(x, 0, x + w, 0);
+    if (o.flip) { gr.addColorStop(0, o.fade ? 'rgba(10,11,14,0.95)' : teamCss(o.color, 0.45)); gr.addColorStop(0.45, teamCss(o.color, 0.8)); gr.addColorStop(1, teamCss(o.color, 1.15)); }
+    else { gr.addColorStop(0, teamCss(o.color, 1.15)); gr.addColorStop(0.55, teamCss(o.color, 0.8)); gr.addColorStop(1, o.fade ? 'rgba(10,11,14,0.95)' : teamCss(o.color, 0.45)); }
+  } else { gr.addColorStop(0, o.hi ? '#3a3f49' : '#2c3038'); gr.addColorStop(0.5, o.hi ? '#2d313a' : '#22252b'); gr.addColorStop(0.52, o.hi ? '#262a32' : '#1c1e23'); gr.addColorStop(1, o.hi ? '#1f232a' : '#15171b'); }
+  g.fillStyle = gr; g.fillRect(x, y, w, h);
+  if (o.color !== undefined) {
+    // horizontal LED lines and a gloss band, like a broadcast graphic
+    g.fillStyle = 'rgba(255,255,255,0.05)';
+    for (let yy = y + 2; yy < y + h; yy += 4) g.fillRect(x, yy, w, 1);
+    const sh = g.createLinearGradient(0, y, 0, y + h * 0.5); sh.addColorStop(0, 'rgba(255,255,255,0.22)'); sh.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = sh; g.fillRect(x, y, w, h * 0.5);
+  }
+  g.lineWidth = 1; g.strokeStyle = o.light ? 'rgba(0,0,0,0.25)' : 'rgba(255,255,255,0.1)'; g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+}
+
+// A team's mark: its initial on a shield in team colours (the league is fictional, and so are
+// the marks).
+export function teamMark(g, team, cx, cy, size) {
+  const s = size / 2;
+  g.save(); g.translate(cx, cy);
+  g.beginPath();
+  g.moveTo(-s * 0.8, -s * 0.85); g.lineTo(s * 0.8, -s * 0.85); g.lineTo(s * 0.8, s * 0.15); g.quadraticCurveTo(s * 0.8, s * 0.7, 0, s); g.quadraticCurveTo(-s * 0.8, s * 0.7, -s * 0.8, s * 0.15); g.closePath();
+  g.fillStyle = css(team.secondary); g.fill();
+  g.lineWidth = s * 0.12; g.strokeStyle = '#ffffff'; g.stroke();
+  g.font = `700 ${Math.round(s * 1.3)}px ${LOGO}`; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  g.fillStyle = css(team.primary); g.strokeStyle = '#ffffff'; g.lineWidth = s * 0.08;
+  const by = capBaseline(g, -s * 0.02);
+  g.strokeText(team.name[0], 0, by); g.fillText(team.name[0], 0, by);
+  g.restore();
+}
+
+// Star rating (out of 6, halves allowed).
+export function stars(g, x, y, n, size = 22, max = 6) {
+  for (let i = 0; i < max; i++) {
+    const cx = x + size / 2 + i * size * 1.15;
+    g.beginPath();
+    for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, r = k % 2 ? size * 0.22 : size * 0.5; g.lineTo(cx + Math.cos(a) * r, y + Math.sin(a) * r); }
+    g.closePath();
+    const f = Math.max(0, Math.min(1, n - i));
+    g.fillStyle = 'rgba(255,255,255,0.18)'; g.fill();
+    if (f > 0) { g.save(); g.clip(); g.fillStyle = '#ffffff'; g.fillRect(cx - size / 2, y - size / 2, size * f, size); g.restore(); }
+  }
+}
+
+// OVR / OFF / DEF boxes: a dark label on top, a white box with a dark number below.
+export function statBoxes(g, x, y, w, h, items) {
+  const bw = (w - (items.length - 1) * 6) / items.length, lh = h * 0.42;
+  items.forEach(([label, v], i) => {
+    const bx = x + i * (bw + 6);
+    plate(g, bx, y, bw, lh);
+    g.fillStyle = '#c9cfda'; g.font = `600 ${Math.round(lh * 0.62)}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    g.fillText(label, bx + bw / 2, capBaseline(g, y + lh / 2));
+    plate(g, bx, y + lh, bw, h - lh, { light: true });
+    g.fillStyle = '#16181d'; g.font = `700 ${Math.round((h - lh) * 0.62)}px ${FONT}`;
+    g.fillText(String(v), bx + bw / 2, capBaseline(g, y + lh + (h - lh) / 2));
+  });
+}
+
+// Round controller-button glyph (A, B, X, Y) or a key cap for a word.
+export function keyGlyph(g, x, cy, key, size = 30) {
+  const COL = { A: '#3fbf3f', B: '#e0352b', X: '#2f6fe0', Y: '#e8c21a' };
+  g.font = `700 ${Math.round(size * 0.6)}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  if (key.length === 1) {
+    g.beginPath(); g.arc(x + size / 2, cy, size / 2, 0, Math.PI * 2);
+    g.fillStyle = COL[key] || '#d9dde5'; g.fill();
+    const gr = g.createRadialGradient(x + size * 0.38, cy - size * 0.22, 1, x + size / 2, cy, size / 2);
+    gr.addColorStop(0, 'rgba(255,255,255,0.7)'); gr.addColorStop(0.45, 'rgba(255,255,255,0)'); gr.addColorStop(1, 'rgba(0,0,0,0.35)');
+    g.fillStyle = gr; g.fill();
+    g.fillStyle = COL[key] ? '#ffffff' : '#111'; g.fillText(key, x + size / 2, capBaseline(g, cy));
+    return x + size;
+  }
+  const kw = g.measureText(key).width + size * 0.6;
+  g.fillStyle = '#e6e9ef'; g.fillRect(x, cy - size / 2, kw, size);
+  g.fillStyle = '#111'; g.fillText(key, x + kw / 2, capBaseline(g, cy));
+  return x + kw;
 }
 
 export class Panel {
@@ -36,28 +155,85 @@ export class Panel {
   redraw() {
     const g = this.g;
     g.clearRect(0, 0, this.pxW, this.pxH);
-    this.buttons = [];
+    this.buttons = []; this.hasFooter = false;
     if (this.drawFn) this.drawFn(g, this);
     this.tex.needsUpdate = true;
   }
 
   // ---- drawing helpers ----
+  // Dark panel with a full-width ribbon across the top carrying the title.
   bg(title, sub) {
-    const g = this.g;
-    roundRect(g, 4, 4, this.pxW - 8, this.pxH - 8, 36);
-    g.fillStyle = COLORS.bg; g.fill();
-    g.lineWidth = 4; g.strokeStyle = 'rgba(255,90,31,0.55)'; g.stroke();
+    const g = this.g, W = this.pxW, H = this.pxH;
+    const gr = g.createLinearGradient(0, 0, 0, H);
+    gr.addColorStop(0, 'rgba(26,28,34,0.96)'); gr.addColorStop(1, 'rgba(10,11,14,0.96)');
+    g.fillStyle = gr; g.fillRect(2, 2, W - 4, H - 4);
+    g.fillStyle = 'rgba(255,255,255,0.018)';
+    for (let y = 4; y < H - 4; y += 3) g.fillRect(4, y, W - 8, 1); // fine brushed-metal lines
+    g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,0.12)'; g.strokeRect(3, 3, W - 6, H - 6);
     if (title) {
-      g.fillStyle = COLORS.text; g.font = `64px ${DISPLAY}`; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
-      g.fillText(title, 48, 92);
-      if (sub) { g.fillStyle = COLORS.accent2; g.font = `600 26px ${FONT}`; g.fillText(sub, 50, 130); }
+      this.ribbon(title, 22, 72);
+      if (sub) { g.fillStyle = '#e4e7ec'; g.font = `500 25px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillText(sub, W / 2, 132); }
+    }
+  }
+
+  // Full-width team-colour ribbon with silver edges and a centred title.
+  ribbon(title, y, h) {
+    const g = this.g, W = this.pxW;
+    g.fillStyle = 'rgba(220,224,230,0.9)'; g.fillRect(2, y - 3, W - 4, 2); g.fillRect(2, y + h + 1, W - 4, 2);
+    const gr = g.createLinearGradient(0, y, 0, y + h);
+    gr.addColorStop(0, teamCss(THEME.team, 1.25)); gr.addColorStop(0.5, teamCss(THEME.team, 0.95)); gr.addColorStop(1, teamCss(THEME.team, 0.6));
+    g.fillStyle = gr; g.fillRect(2, y, W - 4, h);
+    g.fillStyle = 'rgba(255,255,255,0.06)';
+    for (let yy = y + 2; yy < y + h; yy += 4) g.fillRect(2, yy, W - 4, 1);
+    const sh = g.createLinearGradient(0, y, 0, y + h * 0.5); sh.addColorStop(0, 'rgba(255,255,255,0.25)'); sh.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = sh; g.fillRect(2, y, W - 4, h * 0.5);
+    g.fillStyle = '#ffffff'; g.font = `700 ${Math.round(h * 0.56)}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    g.shadowColor = 'rgba(0,0,0,0.5)'; g.shadowOffsetY = 2; g.shadowBlur = 4;
+    g.fillText(title.toUpperCase(), W / 2, capBaseline(g, y + h / 2));
+    g.shadowColor = 'transparent'; g.shadowOffsetY = 0; g.shadowBlur = 0;
+  }
+
+  // Section header bar (a small ribbon) inside a panel.
+  section(label, x, y, w, h = 40) {
+    const g = this.g;
+    const gr = g.createLinearGradient(0, y, 0, y + h);
+    gr.addColorStop(0, teamCss(THEME.team, 1.2)); gr.addColorStop(1, teamCss(THEME.team, 0.6));
+    g.fillStyle = gr; g.fillRect(x, y, w, h);
+    g.fillStyle = 'rgba(255,255,255,0.75)'; g.fillRect(x, y, w, 2);
+    g.fillStyle = '#fff'; g.font = `700 ${Math.round(h * 0.55)}px ${FONT}`; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    g.fillText(label.toUpperCase(), x + 16, capBaseline(g, y + h / 2));
+  }
+
+  // Console-style bottom bar: button prompts on the left, an optional XP pill on the right.
+  footer(prompts, xp) {
+    const g = this.g, W = this.pxW, H = this.pxH, y = H - 78;
+    this.hasFooter = true;
+    const gr = g.createLinearGradient(0, y, 0, H); gr.addColorStop(0, 'rgba(8,9,12,0.97)'); gr.addColorStop(1, 'rgba(20,22,27,0.97)');
+    g.fillStyle = gr; g.fillRect(2, y, W - 4, 76);
+    g.fillStyle = teamCss(THEME.team, 1.1); g.fillRect(2, y, W - 4, 3);
+    let x = 40;
+    for (const [k, t] of prompts) {
+      x = keyGlyph(g, x, y + 40, k, 32) + 12;
+      g.font = `700 24px ${FONT}`; g.fillStyle = '#fff'; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+      g.fillText(t.toUpperCase(), x, capBaseline(g, y + 40));
+      x += g.measureText(t.toUpperCase()).width + 40;
+    }
+    if (xp) {
+      g.font = `700 24px ${FONT}`; g.textAlign = 'right'; g.fillStyle = '#fff';
+      const pw = 190, px = W - 40 - pw;
+      g.fillText(xp.label, px - 14, capBaseline(g, y + 40));
+      g.fillStyle = '#3b3f47'; g.fillRect(px, y + 24, pw, 32);
+      g.fillStyle = '#c9b400'; g.fillRect(px, y + 24, pw * Math.min(1, xp.v / xp.max), 32);
+      g.fillStyle = '#fffbe0'; g.font = `600 20px ${FONT}`; g.textAlign = 'center';
+      g.fillText(`${xp.v} / ${xp.max}`, px + pw / 2, capBaseline(g, y + 40));
     }
   }
 
   text(str, x, y, size = 30, color = COLORS.text, align = 'left', weight = '600', font = FONT) {
     const g = this.g;
-    g.fillStyle = color; g.font = `${weight} ${size}px ${font}`; g.textAlign = align; g.textBaseline = 'middle';
-    g.fillText(str, x, y);
+    g.fillStyle = color; g.font = font === DISPLAY ? disp(size, weight) : `${weight} ${size}px ${font}`; g.textAlign = align;
+    g.textBaseline = 'alphabetic';
+    g.fillText(str, x, capBaseline(g, y));
   }
 
   wrap(str, x, y, maxW, size = 26, color = COLORS.dim, lineH = 1.35) {
@@ -74,26 +250,41 @@ export class Panel {
     return yy + size * lineH;
   }
 
+  // Buttons are glossy plates: dark normally; white with dark lettering and team-colour edge
+  // bars for the main action or the chosen option; a thick white border on the one you point at.
   button(id, x, y, w, h, label, o = {}) {
     const g = this.g;
     const hover = this.hover === id && !o.disabled;
-    roundRect(g, x, y, w, h, Math.min(18, h / 3));
-    g.fillStyle = o.selected ? COLORS.accent : hover ? COLORS.cardHi : (o.color || COLORS.card);
     if (o.disabled) g.globalAlpha = 0.4;
-    g.fill();
-    if (hover) { g.lineWidth = 4; g.strokeStyle = COLORS.accent; g.stroke(); }
-    g.fillStyle = o.textColor || COLORS.text;
-    g.font = `${o.weight || 800} ${o.size || Math.round(h * 0.38)}px ${o.display ? DISPLAY : FONT}`;
-    g.textAlign = o.align || 'center'; g.textBaseline = 'middle';
-    const tx = o.align === 'left' ? x + 22 : x + w / 2;
-    if (label) g.fillText(label, tx, y + h / 2 + (o.sub ? -h * 0.14 : 0));
+    if (o.selected) {
+      plate(g, x, y, w, h, { light: true });
+      const eb = Math.max(6, Math.min(12, w * 0.02));
+      g.fillStyle = teamCss(THEME.team, 0.9); g.fillRect(x, y, eb, h); g.fillRect(x + w - eb, y, eb, h);
+    } else if (o.color) {
+      g.fillStyle = o.color; g.fillRect(x, y, w, h);
+      const sh = g.createLinearGradient(0, y, 0, y + h * 0.5); sh.addColorStop(0, 'rgba(255,255,255,0.18)'); sh.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = sh; g.fillRect(x, y, w, h * 0.5);
+    } else plate(g, x, y, w, h, { hi: hover });
+    if (hover) {
+      const b = Math.max(3, Math.min(6, h * 0.06));
+      g.lineWidth = b; g.strokeStyle = o.selected ? teamCss(THEME.team, 1.1) : '#ffffff'; g.strokeRect(x + b / 2, y + b / 2, w - b, h - b);
+    }
+    g.fillStyle = o.textColor || (o.selected ? '#14161b' : COLORS.text);
+    let size = o.size || Math.round(h * 0.38);
+    const fontFor = (sz) => `${o.display ? 700 : o.weight || 700} ${sz}px ${FONT}`;
+    g.font = fontFor(size);
+    if (label) while (size > 14 && g.measureText(label).width > w - 40) { size--; g.font = fontFor(size); }
+    g.textAlign = o.align || 'center'; g.textBaseline = 'alphabetic';
+    const tx = o.align === 'left' ? x + 24 : x + w / 2;
+    if (label) g.fillText(label, tx, capBaseline(g, y + h / 2 + (o.sub ? -h * 0.14 : 0)));
+    g.textBaseline = 'middle';
     if (o.sub) {
       // shrink the subtitle to fit the button, and wrap it onto two lines if it still won't
       let size = Math.round(h * 0.2);
       const room = w - 30;
       g.font = `500 ${size}px ${FONT}`;
       while (size > 17 && g.measureText(o.sub).width > room) { size--; g.font = `500 ${size}px ${FONT}`; }
-      g.fillStyle = o.selected ? '#fff' : COLORS.dim;
+      g.fillStyle = o.selected ? '#3a3f49' : COLORS.dim;
       if (g.measureText(o.sub).width <= room) g.fillText(o.sub, tx, y + h / 2 + h * 0.2);
       else {
         const words = o.sub.split(' ');
@@ -113,11 +304,16 @@ export class Panel {
 
   // Left/right arrows around a value
   stepper(id, x, y, w, h, label, value, onStep) {
-    this.text(label, x, y - 28, 24, COLORS.dim, 'left', '600');
+    this.text(label.toUpperCase(), x, y - 26, 22, COLORS.dim, 'left', '700');
     this.button(id + '-', x, y, h, h, '◀', { onClick: () => onStep(-1), size: h * 0.42 });
     const g = this.g;
-    roundRect(g, x + h + 8, y, w - 2 * h - 16, h, 14); g.fillStyle = '#121724'; g.fill();
-    this.text(value, x + w / 2, y + h / 2, Math.round(h * 0.4), COLORS.text, 'center', '800');
+    g.fillStyle = '#0d1220'; g.fillRect(x + h + 8, y, w - 2 * h - 16, h);
+    g.lineWidth = 1; g.strokeStyle = 'rgba(255,255,255,0.1)'; g.strokeRect(x + h + 8.5, y + 0.5, w - 2 * h - 17, h - 1);
+    // shrink long values (team and stadium names) to fit the box
+    let vs = Math.round(h * 0.4);
+    g.font = `700 ${vs}px ${FONT}`;
+    while (vs > 14 && g.measureText(value).width > w - 2 * h - 36) { vs--; g.font = `700 ${vs}px ${FONT}`; }
+    this.text(value, x + w / 2, y + h / 2, vs, COLORS.text, 'center', '700');
     this.button(id + '+', x + w - h, y, h, h, '▶', { onClick: () => onStep(1), size: h * 0.42 });
   }
 

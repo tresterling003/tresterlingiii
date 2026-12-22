@@ -14,9 +14,9 @@ import { UserPlayer } from './actors/user.js';
 import { Input } from './core/input.js';
 import { GameAudio } from './core/audio.js';
 import { loadSave, writeSave, defaultSeason } from './core/save.js';
-import { zOfYard, isQuestBrowser, clamp } from './core/util.js';
+import { zOfYard, isQuestBrowser } from './core/util.js';
 import { GFX, questModel, pickProfile } from './core/gfx.js';
-import { UI } from './ui/panel.js';
+import { UI, loadFonts, THEME } from './ui/panel.js';
 import { HUD } from './ui/hud.js';
 import { Screens, nextSeasonGame } from './ui/screens.js';
 import { TouchControls, isTouchDevice } from './ui/touch.js';
@@ -196,6 +196,7 @@ class App {
     const t = team || (this.match ? this.match.userTeam : teamById(this.profile.team));
     this.user.setAppearance(this.profile, t, SKIN_TONES[this.profile.skin] ?? SKIN_TONES[2], GEAR_COLORS[this.profile.gloves] ?? 0xffffff);
     this.hud.attachWrist();
+    THEME.team = teamById(this.profile.team).primary; // menus wear your team's colour
   }
 
   applySettings() {
@@ -264,7 +265,8 @@ class App {
       this.applyProfile(teamById(this.profile.team));
       this.setBoard({ home: this.home, away: this.away, homeScore: 0, awayScore: 0, quarter: 1, clock: 900, quarterLabel: 'PREGAME', clockText: 'LIVE', idleText: 'GRIDIRON VR', idleSub: 'STADIUM LEGENDS', attendance: this.stadium.fanCount });
       this.hud.setWrist({ practice: true, title: 'GRIDIRON VR', line1: `${this.profile.first} ${this.profile.last}`, line2: `#${this.profile.number} · ${teamById(this.profile.team).name}` });
-      this.after(0.05, () => this.screens.open(panel));
+      // before you press start, the splash screen is the menu: keep the 3D one out of view
+      this.after(0.05, () => { if (this.started) this.screens.open(panel); });
       const mu = this.audio.music;
       if (mu) { mu.stopChant(0.3); mu.setFieldChatter(null); mu.setChatter(0.5); if (this.audio.vol.music > 0) { mu.stop(0.4); this.after(1.5, () => this.mode === 'menu' && mu.play('stand', { once: true, vol: 0.75 })); } }
     };
@@ -480,11 +482,14 @@ class App {
         if (!vrBtn) return;
         vrBtn.disabled = !ok;
         vrBtn.textContent = ok ? 'Enter VR' : 'VR headset not found';
+        // no headset: the screen button is the one to press
+        if (!ok && deskBtn) { vrBtn.classList.remove('primary'); deskBtn.classList.add('primary'); }
         if (this.mobile) { if (!ok) vrBtn.style.display = 'none'; setStatus(ready + ' Turn your phone sideways for the best view.'); return; }
         if (!ok) setStatus(window.isSecureContext ? 'Open this page in the Meta Quest Browser to play in VR, or play on this screen.' : 'VR needs an https:// address. Play on this screen, or open the https link.');
       }).catch(() => { if (vrBtn) { vrBtn.textContent = 'VR unavailable'; vrBtn.disabled = true; } });
     } else if (vrBtn) {
       vrBtn.textContent = 'VR unavailable'; vrBtn.disabled = true;
+      vrBtn.classList.remove('primary'); if (deskBtn) deskBtn.classList.add('primary');
       if (this.mobile) vrBtn.style.display = 'none';
       setStatus(window.isSecureContext ? 'This browser has no WebXR. Use the Meta Quest Browser for VR.' : 'VR needs an https:// address.');
     }
@@ -541,6 +546,7 @@ class App {
     await this.renderer.xr.setSession(session);
     this.started = true;
     this.hideOverlay();
+    if (this.mode === 'menu' && !this.ui.any) this.after(0.3, () => { if (!this.ui.any) this.screens.open('title'); });
   }
 
   // VR: make the way you're facing "forward" again (hold Y, pause menu, or headset recenter).
@@ -576,9 +582,16 @@ class App {
 
   // ---------- main loop ----------
   loop(t, frame) {
-    const now = performance.now();
-    const dt = clamp((now - this.last) / 1000, 0, 0.05);
+    // Step the game by the display's frame timestamps, not by when this callback happened to
+    // start: those wobble by a few ms, which in a headset reads as micro-stutter on everything
+    // that moves. Small jitter is smoothed out; a real dropped frame still counts in full.
+    const now = typeof t === 'number' && t > 0 ? t : performance.now();
+    let raw = (now - this.last) / 1000;
     this.last = now;
+    if (!(raw > 0) || raw > 0.25) raw = this.dtS || 1 / 72; // first frame, or back from a pause / tab switch
+    raw = Math.min(raw, 0.05);
+    this.dtS = this.dtS ? this.dtS + (raw - this.dtS) * 0.2 : raw;
+    const dt = Math.abs(raw - this.dtS) > 0.006 ? raw : this.dtS;
     this.time += dt;
     const input = this.input;
     input.update(dt);
@@ -642,7 +655,7 @@ class App {
     this.hud.update(dt);
     if (this.touch) this.touch.update();
     // on a flat screen the wrist board sits in the corner; hide it while a menu is up
-    this.hud.wristC.mesh.visible = input.xr || !this.ui.any;
+    this.hud.showBoard(input.xr || !this.ui.any);
 
     if (this.post && !this.renderer.xr.isPresenting) {
       this.renderer.info.autoReset = false; this.renderer.info.reset();
@@ -664,6 +677,9 @@ class App {
     };
   }
 }
+
+// the menus are drawn on canvases: give the game's fonts a moment to arrive first
+await loadFonts();
 
 try {
   const app = new App();

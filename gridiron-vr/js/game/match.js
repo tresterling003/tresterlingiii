@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { Play } from './play.js';
 import { AssignmentView } from './assign.js';
 import { simDrive, simPunt, fgChance } from './sim.js';
-import { DIFFICULTY, COVERAGES, COVERAGE_LABEL, PLAYS, teamName } from './data.js';
+import { DIFFICULTY, COVERAGES, COVERAGE_LABEL, PLAYS, WEATHER_LABEL, teamName } from './data.js';
 import { YD, FIELD, zOfYard, clamp, rand, chance, downText, spotText } from '../core/util.js';
 
 const MOVE_LABEL = { juke: 'JUKE!', spin: 'SPIN MOVE!', truck: 'TRUCKED HIM!', stiff: 'STIFF ARM!', hurdle: 'HURDLE!' };
@@ -113,7 +113,7 @@ export class Match {
     }
     this.hud.setWrist({
       userAbbr: this.userTeam.id, oppAbbr: this.oppTeam.id, userScore: this.score.user, oppScore: this.score.opp,
-      userColor: this.userTeam.primary, oppColor: this.oppTeam.primary,
+      userColor: this.userTeam.primary, oppColor: this.oppTeam.primary, userTeam: this.userTeam, oppTeam: this.oppTeam,
       quarter: this.quarter, clock: Math.ceil(this.clock),
       downText: this.state === 'opp' ? `${this.oppTeam.id} BALL` : `${this.onDefense ? this.oppTeam.id + ' · ' : ''}${downText(this.down, this.fd - this.los, this.los)}`,
     });
@@ -143,6 +143,7 @@ export class Match {
   coinToss() {
     this.state = 'coin';
     this.app.screens.open('coin', {
+      user: this.userTeam, opp: this.oppTeam, home: this.isHomeUser(), weather: WEATHER_LABEL[this.app.settings.weather] || '',
       onCall: (call) => {
         const flip = chance(0.5) ? 'heads' : 'tails';
         const won = flip === call;
@@ -333,6 +334,8 @@ export class Match {
       canThrow: this.role === 'QB' || this.state === 'kickret',
       canJump: live && play && play.phase === 'live',
     };
+    // on offense without the ball (receiver or back), A / Space calls for it
+    ctx.canCall = !!(ctx.live && this.state === 'live' && play.kind === 'scrimmage' && !play.userQB && !play.userDef && !this.user.hasBall && !play.passThrown);
     if (this.state === 'presnap') ctx.canMove = false;
     this.user.update(dt, ctx, this.user.hasBall ? this.app.ball.mesh : null);
     for (const e of this.user.events) this.onUserEvent(e);
@@ -372,6 +375,13 @@ export class Match {
 
   onUserEvent(e) {
     const a = this.audio;
+    if (e === 'callBall' && this.play) {
+      const r = this.play.callForBall();
+      a.tone(r === 'ok' ? 1250 : 700, 0.07, 'square', 0.12);
+      const txt = r === 'run' ? 'Run play: no pass coming' : r === 'ok' ? 'BALL! BALL!' : 'Already calling...';
+      this.hud.hint(txt, r === 'ok' ? 'The QB is looking your way' : '');
+      this.after(1.4, () => { if (this.hud.hintText === txt) this.hud.hint(''); });
+    }
     if (e === 'juke' || e === 'spin' || e === 'truck' || e === 'stiff') a.moveSound(e);
     if (e === 'wrap') { this.hud.flash(0xff2020, 0.35); }
   }
@@ -379,6 +389,12 @@ export class Match {
   onPlayEvent(ev) {
     const a = this.audio, c = this.crowd, hud = this.hud, input = this.app.input;
     switch (ev.type) {
+      case 'callCovered': {
+        const txt = 'COVERED';
+        hud.hint(txt, 'Get open and call again');
+        this.after(1.4, () => { if (hud.hintText === txt) hud.hint(''); });
+        break;
+      }
       case 'throw':
         a.whoosh(); c.cheer(0.5, null, 2); a.setExcitement(0.6);
         if (ev.toUser) { hud.toast('BALL\'S COMING!', 'Look back and catch it', '#ffd400', 1.2); input.pulseBoth(0.5, 80); }

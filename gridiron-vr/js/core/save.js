@@ -5,7 +5,8 @@ const KEY = 'gridiron-vr-save-v1';
 
 export function defaultSettings() {
   return {
-    turn: 'snap45',        // snap30 | snap45 | smooth
+    turn: 'smooth',        // smooth | smoothFast | snap30 | snap45
+    settingsV: 2,
     vignette: 'low',       // off | low | high
     aimAssist: 'medium',   // off | low | medium | high
     routeLines: true,
@@ -57,7 +58,7 @@ export function loadSave() {
       const s = JSON.parse(raw);
       return {
         profile: sanitizeProfile(s.profile),
-        settings: { ...defaultSettings(), ...s.settings },
+        settings: migrateSettings({ ...defaultSettings(), ...s.settings }),
         season: s.season || null,
         rtg: s.rtg && s.rtg.v === 1 && s.rtg.profile && s.rtg.profile.stats ? s.rtg : null,
         records: s.records || { longestPass: 0, longestRun: 0, mostPassYds: 0 },
@@ -65,6 +66,12 @@ export function loadSave() {
     }
   } catch (e) { /* corrupted save: start fresh */ }
   return { profile: defaultProfile(), settings: defaultSettings(), season: null, rtg: null, records: { longestPass: 0, longestRun: 0, mostPassYds: 0 } };
+}
+
+// Older saves defaulted to snap turning; smooth is the default now, so move them over once.
+function migrateSettings(st) {
+  if (!(st.settingsV >= 2)) { st.turn = 'smooth'; st.settingsV = 2; }
+  return st;
 }
 
 export function writeSave(save) {

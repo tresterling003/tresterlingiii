@@ -986,6 +986,18 @@ export class Play {
       press = Math.min(press, Math.hypot(d.pos.x - q.pos.x, d.pos.z - q.pos.z));
     }
     const read = this.qbRead + (P.screen ? -0.6 : 0);
+    // you called for it: once he's set (or right away if you call late), he checks you first.
+    // Open enough and he lets it go; blanketed and he goes back to his read.
+    if (this.callT != null && t > 0.6 && t - this.callT < 1.6) {
+      const me = this.offense.find((a) => a.isUser);
+      if (me && !me.down) {
+        const { sep } = this.receiverLook(q, me);
+        this.callT = null;
+        // open (a step and a half clear) he throws; tight coverage, he only sometimes forces it
+        if (sep > 1.7 || (sep > 1.1 && chance(0.4))) return this.aiThrow(q, me, press < 2.2);
+        this.emit('callCovered');
+      } else this.callT = null;
+    }
     if (t > read || (press < 2.6 && t > 0.75)) {
       const late = t > read + 1.2 || press < 2.0;
       const tgt = this.qbPickTarget(q, late);
@@ -994,19 +1006,34 @@ export class Play {
     }
   }
 
+  // You called for the ball (A / Space). The computer QB looks to you on his next read.
+  callForBall() {
+    const P = this.play;
+    if (!P || P.type === 'run' || P.type === 'qbrun' || P.type === 'option') return 'run';
+    if (this.callT != null && this.liveT - this.callT < 1.2) return 'again';
+    this.callT = this.liveT;
+    return 'ok';
+  }
+
+  // Where a receiver will be when a throw gets there, and how open he'll be.
+  receiverLook(q, r) {
+    const dist = Math.hypot(r.pos.x - q.pos.x, r.pos.z - q.pos.z);
+    const T = dist / 19 + 0.15;
+    const px = r.pos.x + r.vel.x * T, pz = r.pos.z + r.vel.z * T;
+    let sep = 99;
+    for (const d of this.defense) {
+      if (d.down || d.engaged) continue;
+      sep = Math.min(sep, Math.hypot(d.pos.x + d.vel.x * T * 0.6 - px, d.pos.z + d.vel.z * T * 0.6 - pz));
+    }
+    return { dist, pz, sep };
+  }
+
   // The most open receiver, and the computer QB looks your way first.
   qbPickTarget(q, late) {
     let best = null, bestS = -1e9;
     for (const r of this.offense) {
       if (r === q || r.role === 'OL' || r.down || (r.blocker && !r.isUser) || (!r.route && !r.isUser)) continue;
-      const dist = Math.hypot(r.pos.x - q.pos.x, r.pos.z - q.pos.z);
-      const T = dist / 19 + 0.15;
-      const px = r.pos.x + r.vel.x * T, pz = r.pos.z + r.vel.z * T;
-      let sep = 99;
-      for (const d of this.defense) {
-        if (d.down || d.engaged) continue;
-        sep = Math.min(sep, Math.hypot(d.pos.x + d.vel.x * T * 0.6 - px, d.pos.z + d.vel.z * T * 0.6 - pz));
-      }
+      const { dist, pz, sep } = this.receiverLook(q, r);
       const gain = (this.losZ - pz) / YD;
       if (gain < -3 && !late) continue;
       const need = (r.isUser ? 1.5 : 2.2) - (late ? 0.6 : 0);

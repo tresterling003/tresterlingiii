@@ -13,7 +13,8 @@ A first-person VR American football game that runs in the web browser of an **Oc
 
 - **First-person QB.** You see through the facemask and your own body and hands (both can be turned off).
 - **Real throwing.** Hold grip on the ball hand, swing and let go. Your hand's speed and direction set where the ball goes, and the Arm Power stat scales it. Aim assist (off, low, medium or high) nudges the ball toward the receiver you were throwing at. A soft flick hands the ball off.
-- **Run however you want.** Left stick to run, sprint with a stamina bar, jump over divers (A), juke (X), spin (B) and truck (right-stick click). You can also do it with your body: duck into a tackler to truck him, punch your free hand at him to stiff-arm, or step and turn for real jukes and spins.
+- **Run however you want.** Left stick to run, sprint with a stamina bar, jump over divers (flick the right stick up), juke (X), spin (B) and truck (right-stick click). Playing receiver or back, press A to call for the ball. You can also do it with your body: duck into a tackler to truck him, punch your free hand at him to stiff-arm, or step and turn for real jukes and spins.
+- **Console-style menus.** A tile main menu, glossy ribbon headers, team cards with stars and OVR / OFF / DEF ratings, a game preview with a rankings table before kickoff, striped stat and standings tables, a Road to Glory player card with a level bar, and a TV-style scorebug on flat screens. The prompts along the bottom match your device (headset, phone or keyboard).
 - **Break sacks.** When you get wrapped up, shake both controllers hard (or mash Space on a computer) before the meter runs out.
 - **Full games.** Coin toss, kickoffs and returns, a 20-play playbook (passes, play action, screens, runs, read option, QB draw and sneak, punt, field goal), kick the PAT or go for two, a game clock with a two-minute warning, halftime, and a scoreboard and jumbotron.
 - **Road to Glory.** A career at quarterback, running back, wide receiver, linebacker, cornerback or safety. See [Road to Glory](#road-to-glory) below.
@@ -29,7 +30,7 @@ A first-person VR American football game that runs in the web browser of an **Oc
 - **Graphics.** Every player is one smooth, skinned body (no more stacked blocks) with a real skeleton: shoulder pads, glossy helmets that reflect the stadium lights, facemasks, chin straps, visors, jersey and sleeve numbers, gloves with fingers, wrist tape, knee pads, striped pants, socks and cleats. Coaches wear caps and headsets; some players have towels. Your own gloves have three-jointed fingers, padded knuckles, a grippy palm and a team-colour back, and they wrap around the ball. The turf has mowing stripes and grass fibres up close. A pebbled-leather ball, real-time shadows (High), soft stadium-light shadows (Quest), haze and tone mapping. On a computer at High, the picture also goes through post-processing (the open-source three.js effect add-ons): 4x anti-aliasing, bloom so the stadium lights, light banks, video boards and fireworks glow, and a light colour grade with a vignette.
 - **Animation.** Players walk, jog and sprint with proper knee drive and arm swing, lean into cuts, backpedal and shuffle in coverage, and turn their heads to track the ball. Linemen get down in real three-point and four-point stances, receivers and corners in two-point stances, linebackers in a crouch. Blockers punch and hand-fight, pass rushers swim, runners tuck the ball, receivers reach and catch, tacklers dive, and players fall forward or back and get up again. Moves blend smoothly into each other. Coaches fold their arms, players on the sideline clap and celebrate.
 - **A legal line of scrimmage.** The offensive and defensive lines set up on their own side of the ball, with the neutral zone between them.
-- **Comfort options.** Snap turning (30° or 45°) or smooth turning, a comfort vignette, seated play, and moving toward where you look or where your hand points.
+- **Comfort options.** Smooth turning (normal or fast, eased so it never jerks) or snap turning (30° or 45°), a comfort vignette, seated play, and moving toward where you look or where your hand points.
 
 ## How to get it on your Quest 1
 
@@ -62,6 +63,7 @@ Open the same link on an iPhone or Android phone (or a tablet) and tap **Play on
 - **Left thumb:** touch anywhere on the left half and drag to run. Push to the edge of the stick to sprint (the ring turns orange).
 - **Right thumb:** drag anywhere on the right to look around.
 - **HIKE / THROW:** the big orange button. Before the snap it hikes; with the ball it's THROW. Hold it to power up, slide your thumb to aim at a receiver, and let go.
+- **Call for the ball:** playing receiver or back, the big button turns into CALL FOR BALL after the snap. If you're open, the QB throws to you.
 - **Moves:** JUMP, JUKE (toward the side you push the stick), SPIN, TRUCK and STIFF ARM. PITCH shows up on run plays, FAIR CATCH and KNEEL on returns. When a rusher wraps you up, JUMP turns into a flashing **BREAK FREE!** button: tap it fast.
 - **Menus:** just tap them. The **II** button top-right pauses.
 
@@ -73,11 +75,12 @@ It plays best held sideways. Android goes full screen on its own; on iPhone, use
 |---|---|---|
 | Run | Left stick | WASD |
 | Sprint | Click left stick, or hold left trigger | Shift |
-| Turn / look | Right stick (snap or smooth); your head | Mouse (click the game to lock the pointer) |
+| Turn / look | Right stick (smooth by default; snap in Settings); your head | Mouse (click the game to lock the pointer) |
 | Hike the ball | A | Space |
 | Throw | Hold grip on the ball hand, swing, let go | Hold left mouse button, release (aim with the ring) |
 | Hand off / pitch | Let go of the ball with a soft, slow swing (under throwing speed) | H |
-| Jump | A (after the snap) | Space |
+| Call for the ball (receiver or back) | A (after the snap) | Space |
+| Jump | Flick the right stick up | V |
 | Juke | X, or step and lean for real | Q |
 | Spin | B, or spin your body | E |
 | Truck | Right-stick click, or duck into the tackler | F |
@@ -169,7 +172,10 @@ js/game/              data (teams, ratings, playbook, routes), play (one live pl
                       assign (your assignment drawn on the field: man ribbon and ring, zone outline, routes)
 js/world/             stadium (bowl, aisles, tunnels, light banks, beams), crowd (instanced fans), field (turf + detail shader),
                       jumbotron, sideline, env (sky, lights, reflections, shadows, haze, weather), fx, post (bloom, MSAA, grade)
-js/ui/                panel (canvas-texture panels with laser/mouse/touch input), screens (all menus), hud (wrist board + flat-screen HUD), touch (phone joystick and buttons)
+js/ui/                panel (canvas-texture panels with laser/mouse/touch input, and the menu theme: plates, ribbons, team marks,
+                      stars, rating boxes, button glyphs), screens (all menus), hud (wrist board in VR, scorebug on flat
+                      screens, banners), touch (phone joystick and buttons)
+fonts/                Jost and Teko (SIL Open Font License, see OFL-*.txt)
 audio/band/           marching band recordings (CC0, from Freesound) and CREDITS.md
 vendor/               three.module.min.js (r170) and its MIT licence; addons/ has the three.js post-processing passes and shaders
 tests/                node:test unit tests
@@ -183,6 +189,7 @@ Coordinates are in metres. The field runs along Z, and your offense always drive
 ## Credits
 
 - **three.js** r170, MIT licence (see `vendor/three.LICENSE`). It handles all rendering and WebXR. The post-processing on High (EffectComposer, RenderPass, UnrealBloomPass, OutputPass, ShaderPass and their shaders, in `vendor/addons/`) comes unchanged from the three.js examples, under the same licence.
+- **Fonts** in `fonts/`: [Jost](https://github.com/indestructible-type/Jost) by indestructible type* (menus and scoreboards) and [Teko](https://github.com/googlefonts/teko) by Indian Type Foundry (the logo and the jumbotron), both under the SIL Open Font License 1.1 (`fonts/OFL-Jost.txt`, `fonts/OFL-Teko.txt`).
 - **Marching band recordings** in `audio/band/`: excerpts of public-domain (CC0) recordings from [Freesound](https://freesound.org), trimmed, levelled and re-encoded. Each source and its author is listed in `audio/band/CREDITS.md`. Recordings tagged with real schools or their fight songs were left out.
 - Everything else (code, procedural models, the synthesised crowd and sound effects, canvas-painted textures) was written from scratch for this project. No downloaded art assets are used. I looked for an open-source VR football game to build on and didn't find one that is maintained and usable, so the gameplay, AI and stadium are original.
 - Reference reading: Meta's WebXR documentation for the Quest Browser, and the WebXR Device API spec.

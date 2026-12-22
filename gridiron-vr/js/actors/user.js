@@ -170,6 +170,8 @@ function disposeObject(o) {
   o.traverse((c) => { if (c.geometry) c.geometry.dispose(); if (c.material) c.material.dispose(); });
 }
 
+const DESK_BALL_TILT = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.4, 0.3, 0));
+
 export class UserPlayer {
   constructor(o) {
     this.scene = o.scene; this.camera = o.camera; this.rig = o.rig; this.input = o.input;
@@ -200,7 +202,7 @@ export class UserPlayer {
     this.headHist = [];
     this.snapTurnReady = true;
     this.desk = { yaw: 0, pitch: 0, charge: 0, charging: false };
-    this.turning = 0;
+    this.turning = 0; this.turnRate = 0; this.jumpStickReady = true;
     this.locoSpeed = 0;
     this.hike = false;
     this.events = [];
@@ -322,7 +324,7 @@ export class UserPlayer {
     } else {
       this.ballHandPos(ballMesh.position);
       this.camera.getWorldQuaternion(tq);
-      ballMesh.quaternion.copy(tq).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.4, 0.3, 0)));
+      ballMesh.quaternion.copy(tq).multiply(DESK_BALL_TILT);
     }
   }
 
@@ -458,17 +460,26 @@ export class UserPlayer {
 
     // --- turning (VR) ---
     this.turning = 0;
+    const mode = this.app.settings.turn;
+    const smooth = mode === 'smooth' || mode === 'smoothFast';
     if (xr && ctx.canTurn !== false) {
       const sx = R.axes.x;
-      const mode = this.app.settings.turn;
-      if (mode === 'smooth') {
-        if (Math.abs(sx) > 0.25) { const a = -sx * 2.2 * dt; this.rotateAroundHead(a); this.turning = Math.abs(sx); }
+      if (smooth) {
+        // Seamless turn: a small deadzone, a curve that gives fine control near the centre,
+        // and the rate eased in and out over ~0.1 s so turns never start or stop with a jolt.
+        const max = mode === 'smoothFast' ? 4.0 : 2.6; // rad/s at full tilt (230° / 150° a second)
+        const m = Math.max(0, (Math.abs(sx) - 0.1) / 0.9);
+        const want = -Math.sign(sx) * max * Math.pow(m, 1.5);
+        this.turnRate += (want - this.turnRate) * Math.min(1, dt * 14);
+        if (Math.abs(this.turnRate) < 0.002 && want === 0) this.turnRate = 0;
+        if (this.turnRate) this.rotateAroundHead(this.turnRate * dt);
+        this.turning = Math.min(1, Math.abs(this.turnRate) / max);
       } else {
         const ang = mode === 'snap30' ? Math.PI / 6 : Math.PI / 4;
         if (this.snapTurnReady && Math.abs(sx) > 0.75) { this.rotateAroundHead(-Math.sign(sx) * ang); this.snapTurnReady = false; this.turning = 1; }
         if (Math.abs(sx) < 0.3) this.snapTurnReady = true;
       }
-    }
+    } else this.turnRate = 0;
 
     // --- locomotion ---
     let mx = 0, my = 0, sprint = false;
@@ -514,8 +525,14 @@ export class UserPlayer {
     this.rig.position.z += (this.locoVel.z + this.burst.z) * dt;
     this.locoSpeed = Math.hypot(this.locoVel.x, this.locoVel.z) + this.burst.length();
 
-    // --- jumping ---
-    const jumpPressed = xr ? R.pressed('a') : input.keyPressed('Space');
+    // --- jumping: flick the right stick up (VR) or V. A / Space call for the ball instead. ---
+    let jumpPressed = false;
+    if (xr) {
+      const sy = R.axes.y, up = sy < -0.7 && Math.abs(sy) > Math.abs(R.axes.x) * 1.4;
+      jumpPressed = up && this.jumpStickReady;
+      if (up) this.jumpStickReady = false; else if (sy > -0.3) this.jumpStickReady = true;
+    } else jumpPressed = input.keyPressed('KeyV');
+    if (ctx.canCall && (xr ? R.pressed('a') : input.keyPressed('Space'))) this.events.push('callBall');
     if (ctx.canJump && jumpPressed && this.jumpY <= 0.001 && !this.wrap && canMove) {
       this.vy = 3.1 + st.agility / 100 * 1.0;
       this.events.push('jump');
@@ -564,7 +581,7 @@ export class UserPlayer {
           for (const btn of ['a', 'b', 'trigger']) if (h.pressed(btn)) e += 0.1;
         }
       } else {
-        if (input.keyPressed('Space')) e += 0.2;
+        if (input.keyPressed('Space') || input.keyPressed('KeyV')) e += 0.2;
         e += (Math.abs(input.mouse.dx) + Math.abs(input.mouse.dy)) * 0.0005;
       }
       w.have += e * (0.6 + st.strength / 100 * 0.8);

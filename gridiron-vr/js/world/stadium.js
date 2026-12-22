@@ -101,7 +101,7 @@ function drawRibbon(home, away, text) {
   g.fillStyle = '#050505'; g.fillRect(0, 0, 2048, 64);
   const items = text || [`${home.city.toUpperCase()} ${home.name.toUpperCase()}`, 'PRO GRIDIRON LEAGUE', 'MAKE SOME NOISE!', `WELCOME TO ${home.stadium.toUpperCase()}`, `${away.name.toUpperCase()} VS ${home.name.toUpperCase()}`];
   let x = 10;
-  g.font = 'bold 40px Impact, "Arial Black", sans-serif';
+  g.font = '800 40px "Jost", Impact, "Arial Black", sans-serif';
   g.textBaseline = 'middle';
   let i = 0;
   while (x < 2048) {

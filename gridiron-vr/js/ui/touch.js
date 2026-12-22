@@ -41,7 +41,7 @@ const CSS = `
 // big button (angle 0 = straight left, 90 = straight up). size: '' | 'mid' | 'big'.
 const BUTTONS = [
   { id: 'main', size: 'big' },                                   // HIKE / THROW (context)
-  { id: 'jump', key: 'Space', label: 'JUMP', size: 'mid', pos: [2, 104] },
+  { id: 'jump', key: 'KeyV', label: 'JUMP', size: 'mid', pos: [2, 104] },
   { id: 'juke', key: 'KeyQ', label: 'JUKE', pos: [40, 108] },
   { id: 'spin', key: 'KeyE', label: 'SPIN', pos: [76, 108] },
   { id: 'truck', key: 'KeyF', label: 'TRUCK', pos: [110, 106] },
@@ -262,10 +262,12 @@ export class TouchControls {
     const live = !menu && (!!app.targets || !!(play && play.phase === 'live' && (m.state === 'live' || m.state === 'kickret')));
     const wrapped = !!u.wrap;
     const ball = u.hasBall;
-    this.mainMode = menu ? '' : presnap ? 'hike' : (ball && (live || app.targets)) ? 'throw' : '';
-    this.setBtn('main', !!this.mainMode, this.mainMode === 'hike' ? 'HIKE' : 'THROW');
+    // a receiver or back without the ball: the big button calls for it
+    const canCall = !!(live && m && m.state === 'live' && play.kind === 'scrimmage' && !play.userQB && !play.userDef && !ball && !play.passThrown);
+    this.mainMode = menu ? '' : presnap ? 'hike' : (ball && (live || app.targets)) ? 'throw' : canCall ? 'call' : '';
+    this.setBtn('main', !!this.mainMode, this.mainMode === 'hike' ? 'HIKE' : this.mainMode === 'call' ? 'CALL FOR<br>BALL' : 'THROW');
     const running = live && !app.targets;
-    this.setBtn('jump', running, wrapped ? 'BREAK<br>FREE!' : 'JUMP');
+    this.setBtn('jump', running || wrapped, wrapped ? 'BREAK<br>FREE!' : 'JUMP');
     this.btns.jump.el.classList.toggle('pulse', wrapped);
     this.setBtn('juke', running && !wrapped);
     this.setBtn('spin', running && !wrapped);

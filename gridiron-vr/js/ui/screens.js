@@ -1,5 +1,5 @@
 // All menu screens, drawn as VR panels.
-import { Panel, COLORS, FONT, DISPLAY, roundRect } from './panel.js';
+import { Panel, COLORS, FONT, DISPLAY, LOGO, THEME, roundRect, disp, plate, teamMark, stars, statBoxes, teamCss } from './panel.js';
 import { TEAMS, teamById, teamName, ARCHETYPES, STATS, STAT_MIN, STAT_MAX, STAT_BUDGET, SKIN_TONES, GEAR_COLORS, FIRST_NAMES, LAST_NAMES,
   PLAYS, PLAY_CATS, FORMATIONS, ROUTES, OL_SLOTS, DIFFICULTY, QUARTER_OPTIONS, WEATHER, WEATHER_LABEL } from '../game/data.js';
 import { hex, spotText, clamp } from '../core/util.js';
@@ -31,32 +31,76 @@ export class Screens {
 
     // ---------------- TITLE ----------------
     P('title', {
-      w: 1.6, h: 1.0, px: 1280, draw: (g, p) => {
-        p.bg();
+      w: 1.78, h: 1.0, px: 1440, draw: (g, p) => {
+        const W = p.pxW, H = p.pxH;
         const pr = app.profile, team = teamById(pr.team);
-        g.fillStyle = '#fff'; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
-        let ts = 112; g.font = `${ts}px ${DISPLAY}`;
-        while (g.measureText('GRIDIRON VR').width > 670 && ts > 60) { ts -= 4; g.font = `${ts}px ${DISPLAY}`; }
-        g.fillText('GRIDIRON VR', 56, 140);
-        g.fillStyle = COLORS.accent; g.fillRect(60, 160, 420, 8);
-        p.text('STADIUM LEGENDS', 60, 196, 30, COLORS.accent2, 'left', '800');
-        // player card
-        roundRect(g, 760, 52, 470, 150, 24); g.fillStyle = hex(team.primary); g.fill();
-        p.text(String(pr.number), 800, 128, 92, 'rgba(255,255,255,0.35)', 'left', '900', DISPLAY);
-        p.text(`${pr.first} ${pr.last}`.toUpperCase(), 905, 100, 38, '#fff', 'left', '900', DISPLAY);
-        p.text(`${teamName(team)} · ${(ARCHETYPES.find((a) => a.id === pr.archetype) || ARCHETYPES[2]).label}`, 907, 146, 22, '#fff', 'left', '600');
+        // see-through backdrop: the stadium shows between the tiles
+        g.fillStyle = 'rgba(8,9,12,0.7)'; g.fillRect(0, 0, W, H);
+        // logo
+        g.save();
+        g.translate(44, 84); g.transform(1, 0, -0.18, 1, 0, 0);
+        g.font = `700 92px ${LOGO}`; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+        g.shadowColor = 'rgba(0,0,0,0.7)'; g.shadowOffsetY = 4; g.shadowBlur = 8;
+        g.fillStyle = '#ffffff'; g.fillText('GRIDIRON', 0, 0);
+        const gw = g.measureText('GRIDIRON').width;
+        const logoEnd = 44 + gw + 100;
+        g.shadowColor = 'transparent';
+        g.fillStyle = teamCss(THEME.team, 1.1); g.fillRect(gw + 10, -60, 66, 50);
+        g.fillStyle = '#fff'; g.font = `700 54px ${LOGO}`; g.fillText('VR', gw + 18, -18);
+        g.restore();
+        g.font = `600 20px ${FONT}`; g.fillStyle = '#d5dae3'; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+        if ('letterSpacing' in g) g.letterSpacing = '6px';
+        g.fillText('STADIUM LEGENDS', logoEnd, 76);
+        if ('letterSpacing' in g) g.letterSpacing = '0px';
+        // player chip, top right
+        plate(g, 860, 22, 540, 74, { color: team.primary, fade: true });
+        teamMark(g, team, 904, 59, 56);
+        p.text(`${pr.first} ${pr.last}`.toUpperCase(), 948, 46, 26, '#fff', 'left', '700');
         const c = pr.career;
-        p.text(`Career: ${c.wins}-${c.losses} · ${c.passYds} pass yds · ${c.passTD + c.rushTD} TD`, 907, 178, 20, 'rgba(255,255,255,0.85)', 'left', '500');
-        const B = (id, x, y, w, h, label, sub, fn, o = {}) => p.button(id, x, y, w, h, label, { sub, onClick: fn, display: true, weight: 400, size: 46, ...o });
-        B('play', 60, 250, 360, 150, 'PLAY NOW', 'Exhibition game', () => this.open('exhibition'), { selected: true, size: 54 });
-        B('rtg', 450, 250, 380, 150, 'ROAD TO GLORY', app.save.rtg ? `${posInfo(app.save.rtg.pos).label} · Season ${app.save.rtg.season} · Lv ${app.save.rtg.level}` : 'Your career at any position', () => this.open(app.save.rtg ? 'rtg' : 'rtgNew'), { size: 44 });
-        B('season', 860, 250, 360, 150, 'SEASON', app.save.season ? seasonLine(app.save.season) : '10 games + playoffs', () => this.open('season'), { size: 46 });
-        B('practice', 60, 430, 360, 120, 'PRACTICE', 'Any play, no clock', () => app.startPractice());
-        B('targets', 450, 430, 380, 120, 'TARGET RANGE', 'Learn to throw', () => app.startTargets());
-        B('creator', 860, 430, 360, 120, 'MY PLAYER', 'Create & customize', () => this.open('creator'));
-        B('settings', 60, 580, 560, 100, 'SETTINGS', '', () => this.open('settings', { back: 'title' }), { size: 40 });
-        B('howto', 660, 580, 560, 100, 'HOW TO PLAY', '', () => this.open('howto'), { size: 40 });
-        p.text('An original game. All teams, players and the league are fictional.', 640, 736, 20, COLORS.dim, 'center', '500');
+        p.text(`#${pr.number} · ${teamName(team)} · Career ${c.wins}-${c.losses}`, 948, 76, 18, 'rgba(255,255,255,0.85)', 'left', '500');
+        // the tiles
+        const tile = (id, x, y, w, h, label, o) => {
+          const hover = p.hover === id;
+          g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip();
+          const gr = g.createLinearGradient(x, y, x + w * 0.5, y + h);
+          gr.addColorStop(0, teamCss(o.color, hover ? 1.4 : 1.2)); gr.addColorStop(1, teamCss(o.color, hover ? 0.8 : 0.6));
+          g.fillStyle = gr; g.fillRect(x, y, w, h);
+          if (o.art) o.art(g, x, y, w, h);
+          g.fillStyle = 'rgba(255,255,255,0.03)';
+          for (let yy = y + 1; yy < y + h; yy += 4) g.fillRect(x, yy, w, 1);
+          const bs = g.createLinearGradient(0, y + h * 0.4, 0, y + h); bs.addColorStop(0, 'rgba(0,0,0,0)'); bs.addColorStop(1, 'rgba(0,0,0,0.6)');
+          g.fillStyle = bs; g.fillRect(x, y, w, h);
+          const gl = g.createLinearGradient(0, y, 0, y + h * 0.35); gl.addColorStop(0, 'rgba(255,255,255,0.14)'); gl.addColorStop(1, 'rgba(255,255,255,0)');
+          g.fillStyle = gl; g.fillRect(x, y, w, h * 0.35);
+          g.restore();
+          if (o.tag) {
+            g.font = `800 17px ${FONT}`;
+            const tw = g.measureText(o.tag).width + 46;
+            g.beginPath(); g.moveTo(x, y); g.lineTo(x + tw, y); g.lineTo(x + tw - 18, y + 28); g.lineTo(x, y + 28); g.closePath();
+            g.fillStyle = '#f5d21c'; g.fill();
+            g.fillStyle = '#1a1a1a'; g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.fillText(o.tag, x + 14, y + 21);
+          }
+          const size = o.size || 40;
+          g.font = `700 ${size}px ${FONT}`; g.fillStyle = '#fff'; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+          g.shadowColor = 'rgba(0,0,0,0.6)'; g.shadowOffsetY = 2; g.shadowBlur = 4;
+          g.fillText(label, x + 22, y + h - 22);
+          if (o.sub) { g.font = `600 19px ${FONT}`; g.fillStyle = 'rgba(255,255,255,0.88)'; g.fillText(o.sub, x + 24, y + h - 30 - size * 0.72); }
+          g.shadowColor = 'transparent'; g.shadowOffsetY = 0; g.shadowBlur = 0;
+          if (hover) { g.lineWidth = 7; g.strokeStyle = '#ffffff'; g.strokeRect(x + 3.5, y + 3.5, w - 7, h - 7); }
+          p.buttons.push({ id, x, y, w, h, onClick: o.onClick });
+        };
+        const rtg = app.save.rtg, S = app.save.season;
+        tile('play', 40, 110, 600, 200, 'PLAY NOW', { color: team.primary, size: 46, sub: 'Exhibition game', art: monogramArt(team), onClick: () => this.open('exhibition') });
+        tile('rtg', 650, 110, 750, 200, 'ROAD TO GLORY', { color: 0x9a1230, size: 46, tag: rtg ? 'CONTINUE' : 'NEW', sub: rtg ? `${posInfo(rtg.pos).label} · Season ${rtg.season} · Level ${rtg.level}` : 'Your career at any position', art: badgeArt(['ROAD TO', 'GLORY'], 1), onClick: () => this.open(rtg ? 'rtg' : 'rtgNew') });
+        tile('season', 40, 320, 440, 180, 'SEASON', { color: 0x6a4420, tag: S ? null : 'NEW', sub: S ? seasonLine(S) : '10 games + playoffs', art: badgeArt(['SEASON'], 3), onClick: () => this.open('season') });
+        tile('practice', 490, 320, 440, 180, 'PRACTICE', { color: 0x1f6a3a, sub: 'Any play, no clock', art: clipboardArt, onClick: () => app.startPractice() });
+        tile('targets', 940, 320, 460, 180, 'TARGET RANGE', { color: 0x8e1a2a, sub: 'Learn to throw', art: targetArt, onClick: () => app.startTargets() });
+        tile('creator', 40, 510, 600, 170, 'MY PLAYER', { color: 0x1a447c, sub: 'Create & customize', art: jerseyArt(pr.number), onClick: () => this.open('creator') });
+        tile('settings', 650, 510, 360, 170, 'SETTINGS', { color: 0x215a9e, art: gearArt, onClick: () => this.open('settings', { back: 'title' }) });
+        tile('howto', 1020, 510, 380, 170, 'HOW TO PLAY', { color: 0x1a4a86, art: headsetArt, onClick: () => this.open('howto') });
+        const prompts = app.input.xr ? [['A', 'Select'], ['Y', 'Pause'], ['Y', 'Hold: recenter']] : app.input.touchMode ? [['TAP', 'Select']] : [['CLICK', 'Select'], ['ESC', 'Pause']];
+        p.footer(prompts);
+        p.text('An original game. Every team, player and league is fictional.', W - 40, H - 38, 17, COLORS.dim, 'right', '500');
       },
     });
 
@@ -65,16 +109,24 @@ export class Screens {
       w: 1.8, h: 1.3, px: 1440, draw: (g, p) => {
         const d = (p.data.cfg ||= { pos: 'WR', team: app.profile.team });
         const pr = app.profile;
-        p.bg('ROAD TO GLORY', `New career for ${pr.first} ${pr.last} · pick a position and a team`);
+        p.bg('ROAD TO GLORY', `New career for ${pr.first} ${pr.last}: pick your position, then the team that signs you`);
+        p.section('Position', 50, 156, 1340, 38);
         RTG_POS.forEach((P2, i) => {
-          const x = 50 + (i % 3) * 450, y = 180 + Math.floor(i / 3) * 210;
-          p.button('pos' + P2.id, x, y, 430, 190, P2.label.toUpperCase(), { sub: P2.blurb, selected: d.pos === P2.id, display: true, weight: 400, size: 44, onClick: () => { d.pos = P2.id; } });
+          const x = 50 + (i % 3) * 450, y = 206 + Math.floor(i / 3) * 116;
+          p.button('pos' + P2.id, x, y, 440, 104, P2.label.toUpperCase(), { sub: P2.blurb, selected: d.pos === P2.id, display: true, size: 38, onClick: () => { d.pos = P2.id; } });
         });
-        p.text(posInfo(d.pos).role === 'DEF' ? 'On defense you play their drives on the field; your offense is simulated.' : d.pos === 'QB' ? 'You run the offense; the opponent\'s drives are simulated.' : 'A computer QB runs the offense; you only play your own snaps.', 50, 625, 24, COLORS.accent2, 'left', '700');
-        p.stepper('team', 50, 705, 520, 64, 'Drafted by', teamName(teamById(d.team)), (k) => { d.team = cycle(TEAMS.map((t) => t.id), d.team, k); });
-        p.text('Your name, number and look come from MY PLAYER.', 620, 745, 22, COLORS.dim, 'left', '500');
-        p.button('back', 50, 880, 300, 100, 'BACK', { onClick: () => this.open(app.save.rtg ? 'rtg' : 'title') });
-        p.button('go', 900, 820, 490, 160, 'START CAREER', { selected: true, display: true, weight: 400, size: 58, onClick: () => { app.newRtgCareer(d.pos, d.team); this.open('rtg'); } });
+        p.text(posInfo(d.pos).role === 'DEF' ? 'On defense you play their drives on the field; your offense is simulated.' : d.pos === 'QB' ? 'You run the offense; the opponent\'s drives are simulated.' : 'A computer QB runs the offense; you only play your own snaps.', 720, 456, 23, COLORS.accent2, 'center', '600');
+        p.section('Choose a team', 50, 480, 1340, 38);
+        // carousel: the team in the middle, its neighbours either side
+        const ids = TEAMS.map((t) => t.id), i0 = ids.indexOf(d.team);
+        const at = (k) => teamById(ids[(i0 + k + ids.length) % ids.length]);
+        schoolCard(p, at(-1), 190, 566, 300, 300, false, () => { d.team = at(-1).id; }, 'prevTeam');
+        schoolCard(p, at(1), 950, 566, 300, 300, false, () => { d.team = at(1).id; }, 'nextTeam');
+        schoolCard(p, at(0), 535, 534, 370, 364, true);
+        p.button('t-', 70, 660, 100, 110, '«', { size: 64, onClick: () => { d.team = at(-1).id; } });
+        p.button('t+', 1270, 660, 100, 110, '»', { size: 64, onClick: () => { d.team = at(1).id; } });
+        p.button('back', 50, 920, 300, 96, 'BACK', { onClick: () => this.open(app.save.rtg ? 'rtg' : 'title') });
+        p.button('go', 900, 912, 490, 110, 'BEGIN ROAD TO GLORY', { selected: true, display: true, size: 40, onClick: () => { app.newRtgCareer(d.pos, d.team); this.open('rtg'); } });
       },
     });
     P('rtg', {
@@ -83,43 +135,68 @@ export class Screens {
         if (!r) { p.bg('ROAD TO GLORY', ''); return; }
         const pr = r.profile, team = teamById(pr.team), P2 = posInfo(r.pos);
         p.bg('ROAD TO GLORY', `Season ${r.season} · ${teamName(team)} · ${r.record.w}-${r.record.l}`);
-        // player card
-        roundRect(g, 50, 170, 640, 300, 26); g.fillStyle = hex(team.primary); g.fill();
-        g.fillStyle = hex(team.secondary); g.fillRect(50, 440, 640, 30);
-        p.text(String(pr.number), 80, 300, 130, 'rgba(255,255,255,0.3)', 'left', '900', DISPLAY);
-        p.text(`${pr.first} ${pr.last}`.toUpperCase(), 250, 240, 50, '#fff', 'left', '400', DISPLAY);
-        p.text(`${P2.label} · ${team.name}`, 252, 285, 26, '#fff', 'left', '700');
-        p.text('OVR', 560, 330, 24, 'rgba(255,255,255,0.8)', 'center', '800');
-        p.text(String(overall(r)), 560, 410, 86, '#fff', 'center', '400', DISPLAY);
-        p.text(`LEVEL ${r.level}`, 80, 370, 30, '#fff', 'left', '800');
-        roundRect(g, 80, 388, 400, 20, 10); g.fillStyle = 'rgba(0,0,0,0.35)'; g.fill();
-        roundRect(g, 80, 388, 400 * Math.min(1, r.xp / xpToNext(r.level)), 20, 10); g.fillStyle = '#ffd400'; g.fill();
-        p.text(`${r.xp} / ${xpToNext(r.level)} XP`, 80, 432, 20, '#fff', 'left', '600');
+        // player card: position badge, name, info cells and overall
+        plate(g, 50, 158, 1340, 176, { color: team.primary, fade: true });
+        plate(g, 74, 180, 96, 112, { light: true });
+        p.text(r.pos, 122, 214, 34, '#14161b', 'center', '700');
+        p.text(String(pr.number), 122, 262, 40, '#14161b', 'center', '700');
+        p.text(pr.first.toUpperCase(), 194, 214, 30, 'rgba(255,255,255,0.85)', 'left', '500');
+        p.text(pr.last.toUpperCase(), 192, 262, 52, '#fff', 'left', '800');
+        const cls = ['Freshman', 'Sophomore', 'Junior', 'Senior'][Math.min(3, r.season - 1)] || 'Senior';
+        const ht = pr.heightCm ? `${Math.floor(pr.heightCm / 2.54 / 12)}'${Math.round(pr.heightCm / 2.54 % 12)}"` : '';
+        teamMark(g, team, 650, 246, 104);
+        const cell = (x, y, w, t) => { plate(g, x, y, w, 52); p.text(t, x + 16, y + 26, 24, '#fff', 'left', '600'); };
+        cell(716, 186, 270, cls); cell(992, 186, 230, P2.label);
+        cell(716, 244, 270, ht ? `${ht} · #${pr.number}` : `#${pr.number}`); cell(992, 244, 230, teamName(team));
+        plate(g, 1236, 180, 132, 132, { light: true });
+        p.text('OVR', 1302, 206, 24, '#3a3f49', 'center', '700');
+        p.text(String(overall(r)), 1302, 266, 66, '#14161b', 'center', '700');
+        // level and XP, like a progress ladder
+        const need = xpToNext(r.level);
+        plate(g, 50, 348, 1340, 40);
+        p.text('YOUR LEVEL', 80, 368, 22, '#fff', 'left', '700'); p.text('XP', 720, 368, 22, '#fff', 'center', '700'); p.text('NEXT LEVEL', 1360, 368, 22, '#fff', 'right', '700');
+        const chev = (x, w, label, blue) => {
+          g.beginPath(); g.moveTo(x, 396); g.lineTo(x + w - 30, 396); g.lineTo(x + w, 446); g.lineTo(x + w - 30, 496); g.lineTo(x, 496); g.closePath();
+          const gr = g.createLinearGradient(0, 396, 0, 496);
+          if (blue) { gr.addColorStop(0, '#3d6fc4'); gr.addColorStop(1, '#173d80'); } else { gr.addColorStop(0, '#3a3e47'); gr.addColorStop(1, '#1d2026'); }
+          g.fillStyle = gr; g.fill(); g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,0.35)'; g.stroke();
+          p.text(label, x + (w - 30) / 2 + 6, 446, 34, '#fff', 'center', '700');
+        };
+        chev(50, 320, `LEVEL ${r.level}`, false);
+        chev(1090, 300, `LEVEL ${r.level + 1}`, true);
+        g.fillStyle = '#0c0e12'; g.fillRect(396, 420, 670, 52);
+        const bar = g.createLinearGradient(0, 420, 0, 472); bar.addColorStop(0, '#4f86e0'); bar.addColorStop(1, '#1a4796');
+        g.fillStyle = bar; g.fillRect(396, 420, 670 * Math.min(1, r.xp / need), 52);
+        g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,0.3)'; g.strokeRect(397, 421, 668, 50);
+        p.text(`${r.xp} / ${need}`, 731, 446, 26, '#fff', 'center', '700');
         // next game
         const ng = nextGame(r);
         if (ng) {
           const ot = teamById(ng.opp);
-          p.text(`WEEK ${ng.week} OF ${RTG_GAMES}`, 730, 200, 24, COLORS.dim, 'left', '800');
-          p.text(`${ng.home ? 'vs' : '@'} ${teamName(ot)}`.toUpperCase(), 730, 250, 40, '#fff', 'left', '400', DISPLAY);
-          p.text(`${ot.stadium && !ng.home ? ot.stadium : team.stadium}`, 730, 288, 22, COLORS.dim, 'left', '600');
-          p.button('play', 730, 310, 660, 160, `PLAY WEEK ${ng.week}`, { sub: P2.role === 'DEF' ? 'You play their drives on defense' : P2.id === 'QB' ? 'You run the offense' : 'Computer QB · you play your snaps', selected: true, display: true, weight: 400, size: 56, onClick: () => app.playRtgGame() });
+          p.section(`Week ${ng.week} of ${RTG_GAMES} · ${ng.home ? team.stadium : ot.stadium}`, 50, 520, 1340, 38);
+          teamCard(p, ng.home ? ot : team, 50, 574, 410, 104, { label: 'AWAY' });
+          p.text(ng.home ? 'VS' : '@', 500, 626, 44, '#fff', 'center', '800');
+          teamCard(p, ng.home ? team : ot, 540, 574, 410, 104, { label: 'HOME', flip: true });
+          p.button('play', 980, 574, 410, 104, `PLAY WEEK ${ng.week}`, { sub: P2.role === 'DEF' ? 'You play their drives on defense' : P2.id === 'QB' ? 'You run the offense' : 'Computer QB · you play your snaps', selected: true, display: true, size: 40, onClick: () => app.playRtgGame() });
         } else {
-          p.text('SEASON COMPLETE', 730, 230, 44, COLORS.good, 'left', '400', DISPLAY);
-          p.text(`Final record ${r.record.w}-${r.record.l} · +2 training points next season`, 730, 275, 24, '#fff', 'left', '600');
-          p.button('next', 730, 310, 660, 160, `START SEASON ${r.season + 1}`, { selected: true, display: true, weight: 400, size: 52, onClick: () => { app.nextRtgSeason(); } });
+          p.section('Season complete', 50, 520, 1340, 38);
+          p.text(`Final record ${r.record.w}-${r.record.l} · +2 training points next season`, 60, 626, 28, '#fff', 'left', '600');
+          p.button('next', 980, 574, 410, 104, `START SEASON ${r.season + 1}`, { selected: true, display: true, size: 36, onClick: () => { app.nextRtgSeason(); } });
         }
-        // last game & totals
-        let y = 530;
+        // stats as a striped table
+        const rows = [];
         if (r.last) {
           const lt = teamById(r.last.opp);
-          p.text(`LAST GAME · ${r.last.won ? 'W' : r.last.tie ? 'T' : 'L'} ${r.last.score.user}-${r.last.score.opp} vs ${lt.name}`, 50, y, 24, COLORS.dim, 'left', '800');
-          p.text(`Grade ${r.last.grade} · +${r.last.xp} XP · ${statLine(r.pos, r.last.stats)}`, 50, y + 40, 28, '#fff', 'left', '700');
-          y += 100;
+          rows.push([`LAST GAME · ${r.last.won ? 'W' : r.last.tie ? 'T' : 'L'} ${r.last.score.user}-${r.last.score.opp} vs ${lt.name}`, `Grade ${r.last.grade} · +${r.last.xp} XP · ${statLine(r.pos, r.last.stats)}`]);
         }
-        p.text(`SEASON ${r.season}`, 50, y, 24, COLORS.dim, 'left', '800');
-        p.text(statLine(r.pos, r.seasonTotals), 50, y + 40, 28, '#fff', 'left', '700');
-        p.text('CAREER', 50, y + 90, 24, COLORS.dim, 'left', '800');
-        p.text(`${r.totals.games} games · ${statLine(r.pos, r.totals)}`, 50, y + 130, 28, '#fff', 'left', '700');
+        rows.push([`SEASON ${r.season}`, statLine(r.pos, r.seasonTotals)]);
+        rows.push(['CAREER', `${r.totals.games} games · ${statLine(r.pos, r.totals)}`]);
+        rows.forEach(([a, b], i) => {
+          const y = 702 + i * 62;
+          g.fillStyle = i % 2 ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.1)'; g.fillRect(50, y, 1340, 56);
+          p.text(a, 70, y + 28, 21, COLORS.dim, 'left', '700');
+          p.text(b, 560, y + 28, 24, '#fff', 'left', '600');
+        });
         p.button('up', 50, 900, 330, 100, r.points > 0 ? `UPGRADES (${r.points})` : 'UPGRADES', { selected: r.points > 0, size: 34, onClick: () => this.open('rtgUp') });
         p.button('look', 400, 900, 330, 100, 'COPY MY LOOK', { sub: 'Name, number & gear from My Player', size: 26, onClick: () => app.copyLookToRtg() });
         p.button('new', 750, 900, 300, 100, 'NEW CAREER', { size: 28, onClick: () => this.open('rtgNew', { cfg: { pos: r.pos, team: pr.team } }) });
@@ -171,33 +248,34 @@ export class Screens {
       w: 1.6, h: 1.0, px: 1280, draw: (g, p) => {
         const d = (p.data.cfg ||= { user: app.profile.team, opp: TEAMS.find((t) => t.id !== app.profile.team).id, home: true });
         const s = app.settings;
-        p.bg('PLAY NOW', 'Set up your game');
+        p.bg('PLAY NOW', 'Pick the matchup');
         const ut = teamById(d.user), ot = teamById(d.opp);
-        const card = (x, team, label) => {
-          roundRect(g, x, 170, 540, 170, 24); g.fillStyle = hex(team.primary); g.fill();
-          g.fillStyle = hex(team.secondary); g.fillRect(x, 318, 540, 22);
-          p.text(label, x + 24, 200, 22, 'rgba(255,255,255,0.85)', 'left', '700');
-          p.text(team.city.toUpperCase(), x + 24, 240, 30, '#fff', 'left', '700');
-          p.text(team.name.toUpperCase(), x + 24, 286, 56, '#fff', 'left', '400', DISPLAY);
-          p.text(`OFF ${team.off} · DEF ${team.def}`, x + 516, 200, 20, '#fff', 'right', '700');
+        const ids = TEAMS.map((t) => t.id);
+        const step = (key, k) => { d[key] = cycle(ids, d[key], k); if (d.user === d.opp) d[key] = cycle(ids, d[key], k); };
+        teamCard(p, ut, 40, 160, 550, 112, { label: d.home ? 'HOME' : 'AWAY' });
+        teamCard(p, ot, 690, 160, 550, 112, { label: d.home ? 'AWAY' : 'HOME', flip: true });
+        g.save(); g.translate(640, 234); g.transform(1, 0, -0.15, 1, 0, 0);
+        g.font = `800 64px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillStyle = '#fff';
+        g.shadowColor = 'rgba(0,0,0,0.6)'; g.shadowBlur = 8; g.fillText('VS', 0, 0); g.restore();
+        const rateRow = (team, x, key) => {
+          p.button(key + '-', x, 286, 70, 76, '«', { size: 44, onClick: () => step(key, -1) });
+          stars(g, x + 86, 300, teamStars(team), 24);
+          statBoxes(g, x + 86, 318, 380, 46, [['OVR', teamOvr(team)], ['OFF', team.off], ['DEF', team.def]]);
+          p.button(key + '+', x + 480, 286, 70, 76, '»', { size: 44, onClick: () => step(key, 1) });
         };
-        card(60, ut, 'YOUR TEAM'); card(680, ot, 'OPPONENT');
-        p.button('u-', 60, 352, 260, 56, '◀ PREV', { onClick: () => { d.user = cycle(TEAMS.map((t) => t.id), d.user, -1); if (d.user === d.opp) d.user = cycle(TEAMS.map((t) => t.id), d.user, -1); } });
-        p.button('u+', 340, 352, 260, 56, 'NEXT ▶', { onClick: () => { d.user = cycle(TEAMS.map((t) => t.id), d.user, 1); if (d.user === d.opp) d.user = cycle(TEAMS.map((t) => t.id), d.user, 1); } });
-        p.button('o-', 680, 352, 260, 56, '◀ PREV', { onClick: () => { d.opp = cycle(TEAMS.map((t) => t.id), d.opp, -1); if (d.user === d.opp) d.opp = cycle(TEAMS.map((t) => t.id), d.opp, -1); } });
-        p.button('o+', 960, 352, 260, 56, 'NEXT ▶', { onClick: () => { d.opp = cycle(TEAMS.map((t) => t.id), d.opp, 1); if (d.user === d.opp) d.opp = cycle(TEAMS.map((t) => t.id), d.opp, 1); } });
-        p.stepper('home', 60, 470, 360, 64, 'Stadium', d.home ? 'HOME' : 'AWAY', () => { d.home = !d.home; });
-        p.stepper('diff', 460, 470, 360, 64, 'Difficulty', DIFFICULTY[s.difficulty].label, (k) => { s.difficulty = cycle(Object.keys(DIFFICULTY), s.difficulty, k); app.persist(); });
-        p.stepper('qtr', 860, 470, 360, 64, 'Quarter length', `${s.quarterMin} MIN`, (k) => { s.quarterMin = cycle(QUARTER_OPTIONS, s.quarterMin, k); app.persist(); });
-        p.stepper('wx', 60, 590, 560, 64, 'Weather', WEATHER_LABEL[s.weather], (k) => { s.weather = cycle(WEATHER, s.weather, k); app.persist(); });
-        p.button('back', 60, 690, 300, 90, 'BACK', { onClick: () => this.open('title') });
-        p.button('go', 660, 590, 560, 190, 'KICKOFF!', { selected: true, display: true, weight: 400, size: 80, onClick: () => app.startGame({ mode: 'exhibition', user: d.user, opp: d.opp, userHome: d.home }) });
+        rateRow(ut, 40, 'user'); rateRow(ot, 690, 'opp');
+        p.stepper('home', 40, 430, 380, 64, 'Stadium', d.home ? `HOME · ${ut.stadium}` : `AWAY · ${ot.stadium}`, () => { d.home = !d.home; });
+        p.stepper('diff', 450, 430, 380, 64, 'Difficulty', DIFFICULTY[s.difficulty].label, (k) => { s.difficulty = cycle(Object.keys(DIFFICULTY), s.difficulty, k); app.persist(); });
+        p.stepper('qtr', 860, 430, 380, 64, 'Quarter length', `${s.quarterMin} MIN`, (k) => { s.quarterMin = cycle(QUARTER_OPTIONS, s.quarterMin, k); app.persist(); });
+        p.stepper('wx', 40, 548, 580, 64, 'Weather', WEATHER_LABEL[s.weather], (k) => { s.weather = cycle(WEATHER, s.weather, k); app.persist(); });
+        p.button('back', 40, 660, 300, 96, 'BACK', { onClick: () => this.open('title') });
+        p.button('go', 660, 548, 580, 208, 'KICKOFF', { selected: true, display: true, size: 76, onClick: () => app.startGame({ mode: 'exhibition', user: d.user, opp: d.opp, userHome: d.home }) });
       },
     });
 
     // ---------------- CREATE PLAYER ----------------
     P('creator', {
-      w: 1.8, h: 1.2, px: 1440, draw: (g, p) => {
+      w: 1.8, h: 1.25, px: 1440, draw: (g, p) => {
         const pr = app.profile;
         p.bg('MY PLAYER', 'Build your quarterback. Saved on this headset.');
         // Identity column
@@ -247,12 +325,12 @@ export class Screens {
 
     // ---------------- SETTINGS ----------------
     P('settings', {
-      w: 1.7, h: 1.1, px: 1360, draw: (g, p) => {
+      w: 1.7, h: 1.17, px: 1360, draw: (g, p) => {
         const s = app.settings;
         p.bg('SETTINGS', 'Comfort, controls, audio, graphics');
         const on = (b) => (b ? 'ON' : 'OFF');
         const rows = [
-          ['turn', 'Turning', { snap30: 'SNAP 30°', snap45: 'SNAP 45°', smooth: 'SMOOTH' }[s.turn], (k) => { s.turn = cycle(['snap30', 'snap45', 'smooth'], s.turn, k); }],
+          ['turn', 'Turning', { smooth: 'SMOOTH', smoothFast: 'SMOOTH FAST', snap30: 'SNAP 30°', snap45: 'SNAP 45°' }[s.turn] || 'SMOOTH', (k) => { s.turn = cycle(['smooth', 'smoothFast', 'snap30', 'snap45'], s.turn, k); }],
           ['vig', 'Comfort vignette', s.vignette.toUpperCase(), (k) => { s.vignette = cycle(['off', 'low', 'high'], s.vignette, k); }],
           ['move', 'Move direction', s.moveDir === 'head' ? 'WHERE I LOOK' : 'LEFT HAND', () => { s.moveDir = s.moveDir === 'head' ? 'hand' : 'head'; }],
           ['aim', 'Throw aim assist', s.aimAssist.toUpperCase(), (k) => { s.aimAssist = cycle(['off', 'low', 'medium', 'high'], s.aimAssist, k); }],
@@ -275,7 +353,7 @@ export class Screens {
 
     // ---------------- HOW TO PLAY ----------------
     P('howto', {
-      w: 1.7, h: 1.1, px: 1360, draw: (g, p) => {
+      w: 1.7, h: 1.17, px: 1360, draw: (g, p) => {
         p.bg('HOW TO PLAY', 'You are the quarterback. Everything is first person.');
         const col = (x, title, lines) => {
           p.text(title, x, 190, 30, COLORS.accent, 'left', '900');
@@ -297,7 +375,7 @@ export class Screens {
             'Returns: tap FAIR CATCH before a punt comes down. Caught it deep? Hold KNEEL in the end zone for a touchback.',
             'The II button (top right) pauses. Turn your phone sideways for the best view.',
           ]);
-          p.button('back', 910, 920, 400, 100, 'GOT IT', { selected: true, display: true, weight: 400, size: 44, onClick: () => this.open(p.data.back || 'title') });
+          p.button('back', 910, 810, 400, 100, 'GOT IT', { selected: true, display: true, weight: 400, size: 44, onClick: () => this.open(p.data.back || 'title') });
           return;
         }
         col(50, 'QUARTERBACK', [
@@ -311,17 +389,18 @@ export class Screens {
           'Left stick runs. Click the stick or hold the left trigger to sprint (watch stamina on your wrist).',
           'JUKE: press X, or really sidestep with your body.  SPIN: press B, or spin around for real.',
           'TRUCK: click the right stick, or duck your head while sprinting into a defender.',
-          'STIFF ARM: punch your free hand at a tackler.  HURDLE: press A to jump over a diving tackle.',
+          'STIFF ARM: punch your free hand at a tackler.  JUMP / HURDLE: flick the right stick up.',
+          'Playing receiver or back? Press A to CALL FOR THE BALL. If you are open, the QB throws it to you.',
           'Kick returns: catch the ball with your hands. Raise a hand over your head to call a fair catch on punts.',
           'Tap Y (left controller) to pause. HOLD Y to recenter: forward becomes wherever you are looking. Check your WRIST for the score, clock, down and stamina.',
         ]);
-        p.button('back', 910, 920, 400, 100, 'GOT IT', { selected: true, display: true, weight: 400, size: 44, onClick: () => this.open(p.data.back || 'title') });
+        p.button('back', 910, 810, 400, 100, 'GOT IT', { selected: true, display: true, weight: 400, size: 44, onClick: () => this.open(p.data.back || 'title') });
       },
     });
 
     // ---------------- SEASON ----------------
     P('season', {
-      w: 1.7, h: 1.1, px: 1360, draw: (g, p) => {
+      w: 1.7, h: 1.22, px: 1360, draw: (g, p) => {
         const save = app.save;
         let S = save.season;
         p.bg('SEASON', S ? `${teamName(teamById(S.team))} · ${S.schedule.length} games + playoffs` : 'Start a season with your team');
@@ -331,41 +410,51 @@ export class Screens {
           p.button('back', 50, 900, 300, 100, 'BACK', { onClick: () => this.open('title') });
           return;
         }
-        const me = S.standings[S.team];
-        p.text(`RECORD ${me.w}-${me.l}`, 50, 200, 48, '#fff', 'left', '400', DISPLAY);
-        p.text(`Points ${me.pf} for · ${me.pa} against`, 50, 244, 24, COLORS.dim, 'left', '600');
-        // schedule list
+        const me = S.standings[S.team], myTeam = teamById(S.team);
+        teamCard(p, myTeam, 50, 156, 620, 104, { label: `RECORD ${me.w}-${me.l} · ${me.pf} PF · ${me.pa} PA` });
+        // schedule: striped rows, the current week highlighted with a white frame
+        p.section('Schedule', 50, 274, 620, 36);
         S.schedule.forEach((gm, i) => {
-          const y = 280 + i * 44;
+          const y = 314 + i * 44;
           const t = teamById(gm.opp);
           const cur = i === S.week;
-          if (cur) { roundRect(g, 44, y - 4, 620, 40, 10); g.fillStyle = COLORS.cardHi; g.fill(); }
-          p.text(`WK ${gm.week}`, 56, y + 16, 22, COLORS.dim, 'left', '700');
-          p.text(`${gm.home ? 'vs' : '@'} ${teamName(t)}`, 150, y + 16, 24, '#fff', 'left', '700');
+          g.fillStyle = cur ? 'rgba(255,255,255,0.2)' : i % 2 ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.1)'; g.fillRect(50, y, 620, 42);
+          if (cur) { g.lineWidth = 3; g.strokeStyle = '#fff'; g.strokeRect(51.5, y + 1.5, 617, 39); }
+          p.text(`WK ${gm.week}`, 64, y + 21, 20, COLORS.dim, 'left', '700');
+          teamMark(g, t, 162, y + 21, 34);
+          p.text(`${gm.home ? 'vs' : '@'} ${teamName(t)}`, 188, y + 21, 23, '#fff', 'left', '600');
           if (gm.result) {
             const w = gm.result.us > gm.result.them;
-            p.text(`${w ? 'W' : gm.result.us === gm.result.them ? 'T' : 'L'} ${gm.result.us}-${gm.result.them}`, 650, y + 16, 24, w ? COLORS.good : COLORS.bad, 'right', '800');
+            p.text(`${w ? 'W' : gm.result.us === gm.result.them ? 'T' : 'L'} ${gm.result.us}-${gm.result.them}`, 656, y + 21, 23, w ? COLORS.good : COLORS.bad, 'right', '700');
           }
         });
-        // standings
+        // standings table
         const table = Object.entries(S.standings).sort((a, b) => (b[1].w - a[1].w) || ((b[1].pf - b[1].pa) - (a[1].pf - a[1].pa))).slice(0, 8);
-        p.text('STANDINGS', 720, 200, 26, COLORS.dim, 'left', '800');
+        p.section('Standings', 700, 156, 610, 36);
+        p.text('W-L', 1180, 174, 20, '#fff', 'center', '700'); p.text('DIFF', 1270, 174, 20, '#fff', 'center', '700');
         table.forEach(([id, r], i) => {
-          const y = 240 + i * 46;
-          const mine = id === S.team;
-          roundRect(g, 714, y - 6, 590, 40, 10); g.fillStyle = mine ? 'rgba(255,90,31,0.35)' : COLORS.card; g.fill();
-          p.text(`${i + 1}. ${teamById(id).city} ${teamById(id).name}`, 730, y + 14, 23, '#fff', 'left', mine ? '900' : '600');
-          p.text(`${r.w}-${r.l}`, 1290, y + 14, 23, '#fff', 'right', '800');
+          const y = 196 + i * 50;
+          const mine = id === S.team, t = teamById(id);
+          g.fillStyle = mine ? teamCss(t.primary, 0.8, 0.85) : i % 2 ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.1)'; g.fillRect(700, y, 610, 46);
+          if (mine) { g.lineWidth = 3; g.strokeStyle = '#fff'; g.strokeRect(701.5, y + 1.5, 607, 43); }
+          g.fillStyle = 'rgba(0,0,0,0.45)'; g.fillRect(700, y, 46, 46);
+          p.text(String(i + 1), 723, y + 23, 22, '#fff', 'center', '700');
+          teamMark(g, t, 776, y + 23, 38);
+          p.text(`${t.city} ${t.name}`, 806, y + 23, 22, '#fff', 'left', mine ? '700' : '600');
+          p.text(`${r.w}-${r.l}`, 1180, y + 23, 23, '#fff', 'center', '700');
+          const diff = r.pf - r.pa;
+          p.text(`${diff > 0 ? '+' : ''}${diff}`, 1270, y + 23, 22, diff >= 0 ? COLORS.good : COLORS.bad, 'center', '700');
         });
         const next = nextSeasonGame(S);
         if (next) {
-          p.button('playwk', 720, 640, 580, 140, next.label, { selected: true, display: true, weight: 400, size: 46, sub: next.sub, onClick: () => app.playSeasonGame() });
-          p.button('sim', 720, 800, 280, 90, 'SIM GAME', { onClick: () => app.simSeasonGame() });
+          p.button('playwk', 700, 620, 610, 150, next.label, { selected: true, display: true, size: 46, sub: next.sub, onClick: () => app.playSeasonGame() });
+          p.button('sim', 700, 790, 295, 90, 'SIM GAME', { onClick: () => app.simSeasonGame() });
         } else {
-          p.text(S.champion ? 'GRIDIRON BOWL CHAMPIONS!' : 'Season over', 1010, 700, 44, S.champion ? '#ffd400' : '#fff', 'center', '400', DISPLAY);
+          p.text(S.champion ? 'GRIDIRON BOWL CHAMPIONS!' : 'SEASON OVER', 1005, 690, 44, S.champion ? '#ffd400' : '#fff', 'center', '800', DISPLAY);
         }
-        p.button('newS', 1020, 800, 280, 90, 'NEW SEASON', { onClick: () => app.newSeason() });
-        p.button('back', 50, 900, 300, 100, 'BACK', { onClick: () => this.open('title') });
+        p.button('newS', 1015, 790, 295, 90, 'NEW SEASON', { onClick: () => app.newSeason() });
+        p.button('back', 50, 790, 300, 90, 'BACK', { onClick: () => this.open('title') });
+        p.footer(app.input.xr ? [['A', 'Select'], ['Y', 'Pause']] : app.input.touchMode ? [['TAP', 'Select']] : [['CLICK', 'Select']]);
       },
     });
 
@@ -405,10 +494,40 @@ export class Screens {
 
     // ---------------- COIN TOSS ----------------
     P('coin', {
-      w: 1.3, h: 0.7, px: 1040, draw: (g, p) => {
-        p.bg('COIN TOSS', 'Call it in the air!');
-        p.button('heads', 60, 220, 440, 240, 'HEADS', { display: true, weight: 400, size: 80, onClick: () => p.data.onCall('heads') });
-        p.button('tails', 540, 220, 440, 240, 'TAILS', { display: true, weight: 400, size: 80, onClick: () => p.data.onCall('tails') });
+      w: 1.6, h: 1.0, px: 1280, draw: (g, p) => {
+        const d = p.data;
+        if (!d.user) {
+          p.bg('COIN TOSS', 'Call it in the air!');
+          p.button('heads', 120, 300, 480, 240, 'HEADS', { display: true, size: 80, onClick: () => d.onCall('heads') });
+          p.button('tails', 680, 300, 480, 240, 'TAILS', { display: true, size: 80, onClick: () => d.onCall('tails') });
+          return;
+        }
+        // game preview: the matchup, how the teams compare, then call the toss
+        const away = d.home ? d.opp : d.user, home = d.home ? d.user : d.opp;
+        p.bg('GAME PREVIEW', `${teamName(away)} at ${teamName(home)} · ${home.stadium}${d.weather ? ' · ' + d.weather : ''}`);
+        teamCard(p, away, 40, 160, 470, 104, { label: 'AWAY' });
+        teamCard(p, home, 770, 160, 470, 104, { label: 'HOME', flip: true });
+        g.save(); g.translate(640, 230); g.transform(1, 0, -0.15, 1, 0, 0);
+        g.font = `800 60px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillStyle = '#fff'; g.fillText('VS', 0, 0); g.restore();
+        p.section('Rankings', 40, 288, 1200, 40);
+        p.text(away.id, 840, 308, 22, '#fff', 'center', '700'); p.text(home.id, 1100, 308, 22, '#fff', 'center', '700');
+        const rows = [
+          ['OVERALL RATING', teamOvr(away), teamOvr(home), grade], ['OFFENSE RATING', away.off, home.off, grade], ['DEFENSE RATING', away.def, home.def, grade],
+          ['TEAM OVERALL', teamOvr(away), teamOvr(home), String], ['STAR RATING', teamStars(away), teamStars(home), (v) => `${v} / 6`],
+        ];
+        rows.forEach(([label, a, b2, fmt], i) => {
+          const y = 334 + i * 52;
+          g.fillStyle = i % 2 ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.1)'; g.fillRect(40, y, 1200, 48);
+          p.text(label, 70, y + 24, 23, '#e9ecf1', 'left', '600');
+          const cell = (v, x, better) => {
+            if (better) { g.fillStyle = '#e8343a'; g.beginPath(); g.moveTo(x - 70, y + 14); g.lineTo(x - 54, y + 24); g.lineTo(x - 70, y + 34); g.closePath(); g.fill(); }
+            p.text(fmt(v), x, y + 24, 25, '#fff', 'center', '700');
+          };
+          cell(a, 840, a > b2); cell(b2, 1100, b2 > a);
+        });
+        p.text('CALL THE TOSS', 640, 632, 24, COLORS.dim, 'center', '700');
+        p.button('heads', 300, 656, 330, 104, 'HEADS', { display: true, size: 52, onClick: () => d.onCall('heads') });
+        p.button('tails', 650, 656, 330, 104, 'TAILS', { display: true, size: 52, onClick: () => d.onCall('tails') });
       },
     });
     P('coinResult', {
@@ -440,13 +559,21 @@ export class Screens {
           : { td: 'TOUCHDOWN', fg: 'FIELD GOAL', punt: 'PUNT', int: 'INTERCEPTED!', fumble: 'FUMBLE RECOVERED!', downs: 'STOPPED ON DOWNS!', missfg: 'MISSED FIELD GOAL', safety: 'SAFETY!', half: 'END OF HALF' };
         p.bg(`${d.team.name.toUpperCase()} BALL`, d.mine ? `Your offense, from the ${spotText(d.start)} · catch your breath on the sideline` : `Started at their ${spotText(d.start).replace('OWN ', '')} · your defense is on the field`);
         const good = d.mine ? ['td', 'fg'].includes(r.result) : ['int', 'fumble', 'downs', 'missfg', 'safety', 'punt'].includes(r.result);
-        roundRect(g, 50, 170, 1100, 120, 20); g.fillStyle = good ? 'rgba(56,217,150,0.2)' : 'rgba(255,93,93,0.18)'; g.fill();
-        p.text(RES[r.result] || r.result.toUpperCase(), 80, 230, 64, good ? COLORS.good : COLORS.bad, 'left', '400', DISPLAY);
-        p.text(`${r.plays} plays · ${Math.max(0, r.yards)} yds · ${Math.floor(r.timeUsed / 60)}:${String(Math.floor(r.timeUsed % 60)).padStart(2, '0')}`, 1120, 230, 26, '#fff', 'right', '700');
-        let y = 320;
-        for (const l of r.lines.slice(-4)) { p.text('• ' + l, 70, y, 26, '#dfe5ef', 'left', '500'); y += 44; }
-        p.text(d.scoreLine(), 70, 560, 36, '#fff', 'left', '400', DISPLAY);
-        p.button('go', 760, 600, 390, 120, 'CONTINUE', { selected: true, display: true, weight: 400, size: 50, onClick: () => d.onContinue() });
+        // result plate: team colour fading out, the result big, the drive summary on the right
+        plate(g, 50, 160, 1100, 120, { color: d.team.primary, fade: true });
+        g.fillStyle = good ? COLORS.good : COLORS.bad; g.fillRect(50, 160, 10, 120);
+        teamMark(g, d.team, 120, 220, 92);
+        p.text(RES[r.result] || r.result.toUpperCase(), 186, 222, 58, '#fff', 'left', '800', DISPLAY);
+        p.text(`${r.plays} plays · ${Math.max(0, r.yards)} yds · ${Math.floor(r.timeUsed / 60)}:${String(Math.floor(r.timeUsed % 60)).padStart(2, '0')}`, 1120, 222, 26, '#fff', 'right', '700');
+        p.section('Drive summary', 50, 300, 1100, 36);
+        r.lines.slice(-4).forEach((l, i) => {
+          const y = 342 + i * 52;
+          g.fillStyle = i % 2 ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.1)'; g.fillRect(50, y, 1100, 48);
+          p.text(l, 72, y + 24, 25, '#e9ecf1', 'left', '600');
+        });
+        plate(g, 50, 618, 680, 110);
+        p.text(d.scoreLine(), 390, 673, 34, '#fff', 'center', '700');
+        p.button('go', 760, 618, 390, 110, 'CONTINUE', { selected: true, display: true, size: 48, onClick: () => d.onContinue() });
       },
     });
 
@@ -454,9 +581,10 @@ export class Screens {
     P('halftime', {
       w: 1.5, h: 0.95, px: 1200, draw: (g, p) => {
         const d = p.data;
-        p.bg('HALFTIME', `${d.user.name} ${d.score.user} · ${d.opp.name} ${d.score.opp}`);
-        statBlock(p, d.stats, 60, 200);
-        p.button('go', 760, 600, 390, 120, '2ND HALF', { selected: true, display: true, weight: 400, size: 50, onClick: () => d.onContinue() });
+        p.bg('HALFTIME', `${teamName(d.user)} ${d.score.user} · ${teamName(d.opp)} ${d.score.opp}`);
+        scoreHeader(p, d.user, d.opp, d.score, 158);
+        statBlock(p, d.stats, 40, 282);
+        p.button('go', 760, 618, 400, 110, '2ND HALF', { selected: true, display: true, size: 48, onClick: () => d.onContinue() });
       },
     });
 
@@ -464,22 +592,27 @@ export class Screens {
     P('gameover', {
       w: 1.6, h: 1.0, px: 1280, draw: (g, p) => {
         const d = p.data;
-        p.bg(d.won ? 'VICTORY!' : d.tie ? 'TIE GAME' : 'FINAL', `${teamName(d.user)} ${d.score.user}  ·  ${teamName(d.opp)} ${d.score.opp}`);
+        p.bg(d.won ? 'VICTORY!' : d.tie ? 'TIE GAME' : 'FINAL', d.won ? 'Great win. The crowd is going home happy.' : d.tie ? 'Nobody blinked.' : 'Shake it off and get the next one.');
+        scoreHeader(p, d.user, d.opp, d.score, 158);
         if (d.rtg) {
           const L = d.rtg;
-          p.text('GAME GRADE', 60, 210, 26, COLORS.dim, 'left', '800');
-          p.text(L.grade, 60, 330, 120, L.grade.startsWith('A') ? COLORS.good : L.grade === 'B' ? '#ffd400' : COLORS.accent2, 'left', '400', DISPLAY);
-          p.text(`+${L.xp} XP`, 300, 300, 56, '#fff', 'left', '400', DISPLAY);
-          if (L.levels) p.text(`LEVEL UP! +${L.levels * 3} upgrade points`, 300, 345, 30, COLORS.good, 'left', '800');
-          p.text(d.rtgPos, 60, 430, 26, COLORS.dim, 'left', '800');
-          p.text(statLine(d.rtgPosId, L.stats), 60, 475, 32, '#fff', 'left', '700');
-          p.button('cont', 820, 600, 400, 130, 'CONTINUE', { selected: true, display: true, weight: 400, size: 52, onClick: () => d.onContinue() });
+          // grade box, XP and level, then the stat line
+          plate(g, 40, 290, 240, 240, { light: true });
+          p.text('GAME GRADE', 160, 322, 22, '#3a3f49', 'center', '700');
+          p.text(L.grade, 160, 430, 130, L.grade.startsWith('A') ? '#13894f' : L.grade === 'B' ? '#a07800' : '#c2410c', 'center', '800');
+          plate(g, 300, 290, 940, 110, { color: THEME.team, fade: true });
+          p.text(`+${L.xp} XP`, 330, 345, 60, '#fff', 'left', '800');
+          if (L.levels) p.text(`LEVEL UP! +${L.levels * 3} upgrade points`, 1210, 345, 30, '#ffd400', 'right', '700');
+          p.section(d.rtgPos, 300, 420, 940, 36);
+          g.fillStyle = 'rgba(255,255,255,0.1)'; g.fillRect(300, 460, 940, 70);
+          p.text(statLine(d.rtgPosId, L.stats), 320, 495, 30, '#fff', 'left', '600');
+          p.button('cont', 840, 590, 400, 120, 'CONTINUE', { selected: true, display: true, size: 48, onClick: () => d.onContinue() });
           return;
         }
-        statBlock(p, d.stats, 60, 200);
-        if (d.seasonNote) p.text(d.seasonNote, 60, 640, 30, COLORS.accent2, 'left', '800');
-        p.button('cont', 820, 560, 400, 110, d.season ? 'SEASON' : 'MAIN MENU', { selected: true, display: true, weight: 400, size: 48, onClick: () => d.onContinue() });
-        if (!d.season) p.button('again', 820, 690, 400, 90, 'REMATCH', { onClick: () => d.onRematch() });
+        statBlock(p, d.stats, 40, 290);
+        if (d.seasonNote) p.text(d.seasonNote, 40, 655, 28, COLORS.accent2, 'left', '700');
+        p.button('cont', 840, 618, 400, 80, d.season ? 'SEASON' : 'MAIN MENU', { selected: true, display: true, size: 40, onClick: () => d.onContinue() });
+        if (!d.season) p.button('again', 420, 618, 400, 80, 'REMATCH', { onClick: () => d.onRematch() });
       },
     });
 
@@ -505,7 +638,16 @@ export class Screens {
           [['Random', 'random'], ['Cover 1', 'cover1'], ['Cover 2', 'cover2'], ['Cover 3', 'cover3'], ['Blitz', 'blitz']].forEach(([l, c], i) => p.button('cov' + c, 50 + i * 190, 610, 176, 76, l, { selected: m.practiceCov === c, size: 24, onClick: () => { m.practiceCov = c; } }));
         } else if (app.targets) {
           p.button('restartT', 50, 430, 450, 90, 'RESTART RANGE', { size: 30, onClick: () => { app.resume(); app.targets.reset(); } });
+        } else if (m) {
+          // the score, as two team cards
+          const ut = m.userTeam, ot = m.oppTeam;
+          p.section(`${m.quarter > 4 ? 'Overtime' : ordinalQ(m.quarter)} · ${formatClockS(m.clock)}`, 50, 420, 940, 38);
+          teamCard(p, ut, 50, 472, 380, 96, { label: 'YOU' });
+          teamCard(p, ot, 610, 472, 380, 96, { label: 'OPPONENT', flip: true });
+          plate(g, 440, 472, 160, 96, { light: true });
+          p.text(`${m.score.user} - ${m.score.opp}`, 520, 520, 46, '#14161b', 'center', '700');
         }
+        if (!(m && m.practice)) p.footer(app.input.xr ? [['A', 'Select'], ['Y', 'Resume'], ['Y', 'Hold: recenter']] : app.input.touchMode ? [['TAP', 'Select']] : [['CLICK', 'Select'], ['ESC', 'Resume']]);
       },
     });
 
@@ -548,10 +690,25 @@ function statBlock(p, s, x, y) {
     ['MOVES', `${s.jukes || 0} jukes · ${s.spins || 0} spins · ${s.trucks || 0} trucks · ${s.stiffArms || 0} stiff arms`],
     ['LONGEST', `pass ${s.longPass || 0} · run ${s.longRun || 0}`],
   ];
+  const w = p.pxW - 2 * x;
+  p.section('Your stats', x, y, w, 36);
   rows.forEach(([k, v], i) => {
-    p.text(k, x, y + i * 72, 24, COLORS.dim, 'left', '800');
-    p.text(v, x + 200, y + i * 72, 30, '#fff', 'left', '700');
+    const ry = y + 42 + i * 54;
+    p.g.fillStyle = i % 2 ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.1)'; p.g.fillRect(x, ry, w, 50);
+    p.text(k, x + 20, ry + 25, 21, COLORS.dim, 'left', '700');
+    p.text(v, x + 220, ry + 25, 26, '#fff', 'left', '600');
   });
+  return y + 42 + rows.length * 54;
+}
+
+// Final or halftime score: both teams' cards with the score between them.
+function scoreHeader(p, user, opp, score, y, mid) {
+  const W = p.pxW, cw = (W - 100 - 220) / 2;
+  teamCard(p, user, 40, y, cw, 104, { label: 'YOU' });
+  teamCard(p, opp, W - 40 - cw, y, cw, 104, { label: 'OPPONENT', flip: true });
+  plate(p.g, 40 + cw + 10, y, 200, 104, { light: true });
+  p.text(`${score.user} - ${score.opp}`, W / 2, y + 50, 52, '#14161b', 'center', '700');
+  if (mid) p.text(mid, W / 2, y + 128, 22, COLORS.dim, 'center', '700');
 }
 
 // Mini play diagram for the play board
@@ -566,7 +723,7 @@ function drawPlayDiagram(g, pl, x, y, w, h, flip) {
   g.strokeStyle = 'rgba(255,255,255,0.5)'; g.lineWidth = 2;
   const los = P(0, 0)[1]; g.beginPath(); g.moveTo(x, los); g.lineTo(x + w, los); g.stroke();
   if (pl.type === 'punt' || pl.type === 'fg') {
-    g.fillStyle = '#fff'; g.font = `900 44px ${DISPLAY}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = '#fff'; g.font = disp(44, 900); g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText(pl.type === 'fg' ? '3 PTS' : 'PUNT', x + w / 2, y + h / 2 - 10);
     g.restore(); return;
   }
@@ -604,3 +761,146 @@ function drawPlayDiagram(g, pl, x, y, w, h, flip) {
   }
   g.restore();
 }
+
+// ---- art for the title tiles (all drawn here; no outside logos) ----
+const ART = 'rgba(255,255,255,0.2)';
+function monogramArt(team) {
+  return (g, x, y, w, h) => {
+    g.save();
+    g.font = `700 ${Math.round(h * 1.45)}px ${LOGO}`; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    g.translate(x + w - 170, y + h * 1.08); g.transform(1, 0, -0.12, 1, 0, 0);
+    g.lineWidth = 10; g.strokeStyle = 'rgba(255,255,255,0.9)'; g.strokeText(team.name[0], 0, 0);
+    g.fillStyle = teamCss(team.primary, 1.35); g.fillText(team.name[0], 0, 0);
+    g.restore();
+  };
+}
+function shieldPath(g, cx, cy, s) {
+  g.beginPath();
+  g.moveTo(cx - s * 0.8, cy - s * 0.9); g.quadraticCurveTo(cx, cy - s * 0.7, cx + s * 0.8, cy - s * 0.9);
+  g.lineTo(cx + s * 0.8, cy + s * 0.1); g.quadraticCurveTo(cx + s * 0.75, cy + s * 0.75, cx, cy + s); g.quadraticCurveTo(cx - s * 0.75, cy + s * 0.75, cx - s * 0.8, cy + s * 0.1); g.closePath();
+}
+function badgeArt(lines, nStars) {
+  return (g, x, y, w, h) => {
+    const s = h * 0.5, cx = x + w - s * 1.05, cy = y + h * 0.5;
+    shieldPath(g, cx, cy, s); g.fillStyle = 'rgba(255,255,255,0.1)'; g.fill();
+    g.lineWidth = s * 0.08; g.strokeStyle = ART; g.stroke();
+    shieldPath(g, cx, cy, s * 0.84); g.lineWidth = s * 0.03; g.stroke();
+    g.fillStyle = 'rgba(255,255,255,0.32)'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    lines.forEach((t, i) => {
+      const big = i === lines.length - 1;
+      g.font = `700 ${Math.round(s * (big ? (t.length > 6 ? 0.36 : 0.42) : 0.22))}px ${FONT}`;
+      g.fillText(t, cx, cy - s * 0.1 + (lines.length > 1 ? (i - 0.5) * s * 0.36 : s * 0.08));
+    });
+    for (let i = 0; i < nStars; i++) {
+      const sx = cx + (i - (nStars - 1) / 2) * s * 0.36, sy = cy + s * 0.48, r = s * 0.13;
+      g.beginPath(); for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? r * 0.45 : r; g.lineTo(sx + Math.cos(a) * rr, sy + Math.sin(a) * rr); } g.closePath(); g.fill();
+    }
+  };
+}
+function clipboardArt(g, x, y, w, h) {
+  const bw = h * 0.62, bh = h * 0.8, bx = x + w - bw - 40, by = y + h * 0.12;
+  g.strokeStyle = ART; g.fillStyle = 'rgba(255,255,255,0.1)'; g.lineWidth = 6;
+  g.fillRect(bx, by, bw, bh); g.strokeRect(bx, by, bw, bh);
+  g.fillStyle = ART; g.fillRect(bx + bw * 0.3, by - 10, bw * 0.4, 22);
+  g.lineWidth = 5; g.lineCap = 'round';
+  const X = (cx, cy, r) => { g.beginPath(); g.moveTo(cx - r, cy - r); g.lineTo(cx + r, cy + r); g.moveTo(cx + r, cy - r); g.lineTo(cx - r, cy + r); g.stroke(); };
+  const O = (cx, cy, r) => { g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke(); };
+  O(bx + bw * 0.28, by + bh * 0.7, 9); O(bx + bw * 0.5, by + bh * 0.72, 9); O(bx + bw * 0.72, by + bh * 0.7, 9);
+  X(bx + bw * 0.3, by + bh * 0.3, 8); X(bx + bw * 0.7, by + bh * 0.34, 8);
+  g.beginPath(); g.moveTo(bx + bw * 0.5, by + bh * 0.6); g.quadraticCurveTo(bx + bw * 0.55, by + bh * 0.35, bx + bw * 0.82, by + bh * 0.22); g.stroke();
+}
+function targetArt(g, x, y, w, h) {
+  const cx = x + w - h * 0.55, cy = y + h * 0.5;
+  g.lineWidth = 9; g.strokeStyle = ART;
+  for (const r of [0.42, 0.29, 0.16]) { g.beginPath(); g.arc(cx, cy, h * r, 0, Math.PI * 2); g.stroke(); }
+  g.fillStyle = ART; g.beginPath(); g.arc(cx, cy, h * 0.06, 0, Math.PI * 2); g.fill();
+}
+function jerseyArt(number) {
+  return (g, x, y, w, h) => {
+    const s = h * 0.46, cx = x + w - s * 1.3, cy = y + h * 0.52;
+    g.beginPath();
+    g.moveTo(cx - s * 0.35, cy - s); g.quadraticCurveTo(cx, cy - s * 0.78, cx + s * 0.35, cy - s);
+    g.lineTo(cx + s * 1.0, cy - s * 0.72); g.lineTo(cx + s * 0.85, cy - s * 0.2); g.lineTo(cx + s * 0.6, cy - s * 0.3);
+    g.lineTo(cx + s * 0.6, cy + s); g.lineTo(cx - s * 0.6, cy + s); g.lineTo(cx - s * 0.6, cy - s * 0.3);
+    g.lineTo(cx - s * 0.85, cy - s * 0.2); g.lineTo(cx - s * 1.0, cy - s * 0.72); g.closePath();
+    g.fillStyle = 'rgba(255,255,255,0.12)'; g.fill(); g.lineWidth = 6; g.strokeStyle = ART; g.stroke();
+    g.font = `700 ${Math.round(s * 0.95)}px ${LOGO}`; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillStyle = 'rgba(255,255,255,0.3)';
+    g.fillText(String(number), cx, cy + s * 0.6);
+  };
+}
+function gearPath(g, cx, cy, r, teeth) {
+  g.beginPath();
+  for (let i = 0; i < teeth * 2; i++) {
+    const a0 = (i / (teeth * 2)) * Math.PI * 2, a1 = ((i + 1) / (teeth * 2)) * Math.PI * 2, rr = i % 2 ? r * 0.8 : r;
+    g.lineTo(cx + Math.cos(a0) * rr, cy + Math.sin(a0) * rr); g.lineTo(cx + Math.cos(a1) * rr, cy + Math.sin(a1) * rr);
+  }
+  g.closePath();
+  g.moveTo(cx + r * 0.38, cy); g.arc(cx, cy, r * 0.38, 0, Math.PI * 2, true);
+}
+function gearArt(g, x, y, w, h) {
+  g.fillStyle = ART;
+  gearPath(g, x + w - h * 0.42, y + h * 0.42, h * 0.34, 9); g.fill('evenodd');
+  gearPath(g, x + w - h * 0.95, y + h * 0.72, h * 0.22, 8); g.fill('evenodd');
+}
+function headsetArt(g, x, y, w, h) {
+  const cx = x + w - h * 0.62, cy = y + h * 0.48, hw = h * 0.5, hh = h * 0.3;
+  g.fillStyle = ART; roundRect(g, cx - hw, cy - hh, hw * 2, hh * 2, hh * 0.5); g.fill();
+  g.fillStyle = 'rgba(0,0,0,0.28)';
+  g.beginPath(); g.arc(cx - hw * 0.45, cy + hh * 0.05, hh * 0.5, 0, Math.PI * 2); g.arc(cx + hw * 0.45, cy + hh * 0.05, hh * 0.5, 0, Math.PI * 2); g.fill();
+  g.lineWidth = 8; g.strokeStyle = ART; g.beginPath(); g.moveTo(cx - hw, cy - hh * 0.3); g.quadraticCurveTo(cx, cy - hh * 2.4, cx + hw, cy - hh * 0.3); g.stroke();
+}
+
+// ---- team cards, as on a console matchup screen ----
+// Letter grade for a 0-99 rating, as on a preview screen.
+function grade(v) { return v >= 90 ? 'A+' : v >= 87 ? 'A' : v >= 84 ? 'A-' : v >= 81 ? 'B+' : v >= 78 ? 'B' : v >= 75 ? 'B-' : v >= 72 ? 'C+' : 'C'; }
+function ordinalQ(q) { return ['1st', '2nd', '3rd', '4th'][q - 1] + ' quarter'; }
+function formatClockS(t) { const s = Math.max(0, Math.ceil(t)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
+export function teamOvr(t) { return Math.round((t.off + t.def) / 2); }
+export function teamStars(t) { return Math.max(0.5, Math.min(6, Math.round((teamOvr(t) - 67) / 4.5 * 2) / 2)); }
+// A team-colour plate fading to dark, with a white frame, the team's mark at the outer end,
+// a small line (record, rank or HOME/AWAY) and the team name. flip puts the mark on the right.
+function teamCard(p, team, x, y, w, h, o = {}) {
+  const g = p.g;
+  plate(g, x, y, w, h, { color: team.primary, fade: true, flip: o.flip });
+  g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,0.85)'; g.strokeRect(x + 1.5, y + 1.5, w - 3, h - 3);
+  const ms = h * 0.78, mx = o.flip ? x + w - h / 2 - 6 : x + h / 2 + 6;
+  teamMark(g, team, mx, y + h / 2, ms);
+  const tx = o.flip ? x + w - h - 14 : x + h + 14, al = o.flip ? 'right' : 'left';
+  if (o.rank) { g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(o.flip ? x + w - 40 : x, y, 40, 30); p.text(String(o.rank), o.flip ? x + w - 20 : x + 20, y + 15, 20, '#fff', 'center', '700'); }
+  p.text(o.label || team.city.toUpperCase(), tx, y + h * 0.3, Math.round(h * 0.19), 'rgba(255,255,255,0.88)', al, '600');
+  let size = Math.round(h * 0.4);
+  g.font = `700 ${size}px ${FONT}`;
+  while (size > 18 && g.measureText(team.name.toUpperCase()).width > w - h - 40) { size--; g.font = `700 ${size}px ${FONT}`; }
+  p.text(team.name.toUpperCase(), tx, y + h * 0.66, size, '#fff', al, '700');
+}
+
+// A team on a selection carousel: mark on a team-colour panel, city on a white plate, name on
+// a dark one, stars, then OVR / OFF / DEF. Side cards are dimmed and pick that team when clicked.
+function schoolCard(p, team, x, y, w, h, focus, onClick, id) {
+  const g = p.g;
+  const top = h * 0.44;
+  g.save(); g.beginPath(); g.rect(x, y, w, top); g.clip();
+  const gr = g.createLinearGradient(0, y, 0, y + top);
+  gr.addColorStop(0, teamCss(team.primary, 1.25)); gr.addColorStop(1, teamCss(team.primary, 0.65));
+  g.fillStyle = gr; g.fillRect(x, y, w, top);
+  g.strokeStyle = 'rgba(255,255,255,0.07)'; g.lineWidth = 1;
+  g.beginPath(); for (let k = 0; k < w; k += 14) { g.moveTo(x + k + 0.5, y); g.lineTo(x + k + 0.5, y + top); } for (let k = 0; k < top; k += 14) { g.moveTo(x, y + k + 0.5); g.lineTo(x + w, y + k + 0.5); } g.stroke();
+  g.restore();
+  teamMark(g, team, x + w / 2, y + top / 2, top * 0.78);
+  const ph = h * 0.12;
+  plate(g, x + 6, y + top + 4, w - 12, ph, { light: true });
+  p.text(team.city.toUpperCase(), x + w / 2, y + top + 4 + ph / 2, Math.round(ph * 0.55), '#14161b', 'center', '700');
+  plate(g, x + 6, y + top + 8 + ph, w - 12, ph * 0.9);
+  p.text(team.name.toUpperCase(), x + w / 2, y + top + 8 + ph * 1.45, Math.round(ph * 0.5), '#d8dde6', 'center', '600');
+  const nameBottom = y + top + 8 + ph * 1.9, boxTop = y + h - h * 0.19 - 8;
+  const ss = Math.round(Math.min(h * 0.07, (boxTop - nameBottom) * 0.7));
+  stars(g, x + w / 2 - ss * 3.45, (nameBottom + boxTop) / 2, teamStars(team), ss);
+  statBoxes(g, x + 10, boxTop, w - 20, h * 0.19, [['OVR', teamOvr(team)], ['OFF', team.off], ['DEF', team.def]]);
+  g.lineWidth = focus ? 5 : 2; g.strokeStyle = focus ? '#ffffff' : 'rgba(255,255,255,0.25)'; g.strokeRect(x + 1, y + 1, w - 2, h - 2);
+  if (!focus) {
+    const hover = p.hover === id;
+    g.fillStyle = hover ? 'rgba(0,0,0,0.2)' : 'rgba(0,0,0,0.5)'; g.fillRect(x, y, w, h);
+    if (onClick) p.buttons.push({ id, x, y, w, h, onClick });
+  }
+}
+

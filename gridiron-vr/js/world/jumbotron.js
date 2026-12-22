@@ -1,8 +1,9 @@
 // What the giant end-zone video boards show.
 import { hex, shade, formatClock, ordinal, spotText } from '../core/util.js';
 
-const DISPLAY = 'Impact, "Arial Black", "Arial Narrow", sans-serif';
-const FONT = 'system-ui, Arial, sans-serif';
+const DISPLAY = '"Teko", Impact, "Arial Narrow", sans-serif';
+const FONT = '"Jost", system-ui, Arial, sans-serif';
+const disp = (px) => `600 ${Math.round(px * 1.14)}px ${DISPLAY}`; // Teko runs small; see ui/panel.js
 
 export function drawBoard(cv, s, time) {
   const g = cv.getContext('2d');
@@ -18,22 +19,22 @@ export function drawBoard(cv, s, time) {
     g.fillStyle = hex(team.secondary); g.fillRect(x, bar - 10, W * 0.38, 10);
     g.fillStyle = '#fff'; g.textBaseline = 'middle';
     g.textAlign = 'left';
-    let fs = 52; g.font = `${fs}px ${DISPLAY}`;
+    let fs = 52; g.font = disp(fs);
     const maxW = W * 0.38 - 24 - 150; // leave room for the score
-    while (g.measureText(team.name.toUpperCase()).width > maxW && fs > 26) { fs -= 3; g.font = `${fs}px ${DISPLAY}`; }
+    while (g.measureText(team.name.toUpperCase()).width > maxW && fs > 26) { fs -= 3; g.font = disp(fs); }
     g.fillText(team.name.toUpperCase(), x + 24, 50);
     g.font = `600 22px ${FONT}`; g.fillStyle = 'rgba(255,255,255,0.8)';
     g.fillText(label, x + 26, 98);
-    g.font = `96px ${DISPLAY}`; g.textAlign = 'right'; g.fillStyle = '#fff';
+    g.font = disp(96); g.textAlign = 'right'; g.fillStyle = '#fff';
     g.fillText(String(score), x + W * 0.38 - 22, 70);
     if (hasBall) { g.fillStyle = '#ffd400'; g.beginPath(); g.ellipse(x + W * 0.38 - 140, 70, 16, 10, 0, 0, Math.PI * 2); g.fill(); }
   };
   half(0, home, s.homeScore, s.poss === 'home', s.homeLabel || 'HOME');
   half(W * 0.62, away, s.awayScore, s.poss === 'away', s.awayLabel || 'AWAY');
   g.fillStyle = '#0c0f16'; g.fillRect(W * 0.38, 0, W * 0.24, bar);
-  g.fillStyle = '#ffd400'; g.font = `44px ${DISPLAY}`; g.textAlign = 'center';
+  g.fillStyle = '#ffd400'; g.font = disp(44); g.textAlign = 'center';
   g.fillText(s.quarterLabel || `${ordinal(s.quarter || 1)} QTR`, W / 2, 40);
-  g.fillStyle = '#fff'; g.font = `72px ${DISPLAY}`;
+  g.fillStyle = '#fff'; g.font = disp(72);
   g.fillText(s.clockText || formatClock(s.clock || 0), W / 2, 98);
 
   // --- middle ---
@@ -44,8 +45,8 @@ export function drawBoard(cv, s, time) {
     g.fillRect(0, midY, W, midH);
     g.fillStyle = flash ? '#fff' : (s.message.color || '#ff5a1f');
     let size = 150;
-    g.font = `${size}px ${DISPLAY}`;
-    while (g.measureText(s.message.text).width > W - 60 && size > 50) { size -= 8; g.font = `${size}px ${DISPLAY}`; }
+    g.font = disp(size);
+    while (g.measureText(s.message.text).width > W - 60 && size > 50) { size -= 8; g.font = disp(size); }
     g.textAlign = 'center';
     g.fillText(s.message.text, W / 2, midY + midH / 2 - (s.message.sub ? 22 : 0));
     if (s.message.sub) { g.font = `600 40px ${FONT}`; g.fillText(s.message.sub, W / 2, midY + midH - 40); }
@@ -53,9 +54,9 @@ export function drawBoard(cv, s, time) {
     const p = s.player;
     g.fillStyle = hex(shade(home.primary, 0.35)); g.fillRect(0, midY, W, midH);
     g.fillStyle = hex(home.primary);
-    g.font = `200px ${DISPLAY}`; g.textAlign = 'left';
+    g.font = disp(200); g.textAlign = 'left';
     g.fillText(String(p.number), 40, midY + midH / 2 + 10);
-    g.fillStyle = '#fff'; g.font = `70px ${DISPLAY}`;
+    g.fillStyle = '#fff'; g.font = disp(70);
     g.fillText(`${p.first} ${p.last}`.toUpperCase(), 300, midY + 60);
     g.font = `600 30px ${FONT}`; g.fillStyle = '#ffd9c7';
     g.fillText(s.playerLine || 'QUARTERBACK', 302, midY + 120);
@@ -64,13 +65,13 @@ export function drawBoard(cv, s, time) {
   } else if (s.down) {
     g.fillStyle = '#0b0e15'; g.fillRect(0, midY, W, midH);
     g.textAlign = 'center'; g.fillStyle = '#fff';
-    g.font = `120px ${DISPLAY}`;
+    g.font = disp(120);
     g.fillText(s.downText, W / 2, midY + 90);
     g.font = `600 40px ${FONT}`; g.fillStyle = '#9fb3d1';
     g.fillText(`BALL ON ${spotText(s.yardLine)}   ·   ${s.possName || ''}`, W / 2, midY + 180);
   } else {
     g.fillStyle = '#0b0e15'; g.fillRect(0, midY, W, midH);
-    g.textAlign = 'center'; g.fillStyle = '#fff'; g.font = `110px ${DISPLAY}`;
+    g.textAlign = 'center'; g.fillStyle = '#fff'; g.font = disp(110);
     g.fillText(s.idleText || 'GRIDIRON VR', W / 2, midY + midH / 2 - 10);
     g.font = `600 34px ${FONT}`; g.fillStyle = '#ffb38a';
     g.fillText(s.idleSub || 'STADIUM LEGENDS', W / 2, midY + midH / 2 + 70);

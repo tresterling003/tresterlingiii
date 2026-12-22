@@ -35,7 +35,7 @@ function chevronTexture() {
 function labelTexture(text, color) {
   const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128;
   const g = cv.getContext('2d');
-  g.font = '900 72px Impact, "Arial Black", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = '700 88px Teko, Impact, "Arial Black", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
   const w = Math.min(500, g.measureText(text).width + 60);
   g.fillStyle = 'rgba(8,10,16,0.78)';
   g.beginPath(); g.moveTo(256 - w / 2 + 18, 14); g.lineTo(256 + w / 2, 14); g.lineTo(256 + w / 2 - 18, 114); g.lineTo(256 - w / 2, 114); g.closePath(); g.fill();
