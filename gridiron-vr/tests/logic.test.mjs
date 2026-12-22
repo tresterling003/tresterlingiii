@@ -135,6 +135,9 @@ test('headset detection picks the right graphics profile', async () => {
   assert.equal(pickProfile('auto', 2), 'quest');
   assert.equal(pickProfile('auto', 3), 'high');
   assert.equal(pickProfile('auto', 0), 'high');
+  assert.equal(pickProfile('auto', 0, true), 'quest');
+  assert.equal(pickProfile('low', 0, true), 'low');
+  for (const g of Object.values(GFX)) assert.ok(g.mobilePixelRatio >= 1);
   assert.equal(pickProfile('medium', 0), 'quest');
   assert.equal(pickProfile('low', 3), 'low');
   // the Quest 1 profile must stay lighter than desktop

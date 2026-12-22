@@ -2,7 +2,9 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#0b0e14">
   <title>Gridiron VR: Stadium Legends</title>
   <link rel="manifest" href="manifest.webmanifest">
@@ -10,7 +12,8 @@
     * { box-sizing: border-box; }
     html, body { margin: 0; height: 100%; background: #05070c; color: #fff; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
     canvas { display: block; }
-    #overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at 50% 30%, rgba(255,90,31,0.25), transparent 60%), rgba(3,5,10,0.82); z-index: 10; padding: 24px; }
+    #overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at 50% 30%, rgba(255,90,31,0.25), transparent 60%), rgba(3,5,10,0.82); z-index: 10; padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left)); overflow-y: auto; -webkit-overflow-scrolling: touch; }
+    #overlay .card { margin: auto; }
     #overlay.hidden { display: none; }
     .card { max-width: 720px; width: 100%; text-align: center; }
     h1 { font-family: Impact, "Arial Black", sans-serif; font-size: clamp(40px, 8vw, 84px); letter-spacing: 2px; margin: 0; line-height: 0.95; text-shadow: 0 4px 0 #ff5a1f, 0 10px 30px rgba(0,0,0,0.6); }
@@ -24,9 +27,23 @@
     .help div { background: rgba(255,255,255,0.05); border-radius: 12px; padding: 12px 14px; }
     .help b { color: #fff; display: block; margin-bottom: 6px; font-size: 14px; }
     @media (max-width: 640px) { .help { grid-template-columns: 1fr; } }
+    /* phones: show the touch help, hide the keyboard/VR help; squeeze a short landscape screen */
+    .only-touch { display: none; }
+    body.touch .only-touch { display: block; }
+    body.touch .no-touch { display: none; }
+    body.touch .help { grid-template-columns: 1fr; max-width: 520px; margin-left: auto; margin-right: auto; }
+    @media (max-height: 520px) {
+      h1 { font-size: clamp(30px, 7vh + 12px, 56px); }
+      h2 { margin: 6px 0 14px; font-size: 12px; }
+      button { padding: 12px 22px; font-size: 17px; min-width: 200px; }
+      #status { margin-top: 10px; font-size: 13px; }
+      .help { margin-top: 14px; font-size: 12.5px; }
+    }
+    @media (max-width: 420px) { button { min-width: 0; width: 100%; } }
     #crosshair { position: fixed; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border: 2px solid rgba(255,255,255,0.85); border-radius: 50%; z-index: 5; pointer-events: none; display: none; }
     #power { position: fixed; left: 50%; bottom: 60px; width: 260px; height: 12px; margin-left: -130px; background: rgba(0,0,0,0.5); border-radius: 6px; overflow: hidden; z-index: 5; display: none; }
     #power i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ffd400, #ff4d0f); }
+    body.touch #power { bottom: auto; top: calc(64px + env(safe-area-inset-top)); width: 200px; margin-left: -100px; }
     #err { position: fixed; left: 8px; bottom: 8px; right: 8px; color: #ff8080; font: 12px monospace; z-index: 20; white-space: pre-wrap; pointer-events: none; }
   </style>
   <script type="importmap">
@@ -44,7 +61,15 @@
       </div>
       <div id="status">Building the stadium…</div>
       <div class="help">
-        <div><b>In VR (Quest / Rift)</b>
+        <div class="only-touch"><b>On a phone or tablet</b>
+          Left thumb: touch and drag anywhere on the left to run · push to the rim to sprint<br>
+          Right thumb: drag anywhere on the right to look around<br>
+          HIKE to snap · hold THROW, slide to aim, let go to throw<br>
+          JUMP · JUKE · SPIN · TRUCK · STIFF ARM · PITCH buttons on the right<br>
+          Wrapped up? Tap BREAK FREE! fast · II: pause<br>
+          Best held sideways. Tap the menus to pick.
+        </div>
+        <div class="no-touch"><b>In VR (Quest / Rift)</b>
           Left stick: run · click left stick or hold left trigger: sprint<br>
           Right stick: turn · Ball hand grip: hold, swing and let go to throw<br>
           A: hike / jump · B: spin · X: juke · right-stick click: truck<br>
@@ -53,7 +78,7 @@
           Wrapped up? Shake both controllers to break the sack<br>
           Y: pause
         </div>
-        <div><b>On a computer</b>
+        <div class="no-touch"><b>On a computer</b>
           WASD: move · Mouse: look (click to lock) · Shift: sprint<br>
           Hold left click, release: throw (aim with the ring)<br>
           Space: hike / jump · E: spin · Q: juke · F: truck · R: stiff arm<br>
@@ -67,6 +92,13 @@
   <div id="power"><i></i></div>
   <div id="err"></div>
   <script>
+    // Phones and tablets get touch controls: mark the page early so the right help shows.
+    (function () {
+      var q = /[?&]touch=([01])/.exec(location.search);
+      var quest = /OculusBrowser|Quest|Pacific/i.test(navigator.userAgent);
+      var touch = q ? q[1] === '1' : !quest && (navigator.maxTouchPoints > 0 || 'ontouchstart' in window) && window.matchMedia && matchMedia('(pointer: coarse)').matches;
+      if (touch) document.body.classList.add('touch');
+    })();
     // Show errors on screen: there is no dev console inside a headset.
     window.addEventListener('error', function (e) { document.getElementById('err').textContent += (e.message || e) + '\n'; });
     window.addEventListener('unhandledrejection', function (e) { document.getElementById('err').textContent += 'Promise: ' + (e.reason && e.reason.message || e.reason) + '\n'; });

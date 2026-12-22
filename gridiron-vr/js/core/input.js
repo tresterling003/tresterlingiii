@@ -1,4 +1,5 @@
-// Unified input: Oculus Touch controllers through WebXR gamepads, plus keyboard/mouse.
+// Unified input: Oculus Touch controllers through WebXR gamepads, keyboard/mouse, and the
+// phone touch controls (js/ui/touch.js), which drive virtual keys, an analog stick and look.
 import * as THREE from 'three';
 
 const BTN = { trigger: 0, grip: 1, stick: 3, a: 4, b: 5 }; // xr-standard mapping (a = A/X, b = B/Y)
@@ -58,7 +59,20 @@ export class Input {
     document.addEventListener('pointerlockchange', () => { this.mouse.locked = document.pointerLockElement === dom; });
     this.dom = dom;
     this.tmpV = new THREE.Vector3();
+    // Touch controls (phones): analog stick, and virtual keys that stay down for at least one
+    // frame so a quick tap is never missed.
+    this.touchMode = false;
+    this.move = { x: 0, y: 0, active: false, sprint: false };
+    this.keyUpNext = new Set();
   }
+
+  // Virtual key presses from on-screen buttons.
+  press(code) { this.keys.add(code); this.keyUpNext.delete(code); }
+  release(code) { if (this.keys.has(code)) this.keyUpNext.add(code); }
+  // Virtual left mouse button (the touch THROW button). A release that comes before the
+  // press was seen by a frame is held back one frame.
+  mouseDown() { this.mouse.left = true; this.mouse.pressSeen = false; this.mouse.upPending = false; }
+  mouseUp() { if (this.mouse.pressSeen) this.mouse.left = false; else this.mouse.upPending = true; }
 
   key(code) { return this.keys.has(code); }
   keyPressed(code) { return this.keys.has(code) && !this.keysPrev.has(code); }
@@ -92,10 +106,14 @@ export class Input {
     }
     this.mouse.leftPrev = this.mouse._leftLast === undefined ? false : this.mouse._leftLast;
     this.mouse._leftLast = this.mouse.left;
+    if (this.mouse.left) this.mouse.pressSeen = true;
   }
 
   endFrame() {
     this.keysPrev = new Set(this.keys);
+    for (const c of this.keyUpNext) this.keys.delete(c);
+    this.keyUpNext.clear();
+    if (this.mouse.upPending && this.mouse.pressSeen) { this.mouse.left = false; this.mouse.upPending = false; }
     this.mouse.dx = 0; this.mouse.dy = 0; this.mouse.clicked = false;
   }
 

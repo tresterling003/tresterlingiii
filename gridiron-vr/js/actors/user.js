@@ -194,7 +194,7 @@ export class UserPlayer {
     this.wrap = null; this.wrapResult = null;
     this.tackled = false; this.fallT = 0;
     this.stumbleT = 0;
-    this.throwEvent = null; this.handoffReq = false;
+    this.throwEvent = null; this.handoffReq = false; this.handoffBuf = 0;
     this.fairCatch = false;
     this.standH = 1.6;
     this.headHist = [];
@@ -231,11 +231,23 @@ export class UserPlayer {
       if (xr && h.grip) { h.grip.add(g); g.position.set(0, 0, 0); g.rotation.set(0, 0, 0); }
       else {
         this.handsDesk.add(g);
-        g.position.set(k === 'right' ? 0.24 : -0.24, -0.26, -0.42);
         g.rotation.set(0.35, k === 'right' ? 0.2 : -0.2, 0);
       }
     }
     this.handsDesk.visible = !xr;
+    this.fitDeskHands();
+  }
+
+  // Flat screens: keep both gloves inside the view, even on a phone held upright.
+  fitDeskHands() {
+    const cam = this.camera;
+    const halfH = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2) * 0.42, halfW = halfH * cam.aspect;
+    const x = Math.min(0.24, halfW * 0.62);
+    const y = cam.aspect < 1 ? -halfH * 0.9 : -0.26;
+    for (const k of ['left', 'right']) {
+      const g = this.gloves[k];
+      if (g && g.parent === this.handsDesk) g.position.set(k === 'right' ? x : -x, y, -0.42);
+    }
   }
 
   setAppearance(profile, team, skinHex, gloveHex) {
@@ -270,7 +282,7 @@ export class UserPlayer {
     this.locoVel.set(0, 0, 0); this.burst.set(0, 0, 0); this.vel.set(0, 0, 0);
     this.jumpY = 0; this.vy = 0;
     this.wrap = null; this.wrapResult = null; this.tackled = false; this.fallT = 0; this.stumbleT = 0;
-    this.throwEvent = null; this.handoffReq = false; this.fairCatch = false;
+    this.throwEvent = null; this.handoffReq = false; this.handoffBuf = 0; this.fairCatch = false;
     for (const k in this.moves) this.moves[k] = 0;
     this.body.x = x; this.body.z = z;
   }
@@ -430,7 +442,7 @@ export class UserPlayer {
 
     // --- desktop look ---
     if (!xr) {
-      if (input.mouse.locked) {
+      if (input.mouse.locked || input.touchMode) {
         this.desk.yaw -= input.mouse.dx * 0.0022;
         this.desk.pitch = clamp(this.desk.pitch - input.mouse.dy * 0.0022, -1.3, 1.3);
       }
@@ -467,6 +479,8 @@ export class UserPlayer {
       if (input.key('KeyW')) my -= 1; if (input.key('KeyS')) my += 1;
       if (input.key('KeyA')) mx -= 1; if (input.key('KeyD')) mx += 1;
       sprint = input.key('ShiftLeft') || input.key('ShiftRight');
+      // phone joystick (analog); pushing it to the rim sprints
+      if (input.move.active) { mx += input.move.x; my += input.move.y; sprint = sprint || input.move.sprint; }
     }
     const mag = Math.min(1, Math.hypot(mx, my));
     const dead = mag < 0.15;
@@ -520,13 +534,17 @@ export class UserPlayer {
         if (R.pressed('stick')) this.doMove('truck');
         this.detectGestures();
       } else {
-        if (input.keyPressed('KeyQ')) this.doMove('juke', input.key('KeyA') ? -1 : input.key('KeyD') ? 1 : 0);
+        const stickX = input.move.active && Math.abs(input.move.x) > 0.3 ? Math.sign(input.move.x) : 0;
+        if (input.keyPressed('KeyQ')) this.doMove('juke', input.key('KeyA') ? -1 : input.key('KeyD') ? 1 : stickX);
         if (input.keyPressed('KeyE')) this.doMove('spin');
         if (input.keyPressed('KeyF')) this.doMove('truck');
         if (input.keyPressed('KeyR') && this.doMove('stiff')) { this.stiffPos.x = this.head.x + this.fwd.x * 0.8; this.stiffPos.z = this.head.z + this.fwd.z * 0.8; }
       }
     }
-    if (!xr && input.keyPressed('KeyH')) this.handoffReq = true;
+    // flat screens: a tap of H / PITCH stays good for half a second, so you can tap it as
+    // the back comes toward you instead of on the exact frame he's beside you
+    if (!xr && input.keyPressed('KeyH')) this.handoffBuf = 0.5;
+    if (this.handoffBuf > 0) { this.handoffBuf -= dt; this.handoffReq = true; }
     if (!xr && input.keyPressed('KeyC')) this.fairCatch = true;
     if (xr && ctx.live && !this.hasBall && (L.pos.y > this.head.y + 0.12 || R.pos.y > this.head.y + 0.12)) this.fairCatch = true;
 
@@ -672,7 +690,7 @@ export class UserPlayer {
   updateDeskThrow(dt, ctx) {
     const m = this.input;
     const pw = document.getElementById('power');
-    if (m.mousePressed() && m.mouse.locked) { this.desk.charging = true; this.desk.charge = 0; }
+    if (m.mousePressed() && (m.mouse.locked || m.touchMode)) { this.desk.charging = true; this.desk.charge = 0; }
     if (this.desk.charging) {
       this.desk.charge = Math.min(1, this.desk.charge + dt / 1.1);
       if (pw) { pw.style.display = 'block'; pw.firstElementChild.style.width = (this.desk.charge * 100) + '%'; }

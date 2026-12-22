@@ -175,6 +175,24 @@ export class Screens {
           let y = 222;
           for (const l of lines) y = p.wrap(l, x, y, 600, 24, '#dfe5ef', 1.3) + 6;
         };
+        if (app.input.touchMode) {
+          col(50, 'QUARTERBACK', [
+            'Pick a play from the play board, then tap HIKE.',
+            'Hold THROW to power up, slide your thumb to aim at a receiver, and let go. The longer you hold, the harder you throw. Aim assist (Settings) helps it find your man.',
+            'Run plays: stay in the pocket and the running back takes the handoff. On Read Option, tap PITCH to give it to him, or keep it and run.',
+            'Cross the line of scrimmage and you become a runner: you cannot throw forward anymore.',
+            'Wrapped up by a rusher? Tap BREAK FREE! as fast as you can. You can still throw while wrapped.',
+          ]);
+          col(700, 'RUNNING MOVES', [
+            'Left thumb: touch anywhere on the left side to run. Push the stick to the rim to sprint (watch stamina on the scoreboard).',
+            'Right thumb: drag anywhere on the right side to look around.',
+            'JUKE cuts toward the side you push the stick.  SPIN, TRUCK and STIFF ARM break tackles. JUMP hurdles a diving tackle.',
+            'Returns: tap FAIR CATCH before a punt comes down. Caught it deep? Hold KNEEL in the end zone for a touchback.',
+            'The II button (top right) pauses. Turn your phone sideways for the best view.',
+          ]);
+          p.button('back', 910, 920, 400, 100, 'GOT IT', { selected: true, display: true, weight: 400, size: 44, onClick: () => this.open(p.data.back || 'title') });
+          return;
+        }
         col(50, 'QUARTERBACK', [
           'Pick a play from the play board. Press A to hike.',
           'The ball flies into your throwing hand. Hold GRIP, swing like a real throw, and let go. Aim assist (Settings) helps it find your receiver.',

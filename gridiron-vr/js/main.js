@@ -18,6 +18,7 @@ import { GFX, questModel, pickProfile } from './core/gfx.js';
 import { UI } from './ui/panel.js';
 import { HUD } from './ui/hud.js';
 import { Screens, nextSeasonGame } from './ui/screens.js';
+import { TouchControls, isTouchDevice } from './ui/touch.js';
 import { Match } from './game/match.js';
 import { TargetRange } from './game/targets.js';
 import { fgChance, simGame } from './game/sim.js';
@@ -52,11 +53,12 @@ class App {
     this.fgChance = fgChance;
     this.quest = isQuestBrowser();
     this.questModel = questModel();
+    this.mobile = isTouchDevice();
     this.gfx = GFX[this.quality()];
 
     // ---------- renderer ----------
     const r = this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    r.setPixelRatio(Math.min(devicePixelRatio, this.gfx.pixelRatio));
+    r.setPixelRatio(this.pixelRatio(this.gfx));
     r.setSize(innerWidth, innerHeight);
     r.toneMapping = THREE.NeutralToneMapping;
     r.toneMappingExposure = 1.0;
@@ -67,8 +69,8 @@ class App {
     document.body.appendChild(r.domElement);
     addEventListener('resize', () => {
       if (r.xr.isPresenting) return;
-      this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix();
       r.setSize(innerWidth, innerHeight);
+      this.fitView();
     });
 
     this.scene = new THREE.Scene();
@@ -90,6 +92,9 @@ class App {
     this.ui = new UI(this.scene, this.camera, this.input, this.audio);
     this.hud = new HUD(this.scene, this.camera, this.input, this.user, this);
     this.hud.attachWrist();
+    // phones and tablets: on-screen joystick and buttons
+    if (this.mobile) this.touch = new TouchControls(this);
+    this.fitView();
     // sideline people are far away: their own low-detail renderer
     this.sideHumanoids = new HumanoidRenderer(this.scene, 28, Math.max(0, this.gfx.playerDetail - 1));
     this.sideHumanoids.setRealShadows(this.gfx.shadows);
@@ -116,7 +121,21 @@ class App {
   // ---------- world ----------
   quality() {
     const forced = new URLSearchParams(location.search).get('q'); // testing override: ?q=low
-    return pickProfile(forced || this.settings.quality, this.questModel);
+    return pickProfile(forced || this.settings.quality, this.questModel, this.mobile);
+  }
+
+  pixelRatio(gfx) { return Math.min(devicePixelRatio, this.mobile ? gfx.mobilePixelRatio : gfx.pixelRatio); }
+
+  // Flat screens: fit the camera, HUD and gloves to the window. A phone held upright gets a
+  // wider field of view so the field still fits across the screen.
+  fitView() {
+    if (this.renderer.xr.isPresenting) return;
+    const cam = this.camera, aspect = innerWidth / innerHeight;
+    cam.aspect = aspect;
+    cam.fov = aspect < 1 ? Math.min(100, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(31)) / aspect))) : 72;
+    cam.updateProjectionMatrix();
+    if (this.hud) this.hud.layoutFlat();
+    if (this.user) this.user.fitDeskHands();
   }
 
   // Apply a graphics profile to everything that outlives a world rebuild.
@@ -130,7 +149,7 @@ class App {
       this.renderer.shadowMap.enabled = gfx.shadows;
       this.scene.traverse((o) => { const m = o.material; if (m) for (const x of Array.isArray(m) ? m : [m]) x.needsUpdate = true; });
     }
-    if (!this.renderer.xr.isPresenting) this.renderer.setPixelRatio(Math.min(devicePixelRatio, gfx.pixelRatio));
+    if (!this.renderer.xr.isPresenting) this.renderer.setPixelRatio(this.pixelRatio(gfx));
   }
 
   buildWorld(home, away) {
@@ -397,24 +416,37 @@ class App {
   setupButtons() {
     const vrBtn = $('enterVR'), deskBtn = $('enterDesktop'), status = $('status');
     const setStatus = (t) => { if (status) status.textContent = t; };
-    setStatus(`Stadium ready: ${this.stadium.fanCount.toLocaleString('en-US')} fans in the stands.`);
-    if (deskBtn) { deskBtn.disabled = false; deskBtn.addEventListener('click', () => this.startDesktop()); }
+    const ready = `Stadium ready: ${this.stadium.fanCount.toLocaleString('en-US')} fans in the stands.`;
+    setStatus(ready);
+    if (deskBtn) {
+      deskBtn.disabled = false;
+      if (this.mobile) { deskBtn.textContent = 'Play on this phone'; deskBtn.classList.add('primary'); }
+      deskBtn.addEventListener('click', () => this.startDesktop());
+    }
     if (navigator.xr && navigator.xr.isSessionSupported) {
       navigator.xr.isSessionSupported('immersive-vr').then((ok) => {
         if (!vrBtn) return;
         vrBtn.disabled = !ok;
         vrBtn.textContent = ok ? 'Enter VR' : 'VR headset not found';
+        if (this.mobile) { if (!ok) vrBtn.style.display = 'none'; setStatus(ready + ' Turn your phone sideways for the best view.'); return; }
         if (!ok) setStatus(window.isSecureContext ? 'Open this page in the Meta Quest Browser to play in VR, or play on this screen.' : 'VR needs an https:// address. Play on this screen, or open the https link.');
       }).catch(() => { if (vrBtn) { vrBtn.textContent = 'VR unavailable'; vrBtn.disabled = true; } });
     } else if (vrBtn) {
       vrBtn.textContent = 'VR unavailable'; vrBtn.disabled = true;
+      if (this.mobile) vrBtn.style.display = 'none';
       setStatus(window.isSecureContext ? 'This browser has no WebXR. Use the Meta Quest Browser for VR.' : 'VR needs an https:// address.');
     }
     if (vrBtn) vrBtn.addEventListener('click', () => this.startVR().catch((e) => setStatus('Could not start VR: ' + e.message)));
     // pointer lock for desktop play
     this.renderer.domElement.addEventListener('click', () => {
-      if (!this.started || this.input.xr || this.ui.any) return;
+      if (!this.started || this.input.xr || this.ui.any || this.mobile) return;
       if (document.pointerLockElement !== this.renderer.domElement) this.renderer.domElement.requestPointerLock();
+    });
+    // phones: switching apps or locking the screen pauses the game and lets go of every touch
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) return;
+      if (this.touch) this.touch.releaseAll();
+      if (this.started && !this.input.xr && !this.paused && (this.match || this.targets)) this.pause();
     });
     document.addEventListener('pointerlockchange', () => {
       const locked = document.pointerLockElement === this.renderer.domElement;
@@ -431,6 +463,18 @@ class App {
     this.audio.init();
     this.started = true;
     this.hideOverlay();
+    if (this.touch) {
+      // full screen and sideways where the browser allows it (Android); iPhones ignore this
+      const el = document.documentElement;
+      const fs = el.requestFullscreen || el.webkitRequestFullscreen;
+      if (fs && !document.fullscreenElement) {
+        Promise.resolve(fs.call(el, { navigationUI: 'hide' })).then(() => {
+          if (screen.orientation && screen.orientation.lock) return screen.orientation.lock('landscape');
+        }).catch(() => {});
+      }
+      this.touch.show(true);
+      this.touch.tip(innerWidth < innerHeight ? 'Tip: turn your phone sideways' : 'Left thumb runs · drag on the right to look', 5);
+    }
     this.toTitle(false);
     this.audio.cheer(0.6, 3);
   }
@@ -460,6 +504,7 @@ class App {
     this.user.attachGloves();
     this.hud.attachWrist();
     this.camera.position.set(0, 1.7, 0);
+    this.fitView();
     this.showOverlay();
     if (this.match || this.targets) this.pause();
   }
@@ -523,6 +568,7 @@ class App {
     this.humanoids.commit();
     this.sideHumanoids.commit();
     this.hud.update(dt);
+    if (this.touch) this.touch.update();
     // on a flat screen the wrist board sits in the corner; hide it while a menu is up
     this.hud.wristC.mesh.visible = input.xr || !this.ui.any;
 

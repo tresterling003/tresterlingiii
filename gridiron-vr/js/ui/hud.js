@@ -62,10 +62,29 @@ export class HUD {
       m.scale.setScalar(1);
     } else {
       this.camera.add(m);
-      m.position.set(-0.31, 0.19, -0.5);
       m.rotation.set(0, 0, 0);
-      m.scale.setScalar(1.1);
+      this.layoutFlat();
     }
+  }
+
+  // Flat screens: the scoreboard sits in the top-left corner of the view (bigger on a
+  // phone), and the floating messages shrink to fit a narrow screen.
+  layoutFlat() {
+    if (this.input.xr) return;
+    const cam = this.camera, m = this.wristC.mesh;
+    const touch = this.input.touchMode;
+    const halfH = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2) * 0.5, halfW = halfH * cam.aspect;
+    if (m.parent === cam) {
+      if (!touch) { m.position.set(-0.31, 0.19, -0.5); m.scale.setScalar(1.1); } else {
+        const sc = Math.min(1.7, (halfW * (cam.aspect < 1 ? 0.55 : 0.42)) / 0.15);
+        const w = 0.15 * sc, h = 0.075 * sc;
+        m.scale.setScalar(sc);
+        m.position.set(-halfW + w / 2 + halfW * 0.03, halfH - h / 2 - halfH * 0.05, -0.5);
+      }
+    }
+    // toast is 1.3 m wide at 2.1 m: scale the follow group down if it would not fit
+    const fit = Math.min(1, (halfW / 0.5 * 2.1 * 0.92) / 1.3);
+    this.follow.scale.setScalar(fit);
   }
 
   // ---- toast & hint ----
@@ -200,7 +219,8 @@ export class HUD {
     // break-free meter
     const w = this.user.wrap;
     if (w) {
-      this.meter = { label: 'SHAKE TO BREAK FREE!', v: w.have / w.need, timeLeft: Math.max(0, 1 - w.t / w.window) };
+      const label = this.input.xr ? 'SHAKE TO BREAK FREE!' : this.input.touchMode ? 'TAP FAST TO BREAK FREE!' : 'MASH SPACE TO BREAK FREE!';
+      this.meter = { label, v: w.have / w.need, timeLeft: Math.max(0, 1 - w.t / w.window) };
       this.drawHint();
     } else if (this.meter) { this.meter = null; this.drawHint(); }
 

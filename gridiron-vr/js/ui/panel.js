@@ -149,7 +149,14 @@ export class UI {
     f.normalize();
     if (o.yaw !== undefined) f.set(-Math.sin(o.yaw), 0, -Math.cos(o.yaw));
     const right = new THREE.Vector3(-f.z, 0, f.x);
-    const dist = o.dist || (this.input.xr ? 1.5 : 1.35);
+    let dist = o.dist || (this.input.xr ? 1.5 : 1.35);
+    if (!this.input.xr) {
+      // flat screens: back the panel off until it fits the window (phones held upright)
+      const ty = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2), tx = ty * cam.aspect;
+      const fit = Math.max((panel.w / 2) / (tx * 0.92), (panel.h / 2 + 0.04) / (ty * 0.92));
+      // phones: fill the small screen as much as fits, so the text is big enough to read
+      dist = this.input.touchMode && !o.dist ? Math.max(0.6, fit) : Math.max(dist, fit);
+    }
     const p = head.clone().addScaledVector(f, dist).addScaledVector(right, o.offsetX || 0);
     p.y = head.y + (o.y !== undefined ? o.y : (this.input.xr ? -0.15 : -0.02));
     panel.mesh.position.copy(p);

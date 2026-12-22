@@ -61,7 +61,7 @@ export class TargetRange {
     this.app.user.giveBall();
     this.app.ball.hold();
     this.app.hud.toast('TARGET RANGE', `Level ${level}: ${this.maxThrows} throws. Hit the rings!`, '#38d996', 3);
-    this.app.hud.hint(this.app.input.xr ? 'Hold GRIP, swing, let go to throw' : 'Hold left click to power up, release to throw');
+    this.app.hud.hint(this.app.input.xr ? 'Hold GRIP, swing, let go to throw' : this.app.input.touchMode ? 'Hold THROW, drag to aim, let go' : 'Hold left click to power up, release to throw');
     this.app.field.setLines(start, start + 10, false);
   }
 

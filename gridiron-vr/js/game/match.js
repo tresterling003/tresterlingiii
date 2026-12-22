@@ -239,7 +239,7 @@ export class Match {
       this.app.ball.mesh.position.set(c.pos.x, 0.12, c.pos.z - 0.35);
       this.app.ball.mesh.rotation.set(0, 0, 0);
       this.drawRoutes();
-      this.hud.hint(this.app.input.xr ? 'Press A to hike' : 'Press SPACE to hike', `${play.name} vs ${this.practice ? this.coverageName(coverage) : 'defense'}`);
+      this.hud.hint(this.app.input.xr ? 'Press A to hike' : this.app.input.touchMode ? 'Tap HIKE' : 'Press SPACE to hike', `${play.name} vs ${this.practice ? this.coverageName(coverage) : 'defense'}`);
       this.crowd.cheer(this.isHomeUser() ? 0.08 : 0.7, null, 30); // home crowd hushes for its offense
       this.audio.setExcitement(this.isHomeUser() ? 0.12 : 0.7);
       this.presnapT = 0;

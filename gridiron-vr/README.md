@@ -49,6 +49,20 @@ Use a PC browser that supports WebXR (Chrome or Edge) with the Oculus app set as
 
 Click **Play on this screen** to play with keyboard and mouse. It's handy for trying things out.
 
+### On your phone
+
+Open the same link on an iPhone or Android phone (or a tablet) and tap **Play on this phone**. You get touch controls:
+
+![Touch controls on a phone](docs/phone.jpg)
+
+- **Left thumb:** touch anywhere on the left half and drag to run. Push to the edge of the stick to sprint (the ring turns orange).
+- **Right thumb:** drag anywhere on the right to look around.
+- **HIKE / THROW:** the big orange button. Before the snap it hikes; with the ball it's THROW. Hold it to power up, slide your thumb to aim at a receiver, and let go.
+- **Moves:** JUMP, JUKE (toward the side you push the stick), SPIN, TRUCK and STIFF ARM. PITCH shows up on run plays, FAIR CATCH and KNEEL on returns. When a rusher wraps you up, JUMP turns into a flashing **BREAK FREE!** button: tap it fast.
+- **Menus:** just tap them. The **II** button top-right pauses.
+
+It plays best held sideways. Android goes full screen on its own; on iPhone, use Share → **Add to Home Screen** for a full-screen icon. Phones get the Medium graphics setting automatically; switch to Low in Settings if it stutters.
+
 ## Controls
 
 | Action | Quest / Rift | Computer |
@@ -69,6 +83,8 @@ Click **Play on this screen** to play with keyboard and mouse. It's handy for tr
 | Kneel for a touchback | Crouch down in the end zone | K |
 | Pause | Y | Esc or P |
 | Menus | Point the laser, pull the trigger | Mouse |
+
+On a phone, see [On your phone](#on-your-phone) above.
 
 Lefty? Set **My Player → LEFTY** and the ball goes in your left hand.
 
@@ -134,7 +150,7 @@ js/game/              data (teams, ratings, playbook, routes), play (one live pl
                       match (game flow, clock, downs, scoring), sim (opponent drives and simulated games), targets (Target Range)
 js/world/             stadium (bowl, aisles, tunnels, light banks, beams), crowd (instanced fans), field (turf + detail shader),
                       jumbotron, sideline, env (sky, lights, reflections, shadows, haze, weather), fx
-js/ui/                panel (canvas-texture panels with laser/mouse input), screens (all menus), hud (wrist board + desktop HUD)
+js/ui/                panel (canvas-texture panels with laser/mouse/touch input), screens (all menus), hud (wrist board + flat-screen HUD), touch (phone joystick and buttons)
 vendor/               three.module.min.js (r170) and its MIT licence
 tests/                node:test unit tests
 tools/                poses.html (every animation side by side) and gloves.html (first-person gloves), for checking art
