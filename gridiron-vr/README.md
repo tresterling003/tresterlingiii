@@ -25,7 +25,7 @@ A first-person VR American football game that runs in the web browser of an **Oc
 - **Create your player.** Name, jersey number, team, height, skin tone, glove and cleat colours, visor, throwing hand, an archetype (Pocket Passer, Scrambler, Dual Threat, Tank) and your own split of 485 attribute points across Speed, Agility, Strength, Arm Power, Accuracy and Stamina.
 - **Career stats** and records are kept across games. Everything saves on the headset (browser local storage).
 - **The stadium.** Over 110,000 animated, shaded fans who cheer, groan, do the wave and flash cameras with the game. Stairways, tunnel entrances, suites, LED ribbon boards, light banks with halos and beams through the night haze, video boards, both sidelines, and weather (night, day with clouds, rain with a wet glossy field, or snow).
-- **Graphics.** Every player is one smooth, skinned body (no more stacked blocks) with a real skeleton: shoulder pads, glossy helmets that reflect the stadium lights, facemasks, chin straps, visors, jersey and sleeve numbers, gloves with fingers, wrist tape, knee pads, striped pants, socks and cleats. Coaches wear caps and headsets; some players have towels. Your own gloves have three-jointed fingers, padded knuckles, a grippy palm and a team-colour back, and they wrap around the ball. The turf has mowing stripes and grass fibres up close. A pebbled-leather ball, real-time shadows (High), soft stadium-light shadows (Quest), haze and tone mapping.
+- **Graphics.** Every player is one smooth, skinned body (no more stacked blocks) with a real skeleton: shoulder pads, glossy helmets that reflect the stadium lights, facemasks, chin straps, visors, jersey and sleeve numbers, gloves with fingers, wrist tape, knee pads, striped pants, socks and cleats. Coaches wear caps and headsets; some players have towels. Your own gloves have three-jointed fingers, padded knuckles, a grippy palm and a team-colour back, and they wrap around the ball. The turf has mowing stripes and grass fibres up close. A pebbled-leather ball, real-time shadows (High), soft stadium-light shadows (Quest), haze and tone mapping. On a computer at High, the picture also goes through post-processing (the open-source three.js effect add-ons): 4x anti-aliasing, bloom so the stadium lights, light banks, video boards and fireworks glow, and a light colour grade with a vignette.
 - **Animation.** Players walk, jog and sprint with proper knee drive and arm swing, lean into cuts, backpedal and shuffle in coverage, and turn their heads to track the ball. Linemen get down in real three-point and four-point stances, receivers and corners in two-point stances, linebackers in a crouch. Blockers punch and hand-fight, pass rushers swim, runners tuck the ball, receivers reach and catch, tacklers dive, and players fall forward or back and get up again. Moves blend smoothly into each other. Coaches fold their arms, players on the sideline clap and celebrate.
 - **A legal line of scrimmage.** The offensive and defensive lines set up on their own side of the ball, with the neutral zone between them.
 - **Comfort options.** Snap turning (30° or 45°) or smooth turning, a comfort vignette, seated play, and moving toward where you look or where your hand points.
@@ -124,6 +124,7 @@ Turning, comfort vignette, aim assist, route lines, the yellow first-down line, 
 | Field texture | 2048 | 2048 | 4096, PBR turf |
 | Light beams | off | some | all |
 | VR resolution | 80% | 90% | 100% |
+| Bloom, anti-aliasing, colour grade | off | off | on (flat screens only; never in VR, to keep the frame rate up) |
 
 ## Tips for a smooth Quest 1
 
@@ -165,9 +166,9 @@ js/game/              data (teams, ratings, playbook, routes), play (one live pl
                       tackling, catching, the computer QB), match (game flow, clock, downs, scoring, defensive drives),
                       sim (opponent drives and simulated games), rtg (Road to Glory careers), targets (Target Range)
 js/world/             stadium (bowl, aisles, tunnels, light banks, beams), crowd (instanced fans), field (turf + detail shader),
-                      jumbotron, sideline, env (sky, lights, reflections, shadows, haze, weather), fx
+                      jumbotron, sideline, env (sky, lights, reflections, shadows, haze, weather), fx, post (bloom, MSAA, grade)
 js/ui/                panel (canvas-texture panels with laser/mouse/touch input), screens (all menus), hud (wrist board + flat-screen HUD), touch (phone joystick and buttons)
-vendor/               three.module.min.js (r170) and its MIT licence
+vendor/               three.module.min.js (r170) and its MIT licence; addons/ has the three.js post-processing passes and shaders
 tests/                node:test unit tests
 tools/                poses.html (every animation side by side) and gloves.html (first-person gloves), for checking art
 ```
@@ -178,6 +179,6 @@ Coordinates are in metres. The field runs along Z, and your offense always drive
 
 ## Credits
 
-- **three.js** r170, MIT licence (see `vendor/three.LICENSE`). It handles all rendering and WebXR.
+- **three.js** r170, MIT licence (see `vendor/three.LICENSE`). It handles all rendering and WebXR. The post-processing on High (EffectComposer, RenderPass, UnrealBloomPass, OutputPass, ShaderPass and their shaders, in `vendor/addons/`) comes unchanged from the three.js examples, under the same licence.
 - Everything else (code, procedural models, the synthesised crowd and sound effects, canvas-painted textures) was written from scratch for this project. No downloaded art assets are used. I looked for an open-source VR football game to build on and didn't find one that is maintained and usable, so the gameplay, AI and stadium are original.
 - Reference reading: Meta's WebXR documentation for the Quest Browser, and the WebXR Device API spec.

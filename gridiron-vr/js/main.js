@@ -5,6 +5,7 @@ import { Field } from './world/field.js';
 import { Stadium } from './world/stadium.js';
 import { Environment } from './world/env.js';
 import { FX } from './world/fx.js';
+import { PostFX } from './world/post.js';
 import { drawBoard } from './world/jumbotron.js';
 import { Sideline } from './world/sideline.js';
 import { HumanoidRenderer, animPose } from './actors/humanoid.js';
@@ -71,6 +72,7 @@ class App {
     addEventListener('resize', () => {
       if (r.xr.isPresenting) return;
       r.setSize(innerWidth, innerHeight);
+      if (this.post) this.post.setSize(innerWidth, innerHeight, r.getPixelRatio());
       this.fitView();
     });
 
@@ -151,6 +153,11 @@ class App {
       this.scene.traverse((o) => { const m = o.material; if (m) for (const x of Array.isArray(m) ? m : [m]) x.needsUpdate = true; });
     }
     if (!this.renderer.xr.isPresenting) this.renderer.setPixelRatio(this.pixelRatio(gfx));
+    // bloom, MSAA and a colour grade on flat screens (High profile)
+    if (gfx.post && !this.post) {
+      try { this.post = new PostFX(this.renderer, this.scene, this.camera); } catch (e) { console.warn('post-processing unavailable', e); this.post = null; }
+    } else if (!gfx.post && this.post) { this.post.dispose(); this.post = null; }
+    if (this.post) this.post.setSize(innerWidth, innerHeight, this.renderer.getPixelRatio());
   }
 
   buildWorld(home, away) {
@@ -637,7 +644,13 @@ class App {
     // on a flat screen the wrist board sits in the corner; hide it while a menu is up
     this.hud.wristC.mesh.visible = input.xr || !this.ui.any;
 
-    this.renderer.render(this.scene, this.camera);
+    if (this.post && !this.renderer.xr.isPresenting) {
+      this.renderer.info.autoReset = false; this.renderer.info.reset();
+      this.post.render(this.scene, this.camera, dt);
+    } else {
+      this.renderer.info.autoReset = true;
+      this.renderer.render(this.scene, this.camera);
+    }
     input.endFrame();
 
     const info = this.renderer.info.render;
