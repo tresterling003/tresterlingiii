@@ -180,7 +180,10 @@ export class Stadium {
           }
           if (skip) continue;
           const angle = Math.atan2(p.x, p.z);
-          seats.push({ x: p.x, y: y + T.rise + 0.12, z: p.z, dx: -p.nx, dz: -p.nz, angle, tier: tierIdx, f, wide });
+          // which section (between two aisles) this seat is in: the crowd colours alternate by section
+          let sec = 0;
+          for (const A of AISLES) if (A.si < p.si || (A.si === p.si && A.t < p.t)) sec++;
+          seats.push({ x: p.x, y: y + T.rise + 0.12, z: p.z, dx: -p.nx, dz: -p.nz, angle, tier: tierIdx, f, wide, sec });
         }
       }
     }
@@ -222,17 +225,24 @@ export class Stadium {
     band(pos, col, t2back, t2top + t2.rise, t3.off0 - 0.2, t2top + t2.rise, concrete);
     band(pos, col, t3.off0 - 0.2, t2top + t2.rise, t3.off0 - 0.2, t3.y0, concreteDark); // wall up to tier 3 front
     band(pos, col, t3back, t3top + t3.rise, t3back, t3top + 6, concreteDark); // rear wall
-    // Roof canopy (sloped ring reaching in over the upper deck)
+    // Roof canopy (sloped ring reaching in over the upper deck). Its own mesh: day games are
+    // played open-air, under the sky.
     const roofC = new THREE.Color(0x1a1c22);
-    band(pos, col, t3back, t3top + 6, t2.off0 + 6, t3top + 14, roofC);
-    band(pos, col, t2.off0 + 6, t3top + 14, t2.off0 + 6, t3top + 16, new THREE.Color(0x2c3038));
+    const rpos = [], rcol = [];
+    band(rpos, rcol, t3back, t3top + 6, t2.off0 + 6, t3top + 14, roofC);
+    band(rpos, rcol, t2.off0 + 6, t3top + 14, t2.off0 + 6, t3top + 16, new THREE.Color(0x2c3038));
 
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    geo.computeVertexNormals();
-    const bowl = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
-    this.group.add(bowl);
+    const bowlMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    const mk = (P, Cc) => {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(Cc, 3));
+      geo.computeVertexNormals();
+      return new THREE.Mesh(geo, bowlMat);
+    };
+    this.group.add(mk(pos, col));
+    this.roof = mk(rpos, rcol);
+    this.group.add(this.roof);
 
     // Fascia LED ribbon boards (front of tier 2 and tier 3)
     this.ribbonTex = new THREE.CanvasTexture(drawRibbon(home, away));
@@ -347,17 +357,19 @@ export class Stadium {
       glows.renderOrder = 5;
       this.lightPanels = panels;
       this.lightGlows = glows;
+      this.lightBanks = [backs, panels, glows];
       this.group.add(backs, panels, glows);
       this.beams = this.buildBeams(aims, this.gfx.beams);
       if (this.beams) this.group.add(this.beams);
     }
 
     // Crowd
-    this.crowd = new Crowd(seats, home, away, { aa: this.gfx.crowdAA });
+    this.crowd = new Crowd(seats, home, away, { aa: this.gfx.crowdAA, checker: AISLES.length % 2 === 0 });
     this.group.add(this.crowd.mesh);
 
     // Video boards at each end, hung from the canopy
     this.boards = [];
+    this.cables = []; this.legs = [];
     const boardCanvas = document.createElement('canvas');
     boardCanvas.width = 1024; boardCanvas.height = 448;
     this.boardCanvas = boardCanvas;
@@ -383,6 +395,13 @@ export class Stadium {
         const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 30, 4), frameMat);
         cable.position.set(cx, h / 2 + 15, 0);
         g.add(cable);
+        this.cables.push(cable);
+        // with no roof (day games) the board stands on legs instead
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(1.6, 26, 1.6), frameMat);
+        leg.position.set(cx * 0.7, -h / 2 - 13, -1.5);
+        leg.visible = false;
+        g.add(leg);
+        this.legs.push(leg);
       }
       this.group.add(g);
       this.boards.push(g);
@@ -477,8 +496,20 @@ export class Stadium {
   }
 
   setNight(isNight) {
+    this.night = isNight;
     this.glowMat.opacity = isNight ? 0.9 : 0.25;
-    if (this.beams) this.beams.visible = isNight;
+    if (this.beams) this.beams.visible = isNight && !this.openAir;
+  }
+
+  // Day games: no roof, so the sky and clouds open up over the stands (the light banks lived on
+  // the roof's rim, and the video boards hung from it, so they stand on legs instead).
+  setOpenAir(on) {
+    this.openAir = on;
+    if (this.roof) this.roof.visible = !on;
+    for (const m of this.lightBanks || []) m.visible = !on;
+    for (const c of this.cables) c.visible = !on;
+    for (const l of this.legs) l.visible = on;
+    if (this.beams) this.beams.visible = !!this.night && !on;
   }
 
   update(dt) {

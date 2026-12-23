@@ -84,7 +84,7 @@ function drawField(home, away, size) {
   for (let i = 0; i < 24; i++) {
     const x0 = X(i * 5), x1 = X(i * 5 + 5);
     const gr = g.createLinearGradient(x0, 0, x1, 0);
-    const a = i % 2 ? [0x2c, 0x74, 0x2f] : [0x37, 0x82, 0x37];
+    const a = i % 2 ? [0x29, 0x6c, 0x2b] : [0x3b, 0x8c, 0x38];
     const c = (k) => `rgb(${Math.round(a[0] * k)},${Math.round(a[1] * k)},${Math.round(a[2] * k)})`;
     gr.addColorStop(0, c(0.96)); gr.addColorStop(0.5, c(1.03)); gr.addColorStop(1, c(0.96));
     g.fillStyle = gr;

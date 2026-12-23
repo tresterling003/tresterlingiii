@@ -7,7 +7,7 @@ const KEY = 'gridiron-vr-save-v1';
 export function defaultSettings() {
   return {
     turn: 'smooth',        // smooth | smoothFast | snap30 | snap45
-    settingsV: 2,
+    settingsV: 3,
     vignette: 'low',       // off | low | high
     aimAssist: 'medium',   // off | low | medium | high
     routeLines: true,
@@ -25,7 +25,7 @@ export function defaultSettings() {
     quality: 'auto',       // auto | low | medium | high
     difficulty: 'pro',
     quarterMin: 3,
-    weather: 'night',
+    weather: 'day',       // night | day | snow | rain | sunset
   };
 }
 
@@ -75,6 +75,7 @@ export function loadSave() {
 // Older saves defaulted to snap turning; smooth is the default now, so move them over once.
 function migrateSettings(st) {
   if (!(st.settingsV >= 2)) { st.turn = 'smooth'; st.settingsV = 2; }
+  if (!(st.settingsV >= 3)) { if (st.weather === 'night') st.weather = 'day'; st.settingsV = 3; } // the open-air day look is the new default
   return st;
 }
 

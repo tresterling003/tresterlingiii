@@ -192,6 +192,8 @@ class App {
       this.weatherKey = this.settings.weather;
       this.env.apply(this.settings.weather, this.stadium, home);
       this.field.setWeather(this.settings.weather);
+      const sunny = this.settings.weather === 'day' || this.settings.weather === 'sunset';
+      for (const h of [this.humanoids, this.sideHumanoids]) if (h && h.setSun) h.setSun(sunny ? this.env.sunDir : null);
     }
   }
 

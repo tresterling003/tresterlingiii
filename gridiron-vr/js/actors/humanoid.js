@@ -651,6 +651,15 @@ export class HumanoidRenderer {
     this.mesh.castShadow = on;
   }
 
+  // dir: toward the sun in a day game, or null under the stadium lights (four soft shadows).
+  setSun(dir) {
+    if (!dir || dir.y <= 0.05) { this.sunK = null; this.spread.material.opacity = 0.55; return; }
+    const h = Math.hypot(dir.x, dir.z) || 1;
+    const dx = -dir.x / h, dz = -dir.z / h;
+    this.sunK = { dx, dz, ang: Math.atan2(dx, dz), len: Math.min(4, 1.9 * h / dir.y) };
+    this.spread.material.opacity = 0.62;
+  }
+
   updateCounts() {
     let hi = -1;
     for (let i = 0; i < this.capacity; i++) if (this.slots[i]) hi = i;
@@ -717,7 +726,16 @@ export class HumanoidRenderer {
     v.set(cx, 0.03, cz); q.setFromAxisAngle(this.up, P.yaw || 0); s.set(sh * w * cs, 1, sh * cs * (P.shadow > 1 ? 1.6 : 1));
     mA.compose(v, q, s);
     this.shadows.setMatrixAt(i, mA);
-    if (!this.realShadows) {
+    if (!this.realShadows && this.sunK) {
+      // daylight: one long shadow thrown away from the sun
+      const K = this.sunK, L = K.len * sh;
+      v.set(cx + K.dx * L * 0.5, 0.028, cz + K.dz * L * 0.5);
+      q.setFromAxisAngle(this.up, K.ang);
+      s.set(0.7 * sh * w, 1, L * 1.1 + 0.3 * sh);
+      mA.compose(v, q, s);
+      this.spread.setMatrixAt(i * 4, mA);
+      for (let k = 1; k < 4; k++) this.spread.setMatrixAt(i * 4 + k, this.zero);
+    } else if (!this.realShadows) {
       for (let k = 0; k < 4; k++) {
         const ang = Math.PI / 4 + k * Math.PI / 2;
         const dx = Math.sin(ang), dz = Math.cos(ang);

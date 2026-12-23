@@ -42,6 +42,7 @@ const SKY_FRAG = /* glsl */`
   float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
     return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
   float fbm(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { v += a*noise(p); p = p*2.03 + 17.0; a *= 0.5; } return v; }
+  float fbm3(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 3; i++) { v += a*noise(p); p = p*2.03 + 17.0; a *= 0.5; } return v * 1.14; }
   void main(){
     vec3 d = normalize(vP);
     float t = clamp(d.y * 1.6, 0.0, 1.0);
@@ -50,11 +51,14 @@ const SKY_FRAG = /* glsl */`
     float sd = max(dot(d, uSunDir), 0.0);
     c += uSunCol * (smoothstep(0.99955, 0.9998, sd) * uDisc + pow(sd, 90.0) * uHalo + pow(sd, 8.0) * uHalo * 0.08);
     if (uClouds > 0.0 && d.y > 0.0) {
-      vec2 p = d.xz / (d.y + 0.12) * 1.4 + vec2(uTime * 0.004, uTime * 0.0015);
+      // big fair-weather clouds: bright where they face the sun, grey underneath
+      vec2 p = d.xz / (d.y + 0.2) * 0.85 + vec2(uTime * 0.004, uTime * 0.0015);
       float n = fbm(p);
-      float cl = smoothstep(0.48, 0.78, n) * smoothstep(0.0, 0.25, d.y) * uClouds;
-      vec3 cc = mix(uCloudCol * 0.78, uCloudCol, smoothstep(0.5, 0.9, n));
-      c = mix(c, cc, cl * 0.9);
+      float cl = smoothstep(0.43, 0.68, n) * smoothstep(0.0, 0.22, d.y) * uClouds;
+      vec2 toSun = normalize(uSunDir.xz + vec2(1e-4)) * 0.22;
+      float lit = clamp(0.7 + (n - fbm3(p + toSun)) * 2.6, 0.45, 1.05);
+      vec3 cc = uCloudCol * mix(0.7, 1.04, lit) * mix(0.86, 1.0, smoothstep(0.45, 0.8, n));
+      c = mix(c, cc, cl * 0.96);
     }
     gl_FragColor = vec4(c, 1.0);
     #include <tonemapping_fragment>
@@ -143,6 +147,7 @@ export class Environment {
     this.scene.fog = new THREE.FogExp2(p.haze, haze * p.hazeMul);
     if (stadium) {
       stadium.crowd.uniforms.uBright.value = p.crowdBright;
+      if (stadium.setOpenAir) stadium.setOpenAir(mode === 'day' || mode === 'sunset');
       stadium.setNight(mode === 'night' || mode === 'rain' || mode === 'snow');
       stadium.crowd.setFog(this.scene.fog);
     }

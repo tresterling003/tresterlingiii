@@ -231,8 +231,19 @@ export class Crowd {
     const tmp = new THREE.Color();
     // Away fans cluster in a couple of sections
     const awaySections = [Math.random() * Math.PI * 2, Math.random() * Math.PI * 2];
+    // Big stadiums dress the home crowd by section: team colour and white, alternating like a
+    // checkerboard around the bowl and from deck to deck.
+    const lum = (c) => 0.299 * c.r + 0.587 * c.g + 0.114 * c.b;
+    const checkB = lum(homeC[0]) > 0.6 ? new THREE.Color(home.secondary) : new THREE.Color(0xf4f4f2);
+    let seat = null;
     const shirt = (isAway, out, o) => {
       const r = Math.random();
+      if (opts.checker && !isAway && seat && seat.sec !== undefined && r < 0.84) {
+        tmp.copy((seat.sec + seat.tier) % 2 ? checkB : homeC[0]);
+        const v = 0.9 + Math.random() * 0.16;
+        out[o] = Math.min(255, tmp.r * 255 * v); out[o + 1] = Math.min(255, tmp.g * 255 * v); out[o + 2] = Math.min(255, tmp.b * 255 * v);
+        return;
+      }
       if (isAway) tmp.copy(r < 0.66 ? awayC[0] : r < 0.84 ? awayC[1] : r < 0.92 ? homeC[2] : DARK[Math.floor(Math.random() * DARK.length)]);
       else if (r < 0.5) tmp.copy(homeC[0]);
       else if (r < 0.64) tmp.copy(homeC[1]);
@@ -254,6 +265,7 @@ export class Crowd {
           if (d < 0.12 && s.tier === 2) isAway = Math.random() < 0.85;
         }
       }
+      seat = s;
       shirt(isAway, s1, i * 3); shirt(isAway, s2, i * 3);
       misc[i * 4] = Math.random();
       misc[i * 4 + 1] = Math.floor(Math.random() * SKIN_TONES.length);
