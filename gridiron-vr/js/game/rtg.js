@@ -118,8 +118,10 @@ export function grade(xp) {
 }
 
 // Record a finished game. Returns { xp, levels, grade, trust, promoted }.
-export function recordGame(rtg, s, won, tie, oppId, score) {
+export function recordGame(rtg, s, won, tie, oppId, score, goals = null) {
   const g = nextGame(rtg);
+  const met = goals ? goals.map((G) => ({ text: G.text, done: goalMet(G, s, score, true) })) : [];
+  const gstars = met.filter((m) => m.done).length;
   if (g) { g.result = { us: score.user, them: score.opp, won, tie }; }
   rtg.week = rtg.schedule.filter((x) => x.result).length;
   if (won) rtg.record.w++; else if (!tie) rtg.record.l++;
@@ -127,8 +129,12 @@ export function recordGame(rtg, s, won, tie, oppId, score) {
     T.games++; if (won) T.w++; else if (!tie) T.l++;
     for (const k of RTG_STAT_KEYS) T[k] = Math.round((T[k] || 0) + (s[k] || 0));
   }
-  const xp = gameXP(s, won);
+  const xp = gameXP(s, won) + gstars * 50;
   rtg.xp += xp;
+  if (rtg.stage !== 'college' && goals) {
+    rtg.recruit = rtg.recruit || { stars: 0, max: 0 };
+    rtg.recruit.stars += gstars; rtg.recruit.max += goals.length;
+  }
   let levels = 0;
   while (rtg.xp >= xpToNext(rtg.level)) { rtg.xp -= xpToNext(rtg.level); rtg.level++; rtg.points += 3; levels++; }
   // a backup is graded on the snaps they got: a strong 4th quarter counts like a strong game
@@ -136,18 +142,108 @@ export function recordGame(rtg, s, won, tie, oppId, score) {
   const gr = grade(Math.round(gameXP(s, won) / share - (share < 1 ? 120 * (1 / share - 1) : 0)));
   let trust = 0, promoted = null;
   if (rtg.stage === 'college') {
-    trust = TRUST_GAIN[gr] + (won ? 40 : 0);
+    trust = TRUST_GAIN[gr] + (won ? 40 : 0) + gstars * 70;
     rtg.trust += trust;
     while (rtg.trust >= TRUST_MAX && rtg.depth < DEPTH.length - 1) { rtg.trust -= TRUST_MAX; rtg.depth++; promoted = depthInfo(rtg).label; }
     if (rtg.depth >= DEPTH.length - 1) rtg.trust = Math.min(rtg.trust, TRUST_MAX);
   }
-  rtg.last = { opp: oppId, score, won, tie, stats: { ...s }, xp, levels, grade: gr, trust, promoted, share };
+  rtg.last = { opp: oppId, score, won, tie, stats: { ...s }, xp, levels, grade: gr, trust, promoted, share, goals: met, gstars,
+    recruit: rtg.stage !== 'college' && goals ? recruitStars(rtg) : null };
   rtg.history.push({ season: rtg.season, week: rtg.week, opp: oppId, us: score.user, them: score.opp, xp, hs: rtg.stage === 'hs' });
   if (rtg.history.length > 40) rtg.history.shift();
   return rtg.last;
 }
 
 export function seasonDone(rtg) { return !nextGame(rtg); }
+
+// ---------- game goals: three challenges a week, a star apiece ----------
+// In high school the stars are your recruiting rating (they feed the camp score and the offers);
+// in college each star earns coach trust and bonus XP.
+// kind 'count': done as soon as the stat gets there. 'final': judged at the final whistle.
+const GOALS = {
+  QB: [
+    { stat: 'passYds', text: 'Throw for {n} yards', n: [120, 170, 220] },
+    { stat: 'passTD', text: 'Throw {n} touchdown passes', n: [1, 2, 2], one: 'Throw a touchdown pass' },
+    { stat: 'comp', text: 'Complete {n} passes', n: [9, 12, 15] },
+    { stat: 'rushYds', text: 'Run for {n} yards', n: [15, 25, 35] },
+    { final: 'noInt', text: 'Throw no interceptions' },
+    { final: 'pct', text: 'Complete {n}% of your passes', n: [55, 60, 65] },
+  ],
+  RB: [
+    { stat: 'rushYds', text: 'Run for {n} yards', n: [50, 70, 90] },
+    { stat: 'rushTD', text: 'Score {n} rushing touchdowns', n: [1, 1, 2], one: 'Score a rushing touchdown' },
+    { stat: 'car', text: 'Carry the ball {n} times', n: [6, 8, 10] },
+    { stat: 'scrim', text: 'Gain {n} yards from scrimmage', n: [60, 85, 110] },
+    { final: 'ypc', text: 'Average {n} yards a carry', n: [4, 4.5, 5] },
+  ],
+  WR: [
+    { stat: 'rec', text: 'Catch {n} passes', n: [2, 3, 4] },
+    { stat: 'recYds', text: 'Get {n} receiving yards', n: [35, 50, 70] },
+    { stat: 'recTD', text: 'Catch {n} touchdown passes', n: [1, 1, 1], one: 'Catch a touchdown pass' },
+    { stat: 'long', text: 'Make a catch of {n}+ yards', n: [15, 20, 25] },
+  ],
+  DEF: [
+    { stat: 'tkl', text: 'Make {n} tackles', n: [3, 4, 6] },
+    { stat: 'stops', text: 'Make {n} plays on the ball (INT, PD or sack)', n: [1, 1, 2], one: 'Make a play on the ball (INT, PD or sack)' },
+    { stat: 'defInt', text: 'Intercept a pass', n: [1, 1, 1] },
+    { final: 'hold', text: 'Hold them to {n} points or fewer', n: [21, 17, 14] },
+  ],
+  team: [
+    { final: 'win', text: 'Win the game' },
+  ],
+};
+const GOAL_STAT = {
+  scrim: (s) => (s.rushYds || 0) + (s.recYds || 0),
+  stops: (s) => (s.defInt || 0) + (s.pbu || 0) + (s.sacks || 0),
+};
+export function goalValue(goal, s) { return (GOAL_STAT[goal.stat] || ((x) => x[goal.stat] || 0))(s); }
+
+// Build this week's three goals. Targets get tougher in college and as a starter, and shrink
+// for short quarters or when you only come in for part of the game.
+export function makeGoals(rtg, quarterMin = 3, rnd = Math.random) {
+  const P = posInfo(rtg.pos);
+  const pool = (GOALS[P.role === 'DEF' ? 'DEF' : rtg.pos] || GOALS.QB).slice();
+  const tier = rtg.stage === 'college' ? Math.min(2, 1 + (rtg.depth >= 3 ? 1 : 0)) : 0;
+  const share = (5 - enterQuarter(rtg)) / 4;
+  const scale = Math.max(0.35, Math.min(1.6, (quarterMin / 3) ** 0.8 * share));
+  const pick = () => pool.splice(Math.floor(rnd() * pool.length), 1)[0];
+  // the headline stat for the position, one more, then sometimes the team goal
+  const out = [pool.shift(), pick(), share >= 1 && rnd() < 0.45 ? GOALS.team[0] : pick()];
+  return out.map((G) => {
+    let n = G.n ? G.n[tier] : 0;
+    if (G.stat && n > 1) n = Math.max(1, Math.round(n * (G.stat.endsWith('Yds') || G.stat === 'scrim' || G.stat === 'long' ? Math.max(0.7, scale) : scale)));
+    if (G.stat && /Yds|scrim/.test(G.stat)) n = Math.max(10, Math.round(n / 5) * 5);
+    const text = (n === 1 && G.one ? G.one : G.text).replace('{n}', n);
+    return { stat: G.stat || null, final: G.final || null, n, text };
+  });
+}
+
+// Is the goal met? s: your stat line; score: { user, opp } (needed for the final ones).
+export function goalMet(goal, s, score, final) {
+  if (goal.stat) return goalValue(goal, s) >= goal.n;
+  if (!final) return false;
+  switch (goal.final) {
+    case 'win': return score.user > score.opp;
+    case 'noInt': return (s.att || 0) >= 5 && !(s.ints > 0);
+    case 'pct': return (s.att || 0) >= 6 && (s.comp || 0) / s.att * 100 >= goal.n;
+    case 'ypc': return (s.car || 0) >= 5 && (s.rushYds || 0) / s.car >= goal.n;
+    case 'hold': return score.opp <= goal.n;
+    default: return false;
+  }
+}
+
+// Recruiting rating (1-5 stars) from the goal stars earned so far in high school.
+export function recruitStars(rtg) {
+  const R = rtg.recruit;
+  if (!R || !R.max) return 2;
+  return Math.max(1, Math.min(5, Math.round(1 + (R.stars / R.max) * 4)));
+}
+// How many programs are keeping an eye on you, for the hub.
+export function schoolsInterested(rtg) {
+  const R = rtg.recruit;
+  if (!R || !R.max) return 2;
+  return Math.max(1, Math.min(TEAMS.length, Math.round(2 + R.stars * 0.75)));
+}
 
 export function startNextSeason(rtg) {
   rtg.season++;
@@ -189,11 +285,15 @@ export function campScore(rtg, res) {
   const T = rtg.hsTotals || rtg.seasonTotals;
   const games = Math.max(1, T.games || 0);
   const avgXP = rtg.history.filter((h) => h.hs).reduce((a, h) => a + h.xp, 0) / games;
-  const season = Math.min(100, lin(avgXP, 250, 950) * 0.8 + ((T.w || 0) / games) * 20);
+  // the season: how you played, how the team did, and the game goals you hit (your recruiting stars)
+  const R = rtg.recruit;
+  const goalPct = R && R.max ? R.stars / R.max : null;
+  const season = goalPct == null ? Math.min(100, lin(avgXP, 250, 950) * 0.8 + ((T.w || 0) / games) * 20)
+    : Math.min(100, lin(avgXP, 250, 950) * 0.45 + ((T.w || 0) / games) * 15 + goalPct * 40);
   const drills = rtg.pos === 'QB' ? forty * 0.25 + shuttle * 0.25 + lin(res.acc || 0, 0.1, 0.8) * 0.5 : forty * 0.55 + shuttle * 0.45;
   const score = Math.round(drills * 0.55 + season * 0.45);
   const stars = Math.max(1, Math.min(5, Math.round(score / 20 + 0.5)));
-  return { ...res, drills: Math.round(drills), season: Math.round(season), score, stars };
+  return { ...res, drills: Math.round(drills), season: Math.round(season), score, stars, goals: R && R.max ? { stars: R.stars, max: R.max } : null };
 }
 
 // College offers from a camp score: better prospects hear from better programs, and earn a

@@ -1,9 +1,19 @@
 // All menu screens, drawn as VR panels.
 import { Panel, COLORS, FONT, DISPLAY, LOGO, THEME, roundRect, disp, plate, teamMark, stars, statBoxes, teamCss } from './panel.js';
 import { TEAMS, HS_TEAMS, teamById, teamName, ARCHETYPES, STATS, STAT_MIN, STAT_MAX, STAT_BUDGET, SKIN_TONES, GEAR_COLORS, FIRST_NAMES, LAST_NAMES,
-  PLAYS, PLAY_CATS, FORMATIONS, ROUTES, OL_SLOTS, HOT_ROUTES, ROUTE_LABEL, DIFFICULTY, QUARTER_OPTIONS, WEATHER, WEATHER_LABEL } from '../game/data.js';
+  PLAYS, PLAY_CATS, FORMATIONS, ROUTES, OL_SLOTS, HOT_ROUTES, ROUTE_LABEL, DIFFICULTY, QUARTER_OPTIONS, WEATHER, WEATHER_LABEL, DEF_PLAY, DEF_PLAY_LABEL } from '../game/data.js';
 import { hex, spotText, clamp } from '../core/util.js';
-import { RTG_POS, RTG_ATTR_LABEL, RTG_ATTR_HELP, posInfo, overall, xpToNext, nextGame, statLine, DEPTH, TRUST_MAX, depthInfo, classLabel } from '../game/rtg.js';
+import { RTG_POS, RTG_ATTR_LABEL, RTG_ATTR_HELP, posInfo, overall, xpToNext, nextGame, statLine, DEPTH, TRUST_MAX, depthInfo, classLabel, goalValue, recruitStars, schoolsInterested } from '../game/rtg.js';
+
+// A gold star, filled when earned.
+function goldStar(g, cx, cy, size, on) {
+  g.beginPath();
+  for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, r = k % 2 ? size * 0.22 : size * 0.5; g.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); }
+  g.closePath();
+  if (on) { const gr = g.createLinearGradient(0, cy - size / 2, 0, cy + size / 2); gr.addColorStop(0, '#fff3a6'); gr.addColorStop(0.5, '#ffd400'); gr.addColorStop(1, '#d99a00'); g.fillStyle = gr; g.fill(); }
+  else { g.fillStyle = 'rgba(255,255,255,0.12)'; g.fill(); g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,0.45)'; g.stroke(); }
+}
+function goldStars(g, x, cy, n, size, max) { for (let i = 0; i < max; i++) goldStar(g, x + size / 2 + i * size * 1.15, cy, size, i < n); }
 
 const cycle = (arr, cur, d) => arr[(arr.indexOf(cur) + d + arr.length) % arr.length];
 
@@ -206,16 +216,50 @@ export class Screens {
         }
         rows.push([hs ? 'SENIOR SEASON' : `${classLabel(r).toUpperCase()} SEASON`, statLine(r.pos, r.seasonTotals)]);
         rows.push(['CAREER', `${r.totals.games} games · ${statLine(r.pos, r.totals)}`]);
+        // high school: your recruiting rating, built from the game-goal stars you've earned
+        const rec = hs && r.stage === 'hs' ? r.recruit || { stars: 0, max: 0 } : null;
+        if (rec) rows.unshift(['RECRUITING', '']);
+        const rh = rows.length > 3 ? 49 : 62;
         rows.forEach(([a, b], i) => {
-          const y = 702 + i * 62;
-          g.fillStyle = i % 2 ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.1)'; g.fillRect(50, y, 1340, 56);
-          p.text(a, 70, y + 28, 21, COLORS.dim, 'left', '700');
-          p.text(b, 560, y + 28, 24, '#fff', 'left', '600');
+          const y = 702 + i * rh;
+          g.fillStyle = i % 2 ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.1)'; g.fillRect(50, y, 1340, rh - 5);
+          p.text(a, 70, y + (rh - 5) / 2, 21, a === 'RECRUITING' ? '#ffd400' : COLORS.dim, 'left', '700');
+          if (a === 'RECRUITING') {
+            const rs = recruitStars(r);
+            goldStars(g, 560, y + (rh - 5) / 2, rs, 30, 5);
+            p.text(`${rs}-STAR PROSPECT · ${rec.stars} of ${rec.max} goal stars · ${schoolsInterested(r)} schools watching`, 760, y + (rh - 5) / 2, 23, '#fff', 'left', '600');
+          } else p.text(b, 560, y + (rh - 5) / 2, 24, '#fff', 'left', '600');
         });
         p.button('up', 50, 900, 330, 100, r.points > 0 ? `UPGRADES (${r.points})` : 'UPGRADES', { selected: r.points > 0, size: 34, onClick: () => this.open('rtgUp') });
         p.button('look', 400, 900, 330, 100, 'COPY MY LOOK', { sub: 'Name, number & gear from My Player', size: 26, onClick: () => app.copyLookToRtg() });
         p.button('new', 750, 900, 300, 100, 'NEW CAREER', { size: 28, onClick: () => this.open('rtgNew', { cfg: { pos: r.pos, team: pr.team } }) });
         p.button('back', 1070, 900, 320, 100, 'MAIN MENU', { size: 30, onClick: () => this.open('title') });
+      },
+    });
+    // The week's goals, before kickoff
+    P('rtgGoals', {
+      w: 1.6, h: 1.0, px: 1280, draw: (g, p) => {
+        const r = app.save.rtg, d = p.data, wk = d.game;
+        if (!r || !wk) return;
+        const team = teamById(r.profile.team), ot = teamById(wk.opp), hs = r.stage !== 'college';
+        p.bg(`WEEK ${wk.week} · GAME GOALS`, `${posInfo(r.pos).label} · ${wk.home ? `${ot.name} at ${team.name}` : `${team.name} at ${ot.name}`}`);
+        teamCard(p, wk.home ? ot : team, 40, 156, 520, 100, { label: 'AWAY' });
+        p.text(wk.home ? 'VS' : '@', 640, 206, 44, '#fff', 'center', '800');
+        teamCard(p, wk.home ? team : ot, 720, 156, 520, 100, { label: 'HOME', flip: true });
+        (wk.goals || []).forEach((G, i) => {
+          const y = 284 + i * 92;
+          plate(g, 40, y, 1200, 80);
+          g.fillStyle = '#ffd400'; g.fillRect(40, y, 8, 80);
+          goldStar(g, 96, y + 40, 50, false);
+          p.text(String(i + 1), 96, y + 42, 22, '#ffd400', 'center', '800');
+          p.text(G.text.toUpperCase(), 150, y + 40, 32, '#fff', 'left', '700');
+          p.text(G.final ? 'AT THE FINAL WHISTLE' : 'DURING THE GAME', 1110, y + 40, 18, COLORS.dim, 'right', '700');
+          p.text('+1 \u2605', 1216, y + 40, 26, '#ffd400', 'right', '800');
+        });
+        p.wrap(hs ? 'Every goal you hit is a recruiting star. Stars raise your prospect rating, and the showcase camp turns them into better offers.'
+          : 'Every goal you hit earns +70 coach trust and +50 XP. Trust moves you up the depth chart.', 40, 584, 680, 23, COLORS.dim, 1.35);
+        p.button('back', 40, 676, 300, 100, 'BACK', { onClick: () => this.open('rtg') });
+        p.button('go', 760, 656, 480, 120, 'KICKOFF', { selected: true, display: true, size: 60, onClick: () => d.onKickoff() });
       },
     });
     P('rtgOffers', {
@@ -261,12 +305,14 @@ export class Screens {
         const rows = [['40-YARD DASH', `${c.forty.toFixed(2)} sec`], ['SHUTTLE', `${c.shuttle.toFixed(2)} sec`]];
         if (c.acc != null) rows.push(['THROWING TEST', `${Math.round(c.acc * 6)} of 6 rings`]);
         rows.push(['DRILLS', `${c.drills} / 100`], ['SENIOR SEASON', `${c.season} / 100`]);
+        if (c.goals) rows.push(['GAME GOALS', `${c.goals.stars} of ${c.goals.max} \u2605`]);
         p.section('Your camp', 40, 160, 760, 36);
+        const sp = rows.length > 5 ? 54 : 60;
         rows.forEach(([k, v], i) => {
-          const y = 202 + i * 60;
-          g.fillStyle = i % 2 ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.1)'; g.fillRect(40, y, 760, 56);
-          p.text(k, 64, y + 28, 23, COLORS.dim, 'left', '700');
-          p.text(v, 776, y + 28, 28, '#fff', 'right', '700');
+          const y = 202 + i * sp;
+          g.fillStyle = i % 2 ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.1)'; g.fillRect(40, y, 760, sp - 4);
+          p.text(k, 64, y + (sp - 4) / 2, 23, k === 'GAME GOALS' ? '#ffd400' : COLORS.dim, 'left', '700');
+          p.text(v, 776, y + (sp - 4) / 2, 28, '#fff', 'right', '700');
         });
         plate(g, 840, 160, 400, 330, { light: true });
         p.text('CAMP SCORE', 1040, 196, 24, '#3a3f49', 'center', '700');
@@ -342,7 +388,9 @@ export class Screens {
         p.stepper('home', 40, 430, 380, 64, 'Stadium', d.home ? `HOME · ${ut.stadium}` : `AWAY · ${ot.stadium}`, () => { d.home = !d.home; });
         p.stepper('diff', 450, 430, 380, 64, 'Difficulty', DIFFICULTY[s.difficulty].label, (k) => { s.difficulty = cycle(Object.keys(DIFFICULTY), s.difficulty, k); app.persist(); });
         p.stepper('qtr', 860, 430, 380, 64, 'Quarter length', `${s.quarterMin} MIN`, (k) => { s.quarterMin = cycle(QUARTER_OPTIONS, s.quarterMin, k); app.persist(); });
-        p.stepper('wx', 40, 548, 580, 64, 'Weather', WEATHER_LABEL[s.weather], (k) => { s.weather = cycle(WEATHER, s.weather, k); app.persist(); });
+        p.stepper('wx', 40, 548, 285, 64, 'Weather', WEATHER_LABEL[s.weather], (k) => { s.weather = cycle(WEATHER, s.weather, k); app.persist(); });
+        const dp = DEF_PLAY.includes(s.playDefense) ? s.playDefense : 'off';
+        p.stepper('def', 345, 548, 285, 64, 'Sides of the ball', DEF_PLAY_LABEL[dp], (k) => { s.playDefense = cycle(DEF_PLAY, dp, k); app.persist(); });
         p.button('back', 40, 660, 300, 96, 'BACK', { onClick: () => this.open('title') });
         p.button('go', 660, 548, 580, 208, 'KICKOFF', { selected: true, display: true, size: 76, onClick: () => app.startGame({ mode: 'exhibition', user: d.user, opp: d.opp, userHome: d.home }) });
       },
@@ -738,13 +786,29 @@ export class Screens {
           p.section(d.rtgPos, 300, 420, 940, 36);
           g.fillStyle = 'rgba(255,255,255,0.1)'; g.fillRect(300, 460, 940, 70);
           p.text(statLine(d.rtgPosId, L.stats), 320, 495, 30, '#fff', 'left', '600');
+          // the week's goals: a star for each one you hit
+          const goals = L.goals || [];
+          goals.forEach((G, i) => {
+            const x = 40 + i * 403, y = 546;
+            g.fillStyle = G.done ? 'rgba(255,212,0,0.16)' : 'rgba(255,255,255,0.06)'; g.fillRect(x, y, 394, 82);
+            g.fillStyle = G.done ? '#ffd400' : 'rgba(255,255,255,0.25)'; g.fillRect(x, y, 6, 82);
+            goldStar(g, x + 42, y + 41, 44, G.done);
+            p.wrap(G.text, x + 76, y + 26, 300, 21, G.done ? '#fff' : 'rgba(255,255,255,0.6)', 1.2);
+          });
+          const by = goals.length ? 646 : 590, bh = goals.length ? 112 : 120;
           if (L.trust) {
             // college: coach trust earned, and a promotion up the depth chart
-            plate(g, 40, 590, 760, 120, { color: L.promoted ? '#1f9d55' : '#2a62c9', fade: true });
-            p.text(`COACH TRUST +${L.trust}`, 70, 630, 34, '#fff', 'left', '800');
-            p.text(L.promoted ? `PROMOTED: you're now ${L.promoted.toUpperCase()}!` : L.share < 1 ? 'Keep stacking games to climb the depth chart' : 'The coaches like what they see', 70, 678, 24, L.promoted ? '#ffd400' : 'rgba(255,255,255,0.9)', 'left', '700');
+            plate(g, 40, by, 760, bh, { color: L.promoted ? '#1f9d55' : '#2a62c9', fade: true });
+            p.text(`COACH TRUST +${L.trust}`, 70, by + 38, 34, '#fff', 'left', '800');
+            p.text(L.promoted ? `PROMOTED: you're now ${L.promoted.toUpperCase()}!` : L.gstars ? `${L.gstars} goal star${L.gstars > 1 ? 's' : ''}: +${L.gstars * 70} trust, +${L.gstars * 50} XP` : L.share < 1 ? 'Keep stacking games to climb the depth chart' : 'The coaches like what they see', 70, by + 84, 24, L.promoted ? '#ffd400' : 'rgba(255,255,255,0.9)', 'left', '700');
+          } else if (L.recruit) {
+            // high school: the goal stars are your recruiting rating
+            plate(g, 40, by, 760, bh, { color: '#7a5a00', fade: true });
+            p.text(`+${L.gstars} RECRUITING STAR${L.gstars === 1 ? '' : 'S'}`, 70, by + 36, 32, '#ffd400', 'left', '800');
+            goldStars(g, 70, by + 82, L.recruit, 32, 5);
+            p.text(`${L.recruit}-STAR PROSPECT`, 280, by + 82, 26, '#fff', 'left', '700');
           }
-          p.button('cont', 840, 590, 400, 120, 'CONTINUE', { selected: true, display: true, size: 48, onClick: () => d.onContinue() });
+          p.button('cont', 840, by, 400, bh, 'CONTINUE', { selected: true, display: true, size: 48, onClick: () => d.onContinue() });
           return;
         }
         statBlock(p, d.stats, 40, 290);
@@ -784,6 +848,15 @@ export class Screens {
           teamCard(p, ot, 610, 472, 380, 96, { label: 'OPPONENT', flip: true });
           plate(g, 440, 472, 160, 96, { light: true });
           p.text(`${m.score.user} - ${m.score.opp}`, 520, 520, 46, '#14161b', 'center', '700');
+          if (m.goals) {
+            m.goals.forEach((G, i) => {
+              const x = 50 + i * 316, y = 578;
+              g.fillStyle = G.done ? 'rgba(255,212,0,0.16)' : 'rgba(255,255,255,0.07)'; g.fillRect(x, y, 304, 64);
+              goldStar(g, x + 30, y + 32, 34, G.done);
+              const prog = G.stat ? ` (${Math.min(G.n, Math.round(goalValue(G, m.rstats)))}/${G.n})` : '';
+              p.wrap(G.text + prog, x + 56, y + 20, 240, 18, G.done ? '#fff' : 'rgba(255,255,255,0.75)', 1.15);
+            });
+          }
         }
         if (!(m && m.practice)) p.footer(app.input.xr ? [['A', 'Select'], ['Y', 'Resume'], ['Y', 'Hold: recenter']] : app.input.touchMode ? [['TAP', 'Select']] : [['CLICK', 'Select'], ['ESC', 'Resume']]);
       },

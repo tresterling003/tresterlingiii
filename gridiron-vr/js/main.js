@@ -28,7 +28,7 @@ import { Replay } from './game/replay.js';
 import { TargetRange } from './game/targets.js';
 import { fgChance, simGame } from './game/sim.js';
 import { TEAMS, teamById, teamName, SKIN_TONES, GEAR_COLORS } from './game/data.js';
-import { newCareer, nextGame, recordGame, startNextSeason, upgrade, posInfo, enterQuarter, depthInfo, finishHighSchool, recordCamp, signOffer } from './game/rtg.js';
+import { newCareer, nextGame, recordGame, startNextSeason, upgrade, posInfo, enterQuarter, depthInfo, finishHighSchool, recordCamp, signOffer, makeGoals } from './game/rtg.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -313,11 +313,20 @@ class App {
     if (!r) return;
     const g = nextGame(r);
     if (!g) return;
+    // this week's goals: set once, so quitting and coming back doesn't reroll them
+    if (!g.goals || g.goalsQ !== this.settings.quarterMin) { g.goals = makeGoals(r, this.settings.quarterMin); g.goalsQ = this.settings.quarterMin; this.persist(); }
+    this.screens.open('rtgGoals', { game: g, onKickoff: () => this.kickoffRtgGame() });
+  }
+
+  kickoffRtgGame() {
+    const r = this.save.rtg;
+    const g = r && nextGame(r);
+    if (!g) return;
     const P = posInfo(r.pos);
     // you play as your career player for this game
     this.profile = r.profile;
     this.rtgActive = true;
-    this.startGame({ mode: 'rtg', user: r.profile.team, opp: g.opp, userHome: g.home, rtg: { pos: r.pos, role: P.role, slot: P.slot, enterQ: enterQuarter(r), depth: r.stage === 'college' ? depthInfo(r).label : null } });
+    this.startGame({ mode: 'rtg', user: r.profile.team, opp: g.opp, userHome: g.home, rtg: { pos: r.pos, role: P.role, slot: P.slot, enterQ: enterQuarter(r), depth: r.stage === 'college' ? depthInfo(r).label : null, goals: g.goals } });
   }
 
   // High school season done: off to the showcase camp, held in an empty college stadium.
@@ -492,7 +501,7 @@ class App {
   onGameOver(match, { won, tie }) {
     if (match.rtg && this.save.rtg) {
       const r = this.save.rtg;
-      const last = recordGame(r, match.rstats, won, tie, match.oppTeam.id, { ...match.score });
+      const last = recordGame(r, match.rstats, won, tie, match.oppTeam.id, { ...match.score }, match.goals);
       this.persist();
       this.screens.open('gameover', {
         won, tie, score: match.score, user: match.userTeam, opp: match.oppTeam, stats: match.gstats,

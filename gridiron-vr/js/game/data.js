@@ -213,4 +213,8 @@ export const DIFFICULTY = {
 
 export const QUARTER_OPTIONS = [2, 3, 5, 8]; // real minutes per 15:00 quarter
 export const WEATHER = ['night', 'day', 'snow', 'rain', 'sunset'];
+// Play Now: who you play when they have the ball ('off' = their drives are simulated)
+export const DEF_SLOTS = ['MLB', 'CB1', 'FS'];
+export const DEF_PLAY = ['off', 'MLB', 'CB1', 'FS'];
+export const DEF_PLAY_LABEL = { off: 'OFFENSE ONLY', MLB: 'BOTH · LINEBACKER', CB1: 'BOTH · CORNERBACK', FS: 'BOTH · SAFETY' };
 export const WEATHER_LABEL = { night: 'Night Game', day: 'Day Game', snow: 'Snow Game', rain: 'Rain Game', sunset: 'Sunset' };

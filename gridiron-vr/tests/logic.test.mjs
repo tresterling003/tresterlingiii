@@ -211,3 +211,50 @@ test('playbook: every play uses real slots, routes and categories; hot routes ar
   for (const r of HOT_ROUTES) { assert.ok(ROUTES[r], `hot route ${r}`); assert.ok(ROUTE_LABEL[r], `label for ${r}`); }
   for (const r of Object.keys(ROUTES)) assert.ok(ROUTE_LABEL[r], `label for ${r}`);
 });
+
+test('road to glory: game goals earn recruiting stars and better camps', async () => {
+  const { HS_TEAMS } = await import('../js/game/data.js');
+  const R = await import('../js/game/rtg.js');
+  let n = 7;
+  const rnd = () => ((n = (n * 9301 + 49297) % 233280) / 233280);
+  for (const pos of ['QB', 'RB', 'WR', 'LB', 'CB', 'S']) {
+    const r = R.newCareer(defaultProfile(), pos, HS_TEAMS[0].id);
+    for (let k = 0; k < 20; k++) {
+      const G = R.makeGoals(r, 3, rnd);
+      assert.equal(G.length, 3);
+      assert.equal(new Set(G.map((x) => x.text)).size, 3, `${pos}: three different goals`);
+      for (const x of G) {
+        assert.ok(x.text && !x.text.includes('{n}') && (x.stat || x.final), `${pos}: ${x.text}`);
+        if (x.stat) assert.ok(x.n >= 1);
+      }
+    }
+    // shorter quarters ask for less
+    const big = R.makeGoals(r, 8, () => 0.1)[0], small = R.makeGoals(r, 2, () => 0.1)[0];
+    assert.ok(big.n >= small.n, `${pos}: ${big.text} vs ${small.text}`);
+  }
+  // goals check off from the stat line; final ones only at the whistle
+  assert.ok(R.goalMet({ stat: 'recYds', n: 50 }, { recYds: 62 }, { user: 0, opp: 0 }, false));
+  assert.ok(!R.goalMet({ final: 'win' }, {}, { user: 21, opp: 7 }, false));
+  assert.ok(R.goalMet({ final: 'win' }, {}, { user: 21, opp: 7 }, true));
+  assert.ok(R.goalMet({ final: 'noInt' }, { att: 12, ints: 0 }, { user: 0, opp: 0 }, true));
+  assert.ok(!R.goalMet({ final: 'noInt' }, { att: 2 }, { user: 0, opp: 0 }, true), 'no credit for not throwing');
+  assert.ok(R.goalMet({ stat: 'stops', n: 2 }, { pbu: 1, sacks: 1 }, { user: 0, opp: 0 }, false));
+  // two players, same games: the one who hits their goals is the better recruit
+  const play = (hit) => {
+    const r = R.newCareer(defaultProfile(), 'WR', HS_TEAMS[0].id);
+    while (R.nextGame(r)) {
+      const goals = [{ stat: 'rec', n: 3, text: 'a' }, { stat: 'recYds', n: 50, text: 'b' }, { final: 'win', text: 'c' }];
+      const L = R.recordGame(r, hit ? { rec: 4, recYds: 70 } : { rec: 2, recYds: 30 }, true, false, R.nextGame(r).opp, { user: 21, opp: 14 }, goals);
+      assert.equal(L.gstars, hit ? 3 : 1);
+      assert.equal(L.goals.length, 3);
+    }
+    R.finishHighSchool(r);
+    return r;
+  };
+  const star = play(true), meh = play(false);
+  assert.equal(R.recruitStars(star), 5);
+  assert.ok(R.recruitStars(meh) < R.recruitStars(star));
+  assert.ok(R.schoolsInterested(star) > R.schoolsInterested(meh));
+  const cs = R.campScore(star, { forty: 4.8, shuttle: 4.6 }), cm = R.campScore(meh, { forty: 4.8, shuttle: 4.6 });
+  assert.ok(cs.score > cm.score && cs.goals.stars > cm.goals.stars, 'goal stars lift the camp score');
+});

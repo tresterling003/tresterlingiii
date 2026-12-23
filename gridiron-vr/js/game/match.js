@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { Play } from './play.js';
 import { AssignmentView } from './assign.js';
 import { simDrive, simPunt, fgChance } from './sim.js';
-import { DIFFICULTY, COVERAGES, COVERAGE_LABEL, PLAYS, WEATHER_LABEL, teamName } from './data.js';
+import { goalMet } from './rtg.js';
+import { DIFFICULTY, COVERAGES, COVERAGE_LABEL, PLAYS, WEATHER_LABEL, DEF_SLOTS, teamName } from './data.js';
 import { YD, FIELD, zOfYard, clamp, rand, chance, downText, spotText } from '../core/util.js';
 
 const MOVE_LABEL = { juke: 'JUKE!', spin: 'SPIN MOVE!', truck: 'TRUCKED HIM!', stiff: 'STIFF ARM!', hurdle: 'HURDLE!' };
@@ -31,6 +32,9 @@ export class Match {
     this.assign = new AssignmentView(app.scene);
     this.message = null;
     this.practice = this.mode === 'practice';
+    // Play Now / season: play defense too when they have the ball (Settings → game setup)
+    this.defSlot = DEF_SLOTS.includes(app.settings.playDefense) ? app.settings.playDefense : null;
+    this.bothSides = !!this.defSlot && !this.practice && !cfg.rtg;
     this.practiceSpot = 25;
     this.practiceCov = 'random';
     this.lastPlay = null;
@@ -41,7 +45,9 @@ export class Match {
     this.rtg = cfg.rtg || null;
     this.role = this.rtg ? this.rtg.role : 'QB';
     this.onDefense = false;
-    this.rstats = { att: 0, comp: 0, passYds: 0, passTD: 0, ints: 0, car: 0, rushYds: 0, rushTD: 0, rec: 0, recYds: 0, recTD: 0, tkl: 0, sacks: 0, defInt: 0, pbu: 0 };
+    this.rstats = { att: 0, comp: 0, passYds: 0, passTD: 0, ints: 0, car: 0, rushYds: 0, rushTD: 0, rec: 0, recYds: 0, recTD: 0, tkl: 0, sacks: 0, defInt: 0, pbu: 0, long: 0 };
+    // Road to Glory: this week's goals ({ stat|final, n, text }), checked off as you play
+    this.goals = cfg.rtg && cfg.rtg.goals ? cfg.rtg.goals.map((G) => ({ ...G, done: false })) : null;
   }
 
   // ---------- utilities ----------
@@ -545,8 +551,23 @@ export class Match {
       if (play.carrier === 'user' && !play.passThrown && r.kind === 'scrimmage') { R.car++; R.rushYds += play.stats.rushYds || 0; R.rushTD += play.stats.rushTD || 0; }
     }
     R.rec += u.rec || 0; R.recYds += u.recYds || 0; R.recTD += u.recTD || 0;
+    if (u.rec && (u.recYds || 0) > R.long) R.long = Math.round(u.recYds);
     R.car += u.car || 0; R.rushYds += u.rushYds || 0; R.rushTD += u.rushTD || 0;
     R.tkl += u.tkl || 0; R.sacks += u.sacks || 0; R.defInt += u.ints || 0; R.pbu += u.pbu || 0;
+  }
+
+  // A goal you just hit gets its own banner once the play's result has had its moment.
+  checkGoals() {
+    if (!this.goals) return;
+    for (const G of this.goals) {
+      if (G.done || !goalMet(G, this.rstats, this.score, false)) continue;
+      G.done = true;
+      this.after(2.3, () => {
+        this.hud.toast('GOAL COMPLETE \u2605', G.text, '#ffd400', 2.6);
+        const a = this.audio;
+        a.tone(880, 0.12, 'triangle', 0.22); a.tone(1320, 0.2, 'triangle', 0.22, 0.1);
+      });
+    }
   }
 
   // Big plays get an instant replay (Settings: Instant replays). Your own mistakes don't.
@@ -573,7 +594,7 @@ export class Match {
     const play = this.play;
     const hl = !this.twoPoint && this.highlight(r);
     if (hl) this.app.replay.queue(hl, 1.5);
-    if (r.kind === 'scrimmage') this.addRtgStats(play, r);
+    if (r.kind === 'scrimmage') { this.addRtgStats(play, r); this.checkGoals(); }
     if (this.onDefense && r.kind === 'scrimmage') { this.state = 'post'; return this.handleDefResult(r); }
     this.addStats(play.stats);
     this.state = 'post';
@@ -807,7 +828,7 @@ export class Match {
       this.app.ball.hide();
       this.app.screens.open('defcall', {
         situation: `${this.oppTeam.name} · ${downText(this.down, this.fd - this.los, this.los)} · Ball on their ${spotText(this.los).replace('OWN ', '')}`,
-        pos: this.rtg ? this.rtg.pos : 'LB',
+        pos: this.rtg ? this.rtg.pos : ({ CB1: 'CB', FS: 'S' })[this.defSlot] || 'LB',
         onPick: (cov) => { this.app.ui.hideAll(); this.callDefPlay(cov); },
       });
       this.betweenPlays(false);
@@ -834,7 +855,7 @@ export class Match {
       this.app.ball.hide();
       const play = this.pickOppPlay();
       this.defPlayName = play.name;
-      this.play = new Play(this.playCtx({ kind: 'scrimmage', play, losYard: this.los, ballX: this.ballX, fdYard: this.fd, coverage: cov, flip: chance(0.5), offTeam: this.oppTeam, defTeam: this.userTeam, userRole: 'DEF', userSlot: this.rtg ? this.rtg.slot : 'MLB', qbAccuracy: clamp(this.oppTeam.off + 2 + this.diff.sim * 0.6, 68, 95) }));
+      this.play = new Play(this.playCtx({ kind: 'scrimmage', play, losYard: this.los, ballX: this.ballX, fdYard: this.fd, coverage: cov, flip: chance(0.5), offTeam: this.oppTeam, defTeam: this.userTeam, userRole: 'DEF', userSlot: this.rtg ? this.rtg.slot : this.defSlot || 'MLB', qbAccuracy: clamp(this.oppTeam.off + 2 + this.diff.sim * 0.6, 68, 95) }));
       this.app.ball.onGround = () => this.play && this.play.ballGrounded();
       const q = this.play.userSpot || { x: this.ballX, z: zOfYard(this.los) - 5 * YD, yaw: Math.PI };
       this.user.placeAt(q.x, q.z, q.yaw);
@@ -1015,7 +1036,7 @@ export class Match {
   oppDrive(startYard) {
     if (this.finished) return;
     if (this.practice) return this.setupDrive(this.practiceSpot);
-    if (this.role === 'DEF' && !this.benched()) { this.checkSubIn(); return this.defDrive(startYard); }
+    if ((this.role === 'DEF' && !this.benched()) || this.bothSides) { this.checkSubIn(); return this.defDrive(startYard); }
     this.state = 'opp';
     this.disposePlay();
     this.app.ball.hide();
