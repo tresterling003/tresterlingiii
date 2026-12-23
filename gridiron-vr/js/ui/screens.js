@@ -419,6 +419,7 @@ export class Screens {
           ['sfx', 'Effects volume', `${Math.round(s.sfxVol * 100)}%`, (k) => { s.sfxVol = clamp(Math.round((s.sfxVol + k * 0.1) * 10) / 10, 0, 1); }],
           ['music', 'Music volume', `${Math.round(s.musicVol * 100)}%`, (k) => { s.musicVol = clamp(Math.round((s.musicVol + k * 0.1) * 10) / 10, 0, 1); }],
           ['q', 'Graphics (next game)', s.quality.toUpperCase(), (k) => { s.quality = cycle(['auto', 'low', 'medium', 'high'], s.quality, k); }],
+          ['replay', 'Instant replays', on(s.replays !== false), () => { s.replays = s.replays === false; }],
         ];
         rows.forEach(([id, label, val, fn], i) => {
           const col = i % 4, row = Math.floor(i / 4);

@@ -374,6 +374,7 @@ export class Stadium {
       const strip = new THREE.Mesh(new THREE.PlaneGeometry(w + 2, 2.2), ribbonMat);
       strip.position.set(0, -h / 2 - 2.4, 1.05);
       g.add(frame, screen, strip);
+      g.userData.screen = { w, h }; // instant replays play here, under the score bar
       g.position.set(0, t2top + 9, sz * (BASE.a + t2.off0 + 6));
       // face the field (-Z board faces +Z, +Z board faces -Z), tilted slightly down
       g.rotation.set(0.12, sz > 0 ? Math.PI : 0, 0, 'YXZ');

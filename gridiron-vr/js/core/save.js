@@ -18,6 +18,7 @@ export function defaultSettings() {
     seated: false,
     moveDir: 'head',       // head | hand
     armSwing: true,        // VR: pump your arms to run faster (the stick still steers)
+    replays: true,         // instant replay after a big play
     crowdVol: 0.9,
     sfxVol: 0.9,
     musicVol: 0.6,

@@ -1005,7 +1005,7 @@ export class Play {
     if (this.paFake && t < 0.7) q.steer(this.qbSpot.x + 0.8 * this.mir, this.qbSpot.z, 0.4, dt);
     else q.steer(this.qbSpot.x, dropZ, 0.6, dt, true);
     q.face(q.pos.x, q.pos.z - 10);
-    // eyes go through the progression, one receiver at a time, until he picks one
+    // eyes go through the progression, one receiver at a time, until they pick one
     if (t > 0.55) {
       const rs = this.offense.filter((a) => a !== q && a.route && !a.blocker && a.role !== 'OL' && !a.down);
       if (rs.length) { const r = rs[Math.floor((t - 0.55) / 0.55) % rs.length]; q.eyes = r.isUser ? this.userPos() : r.pos; }
@@ -1016,8 +1016,8 @@ export class Play {
       press = Math.min(press, Math.hypot(d.pos.x - q.pos.x, d.pos.z - q.pos.z));
     }
     const read = this.qbRead + (P.screen ? -0.6 : 0);
-    // you called for it: once he's set (or right away if you call late), he checks you first.
-    // Open enough and he lets it go; blanketed and he goes back to his read.
+    // you called for it: once they're set (or right away if you call late), they check you first.
+    // Open enough and they let it go; blanketed and they go back to their read.
     if (this.callT != null && t > 0.6 && t - this.callT < 1.6) {
       const me = this.offense.find((a) => a.isUser);
       if (me && !me.down) {
@@ -1036,8 +1036,8 @@ export class Play {
     }
   }
 
-  // The computer QB sets, turns to the target and winds up; the ball leaves his hand at the
-  // release point of the motion (anim THROW_RELEASE). He can still be sacked until then.
+  // The computer QB sets, turns to the target and winds up; the ball leaves their hand at the
+  // release point of the motion (anim THROW_RELEASE). They can still be sacked until then.
   startThrow(q, r, pressured) {
     this.qbThrow = { r, pressured, t: 0, dur: pressured ? 0.5 : 0.64, released: false };
     q.mode = 'throw'; q.throwK = 0;

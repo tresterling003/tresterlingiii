@@ -24,6 +24,7 @@ import { HUD } from './ui/hud.js';
 import { Screens, nextSeasonGame } from './ui/screens.js';
 import { TouchControls, isTouchDevice } from './ui/touch.js';
 import { Match } from './game/match.js';
+import { Replay } from './game/replay.js';
 import { TargetRange } from './game/targets.js';
 import { fgChance, simGame } from './game/sim.js';
 import { TEAMS, teamById, teamName, SKIN_TONES, GEAR_COLORS } from './game/data.js';
@@ -95,6 +96,7 @@ class App {
     this.ball = new Ball(this.scene);
     this.ballMarker = new BallMarker(this.scene);
     this.targetCue = new TargetCue(this.scene);
+    this.replay = new Replay(this);
     this.ball.hide();
     this.user = new UserPlayer({ scene: this.scene, camera: this.camera, rig: this.rig, input: this.input, renderer: r, humanoids: this.humanoids, audio: this.audio, app: this });
     this.ui = new UI(this.scene, this.camera, this.input, this.audio);
@@ -255,7 +257,7 @@ class App {
   }
 
   endActivity() {
-    if (this.match) { this.match.dispose(); this.match = null; }
+    if (this.match) { this.replay.reset(); this.match.dispose(); this.match = null; }
     if (this.rtgActive) { this.rtgActive = false; this.profile = this.save.profile; }
     if (this.targets) { this.targets.dispose(); this.targets = null; }
     if (this.camp) { this.camp.dispose(); this.camp = null; }
@@ -395,6 +397,7 @@ class App {
     if (this.paused || !(this.match || this.targets || this.camp)) return;
     if (this.match && this.match.finished) return;
     this.paused = true;
+    this.replay.stop();
     this.pausedPanels = this.ui.open.filter((p) => p !== this.screens.panels.pause);
     this.screens.open('pause');
   }
@@ -710,6 +713,8 @@ class App {
     this.audio.update(dt);
     this.boardT += dt;
     if (this.boardT > (this.quest ? 0.2 : 0.12)) { this.boardT = 0; this.drawBoardNow(); }
+    this.replay.update(dt);
+    this.replay.capture(dt);
     this.humanoids.commit();
     this.sideHumanoids.commit();
     this.hud.update(dt);
@@ -717,13 +722,20 @@ class App {
     // on a flat screen the wrist board sits in the corner; hide it while a menu is up
     this.hud.showBoard(input.xr || !this.ui.any);
 
-    if (this.post && !this.renderer.xr.isPresenting) {
-      this.renderer.info.autoReset = false; this.renderer.info.reset();
-      this.post.render(this.scene, this.camera, dt);
-    } else {
-      this.renderer.info.autoReset = true;
-      this.renderer.render(this.scene, this.camera);
-    }
+    // an instant replay takes over a flat screen; in a headset it plays on a screen in the world
+    const xrOn = this.renderer.xr.isPresenting;
+    if (this.replay.active && xrOn) this.replay.renderTarget(this.renderer, this.scene);
+    const draw = (cam) => {
+      if (this.post && !xrOn) {
+        this.renderer.info.autoReset = false; this.renderer.info.reset();
+        this.post.render(this.scene, cam, dt);
+      } else {
+        this.renderer.info.autoReset = true;
+        this.renderer.render(this.scene, cam);
+      }
+    };
+    if (this.replay.active && !xrOn) this.replay.renderFlat(draw);
+    else draw(this.camera);
     input.endFrame();
 
     const info = this.renderer.info.render;

@@ -378,8 +378,8 @@ export class Match {
 
   // ---------- per-frame ----------
   update(dt) {
-    // timers
-    for (const t of this.timers) t.t -= dt;
+    // timers (they wait while an instant replay is on)
+    if (!this.app.replay.active) for (const t of this.timers) t.t -= dt;
     const due = this.timers.filter((t) => t.t <= 0);
     this.timers = this.timers.filter((t) => t.t > 0);
     for (const t of due) t.fn();
@@ -549,11 +549,30 @@ export class Match {
     R.tkl += u.tkl || 0; R.sacks += u.sacks || 0; R.defInt += u.ints || 0; R.pbu += u.pbu || 0;
   }
 
+  // Big plays get an instant replay (Settings: Instant replays). Your own mistakes don't.
+  highlight(r) {
+    if (this.app.settings.replays === false || this.benched()) return null;
+    const u = r.ustats || {};
+    if (this.onDefense && r.kind === 'scrimmage') {
+      if (r.type === 'pick6') return { label: 'PICK SIX', double: true };
+      if (r.type === 'int') return { label: 'INTERCEPTION', double: r.carrier === 'user' };
+      if (r.type === 'safety') return { label: 'SAFETY' };
+      if (r.type === 'sack' && u.sacks > 0) return { label: 'SACK' };
+      return null;
+    }
+    if (r.type === 'td') return { label: 'TOUCHDOWN', double: true };
+    if (r.kind !== 'scrimmage') return r.big ? { label: 'BIG RETURN' } : null;
+    if (r.big && r.gained >= 20 && (r.type === 'tackle' || r.type === 'oob')) return { label: r.text || 'BIG PLAY' };
+    return null;
+  }
+
   handleResult(r) {
     if (this.handling) return;
     this.handling = true;
     this.after(0.01, () => { this.handling = false; });
     const play = this.play;
+    const hl = !this.twoPoint && this.highlight(r);
+    if (hl) this.app.replay.queue(hl, 1.5);
     if (r.kind === 'scrimmage') this.addRtgStats(play, r);
     if (this.onDefense && r.kind === 'scrimmage') { this.state = 'post'; return this.handleDefResult(r); }
     this.addStats(play.stats);

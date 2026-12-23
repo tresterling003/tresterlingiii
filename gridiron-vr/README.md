@@ -17,6 +17,7 @@ A first-person VR American football game that runs in the web browser of an **Oc
 - **Console-style menus.** A tile main menu, glossy ribbon headers, team cards with stars and OVR / OFF / DEF ratings, a game preview with a rankings table before kickoff, striped stat and standings tables, a Road to Glory player card with a level bar, and a TV-style scorebug on flat screens. The prompts along the bottom match your device (headset, phone or keyboard).
 - **Hot routes.** Before the snap, press X (H on a computer, HOT on a phone) to change any receiver's route when you're the quarterback, or your own route when you play receiver or back. Pick from 17 routes (go, fade, slant, quick out, out, in, dig, curl, hitch, stick, comeback, post, corner, drag, flat, wheel, block). The new route shows on the field, and the snap count waits while the menu is up.
 - **A quarterback you can read.** When a computer quarterback throws, you see it: they scan the field with their head going from receiver to receiver, set their feet, turn to the target and wind up, and the ball leaves their hand at the release. A yellow arrow appears over whoever the pass is meant for, and when it's you, you get a "QB LOOKING YOUR WAY" warning and a buzz in the controllers.
+- **Instant replays.** Touchdowns, picks, sacks and 20-yard plays get a replay from TV cameras: a high sideline camera, then (for touchdowns and picks) a slow-motion second angle from behind the play or the end zone. In VR it plays on a screen in front of you and on the stadium video boards, so your own view never moves; on a computer or phone it fills the screen. Press A, the trigger, SPACE or tap to skip, or turn them off in Settings.
 - **Ball locator.** While a pass, kickoff or punt is in the air, a yellow ring and light pillar on the turf mark where the ball comes down to catch height, so you know where to run. It grows with distance so you can spot it downfield; turn it off in Settings.
 - **Break sacks.** When you get wrapped up, shake both controllers hard (or mash Space on a computer) before the meter runs out.
 - **Full games.** Coin toss, kickoffs and returns, a 45-play playbook across nine formations (Gun Spread, Trips, Bunch and Empty, Pistol, Pistol Heavy, I-Form and Singleback): quick game, intermediate and deep passes, play action, screens, power, toss, iso, zone and trap runs, read option, QB draws and sneak, punt and field goal, kick the PAT or go for two, a game clock with a two-minute warning, halftime, and a scoreboard and jumbotron.
@@ -126,7 +127,7 @@ Every game earns XP for yards, touchdowns, catches, tackles, sacks, picks and wi
 
 ## Settings
 
-Turning, comfort vignette, pump arms to run (on by default), aim assist, route lines, the ball locator, the yellow first-down line, show my body, seated play, move direction (head or hand), crowd, effects and music volume, and graphics quality (Auto, Low, Medium or High).
+Turning, comfort vignette, pump arms to run (on by default), aim assist, route lines, the ball locator, the yellow first-down line, instant replays, show my body, seated play, move direction (head or hand), crowd, effects and music volume, and graphics quality (Auto, Low, Medium or High).
 
 **Graphics:** Auto picks Medium on a Quest 1, Quest 2 or Quest Pro, and High on a Quest 3 or a computer.
 
