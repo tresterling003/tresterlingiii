@@ -1,5 +1,6 @@
 // Persistent profile, settings and season, stored in localStorage on the headset.
 import { defaultProfile, TEAMS, STATS, STAT_MIN, STAT_MAX, STAT_BUDGET } from '../game/data.js';
+import { migrateCareer } from '../game/rtg.js';
 
 const KEY = 'gridiron-vr-save-v1';
 
@@ -10,6 +11,7 @@ export function defaultSettings() {
     vignette: 'low',       // off | low | high
     aimAssist: 'medium',   // off | low | medium | high
     routeLines: true,
+    landMarker: true,      // ring on the turf where a pass or kick comes down
     yellowLine: true,
     showBody: true,
     helmetView: false,
@@ -60,7 +62,7 @@ export function loadSave() {
         profile: sanitizeProfile(s.profile),
         settings: migrateSettings({ ...defaultSettings(), ...s.settings }),
         season: s.season || null,
-        rtg: s.rtg && s.rtg.v === 1 && s.rtg.profile && s.rtg.profile.stats ? s.rtg : null,
+        rtg: migrateCareer(s.rtg),
         records: s.records || { longestPass: 0, longestRun: 0, mostPassYds: 0 },
       };
     }

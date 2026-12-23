@@ -15,9 +15,10 @@ A first-person VR American football game that runs in the web browser of an **Oc
 - **Real throwing.** Hold grip on the ball hand, swing and let go. Your hand's speed and direction set where the ball goes, and the Arm Power stat scales it. Aim assist (off, low, medium or high) nudges the ball toward the receiver you were throwing at. A soft flick hands the ball off.
 - **Run however you want.** Left stick to run, sprint with a stamina bar, jump over divers (flick the right stick up), juke (X), spin (B) and truck (right-stick click). Playing receiver or back, press A to call for the ball. You can also do it with your body: duck into a tackler to truck him, punch your free hand at him to stiff-arm, or step and turn for real jukes and spins.
 - **Console-style menus.** A tile main menu, glossy ribbon headers, team cards with stars and OVR / OFF / DEF ratings, a game preview with a rankings table before kickoff, striped stat and standings tables, a Road to Glory player card with a level bar, and a TV-style scorebug on flat screens. The prompts along the bottom match your device (headset, phone or keyboard).
+- **Ball locator.** While a pass, kickoff or punt is in the air, a yellow ring and light pillar on the turf mark where the ball comes down to catch height, so you know where to run. It grows with distance so you can spot it downfield; turn it off in Settings.
 - **Break sacks.** When you get wrapped up, shake both controllers hard (or mash Space on a computer) before the meter runs out.
 - **Full games.** Coin toss, kickoffs and returns, a 20-play playbook (passes, play action, screens, runs, read option, QB draw and sneak, punt, field goal), kick the PAT or go for two, a game clock with a two-minute warning, halftime, and a scoreboard and jumbotron.
-- **Road to Glory.** A career at quarterback, running back, wide receiver, linebacker, cornerback or safety. See [Road to Glory](#road-to-glory) below.
+- **Road to Glory.** A career at quarterback, running back, wide receiver, linebacker, cornerback or safety: a senior season at a small-town high school, a showcase camp, college offers, then a climb up the depth chart. See [Road to Glory](#road-to-glory) below.
 - **Defense is simulated** in Play Now and Season. When the other team has the ball, the game simulates their drive, shows a drive summary, then hands you the ball back. In Road to Glory on defense you play those drives yourself.
 - **Stadium sound.** A real marching band in the stands: recorded drumline cadences between plays, a brass stand tune when the other team has the ball, and a fanfare and band number after touchdowns, at kickoff, at halftime and at the final whistle. The band stops at the snap. The recordings are free (public domain, CC0) clips from Freesound, credited in `audio/band/CREDITS.md`. The home crowd roars and claps in rhythm when the visitors have the ball (and gets quiet for its own offense), and you hear thousands of people talking between plays. There's no announcer and no computer voices.
 - **Your assignment on the field.** On defense, a red chevron ribbon runs from you to your man with a ring under him and a YOUR MAN marker over his head. It follows him after the snap. In zone, your area is outlined in glowing red with its name (Deep Third, Flat, Hook and so on); whoever runs into it gets the ring and marker. On a blitz, the arrow points to the quarterback. On offense, your route is drawn as a gold chevron ribbon. Everything fades once the ball is thrown or the runner is past the line.
@@ -106,17 +107,22 @@ Lefty? Set **My Player → LEFTY** and the ball goes in your left hand.
 
 ## Road to Glory
 
-Start a career from the title screen. Your name, number and look come from **My Player**; then pick a position and the team that drafts you. Each season is 10 games.
+Start a career from the title screen. Your name, number and look come from **My Player**; then pick a position and your high school.
+
+1. **Senior season.** Eight games against other small-town schools, played in town stadiums: aluminium bleachers with a press box, a chain-link fence, light poles, a tree line and the town water tower.
+2. **Showcase camp.** College scouts time you in an empty college stadium: the 40-yard dash and the 5-10-5 shuttle (right cone, left cone, back through the middle), and quarterbacks also get a six-throw accuracy test. Your official times and your senior season make up a camp score and a star rating.
+3. **Offers.** Up to five schools make offers, each with a role. Smaller programs may start you right away; the big ones sign you as a 2nd or 3rd stringer. Pick one and sign.
+4. **Earn the job.** Starters play every snap. A 2nd stringer goes in for the second half and a 3rd stringer for the 4th quarter; until then you watch from the sideline while your team's drives are simulated (press **Skip to my snaps** to jump ahead). Each game earns **coach trust** from your grade (graded on the snaps you got) and wins; fill the bar to move up: 3rd String, 2nd String, Starter, Veteran Starter, Captain. College seasons are 10 games.
 
 - **Quarterback.** You run the offense as in a normal game. The other team's drives are simulated.
 - **Running back and wide receiver.** A computer quarterback runs the offense and you only play your own snaps. Call the play, line up where the arrow shows (your route is drawn on the field), and the ball is hiked on a count (or press hike once you're set). Run your route and catch the ball with your hands (grip on a controller, or just run under it on a computer), or take the handoff and find the hole. The QB looks your way first when you're open.
-- **Linebacker, cornerback and safety.** You play the other team's drives on defense. Call the coverage (Cover 3, Cover 2, Cover 1 man, Quarters, Zero Blitz, or let the coach pick), and the field shows your job: a red ribbon and ring on your man, your zone outlined in red, or an arrow to the quarterback on a blitz. Tackle the ball carrier by running into him (grip for a surer tackle), get your hands on passes for breakups and interceptions, and juke or spin to shed blockers. Your team's offense is simulated while you rest on the sideline.
+- **Linebacker, cornerback and safety.** You play the other team's drives on defense. Call the coverage (Cover 3, Cover 2, Cover 1 man, Quarters, Zero Blitz, or let the coach pick), and the field shows your job: a red ribbon and ring on your man, your zone outlined in red, or an arrow to the quarterback on a blitz. Tackle the ball carrier by running into them (grip for a surer tackle), get your hands on passes for breakups and interceptions, and juke or spin to shed blockers. Your team's offense is simulated while you rest on the sideline.
 
-Every game earns XP for yards, touchdowns, catches, tackles, sacks, picks and wins, plus a game grade. Levelling up gives upgrade points to raise the attributes your position uses (Hands and Tackling join the usual Speed, Agility, Strength, Arm Power, Accuracy and Stamina). Your season and career stats are saved, and a new season starts after week 10.
+Every game earns XP for yards, touchdowns, catches, tackles, sacks, picks and wins, plus a game grade. Levelling up gives upgrade points to raise the attributes your position uses (Hands and Tackling join the usual Speed, Agility, Strength, Arm Power, Accuracy and Stamina). Your season and career stats are saved, and in college a new season starts after week 10. Careers from older versions carry over as college starters.
 
 ## Settings
 
-Turning, comfort vignette, aim assist, route lines, the yellow first-down line, show my body, seated play, move direction (head or hand), crowd, effects and music volume, and graphics quality (Auto, Low, Medium or High).
+Turning, comfort vignette, aim assist, route lines, the ball locator, the yellow first-down line, show my body, seated play, move direction (head or hand), crowd, effects and music volume, and graphics quality (Auto, Low, Medium or High).
 
 **Graphics:** Auto picks Medium on a Quest 1, Quest 2 or Quest Pro, and High on a Quest 3 or a computer.
 
@@ -168,10 +174,12 @@ js/actors/            rig (19-bone skeleton and pose solver), anim (gaits, stanc
                       athlete (AI players), user (you: movement, moves, throwing, skinned gloves, body), ball
 js/game/              data (teams, ratings, playbook, routes), play (one live play: AI, blocking, pass rush moves, coverage,
                       tackling, catching, the computer QB), match (game flow, clock, downs, scoring, defensive drives),
-                      sim (opponent drives and simulated games), rtg (Road to Glory careers), targets (Target Range),
+                      sim (opponent drives and simulated games), rtg (Road to Glory careers, offers, depth chart),
+                      camp (showcase camp drills), targets (Target Range),
                       assign (your assignment drawn on the field: man ribbon and ring, zone outline, routes)
-js/world/             stadium (bowl, aisles, tunnels, light banks, beams), crowd (instanced fans), field (turf + detail shader),
-                      jumbotron, sideline, env (sky, lights, reflections, shadows, haze, weather), fx, post (bloom, MSAA, grade)
+js/world/             stadium (bowl, aisles, tunnels, light banks, beams), town (high school field: bleachers, press box,
+                      fence, light poles, water tower), crowd (instanced fans), field (turf + detail shader),
+                      landmark (ball locator ring), jumbotron, sideline, env (sky, lights, reflections, shadows, haze, weather), fx, post (bloom, MSAA, grade)
 js/ui/                panel (canvas-texture panels with laser/mouse/touch input, and the menu theme: plates, ribbons, team marks,
                       stars, rating boxes, button glyphs), screens (all menus), hud (wrist board in VR, scorebug on flat
                       screens, banners), touch (phone joystick and buttons)

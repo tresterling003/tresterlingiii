@@ -1,9 +1,9 @@
 // All menu screens, drawn as VR panels.
 import { Panel, COLORS, FONT, DISPLAY, LOGO, THEME, roundRect, disp, plate, teamMark, stars, statBoxes, teamCss } from './panel.js';
-import { TEAMS, teamById, teamName, ARCHETYPES, STATS, STAT_MIN, STAT_MAX, STAT_BUDGET, SKIN_TONES, GEAR_COLORS, FIRST_NAMES, LAST_NAMES,
+import { TEAMS, HS_TEAMS, teamById, teamName, ARCHETYPES, STATS, STAT_MIN, STAT_MAX, STAT_BUDGET, SKIN_TONES, GEAR_COLORS, FIRST_NAMES, LAST_NAMES,
   PLAYS, PLAY_CATS, FORMATIONS, ROUTES, OL_SLOTS, DIFFICULTY, QUARTER_OPTIONS, WEATHER, WEATHER_LABEL } from '../game/data.js';
 import { hex, spotText, clamp } from '../core/util.js';
-import { RTG_POS, RTG_ATTR_LABEL, RTG_ATTR_HELP, RTG_GAMES, posInfo, overall, xpToNext, nextGame, statLine } from '../game/rtg.js';
+import { RTG_POS, RTG_ATTR_LABEL, RTG_ATTR_HELP, posInfo, overall, xpToNext, nextGame, statLine, DEPTH, TRUST_MAX, depthInfo, classLabel } from '../game/rtg.js';
 
 const cycle = (arr, cur, d) => arr[(arr.indexOf(cur) + d + arr.length) % arr.length];
 
@@ -91,7 +91,7 @@ export class Screens {
         };
         const rtg = app.save.rtg, S = app.save.season;
         tile('play', 40, 110, 600, 200, 'PLAY NOW', { color: team.primary, size: 46, sub: 'Exhibition game', art: monogramArt(team), onClick: () => this.open('exhibition') });
-        tile('rtg', 650, 110, 750, 200, 'ROAD TO GLORY', { color: 0x9a1230, size: 46, tag: rtg ? 'CONTINUE' : 'NEW', sub: rtg ? `${posInfo(rtg.pos).label} · Season ${rtg.season} · Level ${rtg.level}` : 'Your career at any position', art: badgeArt(['ROAD TO', 'GLORY'], 1), onClick: () => this.open(rtg ? 'rtg' : 'rtgNew') });
+        tile('rtg', 650, 110, 750, 200, 'ROAD TO GLORY', { color: 0x9a1230, size: 46, tag: rtg ? 'CONTINUE' : 'NEW', sub: rtg ? `${posInfo(rtg.pos).label} · ${rtg.stage === 'college' ? `${teamById(rtg.profile.team).name} · ${depthInfo(rtg).label}` : 'High school senior'} · Level ${rtg.level}` : 'From small-town high school to college star', art: badgeArt(['ROAD TO', 'GLORY'], 1), onClick: () => this.open(rtg ? 'rtg' : 'rtgNew') });
         tile('season', 40, 320, 440, 180, 'SEASON', { color: 0x6a4420, tag: S ? null : 'NEW', sub: S ? seasonLine(S) : '10 games + playoffs', art: badgeArt(['SEASON'], 3), onClick: () => this.open('season') });
         tile('practice', 490, 320, 440, 180, 'PRACTICE', { color: 0x1f6a3a, sub: 'Any play, no clock', art: clipboardArt, onClick: () => app.startPractice() });
         tile('targets', 940, 320, 460, 180, 'TARGET RANGE', { color: 0x8e1a2a, sub: 'Learn to throw', art: targetArt, onClick: () => app.startTargets() });
@@ -107,18 +107,19 @@ export class Screens {
     // ---------------- ROAD TO GLORY ----------------
     P('rtgNew', {
       w: 1.8, h: 1.3, px: 1440, draw: (g, p) => {
-        const d = (p.data.cfg ||= { pos: 'WR', team: app.profile.team });
+        const d = (p.data.cfg ||= { pos: 'WR', team: HS_TEAMS[Math.floor(Math.random() * HS_TEAMS.length)].id });
+        if (!teamById(d.team).hs) d.team = HS_TEAMS[0].id;
         const pr = app.profile;
-        p.bg('ROAD TO GLORY', `New career for ${pr.first} ${pr.last}: pick your position, then the team that signs you`);
+        p.bg('ROAD TO GLORY', `New career for ${pr.first} ${pr.last}: a senior at a small-town high school. Play the season, ace the camp, earn offers.`);
         p.section('Position', 50, 156, 1340, 38);
         RTG_POS.forEach((P2, i) => {
           const x = 50 + (i % 3) * 450, y = 206 + Math.floor(i / 3) * 116;
           p.button('pos' + P2.id, x, y, 440, 104, P2.label.toUpperCase(), { sub: P2.blurb, selected: d.pos === P2.id, display: true, size: 38, onClick: () => { d.pos = P2.id; } });
         });
         p.text(posInfo(d.pos).role === 'DEF' ? 'On defense you play their drives on the field; your offense is simulated.' : d.pos === 'QB' ? 'You run the offense; the opponent\'s drives are simulated.' : 'A computer QB runs the offense; you only play your own snaps.', 720, 456, 23, COLORS.accent2, 'center', '600');
-        p.section('Choose a team', 50, 480, 1340, 38);
-        // carousel: the team in the middle, its neighbours either side
-        const ids = TEAMS.map((t) => t.id), i0 = ids.indexOf(d.team);
+        p.section('Your high school', 50, 480, 1340, 38);
+        // carousel: the school in the middle, its neighbours either side
+        const ids = HS_TEAMS.map((t) => t.id), i0 = Math.max(0, ids.indexOf(d.team));
         const at = (k) => teamById(ids[(i0 + k + ids.length) % ids.length]);
         schoolCard(p, at(-1), 190, 566, 300, 300, false, () => { d.team = at(-1).id; }, 'prevTeam');
         schoolCard(p, at(1), 950, 566, 300, 300, false, () => { d.team = at(1).id; }, 'nextTeam');
@@ -134,7 +135,8 @@ export class Screens {
         const r = app.save.rtg;
         if (!r) { p.bg('ROAD TO GLORY', ''); return; }
         const pr = r.profile, team = teamById(pr.team), P2 = posInfo(r.pos);
-        p.bg('ROAD TO GLORY', `Season ${r.season} · ${teamName(team)} · ${r.record.w}-${r.record.l}`);
+        const hs = r.stage !== 'college', dep = depthInfo(r);
+        p.bg('ROAD TO GLORY', hs ? `Senior season · ${teamName(team)} · ${r.record.w}-${r.record.l}` : `${classLabel(r)} year · ${teamName(team)} · ${dep.label} · ${r.record.w}-${r.record.l}`);
         // player card: position badge, name, info cells and overall
         plate(g, 50, 158, 1340, 176, { color: team.primary, fade: true });
         plate(g, 74, 180, 96, 112, { light: true });
@@ -142,42 +144,55 @@ export class Screens {
         p.text(String(pr.number), 122, 262, 40, '#14161b', 'center', '700');
         p.text(pr.first.toUpperCase(), 194, 214, 30, 'rgba(255,255,255,0.85)', 'left', '500');
         p.text(pr.last.toUpperCase(), 192, 262, 52, '#fff', 'left', '800');
-        const cls = ['Freshman', 'Sophomore', 'Junior', 'Senior'][Math.min(3, r.season - 1)] || 'Senior';
+        const cls = classLabel(r);
         const ht = pr.heightCm ? `${Math.floor(pr.heightCm / 2.54 / 12)}'${Math.round(pr.heightCm / 2.54 % 12)}"` : '';
         teamMark(g, team, 650, 246, 104);
         const cell = (x, y, w, t) => { plate(g, x, y, w, 52); p.text(t, x + 16, y + 26, 24, '#fff', 'left', '600'); };
         cell(716, 186, 270, cls); cell(992, 186, 230, P2.label);
-        cell(716, 244, 270, ht ? `${ht} · #${pr.number}` : `#${pr.number}`); cell(992, 244, 230, teamName(team));
+        cell(716, 244, 270, ht ? `${ht} · #${pr.number}` : `#${pr.number}`); cell(992, 244, 230, hs ? team.city : `LV ${r.level} · ${r.xp}/${xpToNext(r.level)}`);
         plate(g, 1236, 180, 132, 132, { light: true });
         p.text('OVR', 1302, 206, 24, '#3a3f49', 'center', '700');
         p.text(String(overall(r)), 1302, 266, 66, '#14161b', 'center', '700');
         // level and XP, like a progress ladder
-        const need = xpToNext(r.level);
+        // high school: the level ladder. College: the depth chart and the coach's trust.
+        const need = hs ? xpToNext(r.level) : TRUST_MAX, have = hs ? r.xp : r.trust;
+        const top = !hs && r.depth >= DEPTH.length - 1;
         plate(g, 50, 348, 1340, 40);
-        p.text('YOUR LEVEL', 80, 368, 22, '#fff', 'left', '700'); p.text('XP', 720, 368, 22, '#fff', 'center', '700'); p.text('NEXT LEVEL', 1360, 368, 22, '#fff', 'right', '700');
+        p.text(hs ? 'YOUR LEVEL' : 'YOUR ROLE', 80, 368, 22, '#fff', 'left', '700'); p.text(hs ? 'XP' : 'COACH TRUST', 720, 368, 22, '#fff', 'center', '700'); p.text(hs ? 'NEXT LEVEL' : 'NEXT ROLE', 1360, 368, 22, '#fff', 'right', '700');
         const chev = (x, w, label, blue) => {
           g.beginPath(); g.moveTo(x, 396); g.lineTo(x + w - 30, 396); g.lineTo(x + w, 446); g.lineTo(x + w - 30, 496); g.lineTo(x, 496); g.closePath();
           const gr = g.createLinearGradient(0, 396, 0, 496);
           if (blue) { gr.addColorStop(0, '#3d6fc4'); gr.addColorStop(1, '#173d80'); } else { gr.addColorStop(0, '#3a3e47'); gr.addColorStop(1, '#1d2026'); }
           g.fillStyle = gr; g.fill(); g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,0.35)'; g.stroke();
-          p.text(label, x + (w - 30) / 2 + 6, 446, 34, '#fff', 'center', '700');
+          let sz = 34; g.font = `700 ${sz}px ${FONT}`;
+          while (sz > 18 && g.measureText(label).width > w - 50) { sz--; g.font = `700 ${sz}px ${FONT}`; }
+          p.text(label, x + (w - 30) / 2 + 6, 446, sz, '#fff', 'center', '700');
         };
-        chev(50, 320, `LEVEL ${r.level}`, false);
-        chev(1090, 300, `LEVEL ${r.level + 1}`, true);
+        chev(50, 320, hs ? `LEVEL ${r.level}` : dep.label.toUpperCase(), false);
+        chev(1090, 300, hs ? `LEVEL ${r.level + 1}` : top ? 'MAXED' : DEPTH[r.depth + 1].label.toUpperCase(), true);
         g.fillStyle = '#0c0e12'; g.fillRect(396, 420, 670, 52);
         const bar = g.createLinearGradient(0, 420, 0, 472); bar.addColorStop(0, '#4f86e0'); bar.addColorStop(1, '#1a4796');
-        g.fillStyle = bar; g.fillRect(396, 420, 670 * Math.min(1, r.xp / need), 52);
+        g.fillStyle = bar; g.fillRect(396, 420, 670 * Math.min(1, have / need), 52);
         g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,0.3)'; g.strokeRect(397, 421, 668, 50);
-        p.text(`${r.xp} / ${need}`, 731, 446, 26, '#fff', 'center', '700');
+        p.text(`${have} / ${need}`, 731, 446, 26, '#fff', 'center', '700');
         // next game
         const ng = nextGame(r);
         if (ng) {
           const ot = teamById(ng.opp);
-          p.section(`Week ${ng.week} of ${RTG_GAMES} · ${ng.home ? team.stadium : ot.stadium}`, 50, 520, 1340, 38);
+          p.section(`Week ${ng.week} of ${r.schedule.length} · ${ng.home ? team.stadium : ot.stadium}${hs ? '' : ' · ' + dep.blurb}`, 50, 520, 1340, 38);
           teamCard(p, ng.home ? ot : team, 50, 574, 410, 104, { label: 'AWAY' });
           p.text(ng.home ? 'VS' : '@', 500, 626, 44, '#fff', 'center', '800');
           teamCard(p, ng.home ? team : ot, 540, 574, 410, 104, { label: 'HOME', flip: true });
-          p.button('play', 980, 574, 410, 104, `PLAY WEEK ${ng.week}`, { sub: P2.role === 'DEF' ? 'You play their drives on defense' : P2.id === 'QB' ? 'You run the offense' : 'Computer QB · you play your snaps', selected: true, display: true, size: 40, onClick: () => app.playRtgGame() });
+          const inQ = !hs && dep.enterQ > 1 ? (dep.enterQ >= 4 ? 'You go in for the 4th quarter' : 'You go in for the second half') : null;
+          p.button('play', 980, 574, 410, 104, `PLAY WEEK ${ng.week}`, { sub: inQ || (P2.role === 'DEF' ? 'You play their drives on defense' : P2.id === 'QB' ? 'You run the offense' : 'Computer QB · you play your snaps'), selected: true, display: true, size: 40, onClick: () => app.playRtgGame() });
+        } else if (r.stage === 'hs' || r.stage === 'camp') {
+          p.section('Senior season complete', 50, 520, 1340, 38);
+          p.wrap(`Final record ${r.record.w}-${r.record.l}. College scouts are holding a showcase camp: run the 40-yard dash and the shuttle${r.pos === 'QB' ? ', then a throwing test' : ''}. Your times and your season decide your offers.`, 60, 590, 880, 25, '#fff', 1.3);
+          p.button('camp', 980, 574, 410, 104, 'SHOWCASE CAMP', { sub: 'Earn your college offers', selected: true, display: true, size: 38, onClick: () => app.startCamp() });
+        } else if (r.stage === 'offers') {
+          p.section('Offers are in', 50, 520, 1340, 38);
+          p.text(`${r.offers.length} schools want you. Camp score ${r.camp.score} · ${r.camp.stars}-star prospect`, 60, 626, 28, '#fff', 'left', '600');
+          p.button('offers', 980, 574, 410, 104, 'VIEW OFFERS', { sub: 'Pick your school', selected: true, display: true, size: 40, onClick: () => this.open('rtgOffers') });
         } else {
           p.section('Season complete', 50, 520, 1340, 38);
           p.text(`Final record ${r.record.w}-${r.record.l} · +2 training points next season`, 60, 626, 28, '#fff', 'left', '600');
@@ -189,7 +204,7 @@ export class Screens {
           const lt = teamById(r.last.opp);
           rows.push([`LAST GAME · ${r.last.won ? 'W' : r.last.tie ? 'T' : 'L'} ${r.last.score.user}-${r.last.score.opp} vs ${lt.name}`, `Grade ${r.last.grade} · +${r.last.xp} XP · ${statLine(r.pos, r.last.stats)}`]);
         }
-        rows.push([`SEASON ${r.season}`, statLine(r.pos, r.seasonTotals)]);
+        rows.push([hs ? 'SENIOR SEASON' : `${classLabel(r).toUpperCase()} SEASON`, statLine(r.pos, r.seasonTotals)]);
         rows.push(['CAREER', `${r.totals.games} games · ${statLine(r.pos, r.totals)}`]);
         rows.forEach(([a, b], i) => {
           const y = 702 + i * 62;
@@ -201,6 +216,66 @@ export class Screens {
         p.button('look', 400, 900, 330, 100, 'COPY MY LOOK', { sub: 'Name, number & gear from My Player', size: 26, onClick: () => app.copyLookToRtg() });
         p.button('new', 750, 900, 300, 100, 'NEW CAREER', { size: 28, onClick: () => this.open('rtgNew', { cfg: { pos: r.pos, team: pr.team } }) });
         p.button('back', 1070, 900, 320, 100, 'MAIN MENU', { size: 30, onClick: () => this.open('title') });
+      },
+    });
+    P('rtgOffers', {
+      w: 1.8, h: 1.3, px: 1440, draw: (g, p) => {
+        const r = app.save.rtg;
+        if (!r || !r.offers || !r.offers.length) { p.bg('COLLEGE OFFERS', 'No offers right now'); p.button('back', 50, 920, 300, 96, 'BACK', { onClick: () => this.open('rtg') }); return; }
+        const d = p.data;
+        d.i = Math.max(0, Math.min(r.offers.length - 1, d.i || 0));
+        const n = r.offers.length, at = (k) => r.offers[(d.i + k + n) % n];
+        p.bg('COLLEGE OFFERS', `${n} schools want you at ${posInfo(r.pos).label.toUpperCase()}! Choose the school you'll sign with.`);
+        // camp summary
+        plate(g, 50, 156, 1340, 64);
+        stars(g, 74, 172, r.camp.stars, 30, 5);
+        p.text(`${r.camp.stars}-STAR PROSPECT`, 290, 188, 26, '#fff', 'left', '700');
+        p.text(`40: ${r.camp.forty.toFixed(2)}s · SHUTTLE: ${r.camp.shuttle.toFixed(2)}s${r.camp.acc != null ? ` · THROWS ${Math.round(r.camp.acc * 6)}/6` : ''} · CAMP SCORE ${r.camp.score}`, 1366, 188, 23, COLORS.dim, 'right', '600');
+        const offerCard = (o, x, y, w, h, focus, onClick, id) => {
+          schoolCard(p, teamById(o.team), x, y, w, h, focus, onClick, id);
+          const dep = DEPTH[o.depth], col = o.depth >= 2 ? '#1f9d55' : o.depth === 1 ? '#2a62c9' : '#5b616b';
+          g.fillStyle = col; g.fillRect(x + w - 130, y + 8, 122, 34);
+          p.text(dep.id === 'S' ? 'STARTER' : dep.id === '2' ? '2ND STR' : '3RD STR', x + w - 69, y + 25, 19, '#fff', 'center', '700');
+        };
+        if (n > 1) {
+          offerCard(at(-1), 190, 300, 300, 300, false, () => { d.i = (d.i - 1 + n) % n; }, 'prevOffer');
+          offerCard(at(1), 950, 300, 300, 300, false, () => { d.i = (d.i + 1) % n; }, 'nextOffer');
+          p.button('o-', 70, 394, 100, 110, '«', { size: 64, onClick: () => { d.i = (d.i - 1 + n) % n; } });
+          p.button('o+', 1270, 394, 100, 110, '»', { size: 64, onClick: () => { d.i = (d.i + 1) % n; } });
+        }
+        const cur = at(0), ct = teamById(cur.team), cd = DEPTH[cur.depth];
+        offerCard(cur, 535, 268, 370, 364, true);
+        p.text(`Offer ${d.i + 1} of ${n}`, 720, 660, 22, COLORS.dim, 'center', '700');
+        plate(g, 240, 690, 960, 110, { color: ct.primary, fade: true });
+        p.text(`${cd.label.toUpperCase()} AT ${ct.name.toUpperCase()}`, 270, 728, 32, '#fff', 'left', '800');
+        p.text(cd.blurb, 270, 772, 22, 'rgba(255,255,255,0.9)', 'left', '600');
+        p.button('back', 50, 920, 300, 96, 'BACK', { onClick: () => this.open('rtg') });
+        p.button('sign', 820, 912, 570, 110, `SIGN WITH ${ct.name.toUpperCase()}`, { selected: true, display: true, size: 40, onClick: () => { app.signRtgOffer(d.i); this.open('rtg'); } });
+      },
+    });
+    P('campDone', {
+      w: 1.6, h: 1.0, px: 1280, draw: (g, p) => {
+        const c = p.data.camp;
+        if (!c) return;
+        p.bg('CAMP RESULTS', 'The scouts have seen enough. Offers are coming in.');
+        const rows = [['40-YARD DASH', `${c.forty.toFixed(2)} sec`], ['SHUTTLE', `${c.shuttle.toFixed(2)} sec`]];
+        if (c.acc != null) rows.push(['THROWING TEST', `${Math.round(c.acc * 6)} of 6 rings`]);
+        rows.push(['DRILLS', `${c.drills} / 100`], ['SENIOR SEASON', `${c.season} / 100`]);
+        p.section('Your camp', 40, 160, 760, 36);
+        rows.forEach(([k, v], i) => {
+          const y = 202 + i * 60;
+          g.fillStyle = i % 2 ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.1)'; g.fillRect(40, y, 760, 56);
+          p.text(k, 64, y + 28, 23, COLORS.dim, 'left', '700');
+          p.text(v, 776, y + 28, 28, '#fff', 'right', '700');
+        });
+        plate(g, 840, 160, 400, 330, { light: true });
+        p.text('CAMP SCORE', 1040, 196, 24, '#3a3f49', 'center', '700');
+        p.text(String(c.score), 1040, 300, 120, '#14161b', 'center', '800');
+        g.fillStyle = '#14161b'; g.fillRect(870, 380, 340, 90);
+        stars(g, 905, 402, c.stars, 40, 5);
+        p.text(`${c.stars}-STAR PROSPECT`, 1040, 520, 26, '#fff', 'center', '700');
+        p.wrap('Next: pick your school. Smaller programs may start you right away; the big ones sign you as a backup who comes in late and earns the job with coach trust.', 40, 560, 680, 23, COLORS.dim, 1.35);
+        p.button('go', 760, 610, 480, 110, 'SEE YOUR OFFERS', { selected: true, display: true, size: 44, onClick: () => p.data.onContinue() });
       },
     });
     P('rtgUp', {
@@ -337,6 +412,7 @@ export class Screens {
           ['seat', 'Seated play', on(s.seated), () => { s.seated = !s.seated; }],
           ['body', 'Show my body', on(s.showBody), () => { s.showBody = !s.showBody; }],
           ['routes', 'Route lines', on(s.routeLines), () => { s.routeLines = !s.routeLines; }],
+          ['marker', 'Ball locator', on(s.landMarker !== false), () => { s.landMarker = s.landMarker === false; }],
           ['yellow', 'First-down line', on(s.yellowLine), () => { s.yellowLine = !s.yellowLine; }],
           ['crowd', 'Crowd volume', `${Math.round(s.crowdVol * 100)}%`, (k) => { s.crowdVol = clamp(Math.round((s.crowdVol + k * 0.1) * 10) / 10, 0, 1); }],
           ['sfx', 'Effects volume', `${Math.round(s.sfxVol * 100)}%`, (k) => { s.sfxVol = clamp(Math.round((s.sfxVol + k * 0.1) * 10) / 10, 0, 1); }],
@@ -381,7 +457,7 @@ export class Screens {
         col(50, 'QUARTERBACK', [
           'Pick a play from the play board. Press A to hike.',
           'The ball flies into your throwing hand. Hold GRIP, swing like a real throw, and let go. Aim assist (Settings) helps it find your receiver.',
-          'Run plays: hold the ball out toward your running back as he runs past to hand it off. On Read Option you choose: give or keep.',
+          'Run plays: hold the ball out toward your running back as they run past to hand it off. On Read Option you choose: give or keep.',
           'Cross the line of scrimmage and you become a runner: you cannot throw forward anymore.',
           'Wrapped up by a rusher? SHAKE both controllers hard (or mash buttons) to break the sack. You can still throw while wrapped.',
         ]);
@@ -390,7 +466,7 @@ export class Screens {
           'JUKE: press X, or really sidestep with your body.  SPIN: press B, or spin around for real.',
           'TRUCK: click the right stick, or duck your head while sprinting into a defender.',
           'STIFF ARM: punch your free hand at a tackler.  JUMP / HURDLE: flick the right stick up.',
-          'Playing receiver or back? Press A to CALL FOR THE BALL. If you are open, the QB throws it to you.',
+          'Playing receiver or back? Press A to CALL FOR THE BALL. If you are open, the QB throws it to you. A yellow ring on the turf shows where the ball comes down.',
           'Kick returns: catch the ball with your hands. Raise a hand over your head to call a fair catch on punts.',
           'Tap Y (left controller) to pause. HOLD Y to recenter: forward becomes wherever you are looking. Check your WRIST for the score, clock, down and stamina.',
         ]);
@@ -557,7 +633,7 @@ export class Screens {
         const RES = d.mine
           ? { td: 'TOUCHDOWN!', fg: 'FIELD GOAL', punt: 'PUNT', int: 'INTERCEPTED', fumble: 'FUMBLE', downs: 'TURNOVER ON DOWNS', missfg: 'MISSED FIELD GOAL', safety: 'SAFETY', half: 'END OF HALF' }
           : { td: 'TOUCHDOWN', fg: 'FIELD GOAL', punt: 'PUNT', int: 'INTERCEPTED!', fumble: 'FUMBLE RECOVERED!', downs: 'STOPPED ON DOWNS!', missfg: 'MISSED FIELD GOAL', safety: 'SAFETY!', half: 'END OF HALF' };
-        p.bg(`${d.team.name.toUpperCase()} BALL`, d.mine ? `Your offense, from the ${spotText(d.start)} · catch your breath on the sideline` : `Started at their ${spotText(d.start).replace('OWN ', '')} · your defense is on the field`);
+        p.bg(`${d.team.name.toUpperCase()} BALL`, d.bench || (d.mine ? `Your offense, from the ${spotText(d.start)} · catch your breath on the sideline` : `Started at their ${spotText(d.start).replace('OWN ', '')} · your defense is on the field`));
         const good = d.mine ? ['td', 'fg'].includes(r.result) : ['int', 'fumble', 'downs', 'missfg', 'safety', 'punt'].includes(r.result);
         // result plate: team colour fading out, the result big, the drive summary on the right
         plate(g, 50, 160, 1100, 120, { color: d.team.primary, fade: true });
@@ -571,8 +647,11 @@ export class Screens {
           g.fillStyle = i % 2 ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.1)'; g.fillRect(50, y, 1100, 48);
           p.text(l, 72, y + 24, 25, '#e9ecf1', 'left', '600');
         });
-        plate(g, 50, 618, 680, 110);
-        p.text(d.scoreLine(), 390, 673, 34, '#fff', 'center', '700');
+        // on the bench: a button that sims straight to the quarter you go in
+        const sw = d.onSkip ? 340 : 680;
+        plate(g, 50, 618, sw, 110);
+        p.text(d.scoreLine(), 50 + sw / 2, 673, d.onSkip ? 28 : 34, '#fff', 'center', '700');
+        if (d.onSkip) p.button('skip', 410, 618, 320, 110, 'SKIP TO MY SNAPS', { size: 30, display: true, sub: 'Sim to when you go in', onClick: () => d.onSkip() });
         p.button('go', 760, 618, 390, 110, 'CONTINUE', { selected: true, display: true, size: 48, onClick: () => d.onContinue() });
       },
     });
@@ -606,6 +685,12 @@ export class Screens {
           p.section(d.rtgPos, 300, 420, 940, 36);
           g.fillStyle = 'rgba(255,255,255,0.1)'; g.fillRect(300, 460, 940, 70);
           p.text(statLine(d.rtgPosId, L.stats), 320, 495, 30, '#fff', 'left', '600');
+          if (L.trust) {
+            // college: coach trust earned, and a promotion up the depth chart
+            plate(g, 40, 590, 760, 120, { color: L.promoted ? '#1f9d55' : '#2a62c9', fade: true });
+            p.text(`COACH TRUST +${L.trust}`, 70, 630, 34, '#fff', 'left', '800');
+            p.text(L.promoted ? `PROMOTED: you're now ${L.promoted.toUpperCase()}!` : L.share < 1 ? 'Keep stacking games to climb the depth chart' : 'The coaches like what they see', 70, 678, 24, L.promoted ? '#ffd400' : 'rgba(255,255,255,0.9)', 'left', '700');
+          }
           p.button('cont', 840, 590, 400, 120, 'CONTINUE', { selected: true, display: true, size: 48, onClick: () => d.onContinue() });
           return;
         }
@@ -620,7 +705,7 @@ export class Screens {
     P('pause', {
       w: 1.3, h: 0.9, px: 1040, draw: (g, p) => {
         const m = app.match;
-        p.bg('PAUSED', m ? (m.practice ? 'Practice' : `${m.userTeam.id} ${m.score.user} - ${m.oppTeam.id} ${m.score.opp}`) : '');
+        p.bg('PAUSED', m ? (m.practice ? 'Practice' : `${m.userTeam.id} ${m.score.user} - ${m.oppTeam.id} ${m.score.opp}`) : app.camp ? 'Showcase camp: quitting now means running the drills again later' : '');
         p.button('resume', 50, 170, 450, 110, 'RESUME', { selected: true, display: true, weight: 400, size: 50, onClick: () => app.resume() });
         p.button('settings', 540, 170, 450, 110, 'SETTINGS', { size: 34, onClick: () => this.open('settings', { back: 'pause' }) });
         if (app.input.xr) {

@@ -144,3 +144,50 @@ test('headset detection picks the right graphics profile', async () => {
   assert.ok(GFX.quest.playerDetail < GFX.high.playerDetail && !GFX.quest.shadows && GFX.quest.fieldTex <= 2048);
   for (const g of Object.values(GFX)) for (const k of ['crowdStep', 'wideFrom', 'fieldTex', 'playerDetail', 'beams', 'haze', 'fbScale']) assert.ok(k in g, `${g.name}.${k}`);
 });
+
+test('road to glory: high school season, camp, offers and the depth chart', async () => {
+  const { HS_TEAMS, HS_GAMES, teamById } = await import('../js/game/data.js');
+  const R = await import('../js/game/rtg.js');
+  const base = defaultProfile();
+  const r = R.newCareer(base, 'WR', HS_TEAMS[0].id);
+  assert.equal(r.stage, 'hs');
+  assert.equal(r.schedule.length, HS_GAMES);
+  for (const g of r.schedule) assert.ok(teamById(g.opp).hs, 'high schools only play high schools');
+  assert.equal(R.enterQuarter(r), 1, 'in high school you start');
+  // play the season out
+  const line = { rec: 5, recYds: 80, recTD: 1 };
+  while (R.nextGame(r)) R.recordGame(r, line, true, false, R.nextGame(r).opp, { user: 28, opp: 14 });
+  assert.equal(r.record.w, HS_GAMES);
+  R.finishHighSchool(r);
+  assert.equal(r.stage, 'camp');
+  // better camps, better offers
+  let n = 0;
+  const roles = (score) => { const o = R.makeOffers(score, () => ((n = (n * 9301 + 49297) % 233280) / 233280)); return o; };
+  for (const score of [5, 50, 95]) {
+    const o = roles(score);
+    assert.ok(o.length >= 3 && o.length <= 5, `${o.length} offers`);
+    for (const x of o) assert.ok(x.depth >= 0 && x.depth <= 2 && !teamById(x.team).hs);
+  }
+  const avg = (score) => { let s = 0, k = 0; for (let i = 0; i < 20; i++) for (const x of roles(score)) { s += x.depth; k++; } return s / k; };
+  assert.ok(avg(95) > avg(50) && avg(50) > avg(5), 'a stronger camp earns bigger roles');
+  const c = R.recordCamp(r, { forty: 4.5, shuttle: 4.3 });
+  assert.equal(r.stage, 'offers');
+  assert.ok(c.score >= 0 && c.score <= 100 && c.stars >= 1 && c.stars <= 5);
+  assert.ok(R.campScore(r, { forty: 4.35, shuttle: 4.1 }).score > R.campScore(r, { forty: 5.2, shuttle: 5.3 }).score);
+  // sign as a backup and earn the job
+  R.signOffer(r, { team: TEAMS[0].id, depth: 0 });
+  assert.equal(r.stage, 'college');
+  assert.equal(r.profile.team, TEAMS[0].id);
+  assert.equal(R.enterQuarter(r), 4, '3rd string goes in for the 4th quarter');
+  let promos = 0;
+  for (let i = 0; i < 6 && R.nextGame(r); i++) {
+    const L = R.recordGame(r, { rec: 3, recYds: 60, recTD: 1 }, true, false, R.nextGame(r).opp, { user: 24, opp: 10 });
+    assert.ok(L.trust > 0);
+    if (L.promoted) promos++;
+  }
+  assert.ok(promos >= 1 && r.depth >= 1, 'good games move you up the depth chart');
+  // old saves keep working
+  const old = R.migrateCareer({ v: 1, pos: 'QB', profile: { ...base, stats: { ...r.profile.stats } }, season: 2, week: 3, schedule: [], record: { w: 1, l: 1 } });
+  assert.equal(old.stage, 'college');
+  assert.equal(R.enterQuarter(old), 1);
+});

@@ -250,6 +250,7 @@ export class TouchControls {
   // Show the buttons that make sense right now.
   update() {
     const app = this.app, u = app.user, m = app.match;
+    const range = app.targets || (app.camp && app.camp.tr); // target range, or the camp's throwing test
     const menu = this.menuOpen();
     if (menu !== this.wasMenu) {
       this.wasMenu = menu;
@@ -259,14 +260,14 @@ export class TouchControls {
     }
     const play = m && m.play;
     const presnap = !!(m && m.state === 'presnap' && play && play.phase === 'presnap');
-    const live = !menu && (!!app.targets || !!(play && play.phase === 'live' && (m.state === 'live' || m.state === 'kickret')));
+    const live = !menu && (!!range || !!(play && play.phase === 'live' && (m.state === 'live' || m.state === 'kickret')));
     const wrapped = !!u.wrap;
     const ball = u.hasBall;
     // a receiver or back without the ball: the big button calls for it
     const canCall = !!(live && m && m.state === 'live' && play.kind === 'scrimmage' && !play.userQB && !play.userDef && !ball && !play.passThrown);
-    this.mainMode = menu ? '' : presnap ? 'hike' : (ball && (live || app.targets)) ? 'throw' : canCall ? 'call' : '';
+    this.mainMode = menu ? '' : presnap ? 'hike' : (ball && (live || range)) ? 'throw' : canCall ? 'call' : '';
     this.setBtn('main', !!this.mainMode, this.mainMode === 'hike' ? 'HIKE' : this.mainMode === 'call' ? 'CALL FOR<br>BALL' : 'THROW');
-    const running = live && !app.targets;
+    const running = live && !range;
     this.setBtn('jump', running || wrapped, wrapped ? 'BREAK<br>FREE!' : 'JUMP');
     this.btns.jump.el.classList.toggle('pulse', wrapped);
     this.setBtn('juke', running && !wrapped);
@@ -282,6 +283,6 @@ export class TouchControls {
     this.setBtn('pitch', running && ball && runPlay);
     // aim marker while you hold the ball
     const ch = document.getElementById('crosshair');
-    if (ch) ch.style.display = (!menu && ball && (live || app.targets)) ? 'block' : 'none';
+    if (ch) ch.style.display = (!menu && ball && (live || range)) ? 'block' : 'none';
   }
 }

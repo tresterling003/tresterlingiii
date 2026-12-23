@@ -22,7 +22,24 @@ export const TEAMS = [
   { id: 'ADM', city: 'Atlantic', name: 'Admirals', primary: 0x0d2c6c, secondary: 0xf5f5f5, helmet: 0xf5f5f5, pants: 0x0d2c6c, stadium: 'Anchor Field', off: 82, def: 85 },
 ];
 
-export function teamById(id) { return TEAMS.find((t) => t.id === id) || TEAMS[0]; }
+// Small-town high schools, where a Road to Glory career starts. Fictional towns, tiny stadiums.
+export const HS_TEAMS = [
+  { id: 'MLB', city: 'Millbrook', name: 'Miners', primary: 0x8c1d18, secondary: 0xd9d9d9, helmet: 0x8c1d18, pants: 0xd9d9d9, stadium: 'Miners Memorial Field', off: 70, def: 66, hs: true },
+  { id: 'CDR', city: 'Cedar Ridge', name: 'Coyotes', primary: 0x1e3a5f, secondary: 0xc8a24a, helmet: 0xc8a24a, pants: 0x1e3a5f, stadium: 'Coyote Field', off: 66, def: 71, hs: true },
+  { id: 'PNH', city: 'Pine Hollow', name: 'Panthers', primary: 0x1f5130, secondary: 0xf2f2f2, helmet: 0x1f5130, pants: 0xf2f2f2, stadium: 'The Hollow', off: 68, def: 68, hs: true },
+  { id: 'RDC', city: 'Red Creek', name: 'Rattlers', primary: 0xb5651d, secondary: 0x1a1a1a, helmet: 0x1a1a1a, pants: 0xb5651d, stadium: 'Snake Pit', off: 72, def: 64, hs: true },
+  { id: 'WLB', city: 'Willow Bend', name: 'Wildcats', primary: 0x4a2c82, secondary: 0xf2f2f2, helmet: 0xf2f2f2, pants: 0x4a2c82, stadium: 'Bend Field', off: 64, def: 69, hs: true },
+  { id: 'STG', city: 'Stone Gap', name: 'Stallions', primary: 0x7a7f87, secondary: 0x0f3d91, helmet: 0x0f3d91, pants: 0x7a7f87, stadium: 'Quarry Stadium', off: 67, def: 70, hs: true },
+  { id: 'CPF', city: 'Copper Flats', name: 'Comets', primary: 0xd2691e, secondary: 0x0d2a4d, helmet: 0x0d2a4d, pants: 0xffffff, stadium: 'Comet Field', off: 71, def: 67, hs: true },
+  { id: 'ELK', city: 'Elk Prairie', name: 'Elks', primary: 0x5a3a1e, secondary: 0xe8c547, helmet: 0xe8c547, pants: 0x5a3a1e, stadium: 'Prairie Bowl', off: 65, def: 72, hs: true },
+  { id: 'DRF', city: 'Dry Fork', name: 'Diggers', primary: 0x2f2f2f, secondary: 0xe03c31, helmet: 0xe03c31, pants: 0x2f2f2f, stadium: 'Dust Bowl', off: 69, def: 65, hs: true },
+  { id: 'QRH', city: 'Quarry Hill', name: 'Hawks', primary: 0x0b6e4f, secondary: 0xf5c400, helmet: 0xf5c400, pants: 0x0b6e4f, stadium: 'Hawks Nest', off: 66, def: 66, hs: true },
+  { id: 'BRP', city: 'Bramble Point', name: 'Bulldogs', primary: 0xa4161a, secondary: 0x0b2545, helmet: 0x0b2545, pants: 0xf2f2f2, stadium: 'Kennel Field', off: 70, def: 70, hs: true },
+  { id: 'SYJ', city: 'Sycamore Junction', name: 'Jackrabbits', primary: 0x2a6fdb, secondary: 0xffffff, helmet: 0xffffff, pants: 0x2a6fdb, stadium: 'Depot Field', off: 63, def: 67, hs: true },
+];
+export const HS_GAMES = 8;
+
+export function teamById(id) { return TEAMS.find((t) => t.id === id) || HS_TEAMS.find((t) => t.id === id) || TEAMS[0]; }
 export function teamName(t) { return `${t.city} ${t.name}`; }
 
 // ---------- Player builds ----------

@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { Field } from './world/field.js';
 import { Stadium } from './world/stadium.js';
+import { TownStadium } from './world/town.js';
+import { Camp } from './game/camp.js';
 import { Environment } from './world/env.js';
 import { FX } from './world/fx.js';
 import { PostFX } from './world/post.js';
@@ -10,6 +12,7 @@ import { drawBoard } from './world/jumbotron.js';
 import { Sideline } from './world/sideline.js';
 import { HumanoidRenderer, animPose } from './actors/humanoid.js';
 import { Ball } from './actors/ball.js';
+import { BallMarker } from './world/landmark.js';
 import { UserPlayer } from './actors/user.js';
 import { Input } from './core/input.js';
 import { GameAudio } from './core/audio.js';
@@ -24,7 +27,7 @@ import { Match } from './game/match.js';
 import { TargetRange } from './game/targets.js';
 import { fgChance, simGame } from './game/sim.js';
 import { TEAMS, teamById, teamName, SKIN_TONES, GEAR_COLORS } from './game/data.js';
-import { newCareer, nextGame, recordGame, startNextSeason, upgrade, posInfo } from './game/rtg.js';
+import { newCareer, nextGame, recordGame, startNextSeason, upgrade, posInfo, enterQuarter, depthInfo, finishHighSchool, recordCamp, signOffer } from './game/rtg.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -90,6 +93,7 @@ class App {
     this.humanoids = new HumanoidRenderer(this.scene, 48, this.gfx.playerDetail);
     this.humanoids.setRealShadows(this.gfx.shadows);
     this.ball = new Ball(this.scene);
+    this.ballMarker = new BallMarker(this.scene);
     this.ball.hide();
     this.user = new UserPlayer({ scene: this.scene, camera: this.camera, rig: this.rig, input: this.input, renderer: r, humanoids: this.humanoids, audio: this.audio, app: this });
     this.ui = new UI(this.scene, this.camera, this.input, this.audio);
@@ -169,10 +173,14 @@ class App {
       if (this.stadium) disposeGroup(this.scene, this.stadium.group);
       const gfx = GFX[q];
       this.field = new Field(this.scene, home, away, gfx, this.renderer);
-      this.stadium = new Stadium(this.scene, home, away, gfx);
+      // high schools play in a small-town stadium
+      this.stadium = new (home.hs ? TownStadium : Stadium)(this.scene, home, away, gfx);
       this.home = home; this.away = away;
       this.applyGfx(gfx);
-      this.stadium.setRibbonText([`WELCOME TO ${home.stadium.toUpperCase()}`, `${teamName(away).toUpperCase()} AT ${teamName(home).toUpperCase()}`, 'MAKE SOME NOISE!', 'PRO GRIDIRON LEAGUE']);
+      this.stadium.setRibbonText(home.hs ? [`WELCOME TO ${home.stadium.toUpperCase()}`, '', `GO ${home.name.toUpperCase()}!`]
+        : [`WELCOME TO ${home.stadium.toUpperCase()}`, `${teamName(away).toUpperCase()} AT ${teamName(home).toUpperCase()}`, 'MAKE SOME NOISE!', 'PRO GRIDIRON LEAGUE']);
+      this.audio.crowdScale = home.hs ? 0.5 : 1;
+      this.audio.applyVolumes();
       this.boardT = 0;
       this.weatherKey = null;
     }
@@ -249,6 +257,8 @@ class App {
     if (this.match) { this.match.dispose(); this.match = null; }
     if (this.rtgActive) { this.rtgActive = false; this.profile = this.save.profile; }
     if (this.targets) { this.targets.dispose(); this.targets = null; }
+    if (this.camp) { this.camp.dispose(); this.camp = null; }
+    if (this.stadium && this.stadium.crowd) this.stadium.crowd.mesh.visible = true;
     this.paused = false;
     this.ui.hideAll();
     this.ball.hide(); this.ball.onGround = null;
@@ -273,7 +283,7 @@ class App {
     if (fade) this.transitionTo(go); else go();
   }
 
-  quitToMenu() { const rtg = this.match && this.match.rtg; this.ui.hideAll(); this.toTitle(true, rtg ? 'rtg' : 'title'); }
+  quitToMenu() { const rtg = (this.match && this.match.rtg) || this.camp; this.ui.hideAll(); this.toTitle(true, rtg ? 'rtg' : 'title'); }
 
   // ---------- Road to Glory ----------
   newRtgCareer(pos, team) {
@@ -302,7 +312,44 @@ class App {
     // you play as your career player for this game
     this.profile = r.profile;
     this.rtgActive = true;
-    this.startGame({ mode: 'rtg', user: r.profile.team, opp: g.opp, userHome: g.home, rtg: { pos: r.pos, role: P.role, slot: P.slot } });
+    this.startGame({ mode: 'rtg', user: r.profile.team, opp: g.opp, userHome: g.home, rtg: { pos: r.pos, role: P.role, slot: P.slot, enterQ: enterQuarter(r), depth: r.stage === 'college' ? depthInfo(r).label : null } });
+  }
+
+  // High school season done: off to the showcase camp, held in an empty college stadium.
+  startCamp() {
+    const r = this.save.rtg;
+    if (!r) return;
+    if (r.stage === 'hs') { finishHighSchool(r); this.persist(); }
+    const host = TEAMS[Math.floor(Math.random() * TEAMS.length)];
+    this.ui.hideAll();
+    this.audio.init();
+    this.transitionTo(() => {
+      this.endActivity();
+      this.profile = r.profile;
+      this.rtgActive = true;
+      this.buildWorld(host, TEAMS.find((t) => t.id !== host.id));
+      this.stadium.crowd.mesh.visible = false;
+      this.applyProfile(teamById(r.profile.team));
+      this.mode = 'camp';
+      this.setBoard({ home: host, away: host, homeScore: 0, awayScore: 0, quarter: 1, clock: 900, quarterLabel: 'CAMP', clockText: '', idleText: 'SHOWCASE CAMP', idleSub: host.stadium.toUpperCase(), attendance: 0 });
+      this.camp = new Camp(this, { qb: r.pos === 'QB', onDone: (res) => this.finishCamp(res) });
+    });
+  }
+
+  finishCamp(res) {
+    const r = this.save.rtg;
+    const c = recordCamp(r, res);
+    this.persist();
+    this.audio.cheer(0.5, 2);
+    this.screens.open('campDone', { camp: c, onContinue: () => this.toTitle(true, 'rtgOffers') }, { dist: 1.6 });
+  }
+
+  signRtgOffer(i) {
+    const r = this.save.rtg;
+    if (!r || !r.offers || !r.offers[i]) return;
+    signOffer(r, r.offers[i]);
+    this.persist();
+    this.hud.toast('SIGNED!', `${teamName(teamById(r.profile.team))} · ${depthInfo(r).label}`, '#38d996', 2.5);
   }
 
   // ---------- modes ----------
@@ -344,7 +391,7 @@ class App {
   }
 
   pause() {
-    if (this.paused || !(this.match || this.targets)) return;
+    if (this.paused || !(this.match || this.targets || this.camp)) return;
     if (this.match && this.match.finished) return;
     this.paused = true;
     this.pausedPanels = this.ui.open.filter((p) => p !== this.screens.panels.pause);
@@ -503,13 +550,13 @@ class App {
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) return;
       if (this.touch) this.touch.releaseAll();
-      if (this.started && !this.input.xr && !this.paused && (this.match || this.targets)) this.pause();
+      if (this.started && !this.input.xr && !this.paused && (this.match || this.targets || this.camp)) this.pause();
     });
     document.addEventListener('pointerlockchange', () => {
       const locked = document.pointerLockElement === this.renderer.domElement;
       const ch = $('crosshair'); if (ch) ch.style.display = locked ? 'block' : 'none';
       // Losing pointer lock mid-game (Esc) opens the pause menu.
-      if (!locked && this.started && !this.input.xr && !this.ui.any && (this.match || this.targets)) this.pause();
+      if (!locked && this.started && !this.input.xr && !this.ui.any && (this.match || this.targets || this.camp)) this.pause();
     });
   }
 
@@ -577,7 +624,7 @@ class App {
     this.camera.position.set(0, 1.7, 0);
     this.fitView();
     this.showOverlay();
-    if (this.match || this.targets) this.pause();
+    if (this.match || this.targets || this.camp) this.pause();
   }
 
   // ---------- main loop ----------
@@ -630,6 +677,8 @@ class App {
       this.match.update(dt);
     } else if (this.targets) {
       this.targets.update(dt);
+    } else if (this.camp) {
+      this.camp.update(dt);
     } else {
       this.user.update(dt, { live: false, canMove: this.started, canThrow: false, canJump: true }, null);
       this.user.events.length = 0;
@@ -647,6 +696,8 @@ class App {
     this.stadium.update(dt);
     this.env.update(dt, this.user.head);
     this.fx.update(dt);
+    // where the ball comes down, during games (not the range or the camp's throwing test)
+    this.ballMarker.update(dt, this.ball, !!this.match && !this.paused && this.settings.landMarker !== false, this.user.head);
     this.audio.update(dt);
     this.boardT += dt;
     if (this.boardT > (this.quest ? 0.2 : 0.12)) { this.boardT = 0; this.drawBoardNow(); }

@@ -1,7 +1,9 @@
-// Road to Glory: a career as one player at any position. You create him, he's drafted by a
-// team, and every game you only play your own snaps. Good games earn XP; levels give
-// upgrade points to spend on your attributes.
-import { TEAMS, defaultProfile, teamById } from './data.js';
+// Road to Glory: a career as one player at any position. It starts with a senior season at a
+// small-town high school, then a showcase camp (40-yard dash and a shuttle, plus a throwing test
+// for quarterbacks) that earns college offers. Sign as a starter, or as a backup and climb the
+// depth chart by earning the coach's trust. Every game you only play your own snaps. Good games
+// earn XP; levels give upgrade points to spend on your attributes.
+import { TEAMS, HS_TEAMS, HS_GAMES, defaultProfile, teamById } from './data.js';
 
 export const RTG_POS = [
   { id: 'QB', label: 'Quarterback', role: 'QB', blurb: 'Every snap goes through you. Read it and rip it.', attrs: ['power', 'accuracy', 'speed', 'agility', 'strength', 'stamina'] },
@@ -44,23 +46,58 @@ export function xpToNext(level) { return 400 + level * 120; }
 
 function emptyTotals() { const t = { games: 0, w: 0, l: 0 }; for (const k of RTG_STAT_KEYS) t[k] = 0; return t; }
 
+// Your place on a college depth chart. enterQ: the quarter the coach puts you in.
+export const DEPTH = [
+  { id: '3', label: '3rd String', enterQ: 4, blurb: 'You get the 4th quarter. Play well to earn the coach\'s trust.' },
+  { id: '2', label: '2nd String', enterQ: 3, blurb: 'You play the second half. Keep earning trust to start.' },
+  { id: 'S', label: 'Starter', enterQ: 1, blurb: 'You start every game. Earn more trust to become a veteran starter.' },
+  { id: 'S+', label: 'Veteran Starter', enterQ: 1, blurb: 'The coach counts on you. Keep it up to be named captain.' },
+  { id: 'C', label: 'Captain', enterQ: 1, blurb: 'You lead the team.' },
+];
+export const TRUST_MAX = 1000;
+const TRUST_GAIN = { 'A+': 450, A: 360, B: 260, C: 150, D: 60 };
+
 export function makeSchedule(teamId) {
-  const others = TEAMS.filter((t) => t.id !== teamId).map((t) => t.id);
+  const hs = !!teamById(teamId).hs;
+  const others = (hs ? HS_TEAMS : TEAMS).filter((t) => t.id !== teamId).map((t) => t.id);
   for (let i = others.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [others[i], others[j]] = [others[j], others[i]]; }
-  return others.slice(0, RTG_GAMES).map((opp, i) => ({ week: i + 1, opp, home: i % 2 === 0, result: null }));
+  return others.slice(0, hs ? HS_GAMES : RTG_GAMES).map((opp, i) => ({ week: i + 1, opp, home: i % 2 === 0, result: null }));
 }
 
-// A new career. base: the look/name to start from (your main player).
-export function newCareer(base, pos, teamId) {
+// A new career, starting as a high school senior. base: the look/name to start from (your
+// main player). hsId: your high school.
+export function newCareer(base, pos, hsId) {
   const def = defaultProfile();
+  const stats = {};
+  for (const [k, v] of Object.entries(START[pos])) stats[k] = v - 6; // a senior, not yet a college player
   const profile = {
     ...def,
     first: base.first, last: base.last, number: base.number, skin: base.skin, gloves: base.gloves, cleats: base.cleats,
-    visor: base.visor, hand: base.hand, heightCm: base.heightCm, team: teamId,
-    stats: { ...START[pos] }, archetype: 'rtg',
+    visor: base.visor, hand: base.hand, heightCm: base.heightCm, team: hsId,
+    stats, archetype: 'rtg',
   };
   if (pos !== 'QB' && profile.number < 10) profile.number = pos === 'WR' || pos === 'CB' ? 80 + profile.number : pos === 'RB' ? 20 + profile.number : pos === 'S' ? 30 + profile.number : 50 + profile.number;
-  return { v: 1, pos, profile, xp: 0, level: 1, points: 2, season: 1, week: 0, schedule: makeSchedule(teamId), record: { w: 0, l: 0 }, seasonTotals: emptyTotals(), totals: emptyTotals(), last: null, history: [] };
+  return {
+    v: 2, pos, profile, stage: 'hs', hsTeam: hsId, year: 0, depth: 2, trust: 0, camp: null, offers: null,
+    xp: 0, level: 1, points: 2, season: 1, week: 0, schedule: makeSchedule(hsId), record: { w: 0, l: 0 },
+    seasonTotals: emptyTotals(), totals: emptyTotals(), hsTotals: null, last: null, history: [],
+  };
+}
+
+// Careers saved before the high school stage: carry on as a college starter.
+export function migrateCareer(r) {
+  if (!r || !r.profile || !r.profile.stats) return null;
+  if (r.v === 2) return r;
+  if (r.v !== 1) return null;
+  return { ...r, v: 2, stage: 'college', hsTeam: null, year: r.season || 1, depth: 2, trust: 0, camp: null, offers: null, hsTotals: null };
+}
+
+export function depthInfo(rtg) { return DEPTH[Math.max(0, Math.min(DEPTH.length - 1, rtg.depth | 0))]; }
+// The quarter you come in this game (1 = you start).
+export function enterQuarter(rtg) { return rtg.stage === 'college' ? depthInfo(rtg).enterQ : 1; }
+export function classLabel(rtg) {
+  if (rtg.stage !== 'college') return 'HS Senior';
+  return ['Freshman', 'Sophomore', 'Junior', 'Senior'][Math.min(3, (rtg.year || 1) - 1)];
 }
 
 export function nextGame(rtg) { return rtg.schedule.find((g) => !g.result) || null; }
@@ -80,7 +117,7 @@ export function grade(xp) {
   return xp >= 900 ? 'A+' : xp >= 700 ? 'A' : xp >= 520 ? 'B' : xp >= 360 ? 'C' : 'D';
 }
 
-// Record a finished game. Returns { xp, levels, grade }.
+// Record a finished game. Returns { xp, levels, grade, trust, promoted }.
 export function recordGame(rtg, s, won, tie, oppId, score) {
   const g = nextGame(rtg);
   if (g) { g.result = { us: score.user, them: score.opp, won, tie }; }
@@ -94,8 +131,18 @@ export function recordGame(rtg, s, won, tie, oppId, score) {
   rtg.xp += xp;
   let levels = 0;
   while (rtg.xp >= xpToNext(rtg.level)) { rtg.xp -= xpToNext(rtg.level); rtg.level++; rtg.points += 3; levels++; }
-  rtg.last = { opp: oppId, score, won, tie, stats: { ...s }, xp, levels, grade: grade(xp) };
-  rtg.history.push({ season: rtg.season, week: rtg.week, opp: oppId, us: score.user, them: score.opp, xp });
+  // a backup is graded on the snaps they got: a strong 4th quarter counts like a strong game
+  const share = (5 - enterQuarter(rtg)) / 4;
+  const gr = grade(Math.round(gameXP(s, won) / share - (share < 1 ? 120 * (1 / share - 1) : 0)));
+  let trust = 0, promoted = null;
+  if (rtg.stage === 'college') {
+    trust = TRUST_GAIN[gr] + (won ? 40 : 0);
+    rtg.trust += trust;
+    while (rtg.trust >= TRUST_MAX && rtg.depth < DEPTH.length - 1) { rtg.trust -= TRUST_MAX; rtg.depth++; promoted = depthInfo(rtg).label; }
+    if (rtg.depth >= DEPTH.length - 1) rtg.trust = Math.min(rtg.trust, TRUST_MAX);
+  }
+  rtg.last = { opp: oppId, score, won, tie, stats: { ...s }, xp, levels, grade: gr, trust, promoted, share };
+  rtg.history.push({ season: rtg.season, week: rtg.week, opp: oppId, us: score.user, them: score.opp, xp, hs: rtg.stage === 'hs' });
   if (rtg.history.length > 40) rtg.history.shift();
   return rtg.last;
 }
@@ -104,6 +151,7 @@ export function seasonDone(rtg) { return !nextGame(rtg); }
 
 export function startNextSeason(rtg) {
   rtg.season++;
+  if (rtg.stage === 'college') rtg.year = (rtg.year || 1) + 1;
   rtg.week = 0;
   rtg.record = { w: 0, l: 0 };
   rtg.seasonTotals = emptyTotals();
@@ -129,3 +177,69 @@ export function statLine(pos, s) {
 }
 
 export function teamOf(rtg) { return teamById(rtg.profile.team); }
+
+// ---------- the showcase camp and offers ----------
+
+// Camp result: drill times plus how your senior season went, as a 0-100 score and a star rating.
+// res: { forty, shuttle, acc } (seconds, seconds, and for quarterbacks 0-1 throwing accuracy).
+export function campScore(rtg, res) {
+  const lin = (v, a, b) => Math.max(0, Math.min(100, ((v - a) / (b - a)) * 100));
+  const forty = lin(res.forty, 5.4, 4.3);
+  const shuttle = lin(res.shuttle, 5.2, 4.0);
+  const T = rtg.hsTotals || rtg.seasonTotals;
+  const games = Math.max(1, T.games || 0);
+  const avgXP = rtg.history.filter((h) => h.hs).reduce((a, h) => a + h.xp, 0) / games;
+  const season = Math.min(100, lin(avgXP, 250, 950) * 0.8 + ((T.w || 0) / games) * 20);
+  const drills = rtg.pos === 'QB' ? forty * 0.25 + shuttle * 0.25 + lin(res.acc || 0, 0.1, 0.8) * 0.5 : forty * 0.55 + shuttle * 0.45;
+  const score = Math.round(drills * 0.55 + season * 0.45);
+  const stars = Math.max(1, Math.min(5, Math.round(score / 20 + 0.5)));
+  return { ...res, drills: Math.round(drills), season: Math.round(season), score, stars };
+}
+
+// College offers from a camp score: better prospects hear from better programs, and earn a
+// higher spot on the depth chart.
+export function makeOffers(score, rnd = Math.random) {
+  // Your prospect rating against each program: the big schools want you as a backup who
+  // earns the job, smaller ones will start you right away. That trade-off is the choice.
+  const R = 62 + score * 0.3; // about 62 to 92
+  const ovr = (t) => (t.off + t.def) / 2;
+  const roleFor = (t) => { const d = R - ovr(t); return d >= -1 ? 2 : d >= -7 ? 1 : 0; };
+  const sorted = [...TEAMS].sort((a, b) => ovr(b) - ovr(a));
+  const want = sorted.filter((t) => rnd() < Math.max(0.12, Math.min(0.9, 0.9 - Math.max(0, ovr(t) - R) * 0.07)));
+  for (let i = sorted.length - 1; want.length < 3 && i >= 0; i--) if (!want.includes(sorted[i])) want.push(sorted[i]);
+  want.sort((a, b) => ovr(b) - ovr(a));
+  let offers = want.slice(0, 5);
+  // always keep the best school that would start you, if any wants you
+  const starter = want.find((t) => roleFor(t) === 2);
+  if (starter && !offers.includes(starter)) offers = offers.slice(0, 4).concat(starter);
+  return offers.map((t) => ({ team: t.id, depth: roleFor(t) }));
+}
+
+export function finishHighSchool(rtg) {
+  rtg.hsTotals = { ...rtg.seasonTotals };
+  rtg.stage = 'camp';
+}
+
+export function recordCamp(rtg, res) {
+  rtg.camp = campScore(rtg, res);
+  rtg.offers = makeOffers(rtg.camp.score);
+  rtg.stage = 'offers';
+  rtg.points += 1 + Math.floor(rtg.camp.score / 34); // what the camp coaches taught you
+  return rtg.camp;
+}
+
+// Sign with a school: your college career starts at its depth-chart spot.
+export function signOffer(rtg, offer) {
+  rtg.stage = 'college';
+  rtg.profile.team = offer.team;
+  rtg.depth = offer.depth;
+  rtg.trust = 0;
+  rtg.year = 1;
+  rtg.season = 1;
+  rtg.week = 0;
+  rtg.record = { w: 0, l: 0 };
+  rtg.seasonTotals = emptyTotals();
+  rtg.schedule = makeSchedule(offer.team);
+  rtg.offers = null;
+}
+

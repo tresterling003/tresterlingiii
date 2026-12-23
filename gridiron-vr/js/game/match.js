@@ -46,6 +46,35 @@ export class Match {
 
   // ---------- utilities ----------
   after(t, fn) { this.timers.push({ t, fn }); }
+  // Road to Glory backups watch from the sideline until the coach puts them in.
+  benched() { return !!(this.rtg && this.rtg.enterQ > 1 && this.quarter < this.rtg.enterQ && !this.practice); }
+  // A simulated drive's summary panel. Skipping on the bench runs the drives straight through.
+  driveSummary(d) {
+    const bench = this.benched();
+    if (bench && this.fastBench) {
+      this.hud.toast(`${d.team.name.toUpperCase()}: ${({ td: 'TOUCHDOWN', fg: 'FIELD GOAL', punt: 'PUNT', int: 'INTERCEPTION', fumble: 'FUMBLE', downs: 'DOWNS', missfg: 'MISSED FG', safety: 'SAFETY', half: 'END OF HALF' })[d.res.result] || d.res.result.toUpperCase()}`,
+        `${this.userTeam.id} ${this.score.user} - ${this.oppTeam.id} ${this.score.opp}`, '#9aa3b2', 0.9);
+      this.after(0.5, d.onContinue);
+      return;
+    }
+    this.app.screens.open('oppDrive', {
+      ...d, bench: this.benchNote(),
+      scoreLine: () => `${this.userTeam.id} ${this.score.user}  -  ${this.oppTeam.id} ${this.score.opp}`,
+      onSkip: bench ? () => { this.fastBench = true; d.onContinue(); } : null,
+    });
+  }
+
+  benchNote() {
+    if (!this.benched()) return null;
+    return `${this.rtg.depth || 'Backup'}: you're on the sideline. Coach puts you in for the ${this.rtg.enterQ >= 4 ? '4th quarter' : 'second half'}.`;
+  }
+  // the first snap you're cleared to play: tell you
+  checkSubIn() {
+    if (!this.rtg || !(this.rtg.enterQ > 1) || this.subbedIn || this.benched()) return;
+    this.subbedIn = true;
+    this.hud.toast("YOU'RE IN!", 'Coach is putting you in. Make it count.', '#38d996', 3);
+    this.audio.cheer(0.5, 2);
+  }
   get user() { return this.app.user; }
   get hud() { return this.app.hud; }
   get audio() { return this.app.audio; }
@@ -137,6 +166,7 @@ export class Match {
     if (this.audio.music && this.audio.vol.music > 0) this.after(1.2, () => this.audio.music.play('fight', { once: true, vol: 0.9 }));
     this.hud.toast('GAME DAY', `${teamName(this.userTeam)} vs ${teamName(this.oppTeam)}`, '#ff5a1f', 3.5);
     this.flashBoard('GAME DAY', `${this.app.stadium.fanCount.toLocaleString('en-US')} FANS IN THE HOUSE`, '#ff5a1f', 4);
+    if (this.benched()) this.after(4, () => this.hud.toast('ON THE SIDELINE', this.benchNote(), '#9aa3b2', 3.5));
     this.after(3.8, () => this.coinToss());
   }
 
@@ -164,6 +194,8 @@ export class Match {
 
   // ---------- kick / punt returns ----------
   kickReturn(punt = false, puntLos = 40) {
+    // on the bench the starters return it: the drive just starts where they bring it back
+    if (this.benched()) return this.setupDrive(punt ? simPunt(100 - puntLos).oppStart : clamp(Math.round(rand(20, 32)), 1, 99));
     this.state = 'kickret';
     this.transition(() => {
       this.disposePlay();
@@ -200,7 +232,8 @@ export class Match {
 
   playCall() {
     if (this.finished) return;
-    if (this.role === 'DEF' && !this.practice) return this.userSimDrive();
+    if ((this.role === 'DEF' || this.benched()) && !this.practice) return this.userSimDrive();
+    this.checkSubIn();
     this.state = 'call';
     this.board();
     this.wrist();
@@ -865,9 +898,8 @@ export class Match {
     const res = simDrive({ off: this.userTeam.off, def: this.oppTeam.def, bonus: -this.diff.sim * 0.4, startYard, clockLeft });
     this.transition(() => {
       this.user.placeAt(FIELD.halfWidth + 6, 0, Math.PI / 2);
-      this.app.screens.open('oppDrive', {
+      this.driveSummary({
         team: this.userTeam, start: startYard, res, mine: true,
-        scoreLine: () => `${this.userTeam.id} ${this.score.user}  -  ${this.oppTeam.id} ${this.score.opp}`,
         onContinue: () => { this.app.ui.hideAll(); this.applyUserDrive(res); },
       });
       this.board({ message: null });
@@ -923,7 +955,7 @@ export class Match {
   oppDrive(startYard) {
     if (this.finished) return;
     if (this.practice) return this.setupDrive(this.practiceSpot);
-    if (this.role === 'DEF') return this.defDrive(startYard);
+    if (this.role === 'DEF' && !this.benched()) { this.checkSubIn(); return this.defDrive(startYard); }
     this.state = 'opp';
     this.disposePlay();
     this.app.ball.hide();
@@ -939,9 +971,8 @@ export class Match {
         if (this.audio.vol.music > 0) { mu.stop(0.3); mu.play('stand', { once: true }); }
         if (this.isHomeUser()) this.after(1.2, () => mu.startChant('defense', 5, 0.55));
       }
-      this.app.screens.open('oppDrive', {
+      this.driveSummary({
         team: this.oppTeam, start: startYard, res,
-        scoreLine: () => `${this.userTeam.id} ${this.score.user}  -  ${this.oppTeam.id} ${this.score.opp}`,
         onContinue: () => { this.app.ui.hideAll(); this.applyOppDrive(res); },
       });
       this.board({ message: null });
@@ -1046,6 +1077,13 @@ export class Match {
     if (this.audio.music && this.audio.vol.music > 0) { this.audio.music.stop(0.3); this.audio.music.play('fight', { once: true }); this.audio.music.setChatter(0.8); } else this.audio.charge();
     this.transition(() => {
       this.user.placeAt(0, 0, 0);
+      if (this.fastBench && this.benched()) {
+        // skipping to your snaps: no halftime stop
+        this.quarter = 3; this.clock = 900;
+        const receiver = this.openingReceiver === 'user' ? 'opp' : 'user';
+        this.after(0.6, () => (receiver === 'user' ? this.kickReturn() : this.kickoffToOpp()));
+        return;
+      }
       this.app.screens.open('halftime', {
         stats: this.gstats, score: this.score, user: this.userTeam, opp: this.oppTeam,
         onContinue: () => {

@@ -247,9 +247,12 @@ export class Crowd {
       off[i * 3] = s.x; off[i * 3 + 1] = s.y; off[i * 3 + 2] = s.z;
       dir[i * 2] = s.dx; dir[i * 2 + 1] = s.dz;
       let isAway = false;
-      for (const a of awaySections) {
-        let d = Math.abs(s.angle - a); if (d > Math.PI) d = Math.PI * 2 - d;
-        if (d < 0.12 && s.tier === 2) isAway = Math.random() < 0.85;
+      if (s.away != null) isAway = s.away && Math.random() < 0.9; // small stadiums: the visitors' bleachers
+      else {
+        for (const a of awaySections) {
+          let d = Math.abs(s.angle - a); if (d > Math.PI) d = Math.PI * 2 - d;
+          if (d < 0.12 && s.tier === 2) isAway = Math.random() < 0.85;
+        }
       }
       shirt(isAway, s1, i * 3); shirt(isAway, s2, i * 3);
       misc[i * 4] = Math.random();

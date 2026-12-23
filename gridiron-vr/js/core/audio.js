@@ -39,7 +39,7 @@ export class GameAudio {
 
   applyVolumes() {
     if (!this.ctx) return;
-    this.crowdBus.gain.value = this.vol.crowd;
+    this.crowdBus.gain.value = this.vol.crowd * (this.crowdScale ?? 1); // a small-town crowd is quieter
     this.sfxBus.gain.value = this.vol.sfx;
     this.musicBus.gain.value = this.vol.music * 0.5;
   }
