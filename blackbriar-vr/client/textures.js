@@ -1,13 +1,15 @@
 // Procedural PBR texture sets, drawn once at load. Real-world scale is noted for each.
 import * as THREE from 'three';
+import { LITE, TEXCAP } from './lite.js';
 import { rng } from '../shared/level.js';
 
 let ANISO = 8;
 export function setAniso(a) { ANISO = a; }
-function cv(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; }
-function tex(c, srgb = true, repeat = true) { const t = new THREE.CanvasTexture(c); if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = ANISO; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; }
+function cv(w, h) { const c = document.createElement('canvas'); const k = Math.min(1, TEXCAP / Math.max(w, h)); c.width = Math.round(w * k); c.height = Math.round(h * k); const x = c.getContext('2d'); if (k < 1) x.scale(k, k); return [c, x]; } // light mode draws the same picture smaller
+function tex(c, srgb = true, repeat = true) { const t = new THREE.CanvasTexture(c); if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = LITE ? 2 : ANISO; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; }
 // height canvas -> tangent-space normal map
 function normalFrom(hc, strength = 2) {
+  if (LITE) return null;
   const w = hc.width, h = hc.height, d = hc.getContext('2d').getImageData(0, 0, w, h).data;
   const [c, x] = cv(w, h); const out = x.createImageData(w, h), o = out.data;
   const H = (i, j) => d[(((j + h) % h) * w + ((i + w) % w)) * 4] / 255;
@@ -41,7 +43,7 @@ export function vctChecker(colA = [214, 210, 196], colB = [64, 116, 82], seed = 
   for (let i = 0; i < 900; i++) { rx.fillStyle = `rgba(${R() < .5 ? 255 : 0},${0},0,.05)`; }
   // wax swirl variation in roughness
   for (let i = 0; i < 80; i++) { const g = rx.createRadialGradient(R() * N, R() * N, 0, R() * N, R() * N, 40 + R() * 120); g.addColorStop(0, `rgba(${R() < .5 ? '255,255,255' : '0,0,0'},.08)`); g.addColorStop(1, 'rgba(0,0,0,0)'); rx.fillStyle = g; rx.fillRect(0, 0, N, N); }
-  return { map: tex(c), normalMap: normalFrom(hc, 3), roughnessMap: tex(rc, false), size: 2.4 };
+  return { map: tex(c), normalMap: normalFrom(hc, 3), roughnessMap: LITE ? null : tex(rc, false), size: 2.4 };
 }
 // single-colour speckled VCT for classroom / office (30 cm tiles, covers 2.4 m)
 export function vctPlain(col, seed, accent) {
@@ -55,7 +57,7 @@ export function vctPlain(col, seed, accent) {
     hx.fillStyle = '#d0d0d0'; hx.fillRect(i * s + 2, j * s + 2, s - 4, s - 4); const r = 80 + R() * 50 | 0; rx.fillStyle = `rgb(${r},${r},${r})`; rx.fillRect(i * s + 2, j * s + 2, s - 4, s - 4);
   }
   for (let i = 0; i < 50; i++) { x.strokeStyle = `rgba(30,28,25,${0.06 + R() * 0.15})`; x.lineWidth = 1 + R(); x.beginPath(); const a = R() * N, b = R() * N; x.moveTo(a, b); x.lineTo(a + (R() - .5) * 50, b + (R() - .5) * 30); x.stroke(); }
-  return { map: tex(c), normalMap: normalFrom(hc, 3), roughnessMap: tex(rc, false), size: 2.4 };
+  return { map: tex(c), normalMap: normalFrom(hc, 3), roughnessMap: LITE ? null : tex(rc, false), size: 2.4 };
 }
 // sealed concrete, covers 4 m
 export function concrete(seed = 9, tint = [128, 126, 120]) {
@@ -81,7 +83,7 @@ export function paintedWall({ upper, lower, stripe, bandTop = 1.2, ceil = 2.95, 
   for (let i = 0; i < 26; i++) { x.strokeStyle = `rgba(40,38,32,${0.05 + R() * 0.12})`; x.lineWidth = 1 + R() * 2; const a = R() * W, b = yPx(0.15 + R() * 0.9); x.beginPath(); x.moveTo(a, b); x.lineTo(a + (R() - .5) * 60, b + (R() - .5) * 8); x.stroke(); }
   // rubber cove base, 10 cm
   x.fillStyle = '#22221f'; x.fillRect(0, yPx(0.1), W, H); rx.fillStyle = '#bbb'; rx.fillRect(0, yPx(0.1), W, H); hx.fillStyle = '#b0b0b0'; hx.fillRect(0, yPx(0.1), W, 3);
-  return { map: tex(c), normalMap: normalFrom(hc, block ? 4 : 1.2), roughnessMap: tex(rc, false), uSize: 2, ceil };
+  return { map: tex(c), normalMap: normalFrom(hc, block ? 4 : 1.2), roughnessMap: LITE ? null : tex(rc, false), uSize: 2, ceil };
 }
 // suspended ceiling: 60 cm acoustic tiles in a white T-bar grid. Covers 2.4 m.
 export function ceilingTiles(seed = 5) {
@@ -126,7 +128,7 @@ export function lockerFace() {
   for (let i = 0; i < 40; i++) { x.strokeStyle = `rgba(230,200,190,${0.15 + R() * 0.3})`; x.lineWidth = 0.7; x.beginPath(); const a = R() * W, b = R() * H; x.moveTo(a, b); x.lineTo(a + (R() - .5) * 30, b + (R() - .5) * 8); x.stroke(); }
   for (let i = 0; i < 6; i++) { const g = x.createRadialGradient(R() * W, H * (0.6 + R() * 0.4), 2, 0, 0, 0); }
   for (let i = 0; i < 18; i++) { x.fillStyle = `rgba(40,20,10,${0.05 + R() * 0.1})`; x.fillRect(R() * W, H - R() * 120, 10 + R() * 30, 4 + R() * 10); }
-  return { map: tex(c, true, false), normalMap: normalFrom(hc, 4), roughnessMap: tex(rc, false, false) };
+  return { map: tex(c, true, false), normalMap: normalFrom(hc, 4), roughnessMap: LITE ? null : tex(rc, false, false) };
 }
 export function numberAtlas(start, count) { // 16 columns of 64x32 cells
   const cols = 16, rows = Math.ceil(count / cols), [c, x] = cv(cols * 64, rows * 32);

@@ -1,24 +1,23 @@
 // Rigged characters: the Monitor (prototype art) and remote coworkers. Body: Mixamo "Michelle"; animation: Mixamo "Soldier"
 // idle/walk/run (both from the three.js example models). Face: Lee Perry-Smith head scan (CC BY 3.0).
 import * as THREE from 'three';
+import { LITE, StdMat, PhysMat, liteMat, texFile, getGLB, loadBake, nextBake, bakeOut, breathe } from './lite.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { rng } from '../shared/level.js';
 import { textCanvas } from './textures.js';
 
 const lerp = (a, b, t) => a + (b - a) * t, sstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-async function loadGLB(url) {
-  const j = await (await fetch(url)).json();
-  const str = atob(j.glb), buf = new Uint8Array(str.length); for (let i = 0; i < str.length; i++) buf[i] = str.charCodeAt(i);
-  const cib = window.createImageBitmap; try { window.createImageBitmap = undefined; } catch (e) { }
-  const p = new GLTFLoader().parseAsync(buf.buffer, '');
+async function loadGLB(name) {
+  const buf = await getGLB(name), cib = window.createImageBitmap; try { window.createImageBitmap = undefined; } catch (e) { }
+  const p = new GLTFLoader().parseAsync(buf, '');
   try { window.createImageBitmap = cib; } catch (e) { }
-  return await p;
+  const g = await p; if (LITE) g.scene.traverse(o => { if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map(liteMat) : liteMat(o.material); }); return g;
 }
 let BODY = null, HEAD = null, FACE = null, HEAD_NORMAL = null, MANNEQUIN = null;
 export async function loadModels(onProgress) {
-  HEAD_NORMAL = new THREE.TextureLoader().load('assets/head_normal.jpg');
-  const [g, anims, h, mq] = await Promise.all([loadGLB('assets/body.json'), fetch('assets/anims.json').then(r => r.json()), loadGLB('assets/head.json'), loadGLB('assets/mannequin.json').catch(() => null)]);
+  HEAD_NORMAL = new THREE.TextureLoader().load(LITE ? 'assets/lite/head_normal.jpg' : 'assets/head_normal.jpg');
+  const [g, anims, h, mq] = await Promise.all([loadGLB('body'), fetch('assets/anims.json').then(r => r.json()), loadGLB('head'), loadGLB('mannequin').catch(() => null)]);
   if (mq) { const mc = {}; for (const a of mq.animations) mc[a.name.toLowerCase()] = a; MANNEQUIN = { scene: mq.scene, clips: mc, hipFix: false }; }
   const clips = {}; for (const j of anims) { const c = THREE.AnimationClip.parse(j); clips[c.name.toLowerCase()] = c; }
   const arm = g.scene.getObjectByName('Character'); if (arm) arm.rotation.x = -Math.PI / 2;
@@ -127,7 +126,7 @@ function animate(r, dt, mode, speed) {
 
 // lacquered wood veneer for the mannequin: grain is computed from the bind-pose position, so it stays glued to the body as it moves
 function mannequinWood(joint, meters = false) {
-  const m = new THREE.MeshPhysicalMaterial({ color: joint ? 0x4a3a2c : 0xa48466, roughness: joint ? 0.42 : 0.5, metalness: 0, clearcoat: joint ? 0.6 : 0.45, clearcoatRoughness: 0.35, sheen: 0 });
+  const m = new PhysMat({ color: joint ? 0x4a3a2c : 0xa48466, roughness: joint ? 0.42 : 0.5, metalness: 0, clearcoat: joint ? 0.6 : 0.45, clearcoatRoughness: 0.35, sheen: 0 });
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vObjP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvObjP = position;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
@@ -198,10 +197,10 @@ export function makeMonitor() {
     : rigged({ LeftForeArm: 1.42, RightForeArm: 1.42, LeftHand: 1.5, RightHand: 1.5, LeftLeg: 1.12, RightLeg: 1.12, Neck: 1.2, Head: 1.9, Spine2: 1.15, Spine1: 1.08, LeftShoulder: 1.12, RightShoulder: 1.12 }, 1.27);
   if (!MQ) for (const b of Object.keys(r.bones)) if (/Hand(Index|Middle|Ring|Pinky)[123]$/.test(b)) r.fixed.push([r.bones[b], r.bones[b].position.clone().multiplyScalar(2.1)]);
   // institutional uniform: the body texture is desaturated and darkened into a stained grey-brown cloth
-  const mat = MQ ? mannequinWood(false) : new THREE.MeshStandardMaterial({ color: 0x8a7a66, roughness: 0.34, metalness: 0 });
+  const mat = MQ ? mannequinWood(false) : new StdMat({ color: 0x8a7a66, roughness: 0.34, metalness: 0 });
   const jointMat = MQ ? mannequinWood(true) : mat;
   for (const m of r.meshes) m.material = /joint/i.test(m.name + (m.material && m.material.name)) ? jointMat : mat;
-  const skin = new THREE.MeshPhysicalMaterial({ color: 0x8a7258, normalMap: HEAD_NORMAL, normalScale: new THREE.Vector2(1.6, 1.6), roughness: 0.55, metalness: 0, clearcoat: MQ ? 0.35 : 0, clearcoatRoughness: 0.4 });
+  const skin = new PhysMat({ color: 0x8a7258, normalMap: HEAD_NORMAL, normalScale: new THREE.Vector2(1.6, 1.6), roughness: 0.55, metalness: 0, clearcoat: MQ ? 0.35 : 0, clearcoatRoughness: 0.4 });
   skin.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n{ vec3 n = normalize(vNormal); diffuseColor.rgb *= 0.55 + 0.45 * smoothstep(-0.2, 0.8, n.y + 0.4); }'); }; // grime settles into the hollows
   const face = new THREE.Group(); r.bones.Neck.add(face);
   const fm = new THREE.Mesh(faceGeometry(), skin); fm.morphTargetInfluences = [0.15]; fm.position.set(0, MQ ? -1.1 : 0.2, MQ ? 0.1 : -0.3); face.add(fm); face.scale.setScalar(MQ ? 3.7 : 4.1);
@@ -211,13 +210,13 @@ export function makeMonitor() {
     const pu = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), new THREE.MeshBasicMaterial({ color: 0x6d675a })); pu.scale.setScalar(0.6); pu.position.set(p.x * 0.9, p.y * 1.12 - 0.02, p.z - 0.4); fm.add(pu); pupils.push(pu); }
   const mouth = new THREE.Mesh(new THREE.CircleGeometry(0.5, 24), new THREE.MeshBasicMaterial({ color: 0x050403, transparent: true, opacity: 0.95, depthWrite: false })); fm.add(mouth);
   // thin, plastered-down hair
-  const hm = new THREE.MeshStandardMaterial({ color: 0x2a2620, roughness: 0.4 });
+  const hm = new StdMat({ color: 0x2a2620, roughness: 0.4 });
   const cap = new THREE.Mesh(new THREE.SphereGeometry(1.95, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.42), hm); cap.scale.set(0.98, 0.6, 1.05); cap.position.set(0, 3.25, -0.2); cap.visible = false; fm.add(cap); // bald, skull-like
   // lanyard and ID badge, keys on the belt, a clipboard in the right hand
-  const badge = new THREE.Mesh(new THREE.PlaneGeometry(0.08, 0.11), new THREE.MeshStandardMaterial({ map: textCanvas(64, 88, (x, w, h) => { x.fillStyle = '#e8e2cc'; x.fillRect(0, 0, w, h); x.fillStyle = '#334'; x.fillRect(6, 8, 26, 30); x.font = 'bold 8px Arial'; x.fillText('STAFF', 36, 18); x.fillText('R. VOSS', 6, 54); x.font = '7px Arial'; x.fillText('ATTENDANCE', 6, 66); x.fillStyle = '#7a1a14'; x.fillRect(0, 78, w, 10); }), roughness: 0.6 }));
+  const badge = new THREE.Mesh(new THREE.PlaneGeometry(0.08, 0.11), new StdMat({ map: textCanvas(64, 88, (x, w, h) => { x.fillStyle = '#e8e2cc'; x.fillRect(0, 0, w, h); x.fillStyle = '#334'; x.fillRect(6, 8, 26, 30); x.font = 'bold 8px Arial'; x.fillText('STAFF', 36, 18); x.fillText('R. VOSS', 6, 54); x.font = '7px Arial'; x.fillText('ATTENDANCE', 6, 66); x.fillStyle = '#7a1a14'; x.fillRect(0, 78, w, 10); }), roughness: 0.6 }));
   const chest = r.bones.Spine2; const bg = new THREE.Group(); chest.add(bg); bg.position.set(0, 8, 14); bg.scale.setScalar(100); bg.add(badge); badge.visible = false;
-  const clip = new THREE.Group(); const cb = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.32, 0.01), new THREE.MeshStandardMaterial({ color: 0x6b4a2a, roughness: 0.7 })); clip.add(cb);
-  const paper = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.26), new THREE.MeshStandardMaterial({ map: textCanvas(64, 84, (x, w, h) => { x.fillStyle = '#ddd6bf'; x.fillRect(0, 0, w, h); x.fillStyle = '#333'; for (let i = 0; i < 9; i++) { x.fillRect(4, 10 + i * 8, 34, 2); x.fillStyle = '#922'; x.fillRect(44, 9 + i * 8, 12, 3); x.fillStyle = '#333'; } }), roughness: 0.9 })); paper.position.z = 0.006; clip.add(paper);
+  const clip = new THREE.Group(); const cb = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.32, 0.01), new StdMat({ color: 0x6b4a2a, roughness: 0.7 })); clip.add(cb);
+  const paper = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.26), new StdMat({ map: textCanvas(64, 84, (x, w, h) => { x.fillStyle = '#ddd6bf'; x.fillRect(0, 0, w, h); x.fillStyle = '#333'; for (let i = 0; i < 9; i++) { x.fillRect(4, 10 + i * 8, 34, 2); x.fillStyle = '#922'; x.fillRect(44, 9 + i * 8, 12, 3); x.fillStyle = '#333'; } }), roughness: 0.9 })); paper.position.z = 0.006; clip.add(paper);
   const hand = r.bones.RightHand; const hg = new THREE.Group(); hand.add(hg); hg.scale.setScalar(100); hg.add(clip); clip.visible = false; // mannequins carry nothing clip.position.set(0, 0.18, 0.04); clip.rotation.set(0.2, 0, 0);
   const st = { r, root: r.root, face, fm, mouth, tw: 0, twT: 1, twR: new THREE.Euler(), headYaw: 0, scr: 0.15 };
   st.pose = 0;
@@ -248,7 +247,7 @@ export function makeMonitor() {
 // ---------- coworkers (remote players) ----------
 export function makeWorker(name, color = 0x41597a) {
   const r = rigged({}, 1.0);
-  const mat = new THREE.MeshStandardMaterial({ map: BODY.tex, color, roughness: 0.75 });
+  const mat = new StdMat({ map: BODY.tex, color, roughness: 0.75 });
   mat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{ float l = dot(diffuseColor.rgb, vec3(.3,.59,.11)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(l)*1.4, .55); }'); };
   for (const m of r.meshes) m.material = mat;
   const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: textCanvas(256, 64, (x, w, h) => { x.fillStyle = 'rgba(0,0,0,.45)'; x.fillRect(0, 8, w, 48); x.fillStyle = '#fff'; x.font = 'bold 30px Arial'; x.textAlign = 'center'; x.fillText(name, w / 2, 44); }), depthTest: false, transparent: true }));

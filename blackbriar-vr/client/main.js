@@ -1,12 +1,12 @@
 // AFTER HOURS: BLACKBRIAR HIGH — client
 import * as THREE from 'three';
+import { LITE, StdMat, PhysMat, liteMat, texFile, getGLB, loadBake, nextBake, bakeOut, breathe } from './lite.js';
 import { CONFIG } from '../shared/config.js';
 import { ROOMS, DOORS, LOCKERS, SEARCHABLE, DEBRIS, PATCHES, LIGHTS, CLUES, BINS, TOOL_RACK, COMPUTER, COT, VENT, SPAWN, CLUE_SPOT, BUCKET, DUCTS, DUCT_CRAWLS, roomAt, progressRoom, solidRects, moveCircle, segBlocked, doorCenter, groundY, rng, initialMask, MANNEQUIN_SPOTS } from '../shared/level.js';
 import { Sim, clockText, gameClock, vacStats, mopStats, inOffice } from '../shared/sim.js';
 import { buildWorld, makeVacuumModel, makeMopModel, makeCartModel, makeRoombaModel } from './world.js';
 import { loadModels, makeMonitor, makeWorker, buildMannequinCrowd, updateCrowd } from './models.js';
 import { loadProps } from './props.js';
-import { makePost } from './post.js';
 import { makeAtmos } from './atmos.js';
 import { Audio3D } from './audio.js';
 import { Score } from './music.js';
@@ -29,16 +29,19 @@ const saveSettings = () => store.set('settings', settings);
 if (!store.get('scaresBack', false)) { settings.calm = false; store.set('scaresBack', true); saveSettings(); } // calm mode was the default while testing; scares are on again
 let pid = store.get('pid', null); if (!pid) { pid = 'p' + Math.random().toString(36).slice(2, 10); store.set('pid', pid); }
 
-if (navigator.xr && settings.quality >= 1) patchGrade(); // only the headset draws without the post effects
+if (LITE) settings.quality = 0; // no post effects, two moving lamps, no shadows
+const makePost = LITE ? () => null : (await import('./post.js')).makePost;
+if (navigator.xr && (settings.quality >= 1 || LITE)) patchGrade(); // only the headset draws without the post effects
 let VR = { on: false }; // set up in boot()
 // ======================= renderer / scene =======================
-const renderer = new THREE.WebGLRenderer({ antialias: settings.quality > 0, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ antialias: settings.quality > 0 || !!LITE, powerPreference: 'high-performance' });
+if (LITE) renderer.debug.checkShaderErrors = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = settings.quality >= 2; renderer.shadowMap.type = THREE.PCFShadowMap;
 $('view').appendChild(renderer.domElement); renderer.domElement.tabIndex = 0;
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x020202); scene.fog = new THREE.FogExp2(0x0c0c0e, 0.018); // dark air: the far end of every hall dissolves
 const camera = new THREE.PerspectiveCamera(settings.fov, 1, 0.03, 120); camera.rotation.order = 'YXZ'; scene.add(camera);
-scene.add(new THREE.HemisphereLight(0xdfe4ee, 0x2a2a26, 0.16));
+scene.add(new THREE.HemisphereLight(0xdfe4ee, 0x2a2a26, LITE === 1 ? 0.3 : 0.16));
 const flash = new THREE.SpotLight(0xfff2dc, 0, 16, 0.42, 0.45, 1.6); flash.position.set(-0.2, -0.2, 0); camera.add(flash); camera.add(flash.target); flash.target.position.set(0, -0.05, -1);
 let atmos = null; // light shafts, dust, the beam in the air (atmos.js)
 flash.castShadow = settings.quality >= 2; flash.shadow.mapSize.set(512, 512); flash.shadow.bias = -0.0005; flash.shadow.camera.near = 0.2;
@@ -67,9 +70,11 @@ const loadingEl = $('loading');
 let monitor = null; const BOOT = {};
 async function boot() {
   const tl0 = performance.now(); let props = {};
-  try { [, props] = await Promise.all([loadModels(), loadProps()]); BOOT.load = Math.round(performance.now() - tl0); } catch (e) { console.error(e); loadingEl.textContent = 'Could not load models: ' + e.message; }
+  try { [, props] = await Promise.all([loadModels(), loadProps(), loadBake()]); BOOT.load = Math.round(performance.now() - tl0); } catch (e) { console.error(e); loadingEl.textContent = 'Could not load models: ' + e.message; }
+  window.__loadStage && window.__loadStage('Unlocking the building…'); await breathe();
   const tw0 = performance.now(); W = buildWorld(scene, renderer, { props }); BOOT.world = Math.round(performance.now() - tw0);
   try { atmos = makeAtmos(scene, camera, { quality: settings.quality, isTouch }); atmos.setPixelRatio(renderer.getPixelRatio()); } catch (e) { console.warn('atmosphere unavailable', e); atmos = null; }
+  window.__loadStage && window.__loadStage('Turning on the lights…'); await breathe();
   mirror = new Sim(null);
   buildDebris(); buildMasks(); buildFX(); buildPrints(); buildViewmodels(); buildCCTV();
   if (monitorAvailable()) { monitor = makeMonitor(); monitor.root.position.set(47.5, 0, 11); scene.add(monitor.root); }
@@ -77,8 +82,8 @@ async function boot() {
   initScares({ scene, camera, P, audio, bake: W.bake, doors: () => mirror.doors, makeGhost: () => monitorAvailable() ? makeMonitor() : null, onSeen: () => { dread = Math.min(1, dread + 0.35); }, lightAt: (x, z) => { let k = 0; const t = performance.now() / 1000; for (const L of LIGHTS) { const d = Math.hypot(L.x - x, L.z - z); if (d < 5) k += fixtureLevel(L, t) * (1 - d / 5); } return Math.min(1, k); } });
   // reflection environment captured from the hallway itself
   placePool(14, 1.8, true);
-  const cube = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType }); const cc = new THREE.CubeCamera(0.1, 60, cube); cc.position.set(12, 1.4, 1.8); scene.add(cc); cc.update(renderer, scene);
-  const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromCubemap(cube.texture).texture; scene.environmentIntensity = 0.55; cube.dispose(); scene.remove(cc);
+  if (LITE !== 1) { const cube = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType }); const cc = new THREE.CubeCamera(0.1, 60, cube); cc.position.set(12, 1.4, 1.8); scene.add(cc); cc.update(renderer, scene);
+  const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromCubemap(cube.texture).texture; scene.environmentIntensity = 0.55; cube.dispose(); scene.remove(cc); }
   setupVR();
   loadingEl.hidden = true;
   showEntry();
@@ -104,12 +109,12 @@ function monitorAvailable() { try { return !!makeMonitor; } catch { return false
 
 // ======================= debris =======================
 const KIND = [
-  { geo: new THREE.IcosahedronGeometry(0.022, 0).scale(1.4, 0.45, 1.2), mat: new THREE.MeshStandardMaterial({ color: 0x8a8174, roughness: 1 }), h: 0.008 },          // dust clump
-  { geo: new THREE.DodecahedronGeometry(0.009, 0), mat: new THREE.MeshStandardMaterial({ color: 0x7a5530, roughness: 0.9 }), h: 0.008 },                           // crumb
-  { geo: new THREE.PlaneGeometry(0.06, 0.04).rotateX(-Math.PI / 2), mat: new THREE.MeshStandardMaterial({ color: 0xe9e4d6, roughness: 0.9, side: THREE.DoubleSide }), h: 0.004 }, // paper scrap
-  { geo: new THREE.PlaneGeometry(0.014, 0.014).rotateX(-Math.PI / 2), mat: new THREE.MeshStandardMaterial({ roughness: 0.6, side: THREE.DoubleSide }), h: 0.003 }, // confetti
-  { geo: new THREE.TorusGeometry(0.012, 0.004, 4, 8).rotateX(Math.PI / 2).scale(1.3, 1, 0.8), mat: new THREE.MeshStandardMaterial({ color: 0x9aa0a8, roughness: 1 }), h: 0.004 }, // lint
-  { geo: new THREE.CylinderGeometry(0.012, 0.012, 0.002, 16), mat: new THREE.MeshStandardMaterial({ color: 0xd8b04a, metalness: 1, roughness: 0.22, emissive: 0x332200, emissiveIntensity: 0.4 }), h: 0.0015 }, // dropped coin
+  { geo: (LITE ? new THREE.OctahedronGeometry(0.022, 0) : new THREE.IcosahedronGeometry(0.022, 0)).scale(1.4, 0.45, 1.2), mat: new StdMat({ color: 0x8a8174, roughness: 1 }), h: 0.008 },          // dust clump
+  { geo: LITE ? new THREE.TetrahedronGeometry(0.011, 0) : new THREE.DodecahedronGeometry(0.009, 0), mat: new StdMat({ color: 0x7a5530, roughness: 0.9 }), h: 0.008 },                           // crumb
+  { geo: new THREE.PlaneGeometry(0.06, 0.04).rotateX(-Math.PI / 2), mat: new StdMat({ color: 0xe9e4d6, roughness: 0.9, side: THREE.DoubleSide }), h: 0.004 }, // paper scrap
+  { geo: new THREE.PlaneGeometry(0.014, 0.014).rotateX(-Math.PI / 2), mat: new StdMat({ roughness: 0.6, side: THREE.DoubleSide }), h: 0.003 }, // confetti
+  { geo: new THREE.TorusGeometry(0.012, 0.004, LITE ? 3 : 4, LITE ? 5 : 8).rotateX(Math.PI / 2).scale(1.3, 1, 0.8), mat: new StdMat({ color: 0x9aa0a8, roughness: 1 }), h: 0.004 }, // lint
+  { geo: new THREE.CylinderGeometry(0.012, 0.012, 0.002, LITE ? 7 : 16), mat: new StdMat({ color: 0xd8b04a, metalness: 1, roughness: 0.22, emissive: 0x332200, emissiveIntensity: 0.4 }), h: 0.0015 }, // dropped coin
 ];
 const CONF = [0xd94a3a, 0x3a8ad9, 0xe8c341, 0x4bb36a, 0xb855c9];
 let DB = null; // { meshes, slot:[kind,index], pos: Float32Array x,y,z, hidden: Uint8Array, grid: Map }
@@ -153,7 +158,7 @@ function buildMasks() {
     const tex = new THREE.DataTexture(new Uint8Array(p.w * p.h), p.w, p.h, THREE.RedFormat); tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter; tex.flipY = false;
     const wet = new THREE.DataTexture(new Uint8Array(p.w * p.h), p.w, p.h, THREE.RedFormat); wet.magFilter = THREE.LinearFilter; wet.minFilter = THREE.LinearFilter;
     const isMud = p.type === 'mud', col = (isMud ? dt.mud : dt.dust).clone(); col.needsUpdate = true; col.repeat.set((p.x1 - p.x0) / 1.2, (p.z1 - p.z0) / 1.2);
-    const mat = new THREE.MeshStandardMaterial({ map: col, transparent: true, depthWrite: false, roughness: isMud ? 0.75 : 1, polygonOffset: true, polygonOffsetFactor: -2 });
+    const mat = new StdMat({ map: col, transparent: true, depthWrite: false, roughness: isMud ? 0.75 : 1, polygonOffset: true, polygonOffsetFactor: -2 });
     mat.onBeforeCompile = (sh) => {
       sh.uniforms.uMask = { value: tex }; sh.uniforms.uWet = { value: wet };
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vMU;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvMU = uv;');
@@ -177,18 +182,18 @@ function buildMasks() {
     wmat.onBeforeCompile = (sh) => { sh.uniforms.uWet = { value: wet }; vsh(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vMU; uniform sampler2D uWet;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a = texture2D(uWet, vMU).r * 0.22;'); };
     const wmesh = new THREE.Mesh(geo, wmat); wmesh.position.copy(mesh.position); wmesh.position.y += 0.0005; wmesh.renderOrder = 2; scene.add(wmesh);
     // gloss: black glossy surface, added on top -> only the reflections of lamps, flashlight and room show
-    const smat = new THREE.MeshStandardMaterial({ color: 0x000000, roughness: 0.06, metalness: 0, envMapIntensity: 1.0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4 });
+    const smat = new StdMat({ color: 0x000000, roughness: 0.06, metalness: 0, envMapIntensity: 1.0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4 });
     smat.onBeforeCompile = (sh) => { sh.uniforms.uWet = { value: wet }; sh.uniforms.uPol = { value: pol }; sh.uniforms.uMask = { value: tex }; vsh(sh);
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vMU; uniform sampler2D uWet; uniform sampler2D uPol; uniform sampler2D uMask;')
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nfloat wtS = texture2D(uWet, vMU).r; roughnessFactor = mix(0.16, 0.03, wtS);')
         .replace('#include <opaque_fragment>', '#include <opaque_fragment>\nfloat poS = texture2D(uPol, vMU).r, mkS = texture2D(uMask, vMU).r; gl_FragColor.rgb *= (poS * 0.65 + wtS * 1.3) * (1.0 - mkS); gl_FragColor.rgb += vec3(0.010, 0.011, 0.012) * poS * (1.0 - mkS);'); };
     smat.customProgramCacheKey = () => 'gloss';
-    const smesh = new THREE.Mesh(geo, smat); smesh.position.copy(mesh.position); smesh.position.y += 0.001; smesh.renderOrder = 3; scene.add(smesh);
+    const smesh = new THREE.Mesh(geo, smat); smesh.position.copy(mesh.position); smesh.position.y += 0.001; smesh.renderOrder = 3; if (LITE !== 1) scene.add(smesh);
     MASKS[p.id] = { p, tex, wet, pol, data, wetT: 0 };
     syncMaskTex(p.id);
   }
   // the scratched name under the classroom mud (revealed by real cleaning)
-  const scr = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.45).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: textCanvas(512, 210, (x, w, h) => { x.clearRect(0, 0, w, h); x.strokeStyle = 'rgba(245,240,225,.85)'; x.lineWidth = 3; x.font = 'bold 64px Courier'; x.textAlign = 'center'; x.strokeText('M. ARDEN 3B', w / 2, 80); x.font = 'bold 40px Courier'; x.strokeText('PRESENT  6/11/98', w / 2, 150); }), transparent: true, depthWrite: false, roughness: 0.6 }));
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.45).rotateX(-Math.PI / 2), new StdMat({ map: textCanvas(512, 210, (x, w, h) => { x.clearRect(0, 0, w, h); x.strokeStyle = 'rgba(245,240,225,.85)'; x.lineWidth = 3; x.font = 'bold 64px Courier'; x.textAlign = 'center'; x.strokeText('M. ARDEN 3B', w / 2, 80); x.font = 'bold 40px Courier'; x.strokeText('PRESENT  6/11/98', w / 2, 150); }), transparent: true, depthWrite: false, roughness: 0.6 }));
   scr.position.set(CLUE_SPOT.x, 0.0015, CLUE_SPOT.z); scr.rotation.y = 0.1; scene.add(scr);
 }
 function syncMaskTex(id) { const M = MASKS[id]; M.tex.image.data.set(M.data); M.tex.needsUpdate = true; }
@@ -241,11 +246,11 @@ function patchesAt(x, z) { return PATCHES.filter(p => x >= p.x0 && x <= p.x1 && 
 
 // ======================= first-person tools =======================
 const VM = {};
-const glove = new THREE.MeshStandardMaterial({ color: 0x46627a, roughness: 0.55, metalness: 0 });
+const glove = new StdMat({ color: 0x46627a, roughness: 0.55, metalness: 0 });
 function makeHand(left) {
   const g = new THREE.Group(), s = left ? -1 : 1;
   const palm = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.03, 0.095), glove); g.add(palm);
-  const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.046, 0.08, 12).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x2b3a46, roughness: 0.8 })); cuff.position.z = 0.08; g.add(cuff);
+  const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.046, 0.08, 12).rotateX(Math.PI / 2), new StdMat({ color: 0x2b3a46, roughness: 0.8 })); cuff.position.z = 0.08; g.add(cuff);
   for (let f = 0; f < 4; f++) { const fg = new THREE.Group(); fg.position.set((-0.03 + f * 0.02) * s, 0, -0.045); g.add(fg); let p = fg; for (let k = 0; k < 3; k++) { const seg = new THREE.Mesh(new THREE.CapsuleGeometry(0.009, 0.018, 3, 6).rotateX(Math.PI / 2), glove); seg.position.z = -0.012; p.add(seg); const j = new THREE.Group(); j.position.z = -0.026; j.rotation.x = -1.0; p.add(j); p = j; } fg.rotation.x = -0.6; }
   const th = new THREE.Mesh(new THREE.CapsuleGeometry(0.01, 0.035, 3, 6).rotateX(Math.PI / 2), glove); th.position.set(-0.045 * s, -0.012, -0.03); th.rotation.set(-0.3, 0.7 * s, 0); g.add(th);
   return g;
@@ -254,8 +259,8 @@ function buildViewmodels() {
   VM.vac = makeVacuumModel(); scene.add(VM.vac.root); VM.vac.root.visible = false;
   VM.mop = makeMopModel(); scene.add(VM.mop.root); VM.mop.root.visible = false;
   VM.handR = makeHand(false); camera.add(VM.handR); VM.handL = makeHand(true); camera.add(VM.handL);
-  VM.torch = new THREE.Group(); const body = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.16, 12).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x1b1d1e, roughness: 0.4, metalness: 0.6 })); VM.torch.add(body);
-  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.02, 12), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff2c8, emissiveIntensity: 0 })); lens.position.z = -0.081; lens.rotation.y = Math.PI; VM.torch.add(lens); VM.torchLens = lens;
+  VM.torch = new THREE.Group(); const body = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.16, 12).rotateX(Math.PI / 2), new StdMat({ color: 0x1b1d1e, roughness: 0.4, metalness: 0.6 })); VM.torch.add(body);
+  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.02, 12), new StdMat({ color: 0xffffff, emissive: 0xfff2c8, emissiveIntensity: 0 })); lens.position.z = -0.081; lens.rotation.y = Math.PI; VM.torch.add(lens); VM.torchLens = lens;
   camera.add(VM.torch);
   VM.headPos = new THREE.Vector3(); VM.mopHead = new THREE.Vector3(); VM.sway = new THREE.Vector2();
 }
@@ -782,13 +787,13 @@ function buildDuctWorld() { // a long galvanized duct, high above the building w
     x.fillStyle = 'rgba(30,30,30,.55)'; x.fillRect(0, 0, 6, h); x.fillRect(w - 6, 0, 6, h); for (let y = 12; y < h; y += 24) { x.beginPath(); x.arc(14, y, 2.2, 0, 7); x.arc(w - 14, y, 2.2, 0, 7); x.fill(); } // seams and rivets
     for (let i = 0; i < 6; i++) { x.fillStyle = 'rgba(90,60,30,.18)'; x.fillRect(Math.random() * w, h * 0.7 + Math.random() * h * 0.3, 40 + Math.random() * 120, 6 + Math.random() * 20); } }); // rust streaks
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(14, 1);
-  const mat = new THREE.MeshStandardMaterial({ map: tex, metalness: 0.55, roughness: 0.45, side: THREE.BackSide, envMapIntensity: 0.4 });
+  const mat = new StdMat({ map: tex, metalness: 0.55, roughness: 0.45, side: THREE.BackSide, envMapIntensity: 0.4 });
   const tube = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.62, 16.4), mat); tube.position.set(0, 0.31, -8); g.add(tube);
   const spill = new THREE.PointLight(0xfff0dc, 0.9, 3.2, 1.6); spill.position.set(0, 0.3, 0); g.add(spill); // flashlight spill off the sheet metal around you
-  const gt = grilleTex(); const glow = new THREE.MeshStandardMaterial({ map: gt, emissive: 0xffe2b0, emissiveMap: gt, emissiveIntensity: 0.9, color: 0x222222 });
+  const gt = grilleTex(); const glow = new StdMat({ map: gt, emissive: 0xffe2b0, emissiveMap: gt, emissiveIntensity: 0.9, color: 0x222222 });
   const end = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 0.56), glow); end.position.set(0, 0.31, -16.15); g.add(end);
   for (const [z, sd] of [[-5.2, 1], [-10.8, -1]]) { const j = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.42), new THREE.MeshBasicMaterial({ color: 0x010101 })); j.position.set(sd * 0.405, 0.3, z); j.rotation.y = -sd * Math.PI / 2; g.add(j);
-    const jg = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.42), new THREE.MeshStandardMaterial({ map: gt, transparent: true, alphaTest: 0.4, color: 0x777777 })); jg.position.set(sd * 0.4, 0.3, z); jg.rotation.y = -sd * Math.PI / 2; g.add(jg); }
+    const jg = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.42), new StdMat({ map: gt, transparent: true, alphaTest: 0.4, color: 0x777777 })); jg.position.set(sd * 0.4, 0.3, z); jg.rotation.y = -sd * Math.PI / 2; g.add(jg); }
   return (DUCTW = { g, spill });
 }
 function startDuct(m) {
@@ -877,7 +882,7 @@ function prankFX(m) {
 const PRINTS = { mesh: null, life: new Float32Array(48), i: 0 };
 function buildPrints() {
   const tex = textCanvas(64, 140, (x, w, h) => { x.clearRect(0, 0, w, h); x.fillStyle = 'rgba(46,32,20,.92)'; x.beginPath(); x.ellipse(32, 108, 15, 24, 0, 0, 7); x.fill(); x.beginPath(); x.ellipse(30, 66, 17, 30, -0.08, 0, 7); x.fill(); for (const [tx, ty, r] of [[19, 24, 7], [30, 18, 6], [39, 20, 5.5], [47, 25, 5], [53, 32, 4.5]]) { x.beginPath(); x.arc(tx, ty, r, 0, 7); x.fill(); } });
-  const mat = new THREE.MeshStandardMaterial({ map: tex, transparent: true, depthWrite: false, roughness: 0.25, polygonOffset: true, polygonOffsetFactor: -6 });
+  const mat = new StdMat({ map: tex, transparent: true, depthWrite: false, roughness: 0.25, polygonOffset: true, polygonOffsetFactor: -6 });
   PRINTS.mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.12, 0.27).rotateX(-Math.PI / 2), mat, 48); PRINTS.mesh.frustumCulled = false; PRINTS.mesh.renderOrder = 4;
   const z = new THREE.Matrix4().makeScale(0, 0, 0); for (let i = 0; i < 48; i++) PRINTS.mesh.setMatrixAt(i, z); scene.add(PRINTS.mesh);
 }
@@ -1201,7 +1206,8 @@ function frame(now) {
     if (monitor && !CALM) { const cyc = t % 17; monitor.root.visible = cyc < 11; huntFlickerT = cyc > 10.6 && cyc < 11.6 ? 0.2 : huntFlickerT; monitor.root.position.set(33, 0, 1.8); monitor.root.rotation.set(0, -Math.PI / 2, 0); if (!monitor.titled) { monitor.titled = true; monitor.update(0.016, 'still', 1, t, 0); } }
     if (huntFlickerT > 0) huntFlickerT -= dt;
   }
-  if (W) { PR('lights', () => updateLights(dt, t)); PR('cctv', () => renderCCTV(dt)); audio.listen(camera); if (!NORENDER) PR('render', () => { if (VR.on) { VR.post(dt, dread); renderer.render(scene, VR.cam); } else if (post) post.render(t, dread); else renderer.render(scene, camera); }); }
+  if (W) { PR('lights', () => updateLights(dt, t)); PR('cctv', () => renderCCTV(dt)); audio.listen(camera); if (!NORENDER) if (W.updateLockers) W.updateLockers(camera.position.x, camera.position.z);
+  PR('render', () => { if (VR.on) { VR.post(dt, dread); renderer.render(scene, VR.cam); } else if (post) post.render(t, dread); else renderer.render(scene, camera); }); }
   frameMs = lerp(frameMs, performance.now() - f0, 0.1);
   // adaptive resolution from the real frame interval (includes GPU time)
   if (playing && !NORENDER && !VR.on) { fpsAcc += dt; fpsN++; if (fpsAcc > 1.2) { const avg = fpsAcc / fpsN; fpsAcc = 0; fpsN = 0;
@@ -1403,6 +1409,6 @@ window.__bb = {
   debrisLeft() { return mirror.collected.reduce((a, b) => a + (b ? 0 : 1), 0); },
   maskSum(id) { return mirror.maskSum[id]; }, roomProgress() { return mirror.roomProgress(); },
   send(m) { net.send(m); }, dropSocket() { try { net.ws.close(); } catch { } }, get net() { return net && net.status; }, sim() { return net && net.sim; }, pick() { const it = pickTarget(); return it && { kind: it.kind, id: it.id }; },
-  get renderer() { return renderer; }, get vr() { return VR; }, get scene() { return scene; }, get camera() { return camera; }, get siege() { return siege; }, get hidden() { return hidden; }, get duct() { return DUCT; }, viewHalf() { return viewHalf(); }, catchMe() { jumpscare(); }, startDuct(m) { startDuct(m); }, setHidden(id) { setHidden(id); }, cctv: CCTV,
+  LITE, bakeOut, get renderer() { return renderer; }, get vr() { return VR; }, get scene() { return scene; }, get camera() { return camera; }, get siege() { return siege; }, get hidden() { return hidden; }, get duct() { return DUCT; }, viewHalf() { return viewHalf(); }, catchMe() { jumpscare(); }, startDuct(m) { startDuct(m); }, setHidden(id) { setHidden(id); }, cctv: CCTV,
 };
 boot();

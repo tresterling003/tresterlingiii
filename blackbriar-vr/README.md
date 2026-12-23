@@ -25,6 +25,12 @@ VR only starts from `https://` or `localhost`.
 
 Pause has VR comfort options: snap or smooth turn, teleport, seated, hand swap, height, recenter, edge darkening, gentler jump scares.
 
+## Light mode
+
+Quest headsets load a light version automatically: small models and textures and pre-computed lighting from `assets/lite` (about 4 MB in all instead of 21 MB). Quest 3 keeps nicer surfaces. Force it with `?lite=0`, `1` or `2` at the end of the address.
+
+If you change the building or its lights, `assets/lite/bake.gz` must be made again; until then the game notices and works the lighting out at startup.
+
 ## Not tested or not finished
 
 - Built and tested in an emulated Quest 3, not a real one. Comfort, frame rate and controller angles need a real headset.
@@ -32,6 +38,6 @@ Pause has VR comfort options: snap or smooth turn, teleport, seated, hand swap, 
 - Tracked controllers only, no bare-hand tracking. Tools are one-handed.
 - The first seconds after Enter VR may stutter while the headset prepares graphics.
 - "Quit to title" and "Leave" reload the page, which exits VR.
-- If it runs slowly, set Quality to Low in Pause and reload.
+- Original Quest and Quest 2: the light mode was tested only in an emulator.
 
 VR code is in `client/vr/`. `client/vendor/meshopt_simplifier.js` is meshoptimizer (MIT, Arseny Kapoulkine).

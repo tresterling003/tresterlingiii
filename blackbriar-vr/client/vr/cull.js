@@ -12,12 +12,13 @@ export class WallCull {
   enable(on) { this.on = on; if (on) { this.gather(); this.i = 0; this.lx = 1e9; this.lz = 1e9; } else this.all(true); }
   all(show) { for (const k of this.list) k.o.layers.mask = show || !k.hid ? 1 : 0; if (show && !this.on) for (const k of this.list) k.hid = false; }
   update(x, z, gy, n = 90, door = '') {
-    if (!this.on || !this.list.length) return; const R = this.o.rects(), jump = Math.hypot(x - this.lx, z - this.lz) > 1.2; if (jump || door !== this.door) n = this.list.length; this.lx = x; this.lz = z; this.door = door; // moved far at once: look at everything again
+    if (!this.on || !this.list.length) return; if (door !== this.door || !this.R) this.R = this.o.rects(); const R = this.R, jump = Math.hypot(x - this.lx, z - this.lz) > 1.2; if (jump || door !== this.door) n = this.list.length; this.lx = x; this.lz = z; this.door = door; // moved far at once: look at everything again
     const stairs = x > -14 && x < 1.5 && z > -1 && z < 5;
     for (let c = 0; c < n; c++) {
       const k = this.list[this.i = (this.i + 1) % this.list.length], dx = k.x - x, dz = k.z - z, d = Math.hypot(dx, dz); let hid = false;
       if (!stairs && Math.abs(k.g - gy) > 3) hid = true;
       else if (d > k.r + 3.5) { const e = k.r * 1.15 + 0.25, px = -dz / d * e, pz = dx / d * e; hid = this.o.blocked(x, z, k.x, k.z, R) && this.o.blocked(x, z, k.x + px, k.z + pz, R) && this.o.blocked(x, z, k.x - px, k.z - pz, R) && this.o.blocked(x, z, k.x + px * 0.5, k.z + pz * 0.5, R) && this.o.blocked(x, z, k.x - px * 0.5, k.z - pz * 0.5, R) && this.o.blocked(x, z, k.x - dx / d * k.r, k.z - dz / d * k.r, R); }
+      if (!hid && this.small && k.r < 0.25 && k.r / Math.max(d, 0.1) < this.small) hid = true; // too small to make out from here
       if (hid !== !!k.hid) { k.hid = hid; k.o.layers.mask = hid ? 0 : 1; }
     }
   }

@@ -2,6 +2,8 @@
 // The headset drives its own camera on a rig. Every frame its world pose is copied into the game's normal camera, so all the
 // game code that asks "where is the player looking?" keeps working unchanged. Game rules stay in shared/.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { LITE, StdMat, PhysMat, liteMat, texFile, getGLB, loadBake, nextBake, bakeOut, breathe } from '../lite.js';
 import { DomPanel, PW, PH } from './dompanel.js';
 
 const $ = (id) => document.getElementById(id);
@@ -45,7 +47,7 @@ export function createVR(G) { // G: the bridge to main.js (see "VR bridge" there
   const laser = line(0xe3c25a, 0.7);
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.26, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x9fd6c0, transparent: true, opacity: 0.8, depthTest: false, fog: false, toneMapped: false })); ring.visible = false; ring.renderOrder = 980; scene.add(ring);
   // the inside of a locker: a thin steel door with real louvres you look out through
-  const slats = new THREE.Group(); { const m = new THREE.MeshStandardMaterial({ color: 0x23282a, roughness: 0.7, metalness: 0.4, side: THREE.DoubleSide }); const box = (x, y, z, w, h, d) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); slats.add(b); return b; };
+  const slats = new THREE.Group(); { const m = new StdMat({ color: 0x23282a, roughness: 0.7, metalness: 0.4, side: THREE.DoubleSide }); const box = (x, y, z, w, h, d) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); slats.add(b); return b; };
     box(0, 0.55, -0.2, 0.62, 0.78, 0.012); box(0, -0.86, -0.2, 0.62, 1.4, 0.012); box(-0.25, 0, -0.2, 0.13, 0.4, 0.012); box(0.25, 0, -0.2, 0.13, 0.4, 0.012);
     for (let i = 0; i < 8; i++) { const s = box(0, -0.15 + i * 0.044, -0.2, 0.4, 0.026, 0.004); s.rotation.x = 0.5; }
     box(-0.31, -0.3, 0.02, 0.012, 2.5, 0.46); box(0.31, -0.3, 0.02, 0.012, 2.5, 0.46); box(0, -0.3, 0.25, 0.62, 2.5, 0.012); box(0, 0.94, 0.02, 0.62, 0.012, 0.46); }
@@ -78,14 +80,20 @@ export function createVR(G) { // G: the bridge to main.js (see "VR bridge" there
     if (session) return; G.audio.init(); G.score.init();
     try {
       renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local-floor'); const quest = /Quest|OculusBrowser/i.test(navigator.userAgent);
-      renderer.xr.setFramebufferScaleFactor(settings.quality === 0 ? 0.75 : quest ? 0.9 : 1); renderer.xr.setFoveation(1);
+      renderer.xr.setFramebufferScaleFactor(LITE === 1 ? 0.8 : LITE === 2 ? 0.95 : settings.quality === 0 ? 0.75 : 1); renderer.xr.setFoveation(1);
       const s = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor'] });
       s.addEventListener('end', ended); s.addEventListener('visibilitychange', () => { if (s.visibilityState !== 'visible') { G.clearInputs(); release(); } });
       session = s; await renderer.xr.setSession(s); begin(quest);
     } catch (e) { session = null; renderer.xr.enabled = false; console.warn('VR', e); $('status').textContent = 'This page could not enter VR: ' + (e.message || e.name); G.toast('Could not enter VR: ' + (e.message || e.name)); }
   }
+  // a glove is a couple of dozen little shapes; draw it as one per material
+  function mergeHand(h) {
+    if (h.userData.merged) return; h.userData.merged = true; h.updateMatrixWorld(true); const inv = h.matrixWorld.clone().invert(), by = new Map(), old = [];
+    h.traverse(o => { if (!o.isMesh) return; old.push(o); const g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(inv.clone().multiply(o.matrixWorld)); for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); if (!by.has(o.material)) by.set(o.material, []); by.get(o.material).push(g); });
+    for (const o of old) o.removeFromParent(); for (const [m, l] of by) h.add(new THREE.Mesh(mergeGeometries(l), m));
+  }
   function begin(quest) {
-    VR.on = true; G.crowd.enable(true); G.cull.enable(true); ready = false; document.body.classList.add('vr'); rig.visible = true; $('press').hidden || G.pressStart();
+    VR.on = true; G.crowd.enable(true); G.cull.small = LITE === 1 ? 0.007 : LITE ? 0.004 : 0; G.cull.enable(true); if (LITE) { mergeHand(G.VM.handL); mergeHand(G.VM.handR); } ready = false; document.body.classList.add('vr'); rig.visible = true; $('press').hidden || G.pressStart();
     const { VM, flash, atmos } = G; saved = { shadow: flash.castShadow }; if (quest) flash.castShadow = false;
     const L = lightHand().aim, T = toolHand().aim; L.add(flash, flash.target, VM.torch, VM.handL); if (atmos) { atmos.vr = true; atmos.setPixelRatio(1.6); L.add(atmos.beam); atmos.beam.position.set(0, 0, -0.06); } T.add(VM.handR);
     watch.mesh.position.set(0, 0.035, 0.105); watch.mesh.rotation.set(-Math.PI / 2 + 0.25, 0, 0); hands.left.aim.add(watch.mesh);
@@ -236,12 +244,12 @@ export function createVR(G) { // G: the bridge to main.js (see "VR bridge" there
   VR.post = (dt, dread) => { // end of a frame, before drawing
     if (!VR.on) return; const el = rootEl();
     if (el !== panel.root) { panel.setRoot(el); panelFor = null; } if (el && panelFor !== el) { panelFor = el; placePanel(); }
-    if (el) { panel.t += dt; if (panel.t > (G.ui === 'os' ? 0.1 : 0.08)) { panel.t = 0; panel.paint(); } } else laser.visible = false;
+    if (el) { panel.t += dt; if (panel.t > (LITE === 1 ? 0.22 : G.ui === 'os' ? 0.1 : 0.08)) { panel.t = 0; panel.paint(); } } else laser.visible = false;
     // veil: the same signals the flat game's overlays use
     const b = ready ? Math.max(+$('blinkFx').style.opacity || 0, wallK) : 1; VU.uBlack.value += (b - VU.uBlack.value) * Math.min(1, dt * (b > VU.uBlack.value ? 30 : 10)); if (G.ui === 'gameover') VU.uBlack.value = 1;
     VU.uHurt.value = +$('hurt').style.opacity || 0; const mv = opt.vignette && G.playing && !G.ui && !anchor && Math.hypot(P.vx, P.vz) > 0.4 ? (P.sprint ? 0.95 : 0.7) : G.duct ? 0.8 : dread * 0.35; moveK += (mv - moveK) * Math.min(1, dt * 8); VU.uVig.value = moveK;
     if ((cullT -= dt) <= 0) { cullT = 0.2; if (!G.inDuct) VR.cullFor(null); }
-    if (!G.inDuct) G.cull.update(H.x, H.z, P.gy ?? 0, 90, G.doorKey); if (G.monitor && !monSeen && !G.scare && !G.inDuct) G.monitor.root.visible = false; // out of sight behind walls
+    if (!G.inDuct) G.cull.update(H.x, H.z, P.gy ?? 0, LITE === 1 ? 30 : 90, G.doorKey); if (G.monitor && !monSeen && !G.scare && !G.inDuct) G.monitor.root.visible = false; // out of sight behind walls
     slats.visible = !!G.hidden && !G.ui; const sh = G.shake; if (sh > 0.1 && (shakeT -= dt) <= 0) { shakeT = 0.09; VR.rumble(clamp(sh * 0.5, 0, 1), 0, 70); }
     // messages float ahead of you and drift after your gaze
     v.set(H.x - Math.sin(HE.y) * 1.5, H.y - 0.22, H.z - Math.cos(HE.y) * 1.5); rig.worldToLocal(v); const m = msg.mesh; if (m.position.distanceTo(v) > 1.6) m.position.copy(v); else m.position.lerp(v, Math.min(1, dt * 2.5)); m.lookAt(H);

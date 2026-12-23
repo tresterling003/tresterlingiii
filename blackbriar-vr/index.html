@@ -251,9 +251,43 @@ body.touchui #toolInfo{display:none}body.touchui #bl{bottom:calc(196px + env(saf
   <div class="task"><button id="osBack">Back to work</button><button id="osLogout">Log off for the night</button><span id="osTask"></span><span style="margin-left:auto" id="osClock"></span></div>
 </div>
 <div id="summary" class="screen" hidden><div class="panel" id="sumBody"></div></div>
-<div id="loading"><div class="logo"><small>AFTER HOURS</small><span>BLACKBRIAR</span></div><div class="spin"></div><p class="tip" id="loadTip">Clocking in…</p></div>
+<div id="loading"><div class="logo"><small>AFTER HOURS</small><span>BLACKBRIAR</span></div><div class="spin"></div><p class="tip" id="loadTip">Clocking in…</p><div id="loadBar" style="width:260px;height:4px;background:rgba(255,255,255,.15)"><i style="display:block;height:100%;width:0;background:#c8312a"></i></div></div>
+<script>
+// loading progress, and a plain message instead of an endless spinner if something breaks
+(() => { const tip = document.getElementById('loadTip'), bar = document.querySelector('#loadBar i'), up = () => !document.getElementById('loading').hidden;
+  window.__loadProgress = (k) => { bar.style.width = Math.round(k * 80) + '%'; tip.textContent = 'Clocking in… ' + Math.round(k * 80) + '%'; };
+  window.__loadStage = (s) => { bar.style.width = '90%'; tip.textContent = s; };
+  const bad = (m) => { if (up()) { tip.textContent = 'The game could not start: ' + m; tip.style.color = '#e8b8a8'; } };
+  addEventListener('error', (e) => { if (e.message) bad(e.message); else if (e.target && e.target.tagName === 'SCRIPT') bad('a file did not download. Check the connection and reload.'); }, true);
+  addEventListener('unhandledrejection', (e) => bad(e.reason && e.reason.message || e.reason)); })();
+</script>
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<link rel="modulepreload" href="client/main.js">
+<link rel="modulepreload" href="client/lite.js">
+<link rel="modulepreload" href="shared/config.js">
+<link rel="modulepreload" href="shared/level.js">
+<link rel="modulepreload" href="shared/sim.js">
+<link rel="modulepreload" href="shared/stalker.js">
+<link rel="modulepreload" href="client/world.js">
+<link rel="modulepreload" href="client/models.js">
+<link rel="modulepreload" href="client/props.js">
+<link rel="modulepreload" href="client/atmos.js">
+<link rel="modulepreload" href="client/music.js">
+<link rel="modulepreload" href="client/audio.js">
+<link rel="modulepreload" href="client/sfx.js">
+<link rel="modulepreload" href="client/net.js">
+<link rel="modulepreload" href="client/textures.js">
+<link rel="modulepreload" href="client/scares.js">
+<link rel="modulepreload" href="client/vr/vr.js">
+<link rel="modulepreload" href="client/vr/dompanel.js">
+<link rel="modulepreload" href="client/vr/crowd.js">
+<link rel="modulepreload" href="client/vr/cull.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/geometries/RoundedBoxGeometry.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/utils/BufferGeometryUtils.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/loaders/GLTFLoader.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/utils/SkeletonUtils.js">
 <script type="module" src="client/main.js"></script>
 </body>
 </html>
