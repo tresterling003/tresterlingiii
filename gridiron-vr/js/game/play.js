@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { Athlete, roleRatings, randomName } from '../actors/athlete.js';
 import { GRAVITY } from '../actors/ball.js';
+import { THROW_RELEASE } from '../actors/anim.js';
 import { FORMATIONS, OL_SLOTS, ROUTES } from './data.js';
 import { YD, FIELD, zOfYard, yardOfZ, clamp, rand, chance, launchAngle, shade } from '../core/util.js';
 
@@ -34,6 +35,7 @@ export class Play {
     this.done = false;
     this.carrier = null;        // Athlete carrying (AI) or 'user'
     this.passThrown = false;
+    this.qbThrow = null;        // computer QB's windup / follow-through: { r, pressured, t, dur, released }
     this.crossedLOS = false;
     this.handedOff = false;
     this.deadTimer = 0;
@@ -123,7 +125,7 @@ export class Play {
       a.homeX = p.x;
     }
     for (const [slot, spot] of Object.entries(F.skill)) {
-      const role = slot === 'RB' ? 'RB' : slot.startsWith('Y') ? 'TE' : 'WR';
+      const role = slot === 'RB' || slot === 'FB' ? 'RB' : slot.startsWith('Y') ? 'TE' : 'WR';
       const p = this.toWorld(spot.x, spot.d);
       const a = this.spawn(0, role, slot, p.x, p.z, Math.PI);
       a.routeName = (this.play.routes && this.play.routes[slot]) || (role === 'RB' ? 'block' : 'go');
@@ -192,6 +194,24 @@ export class Play {
     } else a.moveTried = false;
   }
 
+  // ---------- hot routes (before the snap) ----------
+  // Who you can change: every receiver and back when you're the QB, otherwise just yourself.
+  hotTargets() {
+    if (this.kind !== 'scrimmage' || this.userDef || this.phase !== 'presnap') return [];
+    const t = this.play.type;
+    if (t !== 'pass' && t !== 'pa') return [];
+    if (!this.userQB) return this.userAth && this.userAth.role !== 'OL' ? [this.userAth] : [];
+    return this.offense.filter((a) => a.role !== 'OL' && a.role !== 'QB' && !a.isUser);
+  }
+
+  setHotRoute(a, name) {
+    if (this.phase !== 'presnap' || !ROUTES[name]) return false;
+    a.routeName = name; a.blocker = false; a.route = null; a._ri = 0;
+    this.buildRoute(a);
+    (this.hot || (this.hot = {}))[a.slot] = name;
+    return true;
+  }
+
   buildRoute(a) {
     if (a.routeName === 'runpath') {
       const path = (this.play.run && this.play.run.path) || [[1, 0], [1, 40]];
@@ -237,6 +257,9 @@ export class Play {
       return { type: 'zone', name, x: p.x, z: p.z, deep, r: deep ? 13 : 8, w: DEEP_W[name] || 9 };
     };
     const man = (t) => (t ? { type: 'man', target: t } : zone('hookM'));
+    // man assignments go to whoever isn't covered yet (Empty has no back; Bunch stacks three)
+    const taken = new Set([left, right]);
+    const pick = (...cands) => { for (const c of cands) if (c && !taken.has(c)) { taken.add(c); return c; } return null; };
     const tight = inside.find((a) => a.role === 'TE') || inside[0] || null;
     const slotWR = inside.find((a) => a.role === 'WR') || inside[0] || null;
     // which side is "strong" (more receivers)
@@ -246,8 +269,8 @@ export class Play {
     switch (this.coverage) {
       case 'cover1':
         cb1.job = man(left); cb2.job = man(right);
-        slb.job = man(slotWR || tight); ss.job = man(tight && tight !== slotWR ? tight : (inside[1] || rb));
-        wlb.job = man(rb); mlb.job = zone('hookM'); fs.job = zone('deepMid');
+        slb.job = man(pick(slotWR, tight, ...inside)); ss.job = man(pick(tight, ...inside, rb));
+        wlb.job = man(pick(rb, ...inside)); mlb.job = zone('hookM'); fs.job = zone('deepMid');
         break;
       case 'cover2':
         cb1.job = zone('flatL'); cb2.job = zone('flatR');
@@ -265,9 +288,9 @@ export class Play {
       case 'blitz':
       default:
         cb1.job = man(left); cb2.job = man(right);
-        slb.job = nickel ? man(slotWR) : { type: 'rush' };
-        ss.job = man(tight && tight !== slotWR ? tight : (inside[1] || null)) ;
-        fs.job = rb ? man(rb) : zone('deepMid');
+        slb.job = nickel ? man(pick(slotWR, ...inside)) : { type: 'rush' };
+        ss.job = man(pick(tight, ...inside));
+        { const t = pick(rb, ...inside); fs.job = t ? man(t) : zone('deepMid'); }
         mlb.job = { type: 'rush' }; wlb.job = { type: 'rush' };
         if (ss.job.type === 'zone') ss.job = { type: 'rush' };
         break;
@@ -432,7 +455,7 @@ export class Play {
       if (this.deadTimer > 2.6) this.done = true;
     }
     // everyone tracks the ball with their eyes
-    for (const a of this.athletes) { a.look = this.ball.pos; a.render(this.ctx.renderer); }
+    for (const a of this.athletes) { a.look = a.eyes || this.ball.pos; a.render(this.ctx.renderer); }
   }
 
   updateKickoffPre(dt) {
@@ -479,6 +502,7 @@ export class Play {
       if (a.isUser) { this.syncUser(a, dt); continue; }
       if (a.down) { a.update(dt); continue; }
       if (a === this.qb && this.qbHolding) { this.qbAI(a, dt); a.update(dt); continue; }
+      if (a === this.qb && this.qbThrow && this.qbThrow.released) { this.qbFollow(a, dt); a.update(dt); continue; }
       if (a === this.carrier) { this.runCarrier(a, dt, -1); a.update(dt); continue; }
       if (this.carrier === 'user' && this.userDef) { this.pursue(a, 'user', dt, 1.0); a.update(dt); continue; }
       if (this.carrier && this.carrier !== 'user' && this.carrier.side === 1) {
@@ -960,8 +984,9 @@ export class Play {
 
   // ---------- the computer quarterback (Road to Glory) ----------
   qbAI(q, dt) {
+    if (this.qbThrow) return this.qbWindup(q, dt);
     const t = this.liveT, P = this.play, type = P.type;
-    q.mode = 'carry';
+    q.mode = 'carry'; q.eyes = null;
     if (type === 'run' || type === 'option') {
       q.steer(this.qbSpot.x - 0.4 * this.mir, this.qbSpot.z + 0.5, 0.35, dt);
       const rb = this.offense.find((a) => a.routeName === 'runpath');
@@ -980,6 +1005,11 @@ export class Play {
     if (this.paFake && t < 0.7) q.steer(this.qbSpot.x + 0.8 * this.mir, this.qbSpot.z, 0.4, dt);
     else q.steer(this.qbSpot.x, dropZ, 0.6, dt, true);
     q.face(q.pos.x, q.pos.z - 10);
+    // eyes go through the progression, one receiver at a time, until he picks one
+    if (t > 0.55) {
+      const rs = this.offense.filter((a) => a !== q && a.route && !a.blocker && a.role !== 'OL' && !a.down);
+      if (rs.length) { const r = rs[Math.floor((t - 0.55) / 0.55) % rs.length]; q.eyes = r.isUser ? this.userPos() : r.pos; }
+    }
     let press = 99;
     for (const d of this.defense) {
       if (d.down || d.engaged) continue;
@@ -994,16 +1024,60 @@ export class Play {
         const { sep } = this.receiverLook(q, me);
         this.callT = null;
         // open (a step and a half clear) he throws; tight coverage, he only sometimes forces it
-        if (sep > 1.7 || (sep > 1.1 && chance(0.4))) return this.aiThrow(q, me, press < 2.2);
+        if (sep > 1.7 || (sep > 1.1 && chance(0.4))) return this.startThrow(q, me, press < 2.2);
         this.emit('callCovered');
       } else this.callT = null;
     }
     if (t > read || (press < 2.6 && t > 0.75)) {
       const late = t > read + 1.2 || press < 2.0;
       const tgt = this.qbPickTarget(q, late);
-      if (tgt) return this.aiThrow(q, tgt, press < 2.2);
-      if (press < 1.6 || t > read + 2.4) return chance(0.55) ? this.qbRun(q) : this.aiThrowAway(q);
+      if (tgt) return this.startThrow(q, tgt, press < 2.2);
+      if (press < 1.6 || t > read + 2.4) return chance(0.55) ? this.qbRun(q) : this.startThrow(q, null, true);
     }
+  }
+
+  // The computer QB sets, turns to the target and winds up; the ball leaves his hand at the
+  // release point of the motion (anim THROW_RELEASE). He can still be sacked until then.
+  startThrow(q, r, pressured) {
+    this.qbThrow = { r, pressured, t: 0, dur: pressured ? 0.5 : 0.64, released: false };
+    q.mode = 'throw'; q.throwK = 0;
+    this.emit('windup', { toUser: !!(r && r.isUser), target: r });
+  }
+
+  qbAimPoint(q, r) {
+    if (!r) return v1.set(q.pos.x >= this.ballX ? FIELD.halfWidth + 5 : -FIELD.halfWidth - 5, 0, q.pos.z - 12 * YD);
+    const rp = r.isUser ? this.userPos() : r.pos;
+    const T = Math.hypot(rp.x - q.pos.x, rp.z - q.pos.z) / 19 + 0.2;
+    return v1.set(rp.x + r.vel.x * T, 0, rp.z + r.vel.z * T);
+  }
+
+  qbWindup(q, dt) {
+    const T = this.qbThrow;
+    T.t += dt;
+    const k = T.t / T.dur;
+    q.mode = 'throw'; q.throwK = Math.min(1, k);
+    if (T.released) return;
+    if (this.phase !== 'live') { this.qbThrow = null; q.throwK = 0; return; }
+    q.stop(dt);
+    const aim = this.qbAimPoint(q, T.r);
+    q.face(aim.x, aim.z);
+    q.eyes = T.r ? (T.r.isUser ? this.userPos() : T.r.pos) : null;
+    if (k < THROW_RELEASE) return;
+    // release: from the throwing hand
+    T.released = true;
+    const pos = q.handPos(new THREE.Vector3());
+    pos.y = Math.max(pos.y, 1.7 * q.scale);
+    if (T.r) this.aiThrow(q, T.r, T.pressured, pos); else this.aiThrowAway(q, pos);
+  }
+
+  // after the release: let the arm follow through, then get back to normal
+  qbFollow(q, dt) {
+    const T = this.qbThrow;
+    T.t += dt;
+    q.throwK = Math.min(1, T.t / T.dur);
+    q.mode = 'throw';
+    q.stop(dt);
+    if (T.t >= T.dur + 0.15) { this.qbThrow = null; q.throwK = 0; q.mode = 'run'; q.eyes = null; }
   }
 
   // You called for the ball (A / Space). The computer QB looks to you on his next read.
@@ -1044,8 +1118,8 @@ export class Play {
     return best;
   }
 
-  aiThrow(q, r, pressured) {
-    const pos = new THREE.Vector3(q.pos.x, 2.0, q.pos.z - 0.2);
+  aiThrow(q, r, pressured, from) {
+    const pos = from || new THREE.Vector3(q.pos.x, 2.0, q.pos.z - 0.2);
     const dist = Math.hypot(r.pos.x - pos.x, r.pos.z - pos.z);
     const speed = clamp(14 + dist * 0.28, 15, 24);
     const raw = v2.set(0, Math.sin(dist > 30 ? 0.5 : 0.22), -1);
@@ -1066,12 +1140,12 @@ export class Play {
     this.emit('throw', { speed, ai: true, toUser: !!r.isUser });
   }
 
-  aiThrowAway(q) {
+  aiThrowAway(q, from) {
     const side = q.pos.x >= this.ballX ? 1 : -1;
-    const pos = new THREE.Vector3(q.pos.x, 2.0, q.pos.z);
+    const pos = from || new THREE.Vector3(q.pos.x, 2.0, q.pos.z);
     const T = 1.6, tx = side * (FIELD.halfWidth + 5), tz = q.pos.z - 12 * YD;
     this.qbHolding = false; q.hasBall = false;
-    this.ball.launch(pos, new THREE.Vector3((tx - pos.x) / T, (0.5 - 2 + 0.5 * GRAVITY * T * T) / T, (tz - pos.z) / T), 'qb', 0.1);
+    this.ball.launch(pos, new THREE.Vector3((tx - pos.x) / T, (0.5 - pos.y + 0.5 * GRAVITY * T * T) / T, (tz - pos.z) / T), 'qb', 0.1);
     this.passThrown = true; this.throwT = this.liveT; this.forward = true; this.intended = null;
     this.stats.att++;
     this.computeBallTargets();
@@ -1079,14 +1153,14 @@ export class Play {
   }
 
   qbRun(q) {
-    this.qbHolding = false;
+    this.qbHolding = false; q.eyes = null;
     this.carrier = q; this.carrierT = this.liveT; q.hasBall = true;
     this.ball.carry(q);
     this.emit('qbRun');
   }
 
   aiHandoff(q, rb) {
-    this.qbHolding = false; q.hasBall = false;
+    this.qbHolding = false; q.hasBall = false; q.eyes = null;
     this.handedOff = true;
     if (rb.isUser) {
       this.carrier = 'user'; this.carrierT = this.liveT;
@@ -1542,6 +1616,7 @@ export class Play {
 
   // ---------- end of play ----------
   endPlay(type, who) {
+    if (this.qbThrow && !this.qbThrow.released) { this.qbThrow = null; if (this.qb) { this.qb.throwK = 0; this.qb.eyes = null; } }
     if (this.phase === 'dead') return;
     this.phase = 'dead';
     this.deadTimer = 0;

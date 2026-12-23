@@ -107,7 +107,25 @@ export const ROUTES = {
   screen: { pts: [[3, -2], [4, -2.5]], settle: true, screen: true },
   check: { pts: [[1.5, 0], [4, 4]], settle: true },
   angle: { pts: [[2, 1], [-3, 5], [-7, 9]] },
+  fade: { pts: [[2, 5], [3.5, 20], [4, 45]] },
+  stick: { pts: [[0, 5], [1.5, 6]], settle: true },
+  sit: { pts: [[0, 7], [0, 6]], settle: true },
+  qout: { pts: [[0, 5], [8, 5.5], [18, 6]] },
+  in: { pts: [[0, 6], [-10, 6.5], [-26, 7]] },
+  sluggo: { pts: [[0, 2], [-3, 5], [-3.5, 15], [-3.5, 45]] },
+  postcorner: { pts: [[0, 10], [-3, 15], [7, 25], [10, 32]] },
+  bubble: { pts: [[3, -1.5], [8, -1], [14, 1], [16, 6]] },
+  swing: { pts: [[4, -1.5], [9, -0.5], [13, 3], [14, 12]] },
+  deepout: { pts: [[0, 15], [8, 15.5], [18, 16]] },
   block: { pts: [], block: true },
+};
+// Routes you can hot-route to before the snap (and their menu labels)
+export const HOT_ROUTES = ['go', 'fade', 'slant', 'qout', 'out', 'in', 'dig', 'curl', 'hitch', 'stick', 'comeback', 'post', 'corner', 'drag', 'flat', 'wheel', 'block'];
+export const ROUTE_LABEL = {
+  go: 'Go', seam: 'Seam', slant: 'Slant', out: 'Out', dig: 'Dig', post: 'Post', corner: 'Corner', curl: 'Curl', hitch: 'Hitch',
+  comeback: 'Comeback', flat: 'Flat', wheel: 'Wheel', drag: 'Drag', cross: 'Cross', screen: 'Screen', check: 'Check & Release',
+  angle: 'Angle', fade: 'Fade', stick: 'Stick', sit: 'Sit', qout: 'Quick Out', in: 'In', sluggo: 'Slant & Go', postcorner: 'Post Corner',
+  bubble: 'Bubble', swing: 'Swing', deepout: 'Deep Out', block: 'Block', runpath: 'Run', 
 };
 
 // ---------- Formations ----------
@@ -124,6 +142,10 @@ export const FORMATIONS = {
   trips: { label: 'Gun Trips', qb: { x: 0, d: -5 }, skill: { RB: { x: -1.6, d: -5.2 }, X: { x: -18, d: -0.75 }, Y: { x: 4.3, d: -1.55 }, S: { x: 11, d: -1.3 }, Z: { x: 18, d: -0.75 } } },
   pistol: { label: 'Pistol', qb: { x: 0, d: -4 }, skill: { RB: { x: 0, d: -7 }, X: { x: -17, d: -0.75 }, Y: { x: 4.3, d: -1.55 }, S: { x: 10, d: -1.3 }, Z: { x: 17, d: -0.75 } } },
   heavy: { label: 'Pistol Heavy', qb: { x: 0, d: -4 }, skill: { RB: { x: 0, d: -7 }, X: { x: -15, d: -0.75 }, Y: { x: 4.3, d: -1.55 }, Y2: { x: -4.3, d: -1.55 }, Z: { x: 15, d: -0.75 } } },
+  iform: { label: 'I-Form Pro', qb: { x: 0, d: -2 }, skill: { FB: { x: 0, d: -4.6 }, RB: { x: 0, d: -7 }, X: { x: -17, d: -0.75 }, Y: { x: 4.3, d: -1.55 }, Z: { x: 15, d: -1.3 } } },
+  single: { label: 'Singleback', qb: { x: 0, d: -2 }, skill: { RB: { x: 0, d: -6.2 }, X: { x: -17, d: -0.75 }, H: { x: -9, d: -1.3 }, Y: { x: 4.3, d: -1.55 }, Z: { x: 16, d: -1.3 } } },
+  empty: { label: 'Gun Empty', qb: { x: 0, d: -5 }, skill: { X: { x: -18, d: -0.75 }, H: { x: -10, d: -1.3 }, Y: { x: -4.3, d: -1.55 }, S: { x: 10, d: -1.3 }, Z: { x: 18, d: -0.75 } } },
+  bunch: { label: 'Gun Bunch', qb: { x: 0, d: -5 }, skill: { RB: { x: -1.6, d: -5.2 }, X: { x: -18, d: -0.75 }, H: { x: 9, d: -1.9 }, Z: { x: 10.5, d: -0.75 }, S: { x: 12, d: -1.9 } } },
 };
 
 // ---------- Playbook ----------
@@ -147,6 +169,32 @@ export const PLAYS = [
   { id: 'draw', name: 'QB Draw', cat: 'Run', type: 'qbrun', form: 'spread', routes: { X: 'go', H: 'go', S: 'go', Z: 'go', RB: 'block' } },
   { id: 'option', name: 'Read Option', cat: 'Run', type: 'option', form: 'pistol', run: { path: [[1.5, -1], [1.5, 3], [1, 40]] }, routes: { X: 'block', Y: 'block', S: 'block', Z: 'block' } },
   { id: 'sneak', name: 'QB Sneak', cat: 'Run', type: 'qbrun', form: 'heavy', sneak: true, routes: { X: 'block', Y: 'block', Y2: 'block', Z: 'block', RB: 'block' } },
+  // --- more of the book ---
+  { id: 'stick', name: 'Stick', cat: 'Quick', type: 'pass', form: 'trips', routes: { X: 'fade', Y: 'stick', S: 'flat', Z: 'go', RB: 'check' } },
+  { id: 'bubble', name: 'Bubble Screen', cat: 'Quick', type: 'pass', form: 'trips', routes: { X: 'go', Y: 'block', S: 'bubble', Z: 'block', RB: 'block' } },
+  { id: 'qouts', name: 'Quick Outs', cat: 'Quick', type: 'pass', form: 'spread', routes: { X: 'qout', H: 'stick', S: 'stick', Z: 'qout', RB: 'check' } },
+  { id: 'eslants', name: 'Empty Slants', cat: 'Quick', type: 'pass', form: 'empty', routes: { X: 'slant', H: 'stick', Y: 'seam', S: 'stick', Z: 'slant' } },
+  { id: 'spacing', name: 'Spacing', cat: 'Quick', type: 'pass', form: 'bunch', routes: { X: 'hitch', H: 'flat', Z: 'sit', S: 'qout', RB: 'swing' } },
+  { id: 'flood', name: 'Flood', cat: 'Medium', type: 'pass', form: 'trips', routes: { X: 'dig', Y: 'out', S: 'flat', Z: 'go', RB: 'check' } },
+  { id: 'levels', name: 'Levels', cat: 'Medium', type: 'pass', form: 'spread', routes: { X: 'dig', H: 'in', S: 'seam', Z: 'hitch', RB: 'check' } },
+  { id: 'drive', name: 'Drive', cat: 'Medium', type: 'pass', form: 'single', routes: { X: 'go', H: 'drag', Y: 'dig', Z: 'curl', RB: 'check' } },
+  { id: 'texas', name: 'HB Texas', cat: 'Medium', type: 'pass', form: 'iform', routes: { X: 'dig', Y: 'seam', Z: 'go', FB: 'flat', RB: 'angle' } },
+  { id: 'bcorner', name: 'Bunch Corner', cat: 'Medium', type: 'pass', form: 'bunch', routes: { X: 'dig', H: 'flat', Z: 'corner', S: 'drag', RB: 'check' } },
+  { id: 'deepout', name: 'Deep Outs', cat: 'Medium', type: 'pass', form: 'single', routes: { X: 'deepout', H: 'drag', Y: 'seam', Z: 'deepout', RB: 'block' } },
+  { id: 'sluggo', name: 'Slant & Go', cat: 'Deep', type: 'pass', form: 'spread', routes: { X: 'sluggo', H: 'drag', S: 'seam', Z: 'sluggo', RB: 'block' } },
+  { id: 'postcorner', name: 'Post Corner', cat: 'Deep', type: 'pass', form: 'iform', routes: { X: 'post', Y: 'drag', Z: 'postcorner', FB: 'flat', RB: 'block' } },
+  { id: 'everts', name: 'Empty Verticals', cat: 'Deep', type: 'pass', form: 'empty', routes: { X: 'go', H: 'seam', Y: 'drag', S: 'seam', Z: 'go' } },
+  { id: 'bwheel', name: 'Bunch Wheel', cat: 'Deep', type: 'pass', form: 'bunch', routes: { X: 'post', H: 'wheel', Z: 'go', S: 'in', RB: 'block' } },
+  { id: 'pacross', name: 'PA Crossers', cat: 'Play Action', type: 'pa', form: 'iform', routes: { X: 'cross', Y: 'drag', Z: 'go', FB: 'flat', RB: 'block' } },
+  { id: 'paslant', name: 'PA Slants', cat: 'Play Action', type: 'pa', form: 'single', routes: { X: 'slant', H: 'drag', Y: 'seam', Z: 'slant', RB: 'block' } },
+  { id: 'pafade', name: 'PA Fade', cat: 'Play Action', type: 'pa', form: 'iform', routes: { X: 'fade', Y: 'corner', Z: 'post', FB: 'flat', RB: 'block' } },
+  { id: 'pashot', name: 'PA Deep Shot', cat: 'Play Action', type: 'pa', form: 'single', routes: { X: 'go', H: 'post', Y: 'deepout', Z: 'go', RB: 'block' } },
+  { id: 'power', name: 'HB Power', cat: 'Run', type: 'run', form: 'iform', run: { path: [[1, -0.5], [2.6, 1], [3, 5], [3, 40]] }, routes: { X: 'block', Y: 'block', Z: 'block', FB: 'block' } },
+  { id: 'toss', name: 'HB Toss', cat: 'Run', type: 'run', form: 'iform', run: { path: [[5, -1.5], [10, 0], [11, 6], [11, 40]] }, routes: { X: 'block', Y: 'block', Z: 'block', FB: 'block' } },
+  { id: 'iso', name: 'HB Iso', cat: 'Run', type: 'run', form: 'iform', run: { path: [[0.4, -0.5], [0.7, 4], [0.5, 40]] }, routes: { X: 'block', Y: 'block', Z: 'block', FB: 'block' } },
+  { id: 'izone', name: 'Inside Zone', cat: 'Run', type: 'run', form: 'single', run: { path: [[1.5, -0.5], [2, 4], [1, 40]] }, routes: { X: 'block', H: 'block', Y: 'block', Z: 'block' } },
+  { id: 'trap', name: 'HB Trap', cat: 'Run', type: 'run', form: 'single', run: { path: [[-0.5, -0.5], [-1, 4], [-1, 40]] }, routes: { X: 'block', H: 'block', Y: 'block', Z: 'block' } },
+  { id: 'edraw', name: 'Empty QB Draw', cat: 'Run', type: 'qbrun', form: 'empty', routes: { X: 'go', H: 'go', Y: 'block', S: 'go', Z: 'go' } },
   { id: 'punt', name: 'Punt', cat: 'Special', type: 'punt', form: 'spread', routes: {} },
   { id: 'fg', name: 'Field Goal', cat: 'Special', type: 'fg', form: 'spread', routes: {} },
 ];

@@ -218,7 +218,7 @@ export class AssignmentView {
     for (const a of play.offense) {
       if (!a.route || a.role === 'OL') continue;
       if (role !== 'QB' && !a.isUser) continue;
-      if (role === 'QB' && !showAllRoutes) continue;
+      if (role === 'QB' && !showAllRoutes && !(play.hot && play.hot[a.slot])) continue; // hot routes always show
       if (!this.routes[i]) { this.routes[i] = new Ribbon(this.tex, GOLD, 0.4); this.group.add(this.routes[i].mesh); }
       const r = this.routes[i];
       r.width = a.isUser ? 0.6 : 0.38;

@@ -157,6 +157,35 @@ const BLOCK = pose({ shFlex: 52, shAbd: 24, shRot: 20, elFlex: 92, wrFlex: -42, 
 const REACH = pose({ shFlex: 84, shAbd: 30, shRot: 4, elFlex: 26, wrFlex: -12, clProt: 8 });
 const CATCH = pose({ shFlex: 158, shAbd: 16, shRot: -6, elFlex: 22, wrFlex: -20, clElev: 14, chFlex: -8 });
 
+// Quarterback throw, right-handed: k = 0..1 through the motion. Ball at the chest, arm cocked
+// back with the off hand pointing at the target, release over the top, follow through across.
+// THROW_RELEASE is where the ball leaves the hand.
+export const THROW_RELEASE = 0.6;
+const THROW_KEYS = [
+  [0.0, pose({ shFlex: 26, shAbd: 12, shRot: 44, elFlex: 104, wrFlex: 10, spFlex: 8 })],
+  // cocked: elbow up level with the shoulder, ball behind the ear, off hand aimed at the target
+  [0.42, pose({ shFlexR: 0, shAbdR: 88, shRotR: -88, elFlexR: 100, wrFlexR: -30, clElevR: 10,
+    shFlexL: 80, shAbdL: 15, shRotL: 0, elFlexL: 25, chTwist: -30, spTwist: -12, spSide: -6, spFlex: 2, nkTurn: 22, hdTurn: 16 })],
+  // release: over the top, hand high and out in front
+  [THROW_RELEASE, pose({ shFlexR: 125, shAbdR: 40, shRotR: 10, elFlexR: 22, wrFlexR: 15, clElevR: 8,
+    shFlexL: 20, shAbdL: 15, shRotL: 45, elFlexL: 100, chTwist: 18, spTwist: 8, spSide: 4, spFlex: 14 })],
+  // follow through across the body
+  [1.0, pose({ shFlexR: 60, shAbdR: 10, shRotR: 70, elFlexR: 40, wrFlexR: 20,
+    shFlexL: 10, shAbdL: 12, shRotL: 30, elFlexL: 70, chTwist: 26, spTwist: 10, spFlex: 24, nkTurn: -14 })],
+];
+const TORSO = [CH.spFlex, CH.spSide, CH.spTwist, CH.chFlex, CH.chSide, CH.chTwist, CH.nkTurn, CH.hdTurn];
+function throwPose(o, k, tmp) {
+  let i = 0;
+  while (i < THROW_KEYS.length - 2 && k > THROW_KEYS[i + 1][0]) i++;
+  const [k0, a] = THROW_KEYS[i], [k1, b] = THROW_KEYS[i + 1];
+  blendInto(tmp, a, b, smooth(clamp((k - k0) / (k1 - k0), 0, 1)));
+  overlay(o, tmp, ARMS, 1);
+  for (const c of TORSO) o[c] += tmp[c];
+  // step into it: weight goes to the front (left) foot through the release
+  const step = Math.sin(clamp(k / 0.75, 0, 1) * Math.PI * 0.5);
+  o[CH.hipFlexL] += 18 * D * step; o[CH.kneeL] += 10 * D * step; o[CH.pz] += 0.06 * step;
+}
+
 // Stances (center = 1 keeps the feet on the athlete's spot).
 const STANCE = {
   // receiver: staggered two-point stance, inside foot up
@@ -254,6 +283,8 @@ const CEL = [
 
 // ---------- the animator ----------
 function fadeTime(from, to) {
+  if (to === 'throw') return 0.1;
+  if (from === 'throw') return 0.25;
   if (to === 'fallen' || from === 'fallen' || to === 'dive') return 0.1;
   if (from === 'threepoint' || from === 'stance') return 0.12;
   if (to === 'celebrate' || from === 'celebrate') return 0.3;
@@ -355,6 +386,14 @@ export function animPose(a, out = {}) {
       }
       else if (mode === 'rushmove') rushMove(T, a.move, a.moveK || 0, a.moveDir || 1);
       lookW = mode === 'block' ? 0.4 : mode === 'rushmove' ? 0.2 : 0.8;
+      break;
+    }
+    case 'throw': {
+      moving = true;
+      locomotion(T, st, sp, fw, bw, lw, 0);
+      T[CH.pitch] *= 0.35; T[CH.spFlex] *= 0.5; // stand tall to throw
+      throwPose(T, clamp(a.throwK || 0, 0, 1), st.tmp2 || (st.tmp2 = new Float32Array(NCH)));
+      lookW = 0.6;
       break;
     }
     case 'stance': {

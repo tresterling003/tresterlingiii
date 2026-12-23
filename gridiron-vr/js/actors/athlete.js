@@ -139,6 +139,11 @@ export class Athlete {
     if (inf && inf.carry) {
       let lx, ly, lz;
       if (this.mode === 'catch') { lx = (inf.handL[0] + inf.handR[0]) / 2; ly = (inf.handL[1] + inf.handR[1]) / 2; lz = (inf.handL[2] + inf.handR[2]) / 2 + 0.06; }
+      else if (this.mode === 'throw') {
+        // two hands on it at the start of the motion, then in the throwing (right) hand
+        const k = Math.min(1, (this.throwK || 0) / 0.25);
+        lx = inf.handR[0] + (inf.handL[0] - inf.handR[0]) * 0.5 * (1 - k); ly = inf.handR[1] + (inf.handL[1] - inf.handR[1]) * 0.5 * (1 - k); lz = inf.handR[2] + 0.02;
+      }
       else [lx, ly, lz] = inf.carry;
       return out.set(this.pos.x + lx * c + lz * s, this.pos.y + ly, this.pos.z - lx * s + lz * c);
     }
@@ -155,7 +160,7 @@ export class Athlete {
     const a = this._a || (this._a = {});
     a.x = this.pos.x; a.y = this.pos.y; a.z = this.pos.z; a.yaw = this.yaw;
     a.speed = this.speed(); a.vx = this.vel.x; a.vz = this.vel.z;
-    a.mode = mode; a.t = this.t; a.fall = this.fall; a.fallDir = this.fallDir; a.down = this.down; a.dive = this.dive;
+    a.mode = mode; a.throwK = this.throwK || 0; a.t = this.t; a.fall = this.fall; a.fallDir = this.fallDir; a.down = this.down; a.dive = this.dive;
     a.scale = this.scale; a.width = this.width; a.role = this.role; a.id = this.id; a.side = this.side; a.look = this.look || null;
     const m = this.rushMove;
     a.move = m ? m.type : null; a.moveK = m ? Math.min(1, m.t / m.dur) : 0; a.moveDir = m ? m.dir : 1;

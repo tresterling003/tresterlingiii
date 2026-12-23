@@ -17,6 +17,7 @@ export function defaultSettings() {
     helmetView: false,
     seated: false,
     moveDir: 'head',       // head | hand
+    armSwing: true,        // VR: pump your arms to run faster (the stick still steers)
     crowdVol: 0.9,
     sfxVol: 0.9,
     musicVol: 0.6,

@@ -12,7 +12,7 @@ import { drawBoard } from './world/jumbotron.js';
 import { Sideline } from './world/sideline.js';
 import { HumanoidRenderer, animPose } from './actors/humanoid.js';
 import { Ball } from './actors/ball.js';
-import { BallMarker } from './world/landmark.js';
+import { BallMarker, TargetCue } from './world/landmark.js';
 import { UserPlayer } from './actors/user.js';
 import { Input } from './core/input.js';
 import { GameAudio } from './core/audio.js';
@@ -94,6 +94,7 @@ class App {
     this.humanoids.setRealShadows(this.gfx.shadows);
     this.ball = new Ball(this.scene);
     this.ballMarker = new BallMarker(this.scene);
+    this.targetCue = new TargetCue(this.scene);
     this.ball.hide();
     this.user = new UserPlayer({ scene: this.scene, camera: this.camera, rig: this.rig, input: this.input, renderer: r, humanoids: this.humanoids, audio: this.audio, app: this });
     this.ui = new UI(this.scene, this.camera, this.input, this.audio);
@@ -698,6 +699,14 @@ class App {
     this.fx.update(dt);
     // where the ball comes down, during games (not the range or the camp's throwing test)
     this.ballMarker.update(dt, this.ball, !!this.match && !this.paused && this.settings.landMarker !== false, this.user.head);
+    // who your team's pass is meant for: from the windup until the ball comes down
+    const pl = this.match && !this.paused && this.match.play;
+    let cue = null;
+    if (pl && !pl.userDef && pl.phase === 'live') {
+      cue = pl.qbThrow && !pl.qbThrow.released ? pl.qbThrow.r : this.ball.state === 'air' ? pl.intended : null;
+      if (cue && cue.isUser) cue = null;
+    }
+    this.targetCue.update(dt, cue, this.user.head);
     this.audio.update(dt);
     this.boardT += dt;
     if (this.boardT > (this.quest ? 0.2 : 0.12)) { this.boardT = 0; this.drawBoardNow(); }

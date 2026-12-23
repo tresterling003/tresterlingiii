@@ -49,6 +49,7 @@ const BUTTONS = [
   { id: 'pitch', key: 'KeyH', label: 'PITCH', pos: [50, 176] },
   { id: 'kneel', key: 'KeyK', label: 'KNEEL', pos: [78, 176] },
   { id: 'fair', key: 'KeyC', label: 'FAIR<br>CATCH', pos: [50, 176] },
+  { id: 'hot', key: 'KeyH', label: 'HOT<br>ROUTE', pos: [50, 176] },   // before the snap (shares H with PITCH)
 ];
 
 export class TouchControls {
@@ -281,6 +282,7 @@ export class TouchControls {
     // pitch to the back on run plays until you hand it off or cross the line
     const runPlay = !!(play && !isReturn && play.play && (play.play.type === 'run' || play.play.type === 'option') && !play.handedOff && !play.passThrown);
     this.setBtn('pitch', running && ball && runPlay);
+    this.setBtn('hot', !menu && presnap && m.canHotRoute());
     // aim marker while you hold the ball
     const ch = document.getElementById('crosshair');
     if (ch) ch.style.display = (!menu && ball && (live || range)) ? 'block' : 'none';

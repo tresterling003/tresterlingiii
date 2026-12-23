@@ -66,3 +66,41 @@ export class BallMarker {
 
   hide() { this.fade = 0; this.group.visible = false; }
 }
+
+// Target cue: a bobbing arrow over the head of whoever the pass is meant for, from the moment
+// the quarterback starts the throw until the ball comes down, so you can see who it's going to.
+export class TargetCue {
+  constructor(scene) {
+    const shape = new THREE.Shape();
+    shape.moveTo(0, 0); shape.lineTo(0.32, 0.36); shape.lineTo(0.13, 0.36); shape.lineTo(0.13, 0.66);
+    shape.lineTo(-0.13, 0.66); shape.lineTo(-0.13, 0.36); shape.lineTo(-0.32, 0.36); shape.closePath();
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.08, bevelEnabled: false }).translate(0, 0, -0.04);
+    this.mat = new THREE.MeshBasicMaterial({ color: 0xffd400, transparent: true, depthWrite: false, toneMapped: false, fog: false });
+    this.arrow = new THREE.Mesh(geo, this.mat);
+    this.edge = new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: 0x1b1b1b, transparent: true, toneMapped: false, fog: false }));
+    this.arrow.add(this.edge);
+    this.group = new THREE.Group();
+    this.group.add(this.arrow);
+    this.group.renderOrder = 7;
+    this.group.visible = false;
+    this.fade = 0; this.t = 0; this.who = null;
+    scene.add(this.group);
+  }
+
+  // who: the target athlete (or null). eye: your head, to face the arrow at you and size it.
+  update(dt, who, eye) {
+    if (who) this.who = who;
+    this.fade = Math.max(0, Math.min(1, this.fade + (who ? dt * 7 : -dt * 4)));
+    this.group.visible = this.fade > 0.01 && !!this.who;
+    if (!this.group.visible) { if (!who) this.who = null; return; }
+    this.t += dt;
+    const a = this.who, top = 2.35 * (a.scale || 1);
+    const far = eye ? Math.max(1, Math.hypot(a.pos.x - eye.x, a.pos.z - eye.z) / 16) : 1;
+    this.group.position.set(a.pos.x, top + 0.12 * far + Math.abs(Math.sin(this.t * 6)) * 0.18 * far, a.pos.z);
+    if (eye) this.group.rotation.y = Math.atan2(eye.x - a.pos.x, eye.z - a.pos.z);
+    this.group.scale.setScalar(far * (0.85 + 0.15 * this.fade));
+    this.mat.opacity = this.fade; this.edge.material.opacity = this.fade * 0.8;
+  }
+
+  hide() { this.fade = 0; this.who = null; this.group.visible = false; }
+}

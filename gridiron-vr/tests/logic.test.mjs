@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { YD, FIELD, zOfYard, yardOfZ, launchAngle, regressVelocity, downText, spotText, formatClock, angleWrap } from '../js/core/util.js';
 import { simDrive, simPunt, simGame, fgChance } from '../js/game/sim.js';
-import { TEAMS, PLAYS, ROUTES, FORMATIONS, ARCHETYPES, STATS, STAT_BUDGET, DIFFICULTY, defaultProfile } from '../js/game/data.js';
+import { TEAMS, PLAYS, PLAY_CATS, ROUTES, FORMATIONS, HOT_ROUTES, ROUTE_LABEL, ARCHETYPES, STATS, STAT_BUDGET, DIFFICULTY, defaultProfile } from '../js/game/data.js';
 import { loadSave, defaultSeason, defaultSettings } from '../js/core/save.js';
 
 test('yard lines map to field Z and back (your team drives toward -Z)', () => {
@@ -190,4 +190,24 @@ test('road to glory: high school season, camp, offers and the depth chart', asyn
   const old = R.migrateCareer({ v: 1, pos: 'QB', profile: { ...base, stats: { ...r.profile.stats } }, season: 2, week: 3, schedule: [], record: { w: 1, l: 1 } });
   assert.equal(old.stage, 'college');
   assert.equal(R.enterQuarter(old), 1);
+});
+
+test('playbook: every play uses real slots, routes and categories; hot routes are valid', () => {
+  assert.ok(PLAYS.length >= 40, 'a full playbook');
+  const ids = new Set();
+  for (const p of PLAYS) {
+    assert.ok(!ids.has(p.id), `duplicate play id ${p.id}`); ids.add(p.id);
+    assert.ok(PLAY_CATS.includes(p.cat), `${p.id} category`);
+    const F = FORMATIONS[p.form];
+    assert.ok(F, `${p.id} formation ${p.form}`);
+    assert.equal(Object.keys(F.skill).length, 5, `${p.form}: five skill players (11 on the field)`);
+    for (const [slot, r] of Object.entries(p.routes)) {
+      assert.ok(F.skill[slot], `${p.id}: slot ${slot} is in ${p.form}`);
+      assert.ok(ROUTES[r], `${p.id}: route ${r}`);
+    }
+    if (p.type === 'run' || p.type === 'option') assert.ok(p.run && p.run.path.length >= 2, `${p.id} run path`);
+  }
+  for (const c of PLAY_CATS) assert.ok(PLAYS.some((p) => p.cat === c), `plays in ${c}`);
+  for (const r of HOT_ROUTES) { assert.ok(ROUTES[r], `hot route ${r}`); assert.ok(ROUTE_LABEL[r], `label for ${r}`); }
+  for (const r of Object.keys(ROUTES)) assert.ok(ROUTE_LABEL[r], `label for ${r}`);
 });

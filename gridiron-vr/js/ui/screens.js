@@ -1,7 +1,7 @@
 // All menu screens, drawn as VR panels.
 import { Panel, COLORS, FONT, DISPLAY, LOGO, THEME, roundRect, disp, plate, teamMark, stars, statBoxes, teamCss } from './panel.js';
 import { TEAMS, HS_TEAMS, teamById, teamName, ARCHETYPES, STATS, STAT_MIN, STAT_MAX, STAT_BUDGET, SKIN_TONES, GEAR_COLORS, FIRST_NAMES, LAST_NAMES,
-  PLAYS, PLAY_CATS, FORMATIONS, ROUTES, OL_SLOTS, DIFFICULTY, QUARTER_OPTIONS, WEATHER, WEATHER_LABEL } from '../game/data.js';
+  PLAYS, PLAY_CATS, FORMATIONS, ROUTES, OL_SLOTS, HOT_ROUTES, ROUTE_LABEL, DIFFICULTY, QUARTER_OPTIONS, WEATHER, WEATHER_LABEL } from '../game/data.js';
 import { hex, spotText, clamp } from '../core/util.js';
 import { RTG_POS, RTG_ATTR_LABEL, RTG_ATTR_HELP, posInfo, overall, xpToNext, nextGame, statLine, DEPTH, TRUST_MAX, depthInfo, classLabel } from '../game/rtg.js';
 
@@ -408,6 +408,7 @@ export class Screens {
           ['turn', 'Turning', { smooth: 'SMOOTH', smoothFast: 'SMOOTH FAST', snap30: 'SNAP 30°', snap45: 'SNAP 45°' }[s.turn] || 'SMOOTH', (k) => { s.turn = cycle(['smooth', 'smoothFast', 'snap30', 'snap45'], s.turn, k); }],
           ['vig', 'Comfort vignette', s.vignette.toUpperCase(), (k) => { s.vignette = cycle(['off', 'low', 'high'], s.vignette, k); }],
           ['move', 'Move direction', s.moveDir === 'head' ? 'WHERE I LOOK' : 'LEFT HAND', () => { s.moveDir = s.moveDir === 'head' ? 'hand' : 'head'; }],
+          ['armswing', 'Pump arms to run', on(s.armSwing !== false), () => { s.armSwing = s.armSwing === false; }],
           ['aim', 'Throw aim assist', s.aimAssist.toUpperCase(), (k) => { s.aimAssist = cycle(['off', 'low', 'medium', 'high'], s.aimAssist, k); }],
           ['seat', 'Seated play', on(s.seated), () => { s.seated = !s.seated; }],
           ['body', 'Show my body', on(s.showBody), () => { s.showBody = !s.showBody; }],
@@ -420,8 +421,8 @@ export class Screens {
           ['q', 'Graphics (next game)', s.quality.toUpperCase(), (k) => { s.quality = cycle(['auto', 'low', 'medium', 'high'], s.quality, k); }],
         ];
         rows.forEach(([id, label, val, fn], i) => {
-          const col = i % 3, row = Math.floor(i / 3);
-          p.stepper(id, 50 + col * 430, 210 + row * 150, 400, 62, label, val, (k) => { fn(k); app.applySettings(); });
+          const col = i % 4, row = Math.floor(i / 4);
+          p.stepper(id, 50 + col * 320, 210 + row * 150, 300, 62, label, val, (k) => { fn(k); app.applySettings(); });
         });
         p.button('back', 910, 810 + 0, 400, 110, 'DONE', { selected: true, display: true, weight: 400, size: 46, onClick: () => { app.persist(); if (p.data.back === 'pause') this.open('pause'); else this.open('title'); } });
       },
@@ -445,7 +446,7 @@ export class Screens {
             'Wrapped up by a rusher? Tap BREAK FREE! as fast as you can. You can still throw while wrapped.',
           ]);
           col(700, 'RUNNING MOVES', [
-            'Left thumb: touch anywhere on the left side to run. Push the stick to the rim to sprint (watch stamina on the scoreboard).',
+            'Left thumb: touch anywhere on the left side to run. The further you push, the faster you go; push to the rim to sprint (watch stamina on the scoreboard).',
             'Right thumb: drag anywhere on the right side to look around.',
             'JUKE cuts toward the side you push the stick.  SPIN, TRUCK and STIFF ARM break tackles. JUMP hurdles a diving tackle.',
             'Returns: tap FAIR CATCH before a punt comes down. Caught it deep? Hold KNEEL in the end zone for a touchback.',
@@ -455,14 +456,14 @@ export class Screens {
           return;
         }
         col(50, 'QUARTERBACK', [
-          'Pick a play from the play board. Press A to hike.',
+          'Pick a play from the play board. Before the snap, press X for a hot route (change any receiver\'s route). Press A to hike.',
           'The ball flies into your throwing hand. Hold GRIP, swing like a real throw, and let go. Aim assist (Settings) helps it find your receiver.',
           'Run plays: hold the ball out toward your running back as they run past to hand it off. On Read Option you choose: give or keep.',
           'Cross the line of scrimmage and you become a runner: you cannot throw forward anymore.',
           'Wrapped up by a rusher? SHAKE both controllers hard (or mash buttons) to break the sack. You can still throw while wrapped.',
         ]);
         col(700, 'RUNNING MOVES', [
-          'Left stick runs. Click the stick or hold the left trigger to sprint (watch stamina on your wrist).',
+          'Left stick runs (tilt a little to walk). Pump your arms like a real runner: the faster you swing them, the faster you go, up to a full sprint. Or hold the left trigger to sprint (watch stamina on your wrist).',
           'JUKE: press X, or really sidestep with your body.  SPIN: press B, or spin around for real.',
           'TRUCK: click the right stick, or duck your head while sprinting into a defender.',
           'STIFF ARM: punch your free hand at a tackler.  JUMP / HURDLE: flick the right stick up.',
@@ -542,12 +543,20 @@ export class Screens {
         const cats = PLAY_CATS.filter((c) => !(d.twoPoint && c === 'Special'));
         if (d.fourth && !p._fourthSet) { this.cat = 'Special'; p._fourthSet = true; }
         if (!cats.includes(this.cat)) this.cat = cats[0];
-        cats.forEach((c, i) => p.button('cat' + c, 40, 170 + i * 92, 250, 80, c.toUpperCase(), { selected: this.cat === c, size: 28, onClick: () => { this.cat = c; } }));
+        cats.forEach((c, i) => p.button('cat' + c, 40, 170 + i * 92, 250, 80, c.toUpperCase(), { selected: this.cat === c, size: 28, onClick: () => { this.cat = c; this.page = 0; } }));
         p.button('flip', 40, 740, 250, 80, this.flip ? 'FLIPPED ⇄' : 'FLIP ⇄', { selected: this.flip, size: 28, onClick: () => { this.flip = !this.flip; } });
-        const list = PLAYS.filter((pl) => pl.cat === this.cat);
+        const all = PLAYS.filter((pl) => pl.cat === this.cat);
+        const PER = 8, pages = Math.max(1, Math.ceil(all.length / PER));
+        this.page = Math.min(this.page || 0, pages - 1);
+        const list = all.slice(this.page * PER, this.page * PER + PER);
+        if (pages > 1) {
+          p.button('pgPrev', 1010, 834, 130, 66, '◀', { size: 30, onClick: () => { this.page = (this.page + pages - 1) % pages; } });
+          p.text(`PAGE ${this.page + 1} / ${pages} · ${all.length} PLAYS`, 1295, 867, 24, '#fff', 'center', '700');
+          p.button('pgNext', 1450, 834, 130, 66, '▶', { size: 30, onClick: () => { this.page = (this.page + 1) % pages; } });
+        }
         list.forEach((pl, i) => {
-          const col = i % 3, row = Math.floor(i / 3);
-          const x = 320 + col * 420, y = 170 + row * 330, w = 400, h = 310;
+          const col = i % 4, row = Math.floor(i / 4);
+          const x = 320 + col * 320, y = 160 + row * 334, w = 300, h = 318;
           let sub = FORMATIONS[pl.form].label;
           if (pl.type === 'fg') sub = `${d.fgDist} yards · ${Math.round(app.fgChance(d.fgDist) * 100)}% chance`;
           if (pl.type === 'punt') sub = 'Flip the field';
@@ -555,16 +564,59 @@ export class Screens {
             onClick: () => d.onPick && d.onPick(pl, this.flip),
             selected: d.last === pl.id,
             draw: (gg, bx, by, bw, bh) => {
-              gg.fillStyle = '#fff'; gg.font = `800 30px ${FONT}`; gg.textAlign = 'left'; gg.textBaseline = 'middle';
-              gg.fillText(pl.name.toUpperCase(), bx + 20, by + 34);
-              gg.font = `500 21px ${FONT}`; gg.fillStyle = d.last === pl.id ? '#fff' : COLORS.dim;
-              gg.fillText(sub, bx + 20, by + 66);
-              drawPlayDiagram(gg, pl, bx + 16, by + 88, bw - 32, bh - 104, this.flip);
+              gg.fillStyle = '#fff'; gg.textAlign = 'left'; gg.textBaseline = 'middle';
+              let fs = 28; gg.font = `800 ${fs}px ${FONT}`;
+              while (fs > 18 && gg.measureText(pl.name.toUpperCase()).width > bw - 32) { fs--; gg.font = `800 ${fs}px ${FONT}`; }
+              gg.fillText(pl.name.toUpperCase(), bx + 16, by + 32);
+              gg.font = `500 20px ${FONT}`; gg.fillStyle = d.last === pl.id ? '#fff' : COLORS.dim;
+              gg.fillText(sub, bx + 16, by + 62);
+              drawPlayDiagram(gg, pl, bx + 12, by + 82, bw - 24, bh - 94, this.flip);
             },
           });
         });
         if (d.practice) p.button('pause', 40, 840, 250, 80, 'OPTIONS', { size: 26, onClick: () => app.pause() });
-        p.text(d.fourth ? '4th down: go for it, punt, or kick it.' : 'Point and pull the trigger to call it.', 1580, 1080, 22, COLORS.dim, 'right', '500');
+        p.text(d.fourth ? '4th down: go for it, punt, or kick it.' : 'Point and pull the trigger to call it · hot routes before the snap', 320, 867, 21, COLORS.dim, 'left', '500');
+      },
+    });
+
+    // ---------------- HOT ROUTE (before the snap) ----------------
+    P('hot', {
+      w: 1.6, h: 1.0, px: 1280, draw: (g, p) => {
+        const d = p.data, play = d.play;
+        const T = d.targets || [];
+        if (!T.includes(this.hotSel)) this.hotSel = T[0] || null;
+        const sel = this.hotSel;
+        p.bg('HOT ROUTE', play.userQB ? `${play.play.name} · pick a receiver, then a new route` : `${play.play.name} · pick your new route`);
+        // the play as it stands now, with the selected player's route bold
+        const pl = { ...play.play, routes: { ...play.play.routes, ...(play.hot || {}) } };
+        drawPlayDiagram(g, pl, 40, 160, 520, 340, play.mir < 0, sel ? sel.slot : null);
+        const slots = Object.keys(FORMATIONS[play.play.form].skill);
+        T.forEach((a, i) => {
+          const col = i % 2, row = Math.floor(i / 2);
+          const c = DIAG_COLORS[slots.indexOf(a.slot) % DIAG_COLORS.length] || '#fff';
+          p.button('rcv' + a.slot, 40 + col * 265, 520 + row * 84, 255, 74, a.isUser ? 'YOU' : `${a.slot} · #${a.number}`, {
+            selected: a === sel, sub: (ROUTE_LABEL[a.routeName] || a.routeName).toUpperCase(),
+            onClick: () => { this.hotSel = a; },
+            draw: (gg, bx, by, bw, bh) => { gg.fillStyle = c; gg.beginPath(); gg.arc(bx + 26, by + bh / 2, 9, 0, Math.PI * 2); gg.fill(); },
+          });
+        });
+        // which way "out" is for the selected player, so the icons point the right way
+        const out = sel ? (Math.abs(sel.pos.x - play.ballX) < 1 ? play.mir : Math.sign(sel.pos.x - play.ballX)) : 1;
+        HOT_ROUTES.forEach((name, i) => {
+          const col = i % 4, row = Math.floor(i / 4);
+          const on = !!sel && sel.routeName === name;
+          p.button('rt' + name, 600 + col * 162, 160 + row * 104, 152, 96, '', {
+            selected: on, disabled: !sel,
+            onClick: () => { if (sel) d.onPick(sel, name); },
+            draw: (gg, bx, by, bw, bh) => {
+              drawRouteIcon(gg, name, bx + 10, by + 8, bw - 20, bh - 40, out, on ? '#14161b' : '#ffd400');
+              gg.fillStyle = on ? '#14161b' : '#fff'; gg.font = `700 20px ${FONT}`; gg.textAlign = 'center'; gg.textBaseline = 'middle';
+              gg.fillText((ROUTE_LABEL[name] || name).toUpperCase(), bx + bw / 2, by + bh - 17);
+            },
+          });
+        });
+        p.button('reset', 600, 704, 300, 76, 'RESET', { size: 30, onClick: () => d.onReset && d.onReset() });
+        p.button('done', 940, 704, 300, 76, 'DONE', { selected: true, size: 34, onClick: () => d.onClose && d.onClose() });
       },
     });
 
@@ -797,7 +849,34 @@ function scoreHeader(p, user, opp, score, y, mid) {
 }
 
 // Mini play diagram for the play board
-function drawPlayDiagram(g, pl, x, y, w, h, flip) {
+const DIAG_COLORS = ['#ffd400', '#3ddcff', '#ff5ad1', '#7dff6a', '#ff8a3d'];
+
+// A route's shape in a small box (hot route menu). out: +1 if "out" is to the right.
+function drawRouteIcon(g, name, x, y, w, h, out, color) {
+  const R = ROUTES[name];
+  g.save();
+  g.strokeStyle = color; g.fillStyle = color; g.lineWidth = 4; g.lineCap = 'round'; g.lineJoin = 'round';
+  if (!R || R.block) {
+    const cx = x + w / 2, cy = y + h * 0.7;
+    g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx, cy - h * 0.35); g.moveTo(cx - 16, cy - h * 0.35); g.lineTo(cx + 16, cy - h * 0.35); g.stroke();
+    g.restore(); return;
+  }
+  const pts = [[0, 0], ...R.pts.map(([xo, d]) => [xo, Math.min(d, 24)])];
+  let x0 = 0, x1 = 0, d0 = 0, d1 = 1;
+  for (const [px, pd] of pts) { x0 = Math.min(x0, px); x1 = Math.max(x1, px); d0 = Math.min(d0, pd); d1 = Math.max(d1, pd); }
+  const k = Math.min(w / Math.max(8, x1 - x0), h / Math.max(6, d1 - d0));
+  const cx = x + w / 2 - ((x0 + x1) / 2) * k * out, by = y + h - (0 - d0) * k - (h - (d1 - d0) * k) / 2;
+  const P = ([px, pd]) => [cx + px * k * out, by - pd * k];
+  g.beginPath();
+  pts.forEach((q, i) => { const [sx, sy] = P(q); if (i) g.lineTo(sx, sy); else g.moveTo(sx, sy); });
+  g.stroke();
+  const [lx, ly] = P(pts[pts.length - 1]);
+  g.beginPath(); g.arc(lx, ly, 5, 0, Math.PI * 2); g.fill();
+  const [sx, sy] = P(pts[0]); g.beginPath(); g.arc(sx, sy, 5, 0, Math.PI * 2); g.fill();
+  g.restore();
+}
+
+function drawPlayDiagram(g, pl, x, y, w, h, flip, hilite = null) {
   g.save();
   roundRect(g, x, y, w, h, 12); g.fillStyle = '#20482a'; g.fill();
   g.beginPath(); roundRect(g, x, y, w, h, 12); g.clip();
@@ -818,7 +897,7 @@ function drawPlayDiagram(g, pl, x, y, w, h, flip) {
   for (const s of OL_SLOTS) { const [px, py] = P(s.x, s.d); g.beginPath(); g.arc(px, py, 6, 0, Math.PI * 2); g.fill(); }
   // QB
   { const [px, py] = P(F.qb.x, F.qb.d); g.fillStyle = '#ffd400'; g.beginPath(); g.arc(px, py, 7, 0, Math.PI * 2); g.fill(); }
-  const colors = ['#ffd400', '#3ddcff', '#ff5ad1', '#7dff6a', '#ff8a3d'];
+  const colors = DIAG_COLORS;
   let ci = 0;
   for (const [slot, spot] of Object.entries(F.skill)) {
     const [px, py] = P(spot.x, spot.d);
@@ -834,7 +913,7 @@ function drawPlayDiagram(g, pl, x, y, w, h, flip) {
     const R = ROUTES[rname];
     if (!R || R.block) { g.strokeStyle = '#9aa4b8'; g.lineWidth = 3; g.beginPath(); g.moveTo(px - 6, py - 10); g.lineTo(px + 6, py - 10); g.stroke(); continue; }
     let out = Math.sign(spot.x) || 1;
-    g.strokeStyle = col; g.lineWidth = 3.5; g.beginPath(); g.moveTo(px, py);
+    g.strokeStyle = col; g.lineWidth = hilite ? (hilite === slot ? 7 : 2.5) : 3.5; g.beginPath(); g.moveTo(px, py);
     let last = [px, py];
     for (const [xo, d] of R.pts) { const q = P(spot.x + xo * out, Math.min(d, 21)); g.lineTo(q[0], q[1]); last = q; }
     g.stroke();

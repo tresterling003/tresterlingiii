@@ -8,7 +8,7 @@
   <script type="importmap">{ "imports": { "three": "../vendor/three.module.min.js" } }</script>
 </head>
 <body>
-  <div id="ui">Pose viewer. Query: ?modes=run:8,stance:LB,threepoint:OL&amp;cam=side|front|three&amp;d=0|1|2</div>
+  <div id="ui">Pose viewer. Query: ?modes=run:8,stance:LB,threepoint:OL,throw:0.4&amp;cam=side|front|three&amp;d=0|1|2 (throw:k shows the throw at k = 0..1)</div>
   <script type="module">
     // Developer tool: shows a row of athletes in chosen animation modes, to check poses and
     // cycles. modes = comma list of mode[:arg] where arg is a speed (run/carry/block) or a role.
@@ -45,7 +45,7 @@
         ? { jersey: 0xff5a1f, trim: 0x1b1b1b, helmet: 0x1b1b1b, pants: 0xf2f2f2, socks: 0xff5a1f, skin: [0x8d5524, 0xc68642, 0xe0ac69, 0x5c3a21][i % 4], gloves: 0xf2f2f2, number: num, visor: i % 3 === 0, towel: i % 4 === 1, coach: mode === 'coach' }
         : { jersey: 0x4b2a8a, trim: 0xf2b705, helmet: 0xf2b705, pants: 0xf2f2f2, socks: 0xf2f2f2, skin: [0x8d5524, 0xc68642, 0xe0ac69, 0x5c3a21][i % 4], gloves: 0x4b2a8a, number: num, coach: mode === 'coach' });
       const sp = mode === 'run' || mode === 'carry' || mode === 'block' || mode === 'reach' || mode === 'catch' ? +(arg || 0) : 0;
-      return { slot, mode, role: isNaN(+arg) ? arg : 'WR', sp, x: (i - (modes.length - 1) / 2) * gap, z: 0, pose: {}, id: i, back: q.get('back') === '1' };
+      return { slot, mode, throwK: mode === 'throw' ? +(arg || 0) : 0, role: isNaN(+arg) || mode === 'throw' ? (mode === 'throw' ? 'QB' : arg) : 'WR', sp: mode === 'throw' ? 0 : sp, x: (i - (modes.length - 1) / 2) * gap, z: 0, pose: {}, id: i, back: q.get('back') === '1' };
     });
     const cam = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.05, 200);
     const view = q.get('cam') || 'three';
@@ -62,7 +62,7 @@
         const yaw = +(q.get('yaw') || 0);
         const vz = p.mode === 'block' ? -p.sp : p.sp;
         const vx = vz * Math.sin(yaw), vzz = vz * Math.cos(yaw);
-        animPose({ x: p.x, y: 0, z: p.z, yaw, speed: p.sp, vx, vz: vzz, mode: p.mode, t, dt, role: p.role, id: p.id, side: p.role === 'DL' ? 1 : 0, scale: 1, width: p.role === 'OL' || p.role === 'DL' ? 1.26 : 1, fall: Math.min(1, t * 1.5), fallDir: p.role === 'B' ? -1 : 1, down: true, dive: Math.max(0, 0.5 - t), look: q.get('look') ? { x: 0, y: 1, z: 6 } : null }, p.pose);
+        animPose({ x: p.x, y: 0, z: p.z, yaw, speed: p.sp, vx, vz: vzz, mode: p.mode, throwK: p.throwK, t, dt, role: p.role, id: p.id, side: p.role === 'DL' ? 1 : 0, scale: 1, width: p.role === 'OL' || p.role === 'DL' ? 1.26 : 1, fall: Math.min(1, t * 1.5), fallDir: p.role === 'B' ? -1 : 1, down: true, dive: Math.max(0, 0.5 - t), look: q.get('look') ? { x: 0, y: 1, z: 6 } : null }, p.pose);
         H.setPose(p.slot, p.pose);
       }
       H.commit();

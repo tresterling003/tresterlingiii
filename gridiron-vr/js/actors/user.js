@@ -187,6 +187,9 @@ export class UserPlayer {
     this.jumpY = 0; this.vy = 0;
     this.stamina = 1;
     this.sprintLatch = false;
+    this.pump = 0;            // how hard you're pumping your arms (avg hand speed vs your head, m/s)
+    this.pumpPrev = { left: new THREE.Vector3(), right: new THREE.Vector3() };
+    this.pumpHave = { left: false, right: false };
     this.hasBall = false;
     this.ballHand = 'right';
     this.moves = { spin: 0, juke: 0, truck: 0, stiff: 0 };
@@ -485,9 +488,24 @@ export class UserPlayer {
     let mx = 0, my = 0, sprint = false;
     if (xr) {
       mx = L.axes.x; my = L.axes.y;
+      // sprint: hold the left trigger (unless that hand is holding the ball), or click the stick
+      // in (it stays on until you ease off the stick)
+      const tilt = Math.hypot(mx, my);
       if (L.pressed('stick')) this.sprintLatch = !this.sprintLatch;
-      if (Math.hypot(mx, my) < 0.2) this.sprintLatch = false;
-      sprint = this.sprintLatch || L.held('trigger');
+      if (tilt < 0.45) this.sprintLatch = false;
+      sprint = this.sprintLatch || (L.held('trigger') && !(this.hasBall && this.ballHand === 'left'));
+      // arm pump: run like you really run. How fast your hands swing (relative to your head,
+      // so leaning and turning don't count) sets your speed, from a jog up to a full sprint.
+      const hl = this.camera.position;
+      let sum = 0, n = 0;
+      for (const h of [L, R]) {
+        if (!h.connected) { this.pumpHave[h.name] = false; continue; }
+        const pv = this.pumpPrev[h.name];
+        tv.set(h.lpos.x - hl.x, h.lpos.y - hl.y, h.lpos.z - hl.z);
+        if (this.pumpHave[h.name] && dt > 0) { sum += Math.min(5, tv.distanceTo(pv) / dt); n++; }
+        pv.copy(tv); this.pumpHave[h.name] = true;
+      }
+      this.pump += ((n ? sum / n : 0) - this.pump) * (1 - Math.exp(-dt * 4));
     } else {
       if (input.key('KeyW')) my -= 1; if (input.key('KeyS')) my += 1;
       if (input.key('KeyA')) mx -= 1; if (input.key('KeyD')) mx += 1;
@@ -496,7 +514,11 @@ export class UserPlayer {
       if (input.move.active) { mx += input.move.x; my += input.move.y; sprint = sprint || input.move.sprint; }
     }
     const mag = Math.min(1, Math.hypot(mx, my));
-    const dead = mag < 0.15;
+    const dead = mag < 0.12;
+    // speed follows how far you tilt the stick: a nudge walks, half way jogs, all the way runs.
+    // Sprinting (stick click / Shift / the rim of the phone stick) only adds speed near full tilt.
+    const tiltK = Math.min(1, Math.max(0, (mag - 0.12) / 0.8));
+    const pace = dead ? 0 : Math.max(0.16, tiltK ** 1.4);
     // direction basis: head (default) or left controller
     let bx = this.fwd.x, bz = this.fwd.z;
     if (xr && this.app.settings.moveDir === 'hand' && L.connected) {
@@ -504,20 +526,30 @@ export class UserPlayer {
       if (tv.lengthSq() > 1e-4) { tv.normalize(); bx = tv.x; bz = tv.z; }
     }
     const rx = -bz, rz = bx;
-    let top = this.sprintSpeed() * (sprint && this.stamina > 0.05 ? 1 : 0.68);
-    if (this.hasBall && !sprint) top *= 0.95;
+    const fresh = this.stamina > 0.05, vmax = this.sprintSpeed();
+    const armSwing = xr && this.app.settings.armSwing !== false;
+    const canSprint = sprint && fresh;
+    const sprintK = canSprint ? Math.min(1, Math.max(0, (tiltK - 0.6) / 0.35)) : 0;
+    const runK = armSwing ? 0.5 : 0.68; // full tilt without sprinting: a run (a jog with arm swing on)
+    let top = vmax * (runK * pace + (1 - runK * pace) * sprintK * sprintK * (3 - 2 * sprintK));
+    // pumping your arms: about 0.6 m/s of hand speed is a jog, 2.6 m/s and up a flat-out sprint
+    this.armK = armSwing ? Math.min(1, Math.max(0, (this.pump - 0.6) / 2.0)) : 0;
+    if (this.armK > 0 && tiltK > 0.25) top = Math.max(top, vmax * (0.45 + 0.55 * this.armK) * Math.min(1, tiltK / 0.6) * (fresh ? 1 : 0.7));
+    if (this.hasBall && !canSprint && this.armK < 0.5) top *= 0.95;
+    this.sprinting = top > vmax * 0.82;
     if (this.wrap) top = 0.5;
     if (this.stumbleT > 0) top *= 0.5;
     if (!canMove) top = 0;
-    const tx = dead ? 0 : (bx * -my + rx * mx) / Math.max(1, Math.hypot(mx, my)) * top * mag;
-    const tz = dead ? 0 : (bz * -my + rz * mx) / Math.max(1, Math.hypot(mx, my)) * top * mag;
+    const ml = Math.max(1e-6, Math.hypot(mx, my));
+    const tx = dead ? 0 : (bx * -my + rx * mx) / ml * top;
+    const tz = dead ? 0 : (bz * -my + rz * mx) / ml * top;
     const acc = (5 + st.agility / 100 * 7) * (this.stumbleT > 0 ? 0.4 : 1);
     const dvx = tx - this.locoVel.x, dvz = tz - this.locoVel.z, dv = Math.hypot(dvx, dvz);
     const k = dv > acc * dt ? (acc * dt) / dv : 1;
     this.locoVel.x += dvx * k; this.locoVel.z += dvz * k;
     // stamina
     const moving = Math.hypot(this.locoVel.x, this.locoVel.z) > 3;
-    if (sprint && moving && canMove) this.stamina = Math.max(0, this.stamina - dt * (0.09 + (99 - st.stamina) / 49 * 0.16));
+    if (this.sprinting && moving && canMove) this.stamina = Math.max(0, this.stamina - dt * (0.09 + (99 - st.stamina) / 49 * 0.16));
     else this.stamina = Math.min(1, this.stamina + dt * 0.18);
     this.burst.multiplyScalar(Math.pow(0.002, dt));
     if (!canMove) this.burst.set(0, 0, 0);

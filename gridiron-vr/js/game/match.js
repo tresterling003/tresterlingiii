@@ -303,12 +303,41 @@ export class Match {
       this.app.ball.mesh.position.set(c.pos.x, 0.12, c.pos.z - 0.35);
       this.app.ball.mesh.rotation.set(0, 0, 0);
       this.drawRoutes();
-      if (this.role === 'QB') this.hud.hint(this.app.input.xr ? 'Press A to hike' : this.app.input.touchMode ? 'Tap HIKE' : 'Press SPACE to hike', `${play.name} vs ${this.practice ? this.coverageName(coverage) : 'defense'}`);
-      else this.hud.hint(this.roleHint(play), `${play.name} · snap coming up`);
+      const hh = this.hotHint();
+      if (this.role === 'QB') this.hud.hint(this.app.input.xr ? 'Press A to hike' : this.app.input.touchMode ? 'Tap HIKE' : 'Press SPACE to hike', `${play.name} vs ${this.practice ? this.coverageName(coverage) : 'defense'}${hh ? ' · ' + hh : ''}`);
+      else this.hud.hint(this.roleHint(play), `${play.name} · snap coming up${hh ? ' · ' + hh.replace('hot route', 'change your route') : ''}`);
       this.crowd.cheer(this.isHomeUser() ? 0.08 : 0.7, null, 30); // home crowd hushes for its offense
       this.audio.setExcitement(this.isHomeUser() ? 0.12 : 0.7);
       this.presnapT = 0;
     }, 0.15);
+  }
+
+  // Hot route: change a receiver's route (yours, if you're not the QB) before the snap.
+  canHotRoute() { return !!(this.state === 'presnap' && this.play && this.presnapT > 0 && this.play.hotTargets().length); }
+
+  openHotRoute() {
+    if (!this.canHotRoute()) return false;
+    const play = this.play;
+    this.app.screens.open('hot', {
+      play,
+      targets: play.hotTargets(),
+      onPick: (a, name) => {
+        if (!play.setHotRoute(a, name)) return;
+        this.drawRoutes();
+        this.audio.click();
+        this.app.input.pulse('right', 0.3, 30);
+      },
+      onReset: () => { for (const a of play.hotTargets()) { const orig = (play.play.routes && play.play.routes[a.slot]) || (a.role === 'RB' ? 'block' : 'go'); if (a.routeName !== orig) play.setHotRoute(a, orig); } play.hot = {}; this.drawRoutes(); },
+      onClose: () => { this.app.ui.hideAll(); this.hikeBlock = 0.4; this.presnapT = Math.max(this.presnapT, 0.3); },
+    });
+    return true;
+  }
+
+  // how to open the hot route menu, for the presnap hint
+  hotHint() {
+    if (!this.play || !this.play.hotTargets().length) return '';
+    const inp = this.app.input;
+    return inp.xr ? 'X: hot route' : inp.touchMode ? 'tap HOT for a hot route' : 'H: hot route';
   }
 
   coverageName(c) { return { cover1: 'Cover 1', cover2: 'Cover 2', cover3: 'Cover 3', blitz: 'Blitz', cover4: 'Quarters' }[c]; }
@@ -375,9 +404,13 @@ export class Match {
     this.user.events.length = 0;
 
     if (this.state === 'presnap' && play) {
-      this.presnapT += dt;
+      // the hot route menu holds the snap count while it's up
+      const menu = this.app.ui.any;
+      if (!menu) this.presnapT += dt;
       play.update(dt);
-      const hike = xr ? (input.hands.right.pressed('a') || input.hands.right.pressed('trigger')) : input.keyPressed('Space');
+      if (!menu && this.presnapT > 0.2 && (xr ? input.hands.left.pressed('a') : input.keyPressed('KeyH'))) this.openHotRoute();
+      this.hikeBlock = Math.max(0, (this.hikeBlock || 0) - dt);
+      const hike = !menu && !(this.hikeBlock > 0) && (xr ? (input.hands.right.pressed('a') || input.hands.right.pressed('trigger')) : input.keyPressed('Space'));
       if (play.userQB && hike && this.presnapT > 0.4) this.snap();
       // someone else takes the snap: the ball's hiked on a count (or now, if you're ready on offense)
       else if (!play.userQB && (this.presnapT > (play.userDef ? 3.2 : 3.6) || (hike && !play.userDef && this.presnapT > 0.8))) this.snap();
@@ -428,6 +461,14 @@ export class Match {
         this.after(1.4, () => { if (hud.hintText === txt) hud.hint(''); });
         break;
       }
+      case 'windup':
+        if (ev.toUser) {
+          const txt = 'QB LOOKING YOUR WAY';
+          hud.hint(txt, 'Get your head around');
+          input.pulseBoth(0.3, 60);
+          this.after(1.3, () => { if (hud.hintText === txt) hud.hint(''); });
+        }
+        break;
       case 'throw':
         a.whoosh(); c.cheer(0.5, null, 2); a.setExcitement(0.6);
         if (ev.toUser) { hud.toast('BALL\'S COMING!', 'Look back and catch it', '#ffd400', 1.2); input.pulseBoth(0.5, 80); }

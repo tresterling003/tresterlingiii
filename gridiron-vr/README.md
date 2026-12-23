@@ -13,11 +13,13 @@ A first-person VR American football game that runs in the web browser of an **Oc
 
 - **First-person QB.** You see through the facemask and your own body and hands (both can be turned off).
 - **Real throwing.** Hold grip on the ball hand, swing and let go. Your hand's speed and direction set where the ball goes, and the Arm Power stat scales it. Aim assist (off, low, medium or high) nudges the ball toward the receiver you were throwing at. A soft flick hands the ball off.
-- **Run however you want.** Left stick to run, sprint with a stamina bar, jump over divers (flick the right stick up), juke (X), spin (B) and truck (right-stick click). Playing receiver or back, press A to call for the ball. You can also do it with your body: duck into a tackler to truck him, punch your free hand at him to stiff-arm, or step and turn for real jukes and spins.
+- **Run however you want.** Push the left stick and pump your arms like a real runner: the faster you swing them, the faster you go, up to a full sprint (or hold the left trigger). Sprinting uses a stamina bar. You can also jump over divers (flick the right stick up), juke (X), spin (B) and truck (right-stick click). Playing receiver or back, press A to call for the ball. Or do it with your body: duck into a tackler to truck him, punch your free hand at him to stiff-arm, or step and turn for real jukes and spins.
 - **Console-style menus.** A tile main menu, glossy ribbon headers, team cards with stars and OVR / OFF / DEF ratings, a game preview with a rankings table before kickoff, striped stat and standings tables, a Road to Glory player card with a level bar, and a TV-style scorebug on flat screens. The prompts along the bottom match your device (headset, phone or keyboard).
+- **Hot routes.** Before the snap, press X (H on a computer, HOT on a phone) to change any receiver's route when you're the quarterback, or your own route when you play receiver or back. Pick from 17 routes (go, fade, slant, quick out, out, in, dig, curl, hitch, stick, comeback, post, corner, drag, flat, wheel, block). The new route shows on the field, and the snap count waits while the menu is up.
+- **A quarterback you can read.** When a computer quarterback throws, you see it: they scan the field with their head going from receiver to receiver, set their feet, turn to the target and wind up, and the ball leaves their hand at the release. A yellow arrow appears over whoever the pass is meant for, and when it's you, you get a "QB LOOKING YOUR WAY" warning and a buzz in the controllers.
 - **Ball locator.** While a pass, kickoff or punt is in the air, a yellow ring and light pillar on the turf mark where the ball comes down to catch height, so you know where to run. It grows with distance so you can spot it downfield; turn it off in Settings.
 - **Break sacks.** When you get wrapped up, shake both controllers hard (or mash Space on a computer) before the meter runs out.
-- **Full games.** Coin toss, kickoffs and returns, a 20-play playbook (passes, play action, screens, runs, read option, QB draw and sneak, punt, field goal), kick the PAT or go for two, a game clock with a two-minute warning, halftime, and a scoreboard and jumbotron.
+- **Full games.** Coin toss, kickoffs and returns, a 45-play playbook across nine formations (Gun Spread, Trips, Bunch and Empty, Pistol, Pistol Heavy, I-Form and Singleback): quick game, intermediate and deep passes, play action, screens, power, toss, iso, zone and trap runs, read option, QB draws and sneak, punt and field goal, kick the PAT or go for two, a game clock with a two-minute warning, halftime, and a scoreboard and jumbotron.
 - **Road to Glory.** A career at quarterback, running back, wide receiver, linebacker, cornerback or safety: a senior season at a small-town high school, a showcase camp, college offers, then a climb up the depth chart. See [Road to Glory](#road-to-glory) below.
 - **Defense is simulated** in Play Now and Season. When the other team has the ball, the game simulates their drive, shows a drive summary, then hands you the ball back. In Road to Glory on defense you play those drives yourself.
 - **Stadium sound.** A real marching band in the stands: recorded drumline cadences between plays, a brass stand tune when the other team has the ball, and a fanfare and band number after touchdowns, at kickoff, at halftime and at the final whistle. The band stops at the snap. The recordings are free (public domain, CC0) clips from Freesound, credited in `audio/band/CREDITS.md`. The home crowd roars and claps in rhythm when the visitors have the ball (and gets quiet for its own offense), and you hear thousands of people talking between plays. There's no announcer and no computer voices.
@@ -65,7 +67,7 @@ Open the same link on an iPhone or Android phone (or a tablet) and tap **Play on
 - **Right thumb:** drag anywhere on the right to look around.
 - **HIKE / THROW:** the big orange button. Before the snap it hikes; with the ball it's THROW. Hold it to power up, slide your thumb to aim at a receiver, and let go.
 - **Call for the ball:** playing receiver or back, the big button turns into CALL FOR BALL after the snap. If you're open, the QB throws to you.
-- **Moves:** JUMP, JUKE (toward the side you push the stick), SPIN, TRUCK and STIFF ARM. PITCH shows up on run plays, FAIR CATCH and KNEEL on returns. When a rusher wraps you up, JUMP turns into a flashing **BREAK FREE!** button: tap it fast.
+- **Moves:** JUMP, JUKE (toward the side you push the stick), SPIN, TRUCK and STIFF ARM. PITCH shows up on run plays, FAIR CATCH and KNEEL on returns, and HOT ROUTE before the snap on pass plays. When a rusher wraps you up, JUMP turns into a flashing **BREAK FREE!** button: tap it fast.
 - **Menus:** just tap them. The **II** button top-right pauses.
 
 It plays best held sideways. Android goes full screen on its own; on iPhone, use Share → **Add to Home Screen** for a full-screen icon. Phones get the Medium graphics setting automatically; switch to Low in Settings if it stutters.
@@ -75,9 +77,11 @@ It plays best held sideways. Android goes full screen on its own; on iPhone, use
 | Action | Quest / Rift | Computer |
 |---|---|---|
 | Run | Left stick | WASD |
-| Sprint | Click left stick, or hold left trigger | Shift |
+| Run speed | Pump your arms while you push the left stick: slow swings jog, fast swings sprint. A light tilt walks. | WASD runs |
+| Sprint | Hold the left trigger (or click the left stick in) | Shift |
 | Turn / look | Right stick (smooth by default; snap in Settings); your head | Mouse (click the game to lock the pointer) |
 | Hike the ball | A | Space |
+| Hot route (before the snap) | X | H |
 | Throw | Hold grip on the ball hand, swing, let go | Hold left mouse button, release (aim with the ring) |
 | Hand off / pitch | Let go of the ball with a soft, slow swing (under throwing speed) | H |
 | Call for the ball (receiver or back) | A (after the snap) | Space |
@@ -122,7 +126,7 @@ Every game earns XP for yards, touchdowns, catches, tackles, sacks, picks and wi
 
 ## Settings
 
-Turning, comfort vignette, aim assist, route lines, the ball locator, the yellow first-down line, show my body, seated play, move direction (head or hand), crowd, effects and music volume, and graphics quality (Auto, Low, Medium or High).
+Turning, comfort vignette, pump arms to run (on by default), aim assist, route lines, the ball locator, the yellow first-down line, show my body, seated play, move direction (head or hand), crowd, effects and music volume, and graphics quality (Auto, Low, Medium or High).
 
 **Graphics:** Auto picks Medium on a Quest 1, Quest 2 or Quest Pro, and High on a Quest 3 or a computer.
 
