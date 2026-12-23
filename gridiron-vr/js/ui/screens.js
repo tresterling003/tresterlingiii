@@ -1,7 +1,8 @@
 // All menu screens, drawn as VR panels.
 import { Panel, COLORS, FONT, DISPLAY, LOGO, THEME, roundRect, disp, plate, teamMark, stars, statBoxes, teamCss } from './panel.js';
 import { TEAMS, HS_TEAMS, teamById, teamName, ARCHETYPES, STATS, STAT_MIN, STAT_MAX, STAT_BUDGET, SKIN_TONES, GEAR_COLORS, FIRST_NAMES, LAST_NAMES,
-  PLAYS, PLAY_CATS, FORMATIONS, ROUTES, OL_SLOTS, HOT_ROUTES, ROUTE_LABEL, DIFFICULTY, QUARTER_OPTIONS, WEATHER, WEATHER_LABEL, DEF_PLAY, DEF_PLAY_LABEL } from '../game/data.js';
+  PLAYS, PLAY_CATS, FORMATIONS, ROUTES, OL_SLOTS, HOT_ROUTES, ROUTE_LABEL, DIFFICULTY, QUARTER_OPTIONS, WEATHER, WEATHER_LABEL, DEF_PLAY, DEF_PLAY_LABEL,
+  BRANDS, VISORS, SLEEVE_ARMS, SLEEVE_ARMS_LABEL, WEAR, WEAR_LABEL, NECKS, NECK_LABEL, TATTOOS, GEAR_COLOR_NAMES } from '../game/data.js';
 import { hex, spotText, clamp } from '../core/util.js';
 import { RTG_POS, RTG_ATTR_LABEL, RTG_ATTR_HELP, posInfo, overall, xpToNext, nextGame, statLine, DEPTH, TRUST_MAX, depthInfo, classLabel, goalValue, recruitStars, schoolsInterested } from '../game/rtg.js';
 
@@ -14,6 +15,23 @@ function goldStar(g, cx, cy, size, on) {
   else { g.fillStyle = 'rgba(255,255,255,0.12)'; g.fill(); g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,0.45)'; g.stroke(); }
 }
 function goldStars(g, x, cy, n, size, max) { for (let i = 0; i < max; i++) goldStar(g, x + size / 2 + i * size * 1.15, cy, size, i < n); }
+
+// The made-up apparel makers' marks (the same shapes the player shader draws).
+function brandArt(g, id, cx, cy, s, color) {
+  g.save(); g.translate(cx, cy); g.scale(s, -s); // shader space: +y up, [-1, 1]
+  g.strokeStyle = color; g.fillStyle = color; g.lineCap = 'round'; g.lineJoin = 'round';
+  const seg = (pts, w) => { g.lineWidth = w; g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); };
+  if (id === 1) seg([[-0.78, -0.42], [0, 0.48], [0.78, -0.42]], 0.34);
+  else if (id === 2) seg([[0.28, 0.88], [-0.22, 0.04], [0.22, 0.04], [-0.28, -0.88]], 0.26);
+  else if (id === 3) { g.lineWidth = 0.24; g.beginPath(); g.arc(0, 0, 0.56, 0, Math.PI * 2); g.stroke(); seg([[-0.92, -0.36], [0.92, 0.36]], 0.16); }
+  else if (id === 4) for (let k = 0; k < 3; k++) { const o = k * 0.42 - 0.42; seg([[o - 0.18, -0.72], [o + 0.18, 0.72]], 0.2); }
+  else if (id === 5) {
+    g.beginPath();
+    for (let i = 0; i <= 64; i++) { const t = (i / 64) * Math.PI * 2, c = Math.cos(t), sn = Math.sin(t); g.lineTo(Math.sign(c) * c * c * 0.96, Math.sign(sn) * sn * sn * 0.96); }
+    g.fill();
+  }
+  g.restore();
+}
 
 const cycle = (arr, cur, d) => arr[(arr.indexOf(cur) + d + arr.length) % arr.length];
 
@@ -32,7 +50,9 @@ export class Screens {
     this.app.ui.hideAll();
     this.app.ui.show(p, place);
     this.current = name;
-    if (name === 'creator') this.app.showPreview(true, p); else this.app.showPreview(false);
+    if (name === 'creator') this.app.showPreview(true, p);
+    else if (name === 'locker') this.app.showPreview(true, p, { profile: data.profile, view: true, dist: 2.5, side: 0.75, flatDist: 3.1, sway: 0.12 });
+    else this.app.showPreview(false);
   }
 
   build() {
@@ -231,11 +251,51 @@ export class Screens {
           } else p.text(b, 560, y + (rh - 5) / 2, 24, '#fff', 'left', '600');
         });
         p.button('up', 50, 900, 330, 100, r.points > 0 ? `UPGRADES (${r.points})` : 'UPGRADES', { selected: r.points > 0, size: 34, onClick: () => this.open('rtgUp') });
-        p.button('look', 400, 900, 330, 100, 'COPY MY LOOK', { sub: 'Name, number & gear from My Player', size: 26, onClick: () => app.copyLookToRtg() });
+        p.button('look', 400, 900, 330, 100, 'LOCKER ROOM', { sub: 'Sleeves, visor, tattoos, brand', size: 30, onClick: () => this.open('locker', { profile: r.profile, onDone: () => this.open('rtg'), onCopy: () => app.copyLookToRtg() }, { leftHalf: true }) });
         p.button('new', 750, 900, 300, 100, 'NEW CAREER', { size: 28, onClick: () => this.open('rtgNew', { cfg: { pos: r.pos, team: pr.team } }) });
         p.button('back', 1070, 900, 320, 100, 'MAIN MENU', { size: 30, onClick: () => this.open('title') });
       },
     });
+    // ---------------- LOCKER ROOM: your gear, with your player standing beside the menu ----------------
+    P('locker', {
+      w: 1.25, h: 1.15, px: 1000, draw: (g, p) => {
+        const d = p.data, pr = d.profile;
+        if (!pr) return;
+        const team = teamById(pr.team);
+        p.bg('LOCKER ROOM', `${pr.first} ${pr.last} · #${pr.number} · ${teamName(team)}`);
+        const ch = () => app.updatePreview();
+        const X1 = 40, X2 = 520, W = 440, H = 60;
+        const swatch = (x, y, hexv) => { g.fillStyle = hex(hexv); roundRect(g, x, y, 34, 34, 7); g.fill(); g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,0.5)'; g.stroke(); };
+        p.stepper('visor', X1, 196, W, H, 'Visor', VISORS[pr.visor | 0] ? VISORS[pr.visor | 0].label : 'Clear', (k) => { pr.visor = ((pr.visor | 0) + k + VISORS.length) % VISORS.length; ch(); });
+        p.stepper('neck', X2, 196, W, H, 'Neck', NECK_LABEL[pr.neck || 'none'], (k) => { pr.neck = cycle(NECKS, pr.neck || 'none', k); ch(); });
+        p.stepper('sleeves', X1, 300, W, H, 'Arm sleeves', SLEEVE_ARMS_LABEL[pr.sleeves || 'none'], (k) => { pr.sleeves = cycle(SLEEVE_ARMS, pr.sleeves || 'none', k); ch(); });
+        p.stepper('sleeveC', X2, 300, W, H, 'Sleeve colour', WEAR_LABEL[pr.sleeveColor || 'black'], (k) => { pr.sleeveColor = cycle(WEAR, pr.sleeveColor || 'black', k); if (!pr.sleeves || pr.sleeves === 'none') pr.sleeves = 'right'; ch(); });
+        p.stepper('tattoo', X1, 404, W, H, 'Tattoos (bare arms)', TATTOOS[pr.tattoo | 0], (k) => { pr.tattoo = ((pr.tattoo | 0) + k + TATTOOS.length) % TATTOOS.length; ch(); });
+        p.stepper('skin', X2, 404, W, H, 'Skin tone', `Tone ${(pr.skin | 0) + 1}`, (k) => { pr.skin = ((pr.skin | 0) + k + SKIN_TONES.length) % SKIN_TONES.length; ch(); });
+        p.stepper('gloves', X1, 508, W, H, 'Gloves', GEAR_COLOR_NAMES[pr.gloves | 0], (k) => { pr.gloves = ((pr.gloves | 0) + k + GEAR_COLORS.length) % GEAR_COLORS.length; ch(); });
+        swatch(X1 + W - H - 50, 521, GEAR_COLORS[pr.gloves | 0]);
+        p.stepper('cleats', X2, 508, W, H, 'Cleats', GEAR_COLOR_NAMES[pr.cleats | 0], (k) => { pr.cleats = ((pr.cleats | 0) + k + GEAR_COLORS.length) % GEAR_COLORS.length; ch(); });
+        swatch(X2 + W - H - 50, 521, GEAR_COLORS[pr.cleats | 0]);
+        // apparel: pick a maker; its mark goes on your chest and the back of your gloves
+        p.section('Apparel', X1, 600, 920, 34);
+        BRANDS.forEach((B, i) => {
+          const x = X1 + i * 155, y = 644, on = (pr.brand | 0) === i;
+          p.button('brand' + i, x, y, 145, 128, '', { selected: on, onClick: () => { pr.brand = i; ch(); } });
+          if (i) brandArt(g, i, x + 72, y + 50, 30, on ? '#14161b' : '#ffffff');
+          else p.text('—', x + 72, y + 50, 40, on ? '#14161b' : '#ffffff', 'center', '700');
+          p.text(B.name, x + 72, y + 106, i ? 21 : 18, on ? '#14161b' : '#ffffff', 'center', '800');
+        });
+        const B = BRANDS[pr.brand | 0];
+        p.text(B && B.tag ? `${B.name}: ${B.tag}` : 'No maker\u2019s mark', X1, 800, 22, COLORS.dim, 'left', '600');
+        p.button('turnL', X1, 830, 110, 70, '\u27f2', { size: 40, onClick: () => app.turnPreview(-1) });
+        p.button('turnR', X1 + 120, 830, 110, 70, '\u27f3', { size: 40, onClick: () => app.turnPreview(1) });
+        p.text('TURN', X1 + 244, 865, 22, COLORS.dim, 'left', '700');
+        if (d.onCopy) p.button('copy', 340, 830, 260, 70, 'COPY MY PLAYER', { size: 21, sub: 'Name, number & gear', onClick: () => { d.onCopy(); ch(); } });
+        p.button('done', 620, 818, 340, 88, 'DONE', { selected: true, display: true, size: 44, onClick: () => { app.persist(); if (d.onDone) d.onDone(); } });
+        app.updatePreview();
+      },
+    });
+
     // The week's goals, before kickoff
     P('rtgGoals', {
       w: 1.6, h: 1.0, px: 1280, draw: (g, p) => {
@@ -423,6 +483,7 @@ export class Screens {
           pr.stats = { ...ARCHETYPES.find((a) => a.id === pr.archetype).stats };
         });
         p.wrap((ARCHETYPES.find((a) => a.id === pr.archetype) || ARCHETYPES[0]).blurb, X2, 606, 380, 24, COLORS.accent2);
+        p.button('locker', X2, 736, 380, 90, 'LOCKER ROOM', { sub: 'Sleeves, visor, tattoos, brand', size: 32, onClick: () => this.open('locker', { profile: pr, onDone: () => { app.applyProfile(); this.open('creator'); } }, { leftHalf: true }) });
         // Stats column
         const X3 = 910;
         const used = STATS.reduce((s, st) => s + pr.stats[st.key], 0);

@@ -64,6 +64,50 @@ export const STAT_BUDGET = 485; // every archetype sums to 485
 
 export const SKIN_TONES = [0xf1c8a5, 0xd9a47a, 0xb57b52, 0x8a5634, 0x5e3a22, 0x3d2516];
 export const GEAR_COLORS = [0xffffff, 0x111111, 0xe53935, 0x1e88e5, 0xfdd835, 0x43a047, 0xff6d00, 0x8e24aa, 0x00bcd4, 0xd4af37];
+
+// ---------- locker room gear ----------
+// Apparel makers are made up for this game, each with its own original mark (drawn in
+// gearglsl.js); no real company's name or logo.
+export const BRANDS = [
+  { name: 'No logo', tag: '' },
+  { name: 'APEXA', tag: 'Built for the climb' },
+  { name: 'VOLTRIX', tag: 'Speed you can feel' },
+  { name: 'ORBYN', tag: 'Engineered motion' },
+  { name: 'TALONIX', tag: 'Grip and rip' },
+  { name: 'NORVEX', tag: 'Find your north' },
+];
+export const VISORS = [
+  { label: 'Clear', hex: null },
+  { label: 'Smoke', hex: 0x0c1016 },
+  { label: 'Gold mirror', hex: 0xc8961e },
+  { label: 'Ice mirror', hex: 0x6fb6e0 },
+  { label: 'Rose mirror', hex: 0xc0587a },
+];
+export const GEAR_KEYS = ['sleeves', 'sleeveColor', 'neck', 'tattoo', 'brand'];
+export const GEAR_COLOR_NAMES = ['White', 'Black', 'Red', 'Blue', 'Yellow', 'Green', 'Orange', 'Purple', 'Teal', 'Gold'];
+export const SLEEVE_ARMS = ['none', 'left', 'right', 'both'];
+export const SLEEVE_ARMS_LABEL = { none: 'No sleeves', left: 'Left arm', right: 'Right arm', both: 'Both arms' };
+export const WEAR = ['black', 'white', 'team', 'alt', 'grey'];
+export const WEAR_LABEL = { black: 'Black', white: 'White', team: 'Team colour', alt: 'Alt colour', grey: 'Grey' };
+export const NECKS = ['none', 'black', 'white', 'team', 'alt'];
+export const NECK_LABEL = { none: 'Bare neck', black: 'Black turtleneck', white: 'White turtleneck', team: 'Team turtleneck', alt: 'Alt turtleneck' };
+export const TATTOOS = ['None', 'Tribal band', 'Forearm script', 'Full sleeve'];
+// Every team has an apparel deal with one of the makers.
+export function teamBrand(team) { let h = 0; for (const ch of team.id) h = (h * 31 + ch.charCodeAt(0)) % 997; return 1 + (h % 5); }
+export function wearHex(key, team) {
+  return key === 'white' ? 0xf0f0f0 : key === 'team' ? team.primary : key === 'alt' ? team.secondary : key === 'grey' ? 0x8a8f98 : 0x15171c;
+}
+// A profile's gear as colours for HumanoidRenderer.setColors.
+export function gearColors(pr, team) {
+  const arms = pr.sleeves || 'none', sc = wearHex(pr.sleeveColor || 'black', team);
+  const v = VISORS[pr.visor | 0] || VISORS[0];
+  return {
+    sleeveL: arms === 'left' || arms === 'both' ? sc : undefined,
+    sleeveR: arms === 'right' || arms === 'both' ? sc : undefined,
+    neck: pr.neck && pr.neck !== 'none' ? wearHex(pr.neck, team) : undefined,
+    tattoo: pr.tattoo | 0, brand: pr.brand | 0, visorHex: v.hex, visor: v.hex != null,
+  };
+}
 export const FIRST_NAMES = ['Trey', 'Marcus', 'Jalen', 'Devin', 'Caleb', 'Malik', 'Tyler', 'Andre', 'Isaiah', 'Cole', 'Xavier', 'Bryce', 'Darius', 'Zion', 'Jace', 'Micah'];
 export const LAST_NAMES = ['Sterling', 'Brooks', 'Carter', 'Hayes', 'Rivers', 'Knox', 'Maddox', 'Price', 'Banks', 'Steele', 'Cruz', 'Ellis', 'Vaughn', 'Reed', 'Okafor', 'Lawson'];
 
@@ -78,7 +122,8 @@ export function defaultProfile() {
     skin: 2,
     gloves: 0,
     cleats: 1,
-    visor: 1,
+    visor: 1,           // index into VISORS
+    sleeves: 'none', sleeveColor: 'black', neck: 'none', tattoo: 0, brand: 1,
     hand: 'right',
     heightCm: 188,
     career: { games: 0, wins: 0, losses: 0, att: 0, comp: 0, passYds: 0, passTD: 0, ints: 0, rushYds: 0, rushTD: 0, sacks: 0, jukes: 0, spins: 0, trucks: 0, stiffArms: 0, brokenSacks: 0 },

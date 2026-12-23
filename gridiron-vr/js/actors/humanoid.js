@@ -8,13 +8,17 @@
 import * as THREE from 'three';
 import { NB, JOINT, BONE as B, BODY as RIG_BODY, solvePose } from './rig.js';
 import { animPose } from './anim.js';
+import { GEAR_GLSL } from './gearglsl.js';
 
 export { animPose };
 export const BODY = { hip: RIG_BODY.hip, torso: RIG_BODY.shoulderY - RIG_BODY.hip, eye: RIG_BODY.eye };
 
 // Palette columns (per player) and fixed slots.
-const S = { jersey: 0, trim: 1, skin: 2, pants: 3, helmet: 4, mask: 5, socks: 6, gloves: 7, cleats: 8, numFill: 9, numLine: 10, sleeve: 11, visor: 12, digits: 13, white: 14, dark: 15, face: 16, sole: 17, cap: 18 };
-const PAL_W = 16;
+// sleeve is the left arm's sleeve, sleeveR the right's; neck is bare skin or a turtleneck
+const S = { jersey: 0, trim: 1, skin: 2, pants: 3, helmet: 4, mask: 5, socks: 6, gloves: 7, cleats: 8, numFill: 9, numLine: 10, sleeve: 11, visor: 12, digits: 13, white: 14, dark: 15, face: 16, sole: 17, cap: 18, neck: 19, sleeveR: 20 };
+const PAL_W = 20;
+const ARM_X = JOINT[B.armL * 3], ARM_Z = JOINT[B.armL * 3 + 2]; // arm axis in the bind pose (tattoo mapping)
+const COL_NECK = 15, COL_SLEEVE_R = 16, COL_GEAR = 17; // palette columns; gear: r = tattoo, g/b = left/right arm bare, a = maker's mark
 const FLAGS = 14; // palette column: r = coach (bare head with cap + headset), g = towel
 
 // ---------- mesh builder ----------
@@ -176,9 +180,9 @@ function buildAthlete(d) {
 
   // ---- neck ----
   M.tube([
-    { c: [0, 1.67, -0.008], ru: 0.055, rv0: 0.058, rv1: 0.058, slot: S.skin },
-    { c: [0, 1.6, -0.016], ru: 0.06, rv0: 0.062, rv1: 0.062, slot: S.skin },
-    { c: [0, 1.52, -0.02], ru: 0.068, rv0: 0.07, rv1: 0.07, slot: S.skin },
+    { c: [0, 1.67, -0.008], ru: 0.055, rv0: 0.058, rv1: 0.058, slot: S.neck },
+    { c: [0, 1.6, -0.016], ru: 0.06, rv0: 0.062, rv1: 0.062, slot: S.neck },
+    { c: [0, 1.52, -0.02], ru: 0.068, rv0: 0.07, rv1: 0.07, slot: S.neck },
   ], SEG_A, XZ, (x, y) => (y > 1.6 ? [B.neck, B.head, ss(1.6, 1.66, y)] : [B.chest, B.neck, ss(1.53, 1.6, y)]), 'neck');
 
   // ---- helmet (players) ----
@@ -191,7 +195,7 @@ function buildAthlete(d) {
     const L = sd > 0;
     const cl = L ? B.clavL : B.clavR, ar = L ? B.armL : B.armR, fo = L ? B.foreL : B.foreR, ha = L ? B.handL : B.handR;
     const [sx, , sz] = J(ar);
-    const A = (y, ru, rf, rb, slot, dx = 0) => ({ c: [sx + sd * dx, y, sz], ru, rv0: rf, rv1: rb, slot });
+    const A = (y, ru, rf, rb, slot, dx = 0) => ({ c: [sx + sd * dx, y, sz], ru, rv0: rf, rv1: rb, slot: slot === S.sleeve && !L ? S.sleeveR : slot });
     const armRings = [
       A(1.5, 0.06, 0.06, 0.06, S.jersey),
       A(1.465, 0.078, 0.08, 0.078, S.jersey),
@@ -513,10 +517,14 @@ function makeMaterial(palette, bones, digits) {
         varying vec3 vNumLine;
         varying vec3 vDigits;
         varying float vAO;
-        //                   jersey trim  skin  pants helm  mask  socks glove cleat nFill nLine sleeve visor dig  white dark  face  sole  cap
-        const float ROUGH[19] = float[19](0.78, 0.66, 0.55, 0.5, 0.16, 0.3, 0.86, 0.6, 0.34, 0.66, 0.66, 0.55, 0.05, 0.6, 0.62, 0.8, 0.72, 0.85, 0.75);
-        const float METAL[19] = float[19](0.0, 0.0, 0.0, 0.0, 0.06, 0.5, 0.0, 0.0, 0.05, 0.0, 0.0, 0.0, 0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
-        const float RIM[19] = float[19](1.0, 0.9, 0.5, 0.75, 0.15, 0.1, 0.8, 0.6, 0.2, 0.9, 0.9, 0.6, 0.0, 0.0, 0.6, 0.2, 0.0, 0.0, 0.8);`)
+        varying float vInk;
+        varying vec3 vArmP;
+        varying float vBrand;
+        varying vec3 vBrandUv;
+        //                   jersey trim  skin  pants helm  mask  socks glove cleat nFill nLine sleeve visor dig  white dark  face  sole  cap   neck  sleeveR
+        const float ROUGH[21] = float[21](0.78, 0.66, 0.55, 0.5, 0.16, 0.3, 0.86, 0.6, 0.34, 0.66, 0.66, 0.55, 0.05, 0.6, 0.62, 0.8, 0.72, 0.85, 0.75, 0.66, 0.55);
+        const float METAL[21] = float[21](0.0, 0.0, 0.0, 0.0, 0.06, 0.5, 0.0, 0.0, 0.05, 0.0, 0.0, 0.0, 0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+        const float RIM[21] = float[21](1.0, 0.9, 0.5, 0.75, 0.15, 0.1, 0.8, 0.6, 0.2, 0.9, 0.9, 0.6, 0.0, 0.0, 0.6, 0.2, 0.0, 0.0, 0.8, 0.6, 0.6);`)
       .replace('#include <beginnormal_vertex>', `
         mat4 skinM = skinMat();
         vec3 objectNormal = normalize((skinM * vec4(normal, 0.0)).xyz);`)
@@ -530,7 +538,18 @@ function makeMaterial(palette, bones, digits) {
         else if (sl == 16) vPal = texelFetch(uPal, ivec2(2, pl), 0).rgb * 0.55;
         else if (sl == 17) vPal = texelFetch(uPal, ivec2(8, pl), 0).rgb * 0.35 + 0.02;
         else if (sl == 18) vPal = texelFetch(uPal, ivec2(0, pl), 0).rgb;
+        else if (sl == 19) vPal = texelFetch(uPal, ivec2(${COL_NECK}, pl), 0).rgb;
+        else if (sl == 20) vPal = texelFetch(uPal, ivec2(${COL_SLEEVE_R}, pl), 0).rgb;
         else vPal = texelFetch(uPal, ivec2(sl, pl), 0).rgb;
+        // tattoos on a bare arm (bind-pose position around the arm), the maker's mark on the chest
+        vec4 gear = texelFetch(uPal, ivec2(${COL_GEAR}, pl), 0);
+        vInk = 0.0; vArmP = vec3(0.0); vBrand = 0.0; vBrandUv = vec3(9.0);
+        if (sl == 11 || sl == 20) {
+          float sd = sl == 11 ? 1.0 : -1.0;
+          vInk = gear.r * (sl == 11 ? gear.g : gear.b);
+          vArmP = vec3((position.x - sd * ${ARM_X.toFixed(4)}) * sd, position.y, position.z - (${ARM_Z.toFixed(4)}));
+        }
+        if (sl == 0) { vBrand = gear.a; vBrandUv = vec3((position.x + 0.078) / 0.026, (position.y - 1.452) / 0.026, position.z); }
         vRM = vec3(ROUGH[sl], METAL[sl], RIM[sl]);
         vNumUv = aNumUv;
         vNumFill = texelFetch(uPal, ivec2(9, pl), 0).rgb;
@@ -547,9 +566,23 @@ function makeMaterial(palette, bones, digits) {
         varying vec3 vNumFill;
         varying vec3 vNumLine;
         varying vec3 vDigits;
-        varying float vAO;`)
+        varying float vAO;
+        varying float vInk;
+        varying vec3 vArmP;
+        varying float vBrand;
+        varying vec3 vBrandUv;
+        ${GEAR_GLSL}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         diffuseColor.rgb = vPal;
+        if (vInk > 0.5) {
+          float ink = tattooInk(atan(vArmP.z, vArmP.x) / 6.2832 + 0.5, (vArmP.y - 0.965) / 0.345, floor(vInk + 0.5));
+          diffuseColor.rgb = mix(diffuseColor.rgb, INK, ink * 0.78);
+        }
+        if (vBrand > 0.5 && vBrandUv.z > 0.04) {
+          float bm = brandMark(vBrandUv.xy, floor(vBrand + 0.5));
+          vec3 mc = dot(vPal, vec3(0.299, 0.587, 0.114)) > 0.6 ? vec3(0.06) : vec3(0.95);
+          diffuseColor.rgb = mix(diffuseColor.rgb, mc, bm);
+        }
         {
           vec2 nuv = vNumUv.xy;
           float cnt = vDigits.z;
@@ -578,7 +611,7 @@ function makeMaterial(palette, bones, digits) {
         reflectedLight.directDiffuse *= mix(1.0, vAO, 0.55);
         reflectedLight.directSpecular *= mix(1.0, vAO, 0.4);`);
   };
-  mat.customProgramCacheKey = () => 'gridiron-athlete-v2';
+  mat.customProgramCacheKey = () => 'gridiron-athlete-v3';
   return mat;
 }
 
@@ -697,8 +730,16 @@ export class HumanoidRenderer {
     let fill, line;
     if (lum(c.jersey) > 0.62) { fill = lum(trim) < 0.55 ? trim : 0x15171c; line = 0xffffff; } else { fill = 0xffffff; line = lum(trim) < 0.7 ? trim : 0x15171c; }
     put(S.numFill, c.numFill ?? fill); put(S.numLine, c.numLine ?? line);
-    put(S.sleeve, c.sleeve ?? c.skin);
-    if (c.visor) put(S.visor, 0x0c1016);
+    // sleeves per arm (left uses the sleeve slot), turtleneck, tattoos on bare arms, maker's mark
+    const putCol = (k, hex) => { col.set(hex); P[o + k * 4] = col.r; P[o + k * 4 + 1] = col.g; P[o + k * 4 + 2] = col.b; P[o + k * 4 + 3] = 1; };
+    const sl = c.sleeveL ?? c.sleeve, sr = c.sleeveR ?? c.sleeve;
+    put(S.sleeve, sl ?? c.skin);
+    putCol(COL_SLEEVE_R, sr ?? c.skin);
+    putCol(COL_NECK, c.neck ?? c.skin);
+    const gq = o + COL_GEAR * 4;
+    P[gq] = c.tattoo || 0; P[gq + 1] = sl == null ? 1 : 0; P[gq + 2] = sr == null ? 1 : 0; P[gq + 3] = c.brand || 0;
+    if (c.visorHex != null) put(S.visor, c.visorHex);
+    else if (c.visor) put(S.visor, 0x0c1016);
     else { col.set(c.skin).multiplyScalar(0.5); P[o + S.visor * 4] = col.r; P[o + S.visor * 4 + 1] = col.g; P[o + S.visor * 4 + 2] = col.b; }
     const n = c.number;
     const d = o + S.digits * 4;

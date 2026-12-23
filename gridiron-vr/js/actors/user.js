@@ -4,6 +4,8 @@
 import * as THREE from 'three';
 import { regressVelocity, clamp, angleWrap } from '../core/util.js';
 import { animPose, BODY } from './humanoid.js';
+import { GEAR_GLSL } from './gearglsl.js';
+import { gearColors } from '../game/data.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const tv = new THREE.Vector3(), tv2 = new THREE.Vector3(), tq = new THREE.Quaternion();
@@ -45,7 +47,8 @@ function segment(r0, r1, len, flat = 0.88) {
 // to a bone; each finger has three phalanges and the thumb two, all curling with the grip.
 // Modern receiver-glove look: tacky palm, padded knuckle bars, a team-colour back panel with
 // a contrasting stripe, a strapped cuff, then wrist tape, the forearm and the sleeve.
-export function buildGlove(color, skin, sleeve, side) {
+// gear: { forearm (sleeve colour, or none for a bare arm), tattoo (style, bare arms only), brand }
+export function buildGlove(color, skin, sleeve, side, gear = {}) {
   const g = new THREE.Group();
   const root = new THREE.Bone();
   const bones = [root];
@@ -60,7 +63,9 @@ export function buildGlove(color, skin, sleeve, side) {
   const accent = lum > 0.6 ? col(0x1a1a1a) : col(0xf4f4f4);
   const knuckleC = base.clone().multiplyScalar(0.78);
   // shade: darken toward a bone's pivot end (knuckle creases) and the palm side
-  const add = (geo, c, b, x = 0, y = 0, z = 0, crease = 0) => { geo.translate(x, y, z); parts.push({ geo, c, b, crease }); };
+  // part: 1 = back panel (maker's mark), 2 = bare forearm (tattoos)
+  const add = (geo, c, b, x = 0, y = 0, z = 0, crease = 0, part = 0) => { geo.translate(x, y, z); parts.push({ geo, c, b, crease, part }); };
+  const brand = gear.brand | 0, armC = gear.forearm != null ? col(gear.forearm) : skinC, bare = gear.forearm == null;
   const S = side;
   // palm: tapered from the knuckles (wide) to the wrist (narrow), back slightly domed
   const palm = roundedBox(0.028, 0.086, 0.094, 0.011, 4);
@@ -78,8 +83,8 @@ export function buildGlove(color, skin, sleeve, side) {
   add(roundedBox(0.005, 0.078, 0.084, 0.0024, 2), palmC, root, S * -0.0062, -0.006, -0.006);
   add(new THREE.SphereGeometry(0.019, 12, 9).scale(0.42, 0.85, 1.35), palmC, root, S * -0.0055, 0.019, 0.016);
   // back panel (team colour) with an accent chevron pointing at the knuckles
-  add(roundedBox(0.006, 0.066, 0.066, 0.003, 2), team, root, S * 0.0245, -0.004, -0.004);
-  for (const k of [-1, 1]) add(roundedBox(0.003, 0.0055, 0.036, 0.0014, 1).rotateX(k * 0.62), accent, root, S * 0.0278, -0.004 + k * 0.0105, -0.012);
+  add(roundedBox(0.006, 0.066, 0.066, 0.003, 2), team, root, S * 0.0245, -0.004, -0.004, 0, 1);
+  if (!brand) for (const k of [-1, 1]) add(roundedBox(0.003, 0.0055, 0.036, 0.0014, 1).rotateX(k * 0.62), accent, root, S * 0.0278, -0.004 + k * 0.0105, -0.012);
   // fingers: index, middle, ring, pinky. Phalanx lengths in metres; slight splay.
   const fingers = [];
   const F = [[0.041, 0.025, 0.021, 0.0094], [0.045, 0.028, 0.022, 0.0097], [0.042, 0.027, 0.021, 0.0092], [0.033, 0.02, 0.019, 0.0083]];
@@ -110,14 +115,14 @@ export function buildGlove(color, skin, sleeve, side) {
   add(new THREE.CylinderGeometry(0.0445, 0.0445, 0.022, 18).rotateX(Math.PI / 2).scale(0.84, 1, 1), team, root, S * 0.009, -0.008, 0.07);
   add(roundedBox(0.012, 0.024, 0.024, 0.004, 2), accent, root, S * 0.046, -0.008, 0.07);
   add(new THREE.CylinderGeometry(0.041, 0.043, 0.06, 18).rotateX(Math.PI / 2).scale(0.86, 1, 1), tape, root, S * 0.009, -0.008, 0.118);
-  add(new THREE.CylinderGeometry(0.043, 0.05, 0.13, 18).rotateX(Math.PI / 2).scale(0.88, 1, 1), skinC, root, S * 0.009, -0.008, 0.212);
-  add(new THREE.SphereGeometry(0.05, 18, 6, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2).scale(0.88, 1, 0.35), skinC, root, S * 0.009, -0.008, 0.277);
+  add(new THREE.CylinderGeometry(0.043, 0.05, 0.13, 24, 4).rotateX(Math.PI / 2).scale(0.88, 1, 1), armC, root, S * 0.009, -0.008, 0.212, 0, bare ? 2 : 0);
+  add(new THREE.SphereGeometry(0.05, 18, 6, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2).scale(0.88, 1, 0.35), armC, root, S * 0.009, -0.008, 0.277);
 
   // bake every part into bind-pose mesh space and merge
   root.updateMatrixWorld(true);
   let nv = 0, ni = 0;
   for (const p of parts) { nv += p.geo.attributes.position.count; ni += p.geo.index ? p.geo.index.count : p.geo.attributes.position.count; }
-  const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), cols = new Float32Array(nv * 3);
+  const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), cols = new Float32Array(nv * 3), part = new Float32Array(nv);
   const si = new Uint16Array(nv * 4), sw = new Float32Array(nv * 4), idx = new Uint32Array(ni);
   let vo = 0, io = 0;
   for (const p of parts) {
@@ -132,6 +137,7 @@ export function buildGlove(color, skin, sleeve, side) {
         k *= 1 - 0.12 * clamp(-lp.getX(i) * S / 0.01, 0, 1);
       }
       cols.set([p.c.r * k, p.c.g * k, p.c.b * k], (vo + i) * 3);
+      part[vo + i] = p.part;
       si[(vo + i) * 4] = bi; sw[(vo + i) * 4] = 1;
     }
     p.geo.applyMatrix4(p.b.matrixWorld);
@@ -146,17 +152,49 @@ export function buildGlove(color, skin, sleeve, side) {
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  geo.setAttribute('aPart', new THREE.BufferAttribute(part, 1));
   geo.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4));
   geo.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0 });
-  // soft sheen so the synthetic leather reads in VR lighting
+  // soft sheen so the synthetic leather reads in VR lighting; the maker's mark on the back of the
+  // hand and tattoo ink on a bare forearm are drawn from the bind-pose position
+  const tc = new THREE.Color(sleeve);
+  const markC = (tc.r * 0.3 + tc.g * 0.59 + tc.b * 0.11) > 0.6 ? new THREE.Color(0x111111) : new THREE.Color(0xf6f6f6);
   mat.onBeforeCompile = (sh) => {
-    sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+    sh.uniforms.uBrand = { value: brand };
+    sh.uniforms.uTattoo = { value: bare ? gear.tattoo | 0 : 0 };
+    sh.uniforms.uMark = { value: markC };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>
+        attribute float aPart;
+        varying float vPart;
+        varying vec3 vLocal;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vPart = aPart; vLocal = position;`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        uniform float uBrand;
+        uniform float uTattoo;
+        uniform vec3 uMark;
+        varying float vPart;
+        varying vec3 vLocal;
+        ${GEAR_GLSL}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        if (vPart > 0.5 && vPart < 1.5 && uBrand > 0.5 && vLocal.x * ${S.toFixed(1)} > 0.026) {
+          vec2 lp = vec2((vLocal.y + 0.004) * ${S.toFixed(1)}, -(vLocal.z + 0.006)) / 0.022;
+          diffuseColor.rgb = mix(diffuseColor.rgb, uMark, brandMark(lp, uBrand));
+        }
+        if (vPart > 1.5 && uTattoo > 0.5) {
+          float u = atan(vLocal.y + 0.008, (vLocal.x - ${(S * 0.009).toFixed(4)}) * ${S.toFixed(1)}) / 6.2832 + 0.5;
+          float ink = tattooInk(u, (vLocal.z - 0.14) / 0.345, uTattoo);
+          diffuseColor.rgb = mix(diffuseColor.rgb, INK, ink * 0.78);
+        }`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       { float fr = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
         totalEmissiveRadiance += diffuseColor.rgb * pow(fr, 3.0) * 0.28; }`);
   };
-  mat.customProgramCacheKey = () => 'fp-glove-v2';
+  mat.customProgramCacheKey = () => `fp-glove-v3-${S}`;
   const mesh = new THREE.SkinnedMesh(geo, mat);
   mesh.frustumCulled = false;
   mesh.add(root);
@@ -218,13 +256,14 @@ export class UserPlayer {
   }
 
   // ---------- appearance ----------
-  buildGloves(color, skin, sleeve) {
+  buildGloves(color, skin, sleeve, gear = null) {
     for (const k of ['left', 'right']) {
       const old = this.gloves[k];
       if (old) { if (old.parent) old.parent.remove(old); disposeObject(old); }
     }
-    this.gloves.left = buildGlove(color, skin, sleeve, -1);
-    this.gloves.right = buildGlove(color, skin, sleeve, 1);
+    const G = gear || {};
+    this.gloves.left = buildGlove(color, skin, sleeve, -1, { forearm: G.sleeveL, tattoo: G.tattoo, brand: G.brand });
+    this.gloves.right = buildGlove(color, skin, sleeve, 1, { forearm: G.sleeveR, tattoo: G.tattoo, brand: G.brand });
     this.attachGloves();
   }
 
@@ -258,9 +297,10 @@ export class UserPlayer {
   setAppearance(profile, team, skinHex, gloveHex) {
     this.profile = profile;
     this.team = team;
-    this.buildGloves(gloveHex, skinHex, team.primary);
+    const gear = gearColors(profile, team);
+    this.buildGloves(gloveHex, skinHex, team.primary, gear);
     if (this.bodySlot < 0) this.bodySlot = this.humanoids.alloc(this);
-    this.humanoids.setColors(this.bodySlot, { jersey: team.primary, helmet: team.helmet, pants: team.pants, socks: team.secondary, trim: team.secondary, skin: skinHex, gloves: gloveHex, number: profile.number, visor: !!profile.visor });
+    this.humanoids.setColors(this.bodySlot, { jersey: team.primary, helmet: team.helmet, pants: team.pants, socks: team.secondary, trim: team.secondary, skin: skinHex, gloves: gloveHex, number: profile.number, ...gear });
     this.ballHand = profile.hand === 'left' ? 'left' : 'right';
   }
 

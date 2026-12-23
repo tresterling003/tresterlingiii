@@ -372,10 +372,18 @@ export class UI {
       // phones: fill the small screen as much as fits, so the text is big enough to read
       dist = this.input.touchMode && !o.dist ? Math.max(0.6, fit) : Math.max(dist, fit);
     }
-    const p = head.clone().addScaledVector(f, dist).addScaledVector(right, o.offsetX || 0);
+    let ox = o.offsetX || 0;
+    // side-by-side layouts (the locker room): the menu on the left, your player on the right
+    if (o.leftHalf) {
+      if (this.input.xr) ox = -0.62;
+      else { const tx = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2) * cam.aspect; dist = Math.max(dist, (panel.w + 0.06) / (tx * 1.1)); ox = -(dist * tx * 0.97 - panel.w / 2); }
+    }
+    const p = head.clone().addScaledVector(f, dist).addScaledVector(right, ox);
     p.y = head.y + (o.y !== undefined ? o.y : (this.input.xr ? -0.15 : -0.02));
     panel.mesh.position.copy(p);
-    panel.mesh.lookAt(head.x, p.y, head.z);
+    // flat screens: a side menu stays square to the screen, so none of it turns out of view
+    if (o.leftHalf && !this.input.xr) panel.mesh.lookAt(p.x - f.x, p.y, p.z - f.z);
+    else panel.mesh.lookAt(head.x, p.y, head.z);
     if (o.tilt) panel.mesh.rotateX(o.tilt);
   }
 

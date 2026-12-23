@@ -74,6 +74,7 @@ export function newCareer(base, pos, hsId) {
     ...def,
     first: base.first, last: base.last, number: base.number, skin: base.skin, gloves: base.gloves, cleats: base.cleats,
     visor: base.visor, hand: base.hand, heightCm: base.heightCm, team: hsId,
+    sleeves: base.sleeves, sleeveColor: base.sleeveColor, neck: base.neck, tattoo: base.tattoo, brand: base.brand,
     stats, archetype: 'rtg',
   };
   if (pos !== 'QB' && profile.number < 10) profile.number = pos === 'WR' || pos === 'CB' ? 80 + profile.number : pos === 'RB' ? 20 + profile.number : pos === 'S' ? 30 + profile.number : 50 + profile.number;

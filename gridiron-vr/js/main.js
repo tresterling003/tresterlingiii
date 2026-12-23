@@ -27,7 +27,7 @@ import { Match } from './game/match.js';
 import { Replay } from './game/replay.js';
 import { TargetRange } from './game/targets.js';
 import { fgChance, simGame } from './game/sim.js';
-import { TEAMS, teamById, teamName, SKIN_TONES, GEAR_COLORS } from './game/data.js';
+import { TEAMS, teamById, teamName, SKIN_TONES, GEAR_COLORS, GEAR_KEYS, gearColors } from './game/data.js';
 import { newCareer, nextGame, recordGame, startNextSeason, upgrade, posInfo, enterQuarter, depthInfo, finishHighSchool, recordCamp, signOffer, makeGoals } from './game/rtg.js';
 
 const $ = (id) => document.getElementById(id);
@@ -221,33 +221,54 @@ class App {
   persist() { writeSave(this.save); }
 
   // ---------- preview (player creator) ----------
-  showPreview(on, panel) {
+  // Your player standing next to a menu (My Player, the locker room). opts: { profile, dist, side }
+  showPreview(on, panel, opts = {}) {
     const P = this.preview;
     P.on = on;
     if (on) {
       if (P.slot < 0) P.slot = this.humanoids.alloc(P);
+      P.profile = opts.profile || null;
+      P.turn = 0;
       const m = panel.mesh;
       const head = this.user.head;
       const toPanel = new THREE.Vector3().subVectors(m.position, head); toPanel.y = 0; toPanel.normalize();
+      if (opts.view) {
+        // in front of you, right of a left-hand menu (locker room)
+        const q = this.camera.getWorldQuaternion(new THREE.Quaternion());
+        toPanel.set(0, 0, -1).applyQuaternion(q); toPanel.y = 0;
+        if (toPanel.lengthSq() < 1e-4) toPanel.set(0, 0, -1);
+        toPanel.normalize();
+      }
       const right = new THREE.Vector3(-toPanel.z, 0, toPanel.x);
-      P.pos.copy(head).addScaledVector(toPanel, 3.4).addScaledVector(right, 2.3); P.pos.y = 0;
+      let side = opts.side ?? 2.3, dist = opts.dist ?? 3.4;
+      if (opts.view && !this.input.xr) {
+        const tx = Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2) * this.camera.aspect;
+        dist = opts.flatDist ?? dist; side = dist * tx * 0.52;
+      }
+      P.pos.copy(head).addScaledVector(toPanel, dist).addScaledVector(right, side); P.pos.y = 0;
       P.yaw = Math.atan2(head.x - P.pos.x, head.z - P.pos.z);
+      P.sway = opts.sway ?? 0.5;
       this.updatePreview();
     } else if (P.slot >= 0) this.humanoids.hideSlot(P.slot);
   }
 
   updatePreview() {
-    const P = this.preview, pr = this.profile;
+    const P = this.preview, pr = P.profile || this.profile;
     if (!P.on || P.slot < 0) return;
     const team = teamById(pr.team);
-    this.humanoids.setColors(P.slot, { jersey: team.primary, helmet: team.helmet, pants: team.pants, socks: team.secondary, trim: team.secondary, cleats: GEAR_COLORS[pr.cleats] ?? 0x16171a, skin: SKIN_TONES[pr.skin], gloves: GEAR_COLORS[pr.gloves], number: pr.number, visor: !!pr.visor });
+    this.humanoids.setColors(P.slot, { jersey: team.primary, helmet: team.helmet, pants: team.pants, socks: team.secondary, trim: team.secondary, cleats: GEAR_COLORS[pr.cleats] ?? 0x16171a, skin: SKIN_TONES[pr.skin], gloves: GEAR_COLORS[pr.gloves], number: pr.number, ...gearColors(pr, team) });
   }
+
+  // turn the preview player around (locker room: see the back and the sleeves)
+  turnPreview(k) { this.preview.turn = (this.preview.turn || 0) + k * Math.PI / 4; }
 
   tickPreview() {
     const P = this.preview;
     if (!P.on || P.slot < 0) return;
-    const s = this.profile.heightCm / 188;
-    animPose({ x: P.pos.x, z: P.pos.z, yaw: P.yaw + Math.sin(this.time * 0.6) * 0.5, speed: 0, mode: 'idle', t: this.time, scale: s }, P.pose);
+    const pr = P.profile || this.profile;
+    const s = pr.heightCm / 188;
+    P.turnS = (P.turnS || 0) + ((P.turn || 0) - (P.turnS || 0)) * 0.12;
+    animPose({ x: P.pos.x, z: P.pos.z, yaw: P.yaw + P.turnS + Math.sin(this.time * 0.6) * (P.sway ?? 0.5), speed: 0, mode: 'idle', t: this.time, scale: s }, P.pose);
     this.humanoids.setPose(P.slot, P.pose);
   }
 
@@ -299,7 +320,7 @@ class App {
   copyLookToRtg() {
     const r = this.save.rtg, m = this.save.profile;
     if (!r) return;
-    for (const k of ['first', 'last', 'number', 'skin', 'gloves', 'cleats', 'visor', 'hand', 'heightCm']) r.profile[k] = m[k];
+    for (const k of ['first', 'last', 'number', 'skin', 'gloves', 'cleats', 'visor', 'hand', 'heightCm', ...GEAR_KEYS]) if (m[k] !== undefined) r.profile[k] = m[k];
     this.persist();
     this.hud.toast('LOOK COPIED', `${m.first} ${m.last} #${m.number}`, '#38d996', 1.5);
   }

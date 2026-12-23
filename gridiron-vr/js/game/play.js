@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { Athlete, roleRatings, randomName } from '../actors/athlete.js';
 import { GRAVITY } from '../actors/ball.js';
 import { THROW_RELEASE } from '../actors/anim.js';
-import { FORMATIONS, OL_SLOTS, ROUTES } from './data.js';
+import { FORMATIONS, OL_SLOTS, ROUTES, teamBrand } from './data.js';
 import { YD, FIELD, zOfYard, yardOfZ, clamp, rand, chance, launchAngle, shade } from '../core/util.js';
 
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
@@ -64,6 +64,18 @@ export class Play {
   get user() { return this.ctx.user; }
   get ball() { return this.ctx.ball; }
 
+  // Sleeves (one arm or both), the odd turtleneck, tattoos, and the team's apparel maker.
+  randomGear(team) {
+    const r = Math.random(), sc = chance(0.55) ? 0x15171c : chance(0.5) ? 0xf0f0f0 : team.primary;
+    return {
+      sleeveL: r < 0.1 || r > 0.88 ? sc : undefined,
+      sleeveR: r > 0.78 ? sc : undefined,
+      neck: chance(0.12) ? (chance(0.6) ? 0x15171c : team.secondary) : undefined,
+      tattoo: chance(0.3) ? 1 + Math.floor(Math.random() * 3) : 0,
+      brand: teamBrand(team),
+    };
+  }
+
   spawn(side, role, slot, x, z, yaw, extra = {}) {
     const team = side === 0 ? this.ctx.offTeam : this.ctx.defTeam;
     const teamRating = side === 0 ? team.off : team.def;
@@ -77,7 +89,7 @@ export class Play {
         skin: this.ctx.skins[Math.floor(Math.random() * this.ctx.skins.length)],
         gloves: chance(0.5) ? 0xf2f2f2 : shade(team.secondary, 0.9),
         cleats: chance(0.55) ? 0x16171a : 0xf2f2f2,
-        sleeve: chance(0.3) ? (chance(0.5) ? 0x15171c : 0xf0f0f0) : undefined,
+        ...this.randomGear(team),
         visor: chance(0.35),
         towel: (role === 'RB' || role === 'WR' || role === 'CB' || role === 'S') && chance(0.35),
       },
