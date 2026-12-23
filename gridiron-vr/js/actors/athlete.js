@@ -57,6 +57,7 @@ export class Athlete {
     this.hist.length = 0; this.down = false; this.fall = 0; this.fallTimer = 0;
     this.engaged = null; this.beaten = 0; this.shed = 0; this.stumble = 0; this.dive = 0;
     this.hasBall = false; this.settled = false; this.routeIdx = 0; this.cooldown = 0; this.celebrate = 0;
+    this.cmove = null; this.cmoveCD = 0; this.spinYaw = undefined; this.catchT = 0; this.lookBall = false;
   }
 
   // Position `delay` seconds ago (for reaction lag in coverage).
@@ -119,7 +120,7 @@ export class Athlete {
     const sp = Math.hypot(this.vel.x, this.vel.z);
     this.phase += dt * (2.5 + sp * 1.55);
     if (!this.down) {
-      if (this.rushMove && this.rushMove.type === 'spin') { /* yaw driven by the spin */ }
+      if ((this.rushMove && this.rushMove.type === 'spin') || this.spinYaw !== undefined) { if (this.spinYaw !== undefined) this.yaw = this.spinYaw; }
       else if (sp > 0.6 && !this.engaged && this.faceYaw === undefined) this.yaw = turnToward(this.yaw, Math.atan2(this.vel.x, this.vel.z), dt * 9);
       else if (this.faceYaw !== undefined) this.yaw = turnToward(this.yaw, this.faceYaw, dt * 8);
     }
@@ -162,8 +163,11 @@ export class Athlete {
     a.speed = this.speed(); a.vx = this.vel.x; a.vz = this.vel.z;
     a.mode = mode; a.throwK = this.throwK || 0; a.t = this.t; a.fall = this.fall; a.fallDir = this.fallDir; a.down = this.down; a.dive = this.dive;
     a.scale = this.scale; a.width = this.width; a.role = this.role; a.id = this.id; a.side = this.side; a.look = this.look || null;
-    const m = this.rushMove;
-    a.move = m ? m.type : null; a.moveK = m ? Math.min(1, m.t / m.dur) : 0; a.moveDir = m ? m.dir : 1;
+    const m = this.rushMove || this.cmove;
+    a.lock = !!this.engaged; a.lookBall = !!this.lookBall; a.catchH = this.catchH || 0; a.toeTap = this.toeTap || 0;
+    a.move = m ? m.type : null; a.moveK = m ? Math.min(1, m.t / m.dur) : 0;
+    // a carrier's cut is stored as a field side (+x); the pose wants the runner's own left
+    a.moveDir = !m ? 1 : m === this.cmove ? m.dir * (Math.cos(this.yaw) >= 0 ? 1 : -1) : m.dir;
     renderer.setPose(this.slotIdx, animPose(a, this.pose));
   }
 }

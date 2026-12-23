@@ -49,3 +49,6 @@ export const GEAR_GLSL = `
   }
   const vec3 INK = vec3(0.06, 0.07, 0.1);
 `;
+// Where a 3/4 sleeve ends, as a fraction of the arm from wrist (0) to shoulder (1): a hand
+// below the elbow.
+export const CUT34 = 0.33;

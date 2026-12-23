@@ -85,8 +85,8 @@ export const VISORS = [
 ];
 export const GEAR_KEYS = ['sleeves', 'sleeveColor', 'neck', 'tattoo', 'brand'];
 export const GEAR_COLOR_NAMES = ['White', 'Black', 'Red', 'Blue', 'Yellow', 'Green', 'Orange', 'Purple', 'Teal', 'Gold'];
-export const SLEEVE_ARMS = ['none', 'left', 'right', 'both'];
-export const SLEEVE_ARMS_LABEL = { none: 'No sleeves', left: 'Left arm', right: 'Right arm', both: 'Both arms' };
+export const SLEEVE_ARMS = ['none', 'left', 'right', 'both', 'left34', 'right34', 'both34'];
+export const SLEEVE_ARMS_LABEL = { none: 'No sleeves', left: 'Left arm', right: 'Right arm', both: 'Both arms', left34: 'Left arm 3/4', right34: 'Right arm 3/4', both34: 'Both arms 3/4' };
 export const WEAR = ['black', 'white', 'team', 'alt', 'grey'];
 export const WEAR_LABEL = { black: 'Black', white: 'White', team: 'Team colour', alt: 'Alt colour', grey: 'Grey' };
 export const NECKS = ['none', 'black', 'white', 'team', 'alt'];
@@ -99,12 +99,13 @@ export function wearHex(key, team) {
 }
 // A profile's gear as colours for HumanoidRenderer.setColors.
 export function gearColors(pr, team) {
-  const arms = pr.sleeves || 'none', sc = wearHex(pr.sleeveColor || 'black', team);
+  const sl = pr.sleeves || 'none', arms = sl.replace('34', ''), sc = wearHex(pr.sleeveColor || 'black', team);
   const v = VISORS[pr.visor | 0] || VISORS[0];
   return {
     sleeveL: arms === 'left' || arms === 'both' ? sc : undefined,
     sleeveR: arms === 'right' || arms === 'both' ? sc : undefined,
     neck: pr.neck && pr.neck !== 'none' ? wearHex(pr.neck, team) : undefined,
+    sleeve34: sl.endsWith('34'),
     tattoo: pr.tattoo | 0, brand: pr.brand | 0, visorHex: v.hex, visor: v.hex != null,
   };
 }

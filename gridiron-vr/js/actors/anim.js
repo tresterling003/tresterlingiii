@@ -156,6 +156,15 @@ const CARRY = pose({ shFlexL: -5, shAbdL: 5, shRotL: 22, elFlexL: 108, elProL: -
 const BLOCK = pose({ shFlex: 52, shAbd: 24, shRot: 20, elFlex: 92, wrFlex: -42, clProt: 10 });
 const REACH = pose({ shFlex: 84, shAbd: 30, shRot: 4, elFlex: 26, wrFlex: -12, clProt: 8 });
 const CATCH = pose({ shFlex: 158, shAbd: 16, shRot: -6, elFlex: 22, wrFlex: -20, clElev: 14, chFlex: -8 });
+// catching at chest height (thumbs together, hands out in front) and low (a basket at the belt)
+const CATCH_CHEST = pose({ shFlex: 92, shAbd: 14, shRot: -10, elFlex: 58, wrFlex: -34, clProt: 12 });
+const CATCH_LOW = pose({ shFlex: 30, shAbd: 18, shRot: -30, elFlex: 40, elPro: 70, wrFlex: -20, clProt: 10 });
+// locked in a block: hands inside on the other man's chest, elbows tight, arms locked out
+const LOCK = pose({ shFlex: 76, shAbd: 12, shRot: 10, elFlex: 34, wrFlex: -62, clProt: 16 });
+// ball carrier's free (right) arm: a stiff arm, tucked for a spin, forearm up to lower the boom
+const STIFF = pose({ shFlexR: 96, shAbdR: 8, elFlexR: 6, wrFlexR: -64, clProtR: 14 });
+const TUCK = pose({ shFlexR: 30, shAbdR: 20, shRotR: 50, elFlexR: 120 });
+const FOREARM = pose({ shFlexR: 70, shAbdR: 30, shRotR: 40, elFlexR: 100, clProtR: 12 });
 
 // Quarterback throw, right-handed: k = 0..1 through the motion. Ball at the chest, arm cocked
 // back with the off hand pointing at the target, release over the top, follow through across.
@@ -315,6 +324,25 @@ function rushMove(T, type, k, dir) {
   }
 }
 
+// Ball carrier moves. k = 0..1 through the move; dir > 0 = toward the runner's left.
+function carryMove(T, type, k, dir) {
+  const s = Math.sin(k * Math.PI);
+  if (type === 'juke') {
+    // plant the outside foot, drop the hips and lean hard into the cut
+    T[CH.spSide] += dir * 18 * D * s; T[CH.chTwist] -= dir * 10 * D * s; T[CH.roll] += dir * 7 * D * s;
+    crouch(T, 0.4 * s);
+  } else if (type === 'spin') {
+    overlay(T, TUCK, ARM_R, s); T[CH.spFlex] += 12 * D * s; crouch(T, 0.25 * s);
+  } else if (type === 'stiff') {
+    const e = Math.min(1, k * 3.5) * (k > 0.8 ? (1 - k) / 0.2 : 1);
+    overlay(T, STIFF, ARM_R, e); T[CH.chTwist] += 16 * D * e; T[CH.spSide] -= 6 * D * e;
+  } else { // lower the shoulder
+    overlay(T, FOREARM, ARM_R, s);
+    T[CH.spFlex] += 28 * D * s; T[CH.chFlex] += 10 * D * s; T[CH.chTwist] += 16 * D * s; T[CH.nkFlex] -= 12 * D * s;
+    crouch(T, 0.4 * s);
+  }
+}
+
 function newState() {
   return {
     t: 0, mode: '', blend: 1, dur: 0.2, ph: Math.random(), vf: 1, vl: 0, sp: 0, acc: 0, yaw: null,
@@ -368,16 +396,28 @@ export function animPose(a, out = {}) {
     case 'run': case 'carry': case 'reach': case 'catch': case 'block': case 'rushmove': {
       moving = true;
       locomotion(T, st, sp, fw, bw, lw, mode === 'block' ? 0.75 : mode === 'rushmove' ? 0.5 : 0);
-      if (mode === 'carry') overlay(T, CARRY, ARM_L, 1);
+      if (mode === 'carry') { overlay(T, CARRY, ARM_L, 1); if (a.move) carryMove(T, a.move, a.moveK || 0, a.moveDir || 1); }
       else if (mode === 'reach') { overlay(T, REACH, ARMS, 0.9); T[CH.spFlex] += 8 * D; }
-      else if (mode === 'catch') { overlay(T, CATCH, ARMS, 1); T[CH.chFlex] += CATCH[CH.chFlex]; T[CH.clElevL] += 14 * D; T[CH.clElevR] += 14 * D; }
+      else if (mode === 'catch') {
+        // hands go where the ball is going to be
+        const sc = a.scale || 1, h = (a.catchH || 1.9 * sc) / sc;
+        let k;
+        if (h >= 1.45) { k = clamp((h - 1.45) / 0.6, 0, 1); blendInto(st.tmp, CATCH_CHEST, CATCH, k); }
+        else { k = clamp((h - 0.6) / 0.85, 0, 1); blendInto(st.tmp, CATCH_LOW, CATCH_CHEST, k); }
+        overlay(T, st.tmp, ARMS, 1);
+        if (h >= 1.45) { T[CH.chFlex] += CATCH[CH.chFlex] * k; T[CH.clElevL] += 14 * D * k; T[CH.clElevR] += 14 * D * k; }
+        if (h < 0.95) crouch(T, clamp((0.95 - h) / 0.5, 0, 1) * 0.55); // get down and dig it out
+        if (a.toeTap > 0) addSpec(T, { hipFlexL: 18, kneeL: 24, ankleL: -44, hipFlexR: -14, kneeR: 36, ankleR: -50, spFlex: 6 }, Math.min(1, a.toeTap * 4));
+      }
       else if (mode === 'block') {
-        overlay(T, BLOCK, ARMS, 1);
-        // hand fighting: alternate punches, and the occasional swim move by rushers
-        const f1 = Math.sin(t * 7.3 + seed), f2 = Math.sin(t * 6.1 + seed * 1.3);
-        T[CH.shFlexL] += f1 * 9 * D; T[CH.elFlexL] -= f1 * 14 * D;
-        T[CH.shFlexR] += f2 * 9 * D; T[CH.elFlexR] -= f2 * 14 * D;
+        overlay(T, a.lock ? LOCK : BLOCK, ARMS, 1);
+        // hand fighting: alternate punches, and the occasional swim move by rushers. Locked up,
+        // it's short jolts and a forward lean into each other.
+        const f1 = Math.sin(t * 7.3 + seed), f2 = Math.sin(t * 6.1 + seed * 1.3), hf = a.lock ? 0.45 : 1;
+        T[CH.shFlexL] += f1 * 9 * D * hf; T[CH.elFlexL] -= f1 * 14 * D * hf;
+        T[CH.shFlexR] += f2 * 9 * D * hf; T[CH.elFlexR] -= f2 * 14 * D * hf;
         T[CH.spFlex] += (a.side === 1 ? 14 : 6) * D;
+        if (a.lock) { T[CH.spFlex] += 10 * D; T[CH.pitch] += 6 * D; }
         if (a.side === 1) {
           st.swim -= dt;
           if (st.swim < -1.6 - (seed % 1)) st.swim = 0.45;
@@ -385,7 +425,7 @@ export function animPose(a, out = {}) {
         }
       }
       else if (mode === 'rushmove') rushMove(T, a.move, a.moveK || 0, a.moveDir || 1);
-      lookW = mode === 'block' ? 0.4 : mode === 'rushmove' ? 0.2 : 0.8;
+      lookW = a.lookBall ? 1 : mode === 'block' ? 0.4 : mode === 'rushmove' ? 0.2 : 0.8;
       break;
     }
     case 'throw': {
@@ -478,12 +518,16 @@ export function animPose(a, out = {}) {
     const dx = a.look.x - a.x, dz = a.look.z - a.z, h = Math.hypot(dx, dz);
     let ly = h > 0.3 ? wrap(Math.atan2(dx, dz) - yaw - C[CH.twist]) : 0;
     let w = lookW;
-    if (Math.abs(ly) > 1.9) w *= clamp((2.6 - Math.abs(ly)) / 0.7, 0, 1); // can't look straight behind
-    ly = clamp(ly, -1.35, 1.35) * w;
+    // can't look straight behind (unless tracking the ball over the shoulder, turning the chest too)
+    const far = a.lookBall ? 2.55 : 1.9;
+    if (Math.abs(ly) > far) w *= clamp((far + 0.7 - Math.abs(ly)) / 0.7, 0, 1);
+    ly = clamp(ly, a.lookBall ? -2.2 : -1.35, a.lookBall ? 2.2 : 1.35) * w;
     const lp = clamp(Math.atan2((a.look.y || 0) - (a.y || 0) - 1.65 * (a.scale || 1), Math.max(0.5, h)), -0.7, 0.9) * w;
     st.lkY += (ly - st.lkY) * (1 - Math.exp(-dt * 7)); st.lkP += (lp - st.lkP) * (1 - Math.exp(-dt * 7));
   } else { st.lkY *= Math.exp(-dt * 5); st.lkP *= Math.exp(-dt * 5); }
-  C[CH.chTwist] += st.lkY * 0.2; C[CH.nkTurn] += st.lkY * 0.35; C[CH.hdTurn] += st.lkY * 0.45;
+  const tw = a.lookBall ? 0.3 : 0.2;
+  C[CH.chTwist] += st.lkY * tw; C[CH.nkTurn] += st.lkY * 0.35; C[CH.hdTurn] += st.lkY * 0.45;
+  if (a.lookBall) C[CH.spTwist] += st.lkY * 0.1;
   C[CH.nkFlex] -= st.lkP * 0.35; C[CH.hdFlex] -= st.lkP * 0.55;
 
   out.ch = C;

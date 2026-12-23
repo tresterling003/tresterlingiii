@@ -384,6 +384,8 @@ export class Match {
 
   // ---------- per-frame ----------
   update(dt) {
+    // the toe-tap moment runs on real time; everything else crawls in slow motion
+    if (this.qte) { this.updateQTE(dt); dt *= this.qte && this.qte.done == null ? 0.12 : 0.35; }
     // timers (they wait while an instant replay is on)
     if (!this.app.replay.active) for (const t of this.timers) t.t -= dt;
     const due = this.timers.filter((t) => t.t <= 0);
@@ -404,7 +406,11 @@ export class Match {
     };
     // on offense without the ball (receiver or back), A / Space calls for it
     ctx.canCall = !!(ctx.live && this.state === 'live' && play.kind === 'scrimmage' && !play.userQB && !play.userDef && !this.user.hasBall && !play.passThrown);
+    // tackling someone (on defense, or chasing down a pick): dive, swat, big hit, wrap up
+    ctx.tackler = !!(ctx.live && play.kind === 'scrimmage' && !this.user.hasBall && (play.userDef || (play.carrier && play.carrier !== 'user' && play.carrier.side === 1)));
+    ctx.engaged = !!(play && play.userAth && play.userAth.engaged);
     if (this.state === 'presnap') ctx.canMove = false;
+    if (this.qte) { ctx.live = false; ctx.canMove = false; ctx.canThrow = false; ctx.canJump = false; ctx.canCall = false; ctx.tackler = false; }
     this.user.update(dt, ctx, this.user.hasBall ? this.app.ball.mesh : null);
     for (const e of this.user.events) this.onUserEvent(e);
     this.user.events.length = 0;
@@ -486,7 +492,14 @@ export class Match {
         if (ev.user) { hud.toast('CAUGHT IT!', 'Now run!', '#38d996', 1.2); input.pulseBoth(0.8, 120); }
         break;
       case 'shed': hud.toast({ swim: 'SWIM MOVE!', spin: 'SPIN MOVE!', bull: 'BULL RUSH!' }[ev.move] || 'SHED!', 'Off the block', '#38d996', 1.1); a.moveSound(ev.move === 'swim' ? 'juke' : ev.move === 'bull' ? 'truck' : 'spin'); input.pulseBoth(0.6, 80); break;
-      case 'pbu': hud.toast('PASS BROKEN UP!', '', '#38d996', 1.4); c.cheer(0.9, null, 2); a.cheer(0.8, 2); a.hit(false); input.pulseBoth(0.7, 100); break;
+      case 'swatMiss': a.whoosh(); break;
+      case 'toeTap': this.startQTE(ev); break;
+      case 'aiMove': if (ev.by && Math.hypot(ev.by.pos.x - this.user.body.x, ev.by.pos.z - this.user.body.z) < 12) a.whoosh(); break;
+      case 'fumble':
+        hud.toast('FUMBLE!', 'Ball\'s loose!', '#ffd400', 1.6); a.hit(true); c.cheer(1, null, 3); a.cheer(1, 2.5); input.pulseBoth(1, 220);
+        if (this.onDefense) this.gstats.ff = (this.gstats.ff || 0) + 1;
+        break;
+      case 'pbu': hud.toast(ev.swat ? 'SWATTED!' : 'PASS BROKEN UP!', ev.swat ? 'Pass broken up' : '', '#38d996', 1.4); c.cheer(0.9, null, 2); a.cheer(0.8, 2); a.hit(false); input.pulseBoth(0.7, 100); break;
       case 'qbRun': if (this.onDefense) hud.toast('QB SCRAMBLE!', 'Go get him', '#ffb38a', 1.2); break;
       case 'drop': a.groan('ooh'); c.cheer(-0.3, null, 1.5); break;
       case 'tip': a.groan('ooh'); a.hit(false); break;
@@ -497,7 +510,7 @@ export class Match {
         break;
       case 'rushMove': {
         // pads popping in the trenches; louder when it's coming at you
-        const near = this.play && ev.by && ev.by.pos.distanceTo(this.user.body) < 7;
+        const near = this.play && ev.by && Math.hypot(ev.by.pos.x - this.user.body.x, ev.by.pos.z - this.user.body.z) < 7;
         a.noiseBurst(0.07, 'bandpass', ev.move === 'bull' ? 420 : 700, near ? 0.5 : 0.2);
         if (near && this.play.userQB) { a.moveSound(ev.move === 'bull' ? 'truck' : ev.move === 'spin' ? 'spin' : 'juke'); input.pulseBoth(0.25, 40); }
         break;
@@ -507,7 +520,10 @@ export class Match {
         if (ev.wrap) { input.pulseBoth(1, 160); hud.flash(0xff1a1a, 0.4); }
         if (ev.user) { input.pulseBoth(1, 160); c.cheer(0.9, null, 2.5); a.cheer(0.9, 2.5); }
         if (ev.user && ev.sack) hud.toast('SACK!', 'You got him!', '#38d996', 1.6);
-        else if (ev.user && ev.tackle) hud.toast(ev.big ? 'BIG HIT!' : 'TACKLE!', '', '#38d996', 1.1);
+        else if (ev.user && ev.tackle) {
+          hud.toast(ev.bigHit ? 'BIG HIT!' : ev.style === 'dive' ? 'DIVING TACKLE!' : ev.style === 'wrap' ? 'WRAPPED UP!' : ev.big ? 'BIG HIT!' : 'TACKLE!', ev.bigHit ? 'Lowered the boom' : '', '#38d996', 1.2);
+          if (ev.bigHit) { hud.flash(0xffffff, 0.25); a.hit(true); c.cheer(1, null, 3); this.gstats.bigHits = (this.gstats.bigHits || 0) + 1; }
+        }
         else if (ev.sack && this.onDefense) { hud.toast('SACK!', '', '#38d996', 1.4); c.cheer(1, null, 2.5); }
         break;
       case 'evade': {
@@ -529,6 +545,49 @@ export class Match {
       case 'toast': hud.toast(ev.text, '', '#ffb38a', 1.5); break;
       case 'dead': a.whistle(); break;
     }
+  }
+
+  // ---------- slow-motion toe tap ----------
+  // A catch right on the sideline (or the back of the end zone): the game drops into slow
+  // motion and shows a random button. Hit it in time to get your feet down in bounds. The window
+  // is shorter on harder levels, in the end zone, and late in a close game.
+  startQTE(ev) {
+    const xr = this.app.input.xr, touch = this.app.input.touchMode;
+    let win = { rookie: 2.0, pro: 1.6, allpro: 1.3, legend: 1.05 }[this.diffKey] || 1.6;
+    if (ev.endZone) win -= 0.12;
+    if (this.quarter >= 4 && this.clock < 150 && Math.abs(this.score.user - this.score.opp) <= 8) win -= 0.15;
+    const opts = xr
+      ? [{ hand: 'right', btn: 'a', label: 'A' }, { hand: 'right', btn: 'b', label: 'B' }, { hand: 'left', btn: 'a', label: 'X' }, { hand: 'right', btn: 'trigger', label: 'R TRIG' }, { hand: 'left', btn: 'trigger', label: 'L TRIG' }]
+      : touch
+        ? [{ key: 'KeyQ', label: 'TAP', btn: 'juke' }, { key: 'KeyE', label: 'TAP', btn: 'spin' }, { key: 'KeyF', label: 'TAP', btn: 'truck' }, { key: 'KeyR', label: 'TAP', btn: 'stiff' }]
+        : [{ key: 'KeyQ', label: 'Q' }, { key: 'KeyE', label: 'E' }, { key: 'KeyF', label: 'F' }, { key: 'KeyR', label: 'R' }, { key: 'Space', label: 'SPACE' }];
+    const pick = opts[Math.floor(Math.random() * opts.length)];
+    this.qte = { t: 0, win: Math.max(0.8, win), pick, opts, done: null, hold: 0 };
+    this.hud.qte(pick.label, 1);
+    this.audio.tone(55, 0.5, 'sine', 0.7); this.audio.whoosh();
+    this.app.input.pulseBoth(0.6, 120);
+  }
+
+  updateQTE(dt) {
+    const q = this.qte, input = this.app.input, hud = this.hud;
+    if (q.done != null) {
+      // show how it went for a moment, then back to full speed
+      q.hold += dt;
+      if (q.hold > 0.7) { this.qte = null; hud.qte(null); }
+      return;
+    }
+    q.t += dt;
+    const hit = (o) => (o.hand ? input.hands[o.hand].pressed(o.btn) : input.keyPressed(o.key));
+    let ok = null;
+    if (hit(q.pick)) ok = true;
+    else if (q.opts.some((o) => o !== q.pick && hit(o))) ok = false; // wrong button
+    else if (q.t >= q.win) ok = false;
+    if (ok === null) { hud.qte(q.pick.label, 1 - q.t / q.win); return; }
+    q.done = ok;
+    hud.qte(q.pick.label, 0, ok);
+    if (ok) { this.audio.catchSound(); input.pulseBoth(0.9, 140); this.gstats.toeTaps = (this.gstats.toeTaps || 0) + 1; }
+    else { this.audio.groan('aww'); input.pulseBoth(0.4, 200); }
+    if (this.play) this.play.finishToeTap(ok);
   }
 
   disposePlay() {
@@ -576,13 +635,15 @@ export class Match {
     const u = r.ustats || {};
     if (this.onDefense && r.kind === 'scrimmage') {
       if (r.type === 'pick6') return { label: 'PICK SIX', double: true };
-      if (r.type === 'int') return { label: 'INTERCEPTION', double: r.carrier === 'user' };
+      if (r.type === 'int') return { label: r.fumble ? 'FUMBLE' : 'INTERCEPTION', double: r.carrier === 'user' || r.fumble };
       if (r.type === 'safety') return { label: 'SAFETY' };
-      if (r.type === 'sack' && u.sacks > 0) return { label: 'SACK' };
+      if (r.type === 'sack' && u.sacks > 0) return { label: r.bigHit ? 'BIG HIT' : 'SACK' };
+      if (r.bigHit) return { label: 'BIG HIT' };
       return null;
     }
-    if (r.type === 'td') return { label: 'TOUCHDOWN', double: true };
+    if (r.type === 'td') return { label: r.toeTap ? 'TOE-TAP TOUCHDOWN' : 'TOUCHDOWN', double: true };
     if (r.kind !== 'scrimmage') return r.big ? { label: 'BIG RETURN' } : null;
+    if (r.toeTap) return { label: 'TOE TAP' };
     if (r.big && r.gained >= 20 && (r.type === 'tackle' || r.type === 'oob')) return { label: r.text || 'BIG PLAY' };
     return null;
   }
@@ -900,7 +961,7 @@ export class Match {
       case 'int': {
         this.onDefense = false;
         const start = clamp(100 - Math.round(r.endYard), 1, 99);
-        hud.toast(mine ? 'YOU PICKED IT OFF!' : 'INTERCEPTION!', `Your ball at the ${spotText(start)}`, '#38d996', 2.5);
+        hud.toast(r.fumble ? (mine ? 'YOU RECOVERED IT!' : 'FUMBLE RECOVERED!') : mine ? 'YOU PICKED IT OFF!' : 'INTERCEPTION!', `Your ball at the ${spotText(start)}`, '#38d996', 2.5);
         this.flashBoard('TURNOVER!', 'DEFENSE!', '#38d996', 3);
         a.cheer(1, 3); c.cheer(1, -0.4, 4);
         return this.after(2.8, () => { if (this.checkQuarterEnd(true)) return; this.setupDrive(start, 'none'); this.playCall(); });

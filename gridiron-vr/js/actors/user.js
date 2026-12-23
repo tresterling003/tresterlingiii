@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { regressVelocity, clamp, angleWrap } from '../core/util.js';
 import { animPose, BODY } from './humanoid.js';
-import { GEAR_GLSL } from './gearglsl.js';
+import { GEAR_GLSL, CUT34 } from './gearglsl.js';
 import { gearColors } from '../game/data.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -65,7 +65,10 @@ export function buildGlove(color, skin, sleeve, side, gear = {}) {
   // shade: darken toward a bone's pivot end (knuckle creases) and the palm side
   // part: 1 = back panel (maker's mark), 2 = bare forearm (tattoos)
   const add = (geo, c, b, x = 0, y = 0, z = 0, crease = 0, part = 0) => { geo.translate(x, y, z); parts.push({ geo, c, b, crease, part }); };
-  const brand = gear.brand | 0, armC = gear.forearm != null ? col(gear.forearm) : skinC, bare = gear.forearm == null;
+  // a 3/4 sleeve leaves the forearm bare (skin, tattoos) up to its hem below the elbow
+  const three = !!gear.three && gear.forearm != null;
+  const brand = gear.brand | 0, armC = gear.forearm != null && !three ? col(gear.forearm) : skinC, bare = gear.forearm == null || three;
+  const capC = three ? col(gear.forearm) : armC;
   const S = side;
   // palm: tapered from the knuckles (wide) to the wrist (narrow), back slightly domed
   const palm = roundedBox(0.028, 0.086, 0.094, 0.011, 4);
@@ -116,7 +119,7 @@ export function buildGlove(color, skin, sleeve, side, gear = {}) {
   add(roundedBox(0.012, 0.024, 0.024, 0.004, 2), accent, root, S * 0.046, -0.008, 0.07);
   add(new THREE.CylinderGeometry(0.041, 0.043, 0.06, 18).rotateX(Math.PI / 2).scale(0.86, 1, 1), tape, root, S * 0.009, -0.008, 0.118);
   add(new THREE.CylinderGeometry(0.043, 0.05, 0.13, 24, 4).rotateX(Math.PI / 2).scale(0.88, 1, 1), armC, root, S * 0.009, -0.008, 0.212, 0, bare ? 2 : 0);
-  add(new THREE.SphereGeometry(0.05, 18, 6, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2).scale(0.88, 1, 0.35), armC, root, S * 0.009, -0.008, 0.277);
+  add(new THREE.SphereGeometry(0.05, 18, 6, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2).scale(0.88, 1, 0.35), capC, root, S * 0.009, -0.008, 0.277);
 
   // bake every part into bind-pose mesh space and merge
   root.updateMatrixWorld(true);
@@ -165,6 +168,8 @@ export function buildGlove(color, skin, sleeve, side, gear = {}) {
     sh.uniforms.uBrand = { value: brand };
     sh.uniforms.uTattoo = { value: bare ? gear.tattoo | 0 : 0 };
     sh.uniforms.uMark = { value: markC };
+    sh.uniforms.uCut = { value: three ? CUT34 : -1 };
+    sh.uniforms.uSleeveC = { value: three ? col(gear.forearm) : new THREE.Color() };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
         attribute float aPart;
@@ -177,6 +182,8 @@ export function buildGlove(color, skin, sleeve, side, gear = {}) {
         uniform float uBrand;
         uniform float uTattoo;
         uniform vec3 uMark;
+        uniform float uCut;
+        uniform vec3 uSleeveC;
         varying float vPart;
         varying vec3 vLocal;
         ${GEAR_GLSL}`)
@@ -185,16 +192,21 @@ export function buildGlove(color, skin, sleeve, side, gear = {}) {
           vec2 lp = vec2((vLocal.y + 0.004) * ${S.toFixed(1)}, -(vLocal.z + 0.006)) / 0.022;
           diffuseColor.rgb = mix(diffuseColor.rgb, uMark, brandMark(lp, uBrand));
         }
+        float bareK = 1.0;
+        if (vPart > 1.5 && uCut > 0.0) {
+          bareK = 1.0 - smoothstep(uCut - 0.01, uCut + 0.01, (vLocal.z - 0.14) / 0.345);
+          diffuseColor.rgb = mix(uSleeveC, diffuseColor.rgb, bareK);
+        }
         if (vPart > 1.5 && uTattoo > 0.5) {
           float u = atan(vLocal.y + 0.008, (vLocal.x - ${(S * 0.009).toFixed(4)}) * ${S.toFixed(1)}) / 6.2832 + 0.5;
           float ink = tattooInk(u, (vLocal.z - 0.14) / 0.345, uTattoo);
-          diffuseColor.rgb = mix(diffuseColor.rgb, INK, ink * 0.78);
+          diffuseColor.rgb = mix(diffuseColor.rgb, INK, ink * 0.78 * bareK);
         }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       { float fr = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
         totalEmissiveRadiance += diffuseColor.rgb * pow(fr, 3.0) * 0.28; }`);
   };
-  mat.customProgramCacheKey = () => `fp-glove-v3-${S}`;
+  mat.customProgramCacheKey = () => `fp-glove-v4-${S}`;
   const mesh = new THREE.SkinnedMesh(geo, mat);
   mesh.frustumCulled = false;
   mesh.add(root);
@@ -230,8 +242,11 @@ export class UserPlayer {
     this.pumpHave = { left: false, right: false };
     this.hasBall = false;
     this.ballHand = 'right';
-    this.moves = { spin: 0, juke: 0, truck: 0, stiff: 0 };
-    this.cool = { spin: 0, juke: 0, truck: 0, stiff: 0 };
+    this.moves = { spin: 0, juke: 0, truck: 0, stiff: 0, dive: 0, swat: 0, hit: 0 };
+    this.cool = { spin: 0, juke: 0, truck: 0, stiff: 0, dive: 0, swat: 0, hit: 0 };
+    this.pitch = 0;           // head pitch (radians, negative = looking down)
+    this.swipe = { t: 0, x: 0, y: 0, z: 0 }; // a fast hand swing (VR swat)
+    this.diveY = 0;
     this.stiffPos = { x: 0, z: 0 };
     this.jukeAlt = 1;
     this.wrap = null; this.wrapResult = null;
@@ -262,8 +277,8 @@ export class UserPlayer {
       if (old) { if (old.parent) old.parent.remove(old); disposeObject(old); }
     }
     const G = gear || {};
-    this.gloves.left = buildGlove(color, skin, sleeve, -1, { forearm: G.sleeveL, tattoo: G.tattoo, brand: G.brand });
-    this.gloves.right = buildGlove(color, skin, sleeve, 1, { forearm: G.sleeveR, tattoo: G.tattoo, brand: G.brand });
+    this.gloves.left = buildGlove(color, skin, sleeve, -1, { forearm: G.sleeveL, three: G.sleeve34, tattoo: G.tattoo, brand: G.brand });
+    this.gloves.right = buildGlove(color, skin, sleeve, 1, { forearm: G.sleeveR, three: G.sleeve34, tattoo: G.tattoo, brand: G.brand });
     this.attachGloves();
   }
 
@@ -427,6 +442,24 @@ export class UserPlayer {
     if (this.input.xr) return this.input.hands.left.held('grip') || this.input.hands.right.held('grip');
     return this.input.mouse.right;
   }
+  // Tackle style right now: a dive, a wrap-up (grips / R), a big hit (head down at speed or the
+  // hit stick), or a plain form tackle.
+  tackleStyle() {
+    if (this.moves.dive > 0 || (this.cool.dive > 1.2)) return 'dive';
+    if (this.gripping() || this.wrapHold > 0) return 'wrap';
+    if ((this.moves.hit > 0 || this.pitch < -0.33) && this.speedNow() > 3.4) return 'big';
+    return 'form';
+  }
+  swatting() { return this.moves.swat > 0 || this.swipe.t > 0; }
+  // VR: a hard hand swing marks where your hand is for a moment, to knock the ball away
+  detectSwipe(L, R) {
+    for (const h of [L, R]) {
+      if (!h.connected || h.hist.length < 2) continue;
+      const a = h.hist[h.hist.length - 1], b = h.hist[h.hist.length - 2];
+      const sp = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) / Math.max(1e-3, a.t - b.t);
+      if (sp > 3.4) { this.swipe.t = 0.14; this.swipe.x = h.pos.x; this.swipe.y = h.pos.y; this.swipe.z = h.pos.z; }
+    }
+  }
   goDown() { this.tackled = true; this.fallT = 0; this.wrap = null; this.input.pulseBoth(1, 200); }
 
   // ---------- moves ----------
@@ -449,6 +482,20 @@ export class UserPlayer {
       this.input.pulseBoth(0.5, 60);
     } else if (name === 'stiff') {
       this.moves.stiff = 0.4; this.cool.stiff = 0.8;
+    } else if (name === 'dive') {
+      // lay out: a big lunge forward, then you're on the turf for a beat
+      const p = 4.6 + ag * 2.2;
+      this.burst.set(this.fwd.x * p, 0, this.fwd.z * p);
+      this.moves.dive = 0.5; this.cool.dive = 1.7; this.stumbleT = 1.2;
+      this.input.pulseBoth(0.6, 90);
+    } else if (name === 'swat') {
+      this.moves.swat = 0.42; this.cool.swat = 0.55;
+      this.input.pulse('right', 0.5, 50);
+    } else if (name === 'hit') {
+      // hit stick: drop your head and explode through him
+      this.moves.hit = 0.65; this.cool.hit = 1.2;
+      this.burst.set(this.fwd.x * 2.4, 0, this.fwd.z * 2.4);
+      this.input.pulseBoth(0.4, 60);
     }
     this.events.push(name);
     return true;
@@ -463,12 +510,14 @@ export class UserPlayer {
     for (const k in this.moves) this.moves[k] = Math.max(0, this.moves[k] - dt);
     for (const k in this.cool) this.cool[k] = Math.max(0, this.cool[k] - dt);
     this.stumbleT = Math.max(0, this.stumbleT - dt);
+    this.wrapHold = Math.max(0, (this.wrapHold || 0) - dt);
 
     // --- head tracking ---
     cam.updateMatrixWorld();
     cam.getWorldPosition(this.head);
     cam.getWorldQuaternion(tq);
     tv.set(0, 0, -1).applyQuaternion(tq);
+    this.pitch = Math.asin(clamp(tv.y, -1, 1));
     tv.y = 0;
     if (tv.lengthSq() > 1e-4) this.fwd.copy(tv.normalize());
     this.body.x = this.head.x; this.body.z = this.head.z;
@@ -615,10 +664,27 @@ export class UserPlayer {
     }
     // tackled: drop toward the turf
     if (this.tackled) this.fallT = Math.min(1, this.fallT + dt * 3);
-    this.rig.position.y = this.baseY() + this.jumpY - (this.tackled ? 0.45 * Math.sin(this.fallT * Math.PI / 2) : 0);
+    // laying out on a dive takes you down toward the turf for a beat
+    const diveTo = this.moves.dive > 0 ? 0.42 : this.cool.dive > 0.9 ? 0.42 : 0;
+    this.diveY += (diveTo - this.diveY) * Math.min(1, dt * (diveTo ? 9 : 4));
+    this.rig.position.y = this.baseY() + this.jumpY - (this.tackled ? 0.45 * Math.sin(this.fallT * Math.PI / 2) : 0) - (this.tackled ? 0 : this.diveY);
 
     // --- moves (buttons + physical gestures) ---
-    if (ctx.live && canMove) {
+    this.swipe.t = Math.max(0, this.swipe.t - dt);
+    if (ctx.live && canMove && ctx.tackler && !this.hasBall && !ctx.engaged) {
+      // defense: A / Q dives, B / E swats the ball, the right stick / F lowers your head for a big hit
+      if (xr) {
+        if (L.pressed('a')) this.doMove('dive');
+        if (R.pressed('b')) this.doMove('swat');
+        if (R.pressed('stick')) this.doMove('hit');
+        this.detectSwipe(L, R);
+      } else {
+        if (input.keyPressed('KeyQ')) this.doMove('dive');
+        if (input.keyPressed('KeyE')) this.doMove('swat');
+        if (input.keyPressed('KeyF')) this.doMove('hit');
+        if (input.keyPressed('KeyR')) this.wrapHold = 0.8;
+      }
+    } else if (ctx.live && canMove) {
       if (xr) {
         if (L.pressed('a')) this.doMove('juke', Math.abs(L.axes.x) > 0.3 ? Math.sign(L.axes.x) : 0);
         if (R.pressed('b')) this.doMove('spin');

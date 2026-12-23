@@ -46,7 +46,7 @@ export class Play {
     this.role = this.kind === 'scrimmage' ? (ctx.userRole || 'QB') : 'QB';
     this.userQB = this.role === 'QB';
     this.userDef = this.role === 'DEF';
-    this.ustats = { rec: 0, recYds: 0, recTD: 0, car: 0, rushYds: 0, rushTD: 0, tkl: 0, sacks: 0, ints: 0, pbu: 0, targets: 0 };
+    this.ustats = { rec: 0, recYds: 0, recTD: 0, car: 0, rushYds: 0, rushTD: 0, tkl: 0, sacks: 0, ints: 0, pbu: 0, ff: 0, fr: 0, targets: 0 };
     this.userTackleCD = 0;
     // difficulty always favours your side: when you're on defense, the opponent is the offense
     const D = ctx.diff;
@@ -70,6 +70,7 @@ export class Play {
     return {
       sleeveL: r < 0.1 || r > 0.88 ? sc : undefined,
       sleeveR: r > 0.78 ? sc : undefined,
+      sleeve34: chance(0.3),
       neck: chance(0.12) ? (chance(0.6) ? 0x15171c : team.secondary) : undefined,
       tattoo: chance(0.3) ? 1 + Math.floor(Math.random() * 3) : 0,
       brand: teamBrand(team),
@@ -456,6 +457,7 @@ export class Play {
       this.liveAI(dt);
       this.checkUser(dt);
       this.updateBall(dt);
+      if (this.loose && this.phase === 'live') this.updateLoose(dt);
     } else if (this.phase === 'dead') {
       this.deadTimer += dt;
       for (const a of this.athletes) {
@@ -467,7 +469,7 @@ export class Play {
       if (this.deadTimer > 2.6) this.done = true;
     }
     // everyone tracks the ball with their eyes
-    for (const a of this.athletes) { a.look = a.eyes || this.ball.pos; a.render(this.ctx.renderer); }
+    for (const a of this.athletes) { a.look = a.eyes || this.ball.pos; a.render(this.ctx.renderer); a.lookBall = false; }
   }
 
   updateKickoffPre(dt) {
@@ -513,6 +515,7 @@ export class Play {
     for (const a of this.offense) {
       if (a.isUser) { this.syncUser(a, dt); continue; }
       if (a.down) { a.update(dt); continue; }
+      if (this.loose) { a.steer(this.ball.pos.x, this.ball.pos.z, 1, dt, false); a.mode = 'run'; a.update(dt); continue; }
       if (a === this.qb && this.qbHolding) { this.qbAI(a, dt); a.update(dt); continue; }
       if (a === this.qb && this.qbThrow && this.qbThrow.released) { this.qbFollow(a, dt); a.update(dt); continue; }
       if (a === this.carrier) { this.runCarrier(a, dt, -1); a.update(dt); continue; }
@@ -532,6 +535,7 @@ export class Play {
     for (const d of this.defense) {
       if (d.isUser) { this.syncUser(d, dt); continue; }
       if (d.down) { d.update(dt); continue; }
+      if (this.loose) { d.steer(this.ball.pos.x, this.ball.pos.z, 1, dt, false); d.mode = 'run'; d.update(dt); continue; }
       if (this.carrier === 'user' && this.userDef) { d.steer(d.pos.x * 0.9 + up.x * 0.1, d.pos.z + 4, 0.55, dt); d.mode = 'run'; d.update(dt); continue; }
       if (d === this.wrapper && user.isWrapped()) {
         // hang on to the ball carrier
@@ -546,7 +550,7 @@ export class Play {
       if (isReturn) { this.coverAI(d, dt); d.update(dt); continue; }
       if (ballAir && this.ballTarget && d.canReach) {
         d.steer(this.ballTarget.x, this.ballTarget.z, 1, dt, false);
-        d.mode = 'run';
+        this.lookItIn(d);
         d.update(dt); continue;
       }
       if (this.carrier) {
@@ -720,10 +724,10 @@ export class Play {
   routeAI(a, dt, qbMoved, ballAir) {
     // Ball in the air and I can get there: go get it
     if (ballAir && this.ballTarget && a.canReach) {
-      // stay in bounds (toe-tap at the sideline)
+      // stay in bounds (toe-tap at the sideline), eyes on the ball all the way in
       const lim = FIELD.halfWidth - 0.4;
       a.steer(clamp(this.ballTarget.x, -lim, lim), this.ballTarget.z, 1, dt, false);
-      a.mode = this.ball.pos.distanceTo(a.pos) < 6 ? 'reach' : 'run';
+      this.lookItIn(a);
       return;
     }
     // Run play: the RB runs his path to the mesh point / hole
@@ -749,6 +753,18 @@ export class Play {
       a.steer(tx, a.pos.z - 0.5, 0.65, dt);
       a.face(up.x, up.z);
     }
+  }
+
+  // Track the ball over the shoulder, then get the hands up late, at the height it's coming in:
+  // thumbs together above the chest, a basket below the belt, full extension when it's high.
+  lookItIn(a) {
+    const b = this.ball;
+    a.lookBall = true;
+    const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, dh = Math.hypot(dx, dz);
+    const vh = Math.max(4, Math.hypot(b.vel.x, b.vel.z));
+    const tArrive = dh / vh;
+    a.catchH = b.pos.y + b.vel.y * tArrive - 4.9 * tArrive * tArrive; // height when it gets here
+    a.mode = tArrive < 0.42 ? 'catch' : dh < 7 ? 'reach' : 'run';
   }
 
   followRoute(a, dt, frac) {
@@ -912,6 +928,11 @@ export class Play {
   // AI ball carrier: run to daylight. dir = -1 runs toward -Z (your team), +1 toward +Z.
   runCarrier(a, dt, dir) {
     a.mode = 'carry';
+    if (a.catchT > 0) {
+      // secure it first: hands on the ball, then tuck it away
+      a.catchT -= dt; a.mode = 'catch'; a.catchH = 1.35 * a.scale;
+      if (a.toeTap > 0) { a.toeTap = Math.max(0, a.toeTap - dt); a.stop(dt); return; }
+    } else a.toeTap = 0;
     if (a.route && a.routeName === 'runpath' && a.routeIdx < a.route.length && this.liveT < 2.6) {
       this.followRoute(a, dt, 1);
       a.mode = 'carry';
@@ -939,15 +960,59 @@ export class Play {
     if (a.pos.x < -FIELD.halfWidth + 4) fx += (-FIELD.halfWidth + 4 - a.pos.x) * 0.6;
     const len = Math.hypot(fx, fz) || 1;
     a.steer(a.pos.x + (fx / len) * 5, a.pos.z + (fz / len) * 5, 1, dt, false);
+    this.carrierMove(a, dt, dir, foes);
+  }
+
+  // Backs and receivers with the ball make a move on the next tackler: a jump cut, a spin,
+  // a stiff arm or lowering the shoulder. Timed right, the tackler bites and grabs air.
+  carrierMove(a, dt, dir, foes) {
+    a.cmoveCD = Math.max(0, (a.cmoveCD || 0) - dt);
+    const m = a.cmove;
+    if (m) {
+      m.t += dt;
+      const k = Math.min(1, m.t / m.dur);
+      if (m.type === 'juke') {
+        // plant and cut: hard sideways for the first half, then back upfield
+        const lat = 6.5 * Math.sin(Math.min(1, k * 1.6) * Math.PI) * (k < 0.6 ? 1 : 0.4);
+        a.vel.x += (m.dir * lat - a.vel.x) * Math.min(1, dt * 14);
+      } else if (m.type === 'spin') {
+        a.spinYaw = m.yaw0 + m.dir * Math.PI * 2 * (k * k * (3 - 2 * k));
+        a.vel.x += m.dir * 1.8 * Math.sin(k * Math.PI) * dt * 6;
+      } else if (m.type === 'truck') {
+        a.vel.multiplyScalar(1 - dt * 0.6); // drop the pad level, brace for contact
+      }
+      if (k >= 1) { a.cmove = null; a.spinYaw = undefined; }
+      return;
+    }
+    if (a.cmoveCD > 0 || a.stumble > 0 || this.liveT - (this.carrierT || 0) < 0.4) return;
+    // the closest tackler coming at you from in front
+    let foe = null, fd = 3.4;
+    for (const f of foes) {
+      if (f.down || f.engaged) continue;
+      const dx = f.pos.x - a.pos.x, dz = f.pos.z - a.pos.z, d = Math.hypot(dx, dz);
+      if (d > fd || d < 1.1 || dz * dir < -0.4) continue;
+      const closing = -((f.vel.x - a.vel.x) * dx + (f.vel.z - a.vel.z) * dz) / (d || 1);
+      if (closing < 1.5) continue;
+      foe = f; fd = d;
+    }
+    if (!foe) return;
+    a.cmoveCD = rand(1.2, 2.2);
+    const ag = (a.agility - 60) / 40, str = (a.strength - 60) / 40;
+    if (!chance(0.45 + ag * 0.3)) return; // not every time
+    const r = Math.random() * (ag + str + 0.6);
+    const type = r < ag * 0.6 ? 'juke' : r < ag ? 'spin' : r < ag + str * 0.55 ? 'stiff' : 'truck';
+    const side = Math.sign(a.pos.x - foe.pos.x) || (chance(0.5) ? 1 : -1);
+    a.cmove = { type, t: 0, dur: { juke: 0.42, spin: 0.55, stiff: 0.65, truck: 0.5 }[type], dir: side, yaw0: a.yaw, foe, bite: fd > 1.6 };
+    this.emit('aiMove', { by: a, move: type });
   }
 
   checkAICarrier() {
     const c = this.carrier;
     if (!c || c === 'user' || c.down) return;
     // scoring / out of bounds
+    if (Math.abs(c.pos.x) > FIELD.halfWidth) return this.endPlay('oob', c);
     if (c.side === 0 && c.pos.z <= -FIELD.goalZ) return this.endPlay('td', c);
     if (c.side === 1 && c.pos.z >= FIELD.goalZ) return this.endPlay('pick6', c);
-    if (Math.abs(c.pos.x) > FIELD.halfWidth) return this.endPlay('oob', c);
     const tacklers = c.side === 0 ? this.defense : this.offense;
     for (const d of tacklers) {
       if (d.down || d.engaged || d.cooldown > 0 || d.isUser) continue;
@@ -962,36 +1027,96 @@ export class Play {
         diveMul = 0.72;
       }
       d.cooldown = 1.5;
-      const p = clamp(diveMul * 0.9 * (d.tackle / 80) * (c.side === 0 ? this.dmul.tackle : 0.95) * (90 / (c.agility + 10)) + (c.stumble > 0 ? 0.25 : 0), 0.2, 0.95);
+      const mv = c.cmove ? c.cmove.type : null;
+      const moveK = mv === 'juke' ? (c.cmove.bite ? 0.4 : 0.7) : mv === 'spin' ? 0.55 : mv === 'stiff' ? 0.62 : mv === 'truck' ? 0.72 : 1;
+      const p = clamp(diveMul * 0.9 * (d.tackle / 80) * (c.side === 0 ? this.dmul.tackle : 0.95) * (90 / (c.agility + 10)) * moveK + (c.stumble > 0 ? 0.25 : 0), 0.12, 0.95);
       if (chance(p)) {
         d.dive = 0.5;
         c.knockDown(Math.sign(c.pos.z - d.pos.z) * (c.side === 0 ? -1 : 1) || 1, 9);
         this.emit('hit', { big: d.speed() > 6 });
         return this.endPlay('tackle', c);
       }
-      d.dive = 0.5;
-      if (chance(diveMul < 1 ? 0.8 : 0.45)) d.knockDown(1, 1.4); else d.stumble = 0.6; // whiffed: on the ground, or just off balance
-      c.stumble = 0.45; // slowed by the hit: help is coming
-      this.emit('brokenTackle', { by: c });
+      if (mv === 'stiff' || mv === 'truck') { d.vel.set((d.pos.x - c.pos.x) * 3, 0, (d.pos.z - c.pos.z) * 3); d.knockDown(mv === 'truck' ? -1 : 1, 1.6); }
+      else if (mv === 'juke' || mv === 'spin') { d.dive = 0.5; d.stumble = 0.9; if (chance(0.6)) d.knockDown(1, 1.3); }
+      else { d.dive = 0.5; if (chance(diveMul < 1 ? 0.8 : 0.45)) d.knockDown(1, 1.4); else d.stumble = 0.6; } // whiffed: on the ground, or just off balance
+      if (!mv) c.stumble = 0.45; // slowed by the hit: help is coming
+      this.emit('brokenTackle', { by: c, move: mv });
     }
     // you make the tackle: on an interception return, or as a defender
     if (c.side !== (this.userDef ? 1 : 0) && this.userTackleCD <= 0 && !this.user.isDown()) {
       const up = this.userPos(), u = this.user;
       const dist = Math.hypot(up.x - c.pos.x, up.z - c.pos.z);
-      if (dist < 1.2 && (u.speedNow() > 1.2 || u.gripping())) {
+      const style = u.tackleStyle();
+      const reach = style === 'dive' ? 2.1 : 1.2;
+      if (dist < reach && (u.speedNow() > 1.2 || style !== 'form')) {
         this.userTackleCD = 0.7;
         const tk = this.ctx.profile.stats.tackle || 80;
-        const p = clamp(0.55 + (tk - 60) / 90 + (u.gripping() ? 0.2 : 0) + (u.speedNow() > 5 ? 0.1 : 0) - (c.agility - 75) / 200, 0.35, 0.97);
+        // wrap-ups are sure, big hits and dives are boom-or-bust
+        const adj = { wrap: 0.22, big: -0.1, dive: dist > 1.2 ? -0.12 : 0, form: 0 }[style];
+        const mv = c.cmove ? c.cmove.type : null;
+        const moveAdj = !mv ? 0 : mv === 'juke' ? (style === 'wrap' ? -0.1 : -0.25) : mv === 'spin' ? -0.2 : mv === 'stiff' ? (style === 'big' ? -0.05 : -0.15) : (style === 'big' ? 0 : -0.1);
+        const p = clamp(0.55 + (tk - 60) / 90 + adj + moveAdj + (u.speedNow() > 5 && style !== 'wrap' ? 0.1 : 0) - (c.agility - 75) / 200, 0.25, 0.97);
         if (!this.userDef || chance(p)) {
-          c.knockDown(Math.sign(c.pos.z - up.z) || 1, 9);
-          this.emit('hit', { big: u.speedNow() > 4, user: true, tackle: true });
+          const dir = Math.sign(c.pos.z - up.z) || 1;
+          if (style === 'big') {
+            // he gets put on his back, a yard short of where he was hit
+            c.vel.x = (c.pos.x - up.x) / (dist || 1) * 3; c.vel.z = (c.pos.z - up.z) / (dist || 1) * 3;
+            c.knockDown(dir, 9);
+            const strip = clamp(0.1 + (u.speedNow() - 4) * 0.03 + (tk - 70) / 300 - (c.strength - 70) / 400, 0.06, 0.3);
+            this.bigHit = true;
+            this.emit('hit', { big: true, bigHit: true, user: true, tackle: true });
+            if (this.userDef) this.ustats.tkl++;
+            if (c.side === 0 && this.userDef && chance(strip)) return this.fumble(c, up);
+            return this.endPlay('tackle', c);
+          }
+          if (style === 'wrap') { c.pos.x += u.fwd.x * 0.3; c.pos.z += u.fwd.z * 0.3; } // he falls forward for a little extra
+          c.knockDown(dir, 9);
+          this.emit('hit', { big: style !== 'wrap' && u.speedNow() > 4, user: true, tackle: true, style });
           if (this.userDef) this.ustats.tkl++;
           return this.endPlay('tackle', c);
         }
-        c.stumble = 0.4; u.stumble(0.5);
-        this.emit('brokenTackle', { by: c, onUser: true });
+        c.stumble = 0.4;
+        u.stumble(style === 'big' ? 1.1 : style === 'dive' ? 1.2 : 0.5);
+        this.emit('brokenTackle', { by: c, onUser: true, style });
       }
     }
+  }
+
+  // A big hit knocks the ball loose: it squirts free and everyone goes for it.
+  fumble(c, from) {
+    c.hasBall = false;
+    if (c === this.qb) { this.qbHolding = false; this.qbThrow = null; c.throwK = 0; }
+    this.carrier = null;
+    c.handPos(v1);
+    const dx = c.pos.x - from.x, dz = c.pos.z - from.z, d = Math.hypot(dx, dz) || 1;
+    this.ball.launch(v1, v2.set(dx / d * rand(1.5, 3.5) + rand(-1.5, 1.5), rand(1.6, 3), dz / d * rand(1.5, 3.5) + rand(-1.5, 1.5)), null);
+    this.loose = { t: 0 };
+    this.fumbled = true;
+    this.ustats.ff = (this.ustats.ff || 0) + 1;
+    this.emit('fumble', { by: c });
+  }
+
+  // Loose ball: the first one to get on it once it's down near the turf has it.
+  updateLoose(dt) {
+    const L = this.loose, b = this.ball;
+    L.t += dt;
+    if (Math.abs(b.pos.x) > FIELD.halfWidth) { this.loose = null; return this.endPlay('oob', { pos: { x: b.pos.x, z: b.pos.z } }); }
+    if (L.t < 0.45 || (b.pos.y > 0.8 && L.t < 2.5)) return;
+    const up = this.userPos();
+    let best = null, bd = L.t > 2.5 ? 1e9 : 0.95;
+    const du = Math.hypot(b.pos.x - up.x, b.pos.z - up.z);
+    if (du < Math.max(1.1, bd === 1e9 ? 0 : 1.1) && !this.user.isDown()) { best = 'user'; bd = du; }
+    for (const a of this.athletes) {
+      if (a.down || a.isUser) continue;
+      const d = Math.hypot(b.pos.x - a.pos.x, b.pos.z - a.pos.z);
+      if (d < bd) { bd = d; best = a; }
+    }
+    if (!best) return;
+    this.loose = null;
+    if (best === 'user') { this.user.giveBall(); b.hold(); if (this.userDef) this.ustats.fr = (this.ustats.fr || 0) + 1; return this.endPlay('tackle', 'user'); }
+    best.dive = 0.4; best.knockDown(1, 3);
+    b.carry(best);
+    return this.endPlay('tackle', best);
   }
 
   // ---------- the computer quarterback (Road to Glory) ----------
@@ -1195,12 +1320,15 @@ export class Play {
       if (dist > (d.isUser ? 1.25 : 0.95)) continue;
       d.cooldown = 1.2;
       const u = this.user;
-      const p = d.isUser ? (u.speedNow() > 1.2 || u.gripping() ? 0.9 : 0.5) : clamp(0.72 * (d.tackle / 80) * this.dmul.tackle, 0.3, 0.92);
+      const style = d.isUser ? u.tackleStyle() : 'form';
+      const p = d.isUser ? (u.speedNow() > 1.2 || u.gripping() ? (style === 'big' ? 0.82 : 0.9) : 0.5) : clamp(0.72 * (d.tackle / 80) * this.dmul.tackle, 0.3, 0.92);
       if (chance(p)) {
         q.knockDown(1, 9);
         d.dive = 0.5;
         if (d.isUser) { this.ustats.sacks++; this.ustats.tkl++; }
-        this.emit('hit', { big: true, user: !!d.isUser, sack: true });
+        this.emit('hit', { big: true, bigHit: style === 'big', user: !!d.isUser, sack: true });
+        // a blindside shot can knock the ball loose
+        if (style === 'big' && chance(0.22)) { this.qbHolding = false; return this.fumble(q, this.userPos()); }
         return this.endPlay('sack', q);
       }
       q.stumble = 0.4;
@@ -1234,12 +1362,53 @@ export class Play {
     return false;
   }
 
+  // In bounds? A catch needs a foot down inside the sideline and in front of the end line.
+  inBounds(x, z) { return Math.abs(x) <= FIELD.halfWidth && z >= -FIELD.backZ && z <= FIELD.backZ; }
+
+  // How far inside the nearest boundary you are (sideline or the back of the end zone). < 0 = out.
+  edgeIn(x, z) { return Math.min(FIELD.halfWidth - Math.abs(x), z + FIELD.backZ); }
+
   userCatch(a) {
+    const u = this.user;
+    const up = this.userPos();
+    // a catch right on the boundary: the match runs a slow-motion toe-tap moment
+    const edge = this.edgeIn(up.x, up.z);
+    if (this.ctx.settings.toeTap !== false && !this.toeTapUsed && edge > -1.0 && edge < 0.9) {
+      this.toeTapUsed = true;
+      this.ball.hold(); u.giveBall();
+      this.toeTap = { a, edge, endZone: up.z <= -FIELD.goalZ };
+      this.emit('toeTap', this.toeTap);
+      return;
+    }
+    if (!this.inBounds(up.x, up.z)) {
+      this.emit('drop', { by: a, user: true, oob: true });
+      return this.endPlay('incomplete', null, 'OUT OF BOUNDS \u00b7 INCOMPLETE');
+    }
+    this.completeUserCatch(a);
+  }
+
+  // The toe-tap moment is over: feet in (the catch counts) or not (incomplete).
+  finishToeTap(ok) {
+    const tt = this.toeTap; if (!tt || this.phase !== 'live') return;
+    this.toeTap = null;
+    const u = this.user, up = this.userPos();
+    if (!ok) {
+      u.takeBall(); this.ball.launch(v1.set(up.x, 0.9, up.z), v2.set(u.fwd.x * 2, 1.5, u.fwd.z * 2), null);
+      this.emit('drop', { by: tt.a, user: true, oob: true });
+      return this.endPlay('incomplete', null, 'OUT OF BOUNDS \u00b7 INCOMPLETE');
+    }
+    this.ball.hold(); u.giveBall();
+    this.completeUserCatch(tt.a, true);
+    // feet down in, then the momentum takes you out: the play is over right there
+    if (tt.edge < 0.45) return this.endPlay(tt.endZone ? 'td' : 'oob', 'user');
+  }
+
+  completeUserCatch(a, toe = false) {
     const u = this.user;
     this.ball.hold();
     u.giveBall();
     this.carrier = 'user'; this.carrierT = this.liveT;
-    this.lastCatcher = a; this.userCaught = true;
+    this.lastCatcher = a; this.userCaught = true; this.toeTapCatch = toe;
     this.catchZ = this.userPos().z;
     this.stats.comp++;
     this.ustats.rec++;
@@ -1247,37 +1416,54 @@ export class Play {
   }
 
   resolveSpacing() {
-    // keep bodies from overlapping (cheap pairwise for 22 players), and out of your body
+    // Bodies are solid: shoulder pads stop at shoulder pads. Each player is a circle sized to
+    // their frame (linemen are wide), heavier players give less ground, and closing speed into
+    // someone is soaked up so they lean on each other instead of sliding through.
     const A = this.athletes;
     const up = this.userPos();
+    const rad = (a) => 0.31 * (a.width || 1) * (a.scale || 1);
     for (const a of A) {
       if (a.down || a === this.wrapper || a.isUser) continue;
-      const dx = a.pos.x - up.x, dz = a.pos.z - up.z, d2 = dx * dx + dz * dz;
-      if (d2 < 0.36 && d2 > 1e-6) { const d = Math.sqrt(d2); a.pos.x = up.x + (dx / d) * 0.6; a.pos.z = up.z + (dz / d) * 0.6; }
+      const dx = a.pos.x - up.x, dz = a.pos.z - up.z, d2 = dx * dx + dz * dz, min = rad(a) + 0.3;
+      if (d2 < min * min && d2 > 1e-6) {
+        const d = Math.sqrt(d2), nx = dx / d, nz = dz / d;
+        a.pos.x = up.x + nx * min; a.pos.z = up.z + nz * min;
+        const vn = a.vel.x * nx + a.vel.z * nz;
+        if (vn < 0) { a.vel.x -= vn * nx; a.vel.z -= vn * nz; }
+      }
     }
-    for (let i = 0; i < A.length; i++) {
-      const a = A[i]; if (a.down) continue;
-      for (let j = i + 1; j < A.length; j++) {
-        const b = A[j]; if (b.down) continue;
-        if (a.engaged === b) continue;
-        const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z;
-        const d2 = dx * dx + dz * dz;
-        if (d2 < 0.49 && d2 > 1e-6) {
-          // your stand-in never gets pushed (it's wherever you are)
-          const d = Math.sqrt(d2), push = (0.7 - d) * 0.5;
-          const ka = a.isUser ? 0 : b.isUser ? 2 : 1, kb = b.isUser ? 0 : a.isUser ? 2 : 1;
-          a.pos.x -= (dx / d) * push * ka; a.pos.z -= (dz / d) * push * ka;
-          b.pos.x += (dx / d) * push * kb; b.pos.z += (dz / d) * push * kb;
+    for (let pass = 0; pass < 2; pass++) {
+      for (let i = 0; i < A.length; i++) {
+        const a = A[i]; if (a.down) continue;
+        const ra = rad(a), ma = a.isUser ? 1e6 : ra * ra * (a.strength || 75);
+        for (let j = i + 1; j < A.length; j++) {
+          const b = A[j]; if (b.down) continue;
+          const rb = rad(b);
+          // locked in a block: hands on each other's chests, pads close but never through
+          const min = a.engaged === b ? (ra + rb) * 0.86 : ra + rb;
+          const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z;
+          const d2 = dx * dx + dz * dz;
+          if (d2 >= min * min || d2 < 1e-6) continue;
+          const mb = b.isUser ? 1e6 : rb * rb * (b.strength || 75);
+          const wa = a.isUser ? 0 : b.isUser ? 1 : mb / (ma + mb), wb = b.isUser ? 0 : a.isUser ? 1 : ma / (ma + mb);
+          const d = Math.sqrt(d2), nx = dx / d, nz = dz / d, over = min - d;
+          a.pos.x -= nx * over * wa; a.pos.z -= nz * over * wa;
+          b.pos.x += nx * over * wb; b.pos.z += nz * over * wb;
+          const rvn = (b.vel.x - a.vel.x) * nx + (b.vel.z - a.vel.z) * nz;
+          if (rvn < 0) {
+            a.vel.x += nx * rvn * wa; a.vel.z += nz * rvn * wa;
+            b.vel.x -= nx * rvn * wb; b.vel.z -= nz * rvn * wb;
+          }
         }
       }
     }
   }
 
-  // ---------- user interactions ----------
   checkUser(dt) {
     const user = this.user;
     const up = this.userPos();
     const isReturn = this.kind !== 'scrimmage';
+    if (this.toeTap) return; // frozen in the toe-tap moment
 
     // Handoffs on run plays
     if (!isReturn && this.userQB && user.hasBall && !this.handedOff && !this.passThrown && (this.play.type === 'run' || this.play.type === 'option')) {
@@ -1351,8 +1537,8 @@ export class Play {
       if (up.z >= FIELD.goalZ) return this.endPlay('pick6', 'user');
       if (Math.abs(up.x) > FIELD.halfWidth + 0.2) return this.endPlay('int', 'user');
     } else if (user.hasBall) {
+      if (Math.abs(up.x) > FIELD.halfWidth + 0.2 || up.z < -FIELD.backZ) return this.endPlay(up.z <= -FIELD.goalZ && Math.abs(up.x) <= FIELD.halfWidth + 0.2 ? 'td' : 'oob', 'user');
       if (up.z <= -FIELD.goalZ && (this.crossedLOS || isReturn)) return this.endPlay('td', 'user');
-      if (Math.abs(up.x) > FIELD.halfWidth + 0.2) return this.endPlay('oob', 'user');
       if (up.z > FIELD.backZ + 0.3 && !isReturn) return this.endPlay('safety', 'user');
     }
 
@@ -1544,9 +1730,10 @@ export class Play {
     const ball = this.ball;
     if (ball.state === 'air') {
       ball.update(dt);
-      if (this.kind !== 'scrimmage') return;
+      if (this.kind !== 'scrimmage' || this.loose) return;
       // catches / interceptions / deflections
       if (ball.airTime < 0.12) return;
+      if (this.userDef && this.user.swatting() && this.userSwat()) return;
       const cand = [];
       for (const a of this.athletes) {
         if (a.down || a.triedCatch || a.role === 'OL' || a === this.lastTipper) continue;
@@ -1587,11 +1774,31 @@ export class Play {
     return best;
   }
 
-  tip(a) {
+  // You swing at the ball (B / E, or a hard hand swipe in VR): knock it down, never pick it.
+  userSwat() {
+    const u = this.user, b = this.ball, up = this.userPos();
+    const sw = u.swipe.t > 0;
+    const hx = sw ? u.swipe.x : up.x, hz = sw ? u.swipe.z : up.z;
+    const dh = Math.hypot(b.pos.x - hx, b.pos.z - hz);
+    const top = u.head.y + 0.8 + (u.jumpY || 0);
+    if (this.swatted || dh > (sw ? 0.6 : 1.55) || b.pos.y < 0.3 || b.pos.y > top || (sw && Math.abs(b.pos.y - u.swipe.y) > 0.65)) { this.swatDh = 99; return false; }
+    // wait for the ball to get as close as it's going to (or right on you) before the hand meets it
+    const prev = this.swatDh ?? 99; this.swatDh = dh;
+    if (!sw && dh > 0.75 && dh <= prev) return false;
+    u.moves.swat = 0; u.swipe.t = 0; // one swing, one chance
+    const p = sw ? 0.92 : clamp(0.97 - dh * 0.3, 0.5, 0.92);
+    if (!chance(p)) { this.emit('swatMiss'); return false; }
+    this.ustats.pbu++; this.swatted = true;
+    this.tip(this.userAth, true);
+    this.emit('pbu', { swat: true });
+    return true;
+  }
+
+  tip(a, swat = false) {
     const b = this.ball;
     b.vel.x = b.vel.x * 0.25 + (Math.random() - 0.5) * 3;
     b.vel.z = b.vel.z * 0.25 + (Math.random() - 0.5) * 3;
-    b.vel.y = Math.abs(b.vel.y) * 0.3 + rand(2, 4.5);
+    b.vel.y = swat ? rand(-2, 0.8) : Math.abs(b.vel.y) * 0.3 + rand(2, 4.5); // a swat drives it into the turf
     this.lastTipper = a;
     for (const x of this.athletes) x.triedCatch = false;
     this.computeBallTargets();
@@ -1599,12 +1806,15 @@ export class Play {
   }
 
   completeCatch(a, high) {
+    if (!this.inBounds(a.pos.x, a.pos.z)) return this.endPlay('incomplete', null, 'OUT OF BOUNDS \u00b7 INCOMPLETE');
     this.ball.carry(a);
     a.hasBall = true;
     this.carrier = a; this.carrierT = this.liveT;
     this.lastCatcher = a;
     this.catchZ = a.pos.z;
-    a.mode = 'carry';
+    a.mode = 'catch'; a.catchT = 0.32;
+    // a catch on the sideline: drag the toes to stay in
+    a.toeTap = Math.abs(a.pos.x) > FIELD.halfWidth - 1.4 ? 0.5 : 0;
     if (high) a.pos.y = 0;
     this.stats.comp++;
     this.emit('catch', { by: a, air: yardOfZ(a.pos.z) - this.losYard });
@@ -1621,13 +1831,13 @@ export class Play {
 
   // Ball landed (wired by the match through ball.onGround)
   ballGrounded() {
-    if (this.phase !== 'live') return;
+    if (this.phase !== 'live' || this.loose) return;
     if (this.kind !== 'scrimmage') return;
     if (this.passThrown && !this.carrier) this.endPlay('incomplete', null);
   }
 
   // ---------- end of play ----------
-  endPlay(type, who) {
+  endPlay(type, who, note = null) {
     if (this.qbThrow && !this.qbThrow.released) { this.qbThrow = null; if (this.qb) { this.qb.throwK = 0; this.qb.eyes = null; } }
     if (this.phase === 'dead') return;
     this.phase = 'dead';
@@ -1656,7 +1866,7 @@ export class Play {
     } else {
       switch (type) {
         case 'incomplete':
-          r.endYard = this.losYard; r.clockStops = true; r.text = 'INCOMPLETE'; break;
+          r.endYard = this.losYard; r.clockStops = true; r.text = note || 'INCOMPLETE'; break;
         case 'int':
         case 'pick6':
           r.text = type === 'pick6' ? 'PICK SIX' : 'INTERCEPTED';
@@ -1700,7 +1910,17 @@ export class Play {
         if (r.gained >= 20) r.big = true;
       }
     }
+    if (this.fumbled && !isReturn && r.type !== 'incomplete') {
+      r.fumble = true; r.big = true;
+      if (r.type === 'int') r.text = 'FUMBLE RECOVERED';
+      else if (r.type !== 'td' && r.type !== 'safety' && r.type !== 'pick6') r.text = 'FUMBLE \u00b7 OFFENSE KEEPS IT';
+    }
     if (r.type === 'safety' || r.type === 'pick6') r.big = true;
+    if (this.toeTapCatch && (r.type === 'oob' || r.type === 'td' || r.type === 'tackle')) {
+      r.toeTap = true; r.big = true;
+      if (r.type === 'oob') r.text = `${Math.round(r.gained)} YD CATCH \u00b7 TOE TAP`;
+    }
+    r.bigHit = !!this.bigHit;
     r.ustats = this.ustats;
     r.userRole = this.role;
     this.result = r;

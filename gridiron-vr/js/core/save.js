@@ -19,6 +19,7 @@ export function defaultSettings() {
     moveDir: 'head',       // head | hand
     armSwing: true,        // VR: pump your arms to run faster (the stick still steers)
     replays: true,         // instant replay after a big play
+    toeTap: true,          // slow-motion toe-tap button prompt on sideline catches
     playDefense: 'MLB',    // Play Now: also play defense (MLB | CB1 | FS) or 'off'
     crowdVol: 0.9,
     sfxVol: 0.9,

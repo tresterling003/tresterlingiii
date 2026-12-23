@@ -93,6 +93,11 @@ It plays best held sideways. Android goes full screen on its own; on iPhone, use
 | Truck | Right-stick click, or duck into the tackler | F |
 | Stiff arm | Punch your free hand at the tackler | R |
 | Break a sack | Shake both controllers hard | Mash Space |
+| **Defense:** wrap-up tackle | Hold grip as you hit them | Hold right mouse button (or R) |
+| **Defense:** dive tackle | X (lunges about two metres) | Q |
+| **Defense:** big hit | Look down (head down) while sprinting into them, or click the right stick | F |
+| **Defense:** swat the pass (breakup) | B as the ball arrives, or swipe your hand hard through it | E |
+| **Defense:** shed a block | X swim, B spin, right-stick click bull rush | Q / E / F |
 | Fair catch (returns) | Raise a hand above your head | C |
 | Kneel for a touchback | Crouch down in the end zone | K |
 | Pause | Y | Esc or P |
@@ -122,7 +127,7 @@ Start a career from the title screen. Your name, number and look come from **My 
 
 - **Quarterback.** You run the offense as in a normal game. The other team's drives are simulated.
 - **Running back and wide receiver.** A computer quarterback runs the offense and you only play your own snaps. Call the play, line up where the arrow shows (your route is drawn on the field), and the ball is hiked on a count (or press hike once you're set). Run your route and catch the ball with your hands (grip on a controller, or just run under it on a computer), or take the handoff and find the hole. The QB looks your way first when you're open.
-- **Linebacker, cornerback and safety.** You play the other team's drives on defense. Call the coverage (Cover 3, Cover 2, Cover 1 man, Quarters, Zero Blitz, or let the coach pick), and the field shows your job: a red ribbon and ring on your man, your zone outlined in red, or an arrow to the quarterback on a blitz. Tackle the ball carrier by running into them (grip for a surer tackle), get your hands on passes for breakups and interceptions, and juke or spin to shed blockers. Your team's offense is simulated while you rest on the sideline.
+- **Linebacker, cornerback and safety.** You play the other team's drives on defense. Call the coverage (Cover 3, Cover 2, Cover 1 man, Quarters, Zero Blitz, or let the coach pick), and the field shows your job: a red ribbon and ring on your man, your zone outlined in red, or an arrow to the quarterback on a blitz. Tackle the ball carrier by running into them. Hold grip to wrap up (the surest tackle), press X to dive, or put your head down at full speed for a big hit that can knock the ball loose (but miss and you're on the turf). Swat passes down with B or a hard hand swipe for a breakup, or catch them for a pick. Swim, spin or bull rush to shed blockers. Your team's offense is simulated while you rest on the sideline.
 
 **Game goals.** Before every game you get three goals for your position, like *Catch 3 passes*, *Run for 70 yards*, *Make 4 tackles* or *Win the game*. Each one you hit is a gold star: a banner pops up the moment you get it, and the pause menu shows your progress. In high school the stars are your **recruiting rating** (1 to 5 stars on the career hub, with the number of schools watching you), and they count toward your camp score and your offers. In college each star earns +70 coach trust and +50 XP. Goals scale to the quarter length and to how much of the game you play.
 

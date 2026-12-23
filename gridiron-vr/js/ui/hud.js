@@ -41,8 +41,11 @@ export class HUD {
     this.hintC = canvasPlane(1024, 160, 1.0, 0.156, 18);
     this.toastC.mesh.position.set(0, 0.32, 0);
     this.hintC.mesh.position.set(0, -0.42, 0);
-    this.follow.add(this.toastC.mesh, this.hintC.mesh);
-    this.toastC.mesh.visible = false; this.hintC.mesh.visible = false;
+    // the slow-motion toe-tap prompt (a button to hit before the ring runs out)
+    this.qteC = canvasPlane(640, 400, 0.62, 0.3875, 19);
+    this.qteC.mesh.position.set(0, -0.04, 0.05);
+    this.follow.add(this.toastC.mesh, this.hintC.mesh, this.qteC.mesh);
+    this.toastC.mesh.visible = false; this.hintC.mesh.visible = false; this.qteC.mesh.visible = false;
     this.toastT = 0; this.toastDur = 0;
     this.hintText = ''; this.hintSub = '';
     // Wrist scoreboard (VR) and a TV-style scorebug across the top of a flat screen
@@ -134,6 +137,38 @@ export class HUD {
     mesh.material.opacity = 1;
     this.toastT = dur; this.toastDur = dur;
     this.snapFollow();
+  }
+
+  // Toe-tap prompt: label = the button to press, left = 0..1 of the time window remaining.
+  // result: null while waiting, true / false to show how it went. Pass label null to hide.
+  qte(label, left = 1, result = null) {
+    const { g, cv, tex, mesh } = this.qteC;
+    if (label == null) { mesh.visible = false; return; }
+    const W = cv.width, H = cv.height, cx = W / 2, cy = 232;
+    g.clearRect(0, 0, W, H);
+    roundRect(g, 10, 10, W - 20, H - 20, 26); g.fillStyle = 'rgba(10,12,17,0.88)'; g.fill();
+    g.lineWidth = 4; g.strokeStyle = result === false ? '#ff5d5d' : result ? '#38d996' : '#ffd400'; g.stroke();
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = '#ffd400'; g.font = disp(62, 800);
+    g.fillText(result === true ? 'TOES IN!' : result === false ? 'OUT!' : 'TOE TAP!', cx, 62);
+    // the button, with the time running out around it
+    const r = 96;
+    g.beginPath(); g.arc(cx, cy, r + 16, 0, Math.PI * 2); g.lineWidth = 14; g.strokeStyle = 'rgba(255,255,255,0.14)'; g.stroke();
+    if (result === null) {
+      g.beginPath(); g.arc(cx, cy, r + 16, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, left));
+      g.strokeStyle = left > 0.35 ? '#ffd400' : '#ff5d5d'; g.lineWidth = 14; g.stroke();
+    }
+    const gr = g.createRadialGradient(cx - 24, cy - 30, 8, cx, cy, r);
+    gr.addColorStop(0, '#5a6276'); gr.addColorStop(1, '#1b1f29');
+    g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fillStyle = gr; g.fill();
+    g.lineWidth = 5; g.strokeStyle = '#e8ecf2'; g.stroke();
+    let size = label.length > 2 ? 46 : 104;
+    g.font = disp(size, 800);
+    while (g.measureText(label).width > r * 1.7 && size > 24) { size -= 4; g.font = disp(size, 800); }
+    g.fillStyle = '#fff'; g.fillText(label, cx, cy + 4);
+    tex.needsUpdate = true;
+    if (!mesh.visible) this.snapFollow();
+    mesh.visible = true;
   }
 
   hint(text, sub = '') {

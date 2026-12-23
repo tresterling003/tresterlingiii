@@ -268,13 +268,24 @@ export class TouchControls {
     const canCall = !!(live && m && m.state === 'live' && play.kind === 'scrimmage' && !play.userQB && !play.userDef && !ball && !play.passThrown);
     this.mainMode = menu ? '' : presnap ? 'hike' : (ball && (live || range)) ? 'throw' : canCall ? 'call' : '';
     this.setBtn('main', !!this.mainMode, this.mainMode === 'hike' ? 'HIKE' : this.mainMode === 'call' ? 'CALL FOR<br>BALL' : 'THROW');
+    // toe-tap moment: one of the move buttons is the one to hit
+    const q = m && m.qte;
+    if (q && q.done == null && !menu) {
+      for (const id of ['main', 'jump', 'juke', 'spin', 'truck', 'stiff', 'fair', 'kneel', 'pitch', 'hot']) this.setBtn(id, false);
+      for (const o of q.opts) { this.setBtn(o.btn, true, o === q.pick ? 'TAP!' : '\u2715'); this.btns[o.btn].el.classList.toggle('pulse', o === q.pick); }
+      return;
+    }
+    for (const id of ['juke', 'spin', 'truck', 'stiff']) this.btns[id].el.classList.remove('pulse');
     const running = live && !range;
     this.setBtn('jump', running || wrapped, wrapped ? 'BREAK<br>FREE!' : 'JUMP');
     this.btns.jump.el.classList.toggle('pulse', wrapped);
-    this.setBtn('juke', running && !wrapped);
-    this.setBtn('spin', running && !wrapped);
-    this.setBtn('truck', running && !wrapped);
-    this.setBtn('stiff', running && ball && !wrapped);
+    // on defense the move buttons become dive / swat / big hit / wrap up (swim / spin / bull off a block)
+    const def = !!(running && play && play.kind === 'scrimmage' && !ball && (play.userDef || (play.carrier && play.carrier !== 'user' && play.carrier.side === 1)));
+    const blocked = def && !!(play.userAth && play.userAth.engaged);
+    this.setBtn('juke', running && !wrapped, blocked ? 'SWIM' : def ? 'DIVE' : 'JUKE');
+    this.setBtn('spin', running && !wrapped, blocked ? 'SPIN' : def ? 'SWAT' : 'SPIN');
+    this.setBtn('truck', running && !wrapped, blocked ? 'BULL' : def ? 'BIG<br>HIT' : 'TRUCK');
+    this.setBtn('stiff', running && !wrapped && (ball || (def && !blocked)), def ? 'WRAP<br>UP' : 'STIFF<br>ARM');
     const isReturn = !!(play && play.kind !== 'scrimmage');
     // fair catch before the punt comes down; kneel for a touchback once you catch a kick
     this.setBtn('fair', running && isReturn && play.kind === 'puntReturn' && !ball);

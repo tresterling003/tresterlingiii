@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { NB, JOINT, BONE as B, BODY as RIG_BODY, solvePose } from './rig.js';
 import { animPose } from './anim.js';
-import { GEAR_GLSL } from './gearglsl.js';
+import { GEAR_GLSL, CUT34 } from './gearglsl.js';
 
 export { animPose };
 export const BODY = { hip: RIG_BODY.hip, torso: RIG_BODY.shoulderY - RIG_BODY.hip, eye: RIG_BODY.eye };
@@ -519,6 +519,7 @@ function makeMaterial(palette, bones, digits) {
         varying float vAO;
         varying float vInk;
         varying vec3 vArmP;
+        varying vec4 vSkin;
         varying float vBrand;
         varying vec3 vBrandUv;
         //                   jersey trim  skin  pants helm  mask  socks glove cleat nFill nLine sleeve visor dig  white dark  face  sole  cap   neck  sleeveR
@@ -544,9 +545,12 @@ function makeMaterial(palette, bones, digits) {
         // tattoos on a bare arm (bind-pose position around the arm), the maker's mark on the chest
         vec4 gear = texelFetch(uPal, ivec2(${COL_GEAR}, pl), 0);
         vInk = 0.0; vArmP = vec3(0.0); vBrand = 0.0; vBrandUv = vec3(9.0);
+        vSkin = vec4(0.0, 0.0, 0.0, -1.0);
         if (sl == 11 || sl == 20) {
           float sd = sl == 11 ? 1.0 : -1.0;
-          vInk = gear.r * (sl == 11 ? gear.g : gear.b);
+          float am = sl == 11 ? gear.g : gear.b;
+          vInk = gear.r * step(0.5, am);
+          if (am > 1.5) vSkin = vec4(texelFetch(uPal, ivec2(2, pl), 0).rgb, ${CUT34.toFixed(3)});
           vArmP = vec3((position.x - sd * ${ARM_X.toFixed(4)}) * sd, position.y, position.z - (${ARM_Z.toFixed(4)}));
         }
         if (sl == 0) { vBrand = gear.a; vBrandUv = vec3((position.x + 0.078) / 0.026, (position.y - 1.452) / 0.026, position.z); }
@@ -569,14 +573,21 @@ function makeMaterial(palette, bones, digits) {
         varying float vAO;
         varying float vInk;
         varying vec3 vArmP;
+        varying vec4 vSkin;
         varying float vBrand;
         varying vec3 vBrandUv;
         ${GEAR_GLSL}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         diffuseColor.rgb = vPal;
+        float bareK = 1.0;
+        if (vSkin.a > 0.0) {
+          // 3/4 sleeve: skin below the hem
+          bareK = 1.0 - smoothstep(vSkin.a - 0.012, vSkin.a + 0.012, (vArmP.y - 0.965) / 0.345);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vSkin.rgb, bareK);
+        }
         if (vInk > 0.5) {
           float ink = tattooInk(atan(vArmP.z, vArmP.x) / 6.2832 + 0.5, (vArmP.y - 0.965) / 0.345, floor(vInk + 0.5));
-          diffuseColor.rgb = mix(diffuseColor.rgb, INK, ink * 0.78);
+          diffuseColor.rgb = mix(diffuseColor.rgb, INK, ink * 0.78 * bareK);
         }
         if (vBrand > 0.5 && vBrandUv.z > 0.04) {
           float bm = brandMark(vBrandUv.xy, floor(vBrand + 0.5));
@@ -611,7 +622,7 @@ function makeMaterial(palette, bones, digits) {
         reflectedLight.directDiffuse *= mix(1.0, vAO, 0.55);
         reflectedLight.directSpecular *= mix(1.0, vAO, 0.4);`);
   };
-  mat.customProgramCacheKey = () => 'gridiron-athlete-v3';
+  mat.customProgramCacheKey = () => 'gridiron-athlete-v4';
   return mat;
 }
 
@@ -737,7 +748,8 @@ export class HumanoidRenderer {
     putCol(COL_SLEEVE_R, sr ?? c.skin);
     putCol(COL_NECK, c.neck ?? c.skin);
     const gq = o + COL_GEAR * 4;
-    P[gq] = c.tattoo || 0; P[gq + 1] = sl == null ? 1 : 0; P[gq + 2] = sr == null ? 1 : 0; P[gq + 3] = c.brand || 0;
+    // arm: 1 = bare, 0 = full sleeve, 2 = 3/4 sleeve (skin and ink below the hem)
+    P[gq] = c.tattoo || 0; P[gq + 1] = sl == null ? 1 : c.sleeve34 ? 2 : 0; P[gq + 2] = sr == null ? 1 : c.sleeve34 ? 2 : 0; P[gq + 3] = c.brand || 0;
     if (c.visorHex != null) put(S.visor, c.visorHex);
     else if (c.visor) put(S.visor, 0x0c1016);
     else { col.set(c.skin).multiplyScalar(0.5); P[o + S.visor * 4] = col.r; P[o + S.visor * 4 + 1] = col.g; P[o + S.visor * 4 + 2] = col.b; }

@@ -420,7 +420,8 @@ export class Screens {
         });
         p.button('auto', 950, 400, 430, 200, 'COACH\'S CALL', { sub: 'Let the coordinator decide', display: true, weight: 400, size: 46, onClick: () => d.onPick(app.match ? app.match.pickCoverage() : 'cover3') });
         p.text(d.pos === 'CB' ? 'You line up at corner: cover the receiver in front of you.' : d.pos === 'S' ? 'You line up at free safety: read the QB and break on the ball.' : 'You line up at middle linebacker: fill the run, cover the middle, blitz.', 50, 690, 26, COLORS.accent2, 'left', '700');
-        p.text('Tackle the ball carrier by running into him (grip for a surer tackle). Swim (juke) or spin to shed blockers.', 50, 740, 22, COLORS.dim, 'left', '500');
+        p.text('Run into the ball carrier to tackle. Grip = wrap up · X = dive · head down at full speed = big hit.', 50, 740, 22, COLORS.dim, 'left', '500');
+        p.text('B or a hard hand swipe swats the pass down. Off a block: X swim, B spin, right stick bull rush.', 50, 772, 22, COLORS.dim, 'left', '500');
       },
     });
 
@@ -529,6 +530,7 @@ export class Screens {
           ['music', 'Music volume', `${Math.round(s.musicVol * 100)}%`, (k) => { s.musicVol = clamp(Math.round((s.musicVol + k * 0.1) * 10) / 10, 0, 1); }],
           ['q', 'Graphics (next game)', s.quality.toUpperCase(), (k) => { s.quality = cycle(['auto', 'low', 'medium', 'high'], s.quality, k); }],
           ['replay', 'Instant replays', on(s.replays !== false), () => { s.replays = s.replays === false; }],
+          ['toetap', 'Toe-tap slow-mo', on(s.toeTap !== false), () => { s.toeTap = s.toeTap === false; }],
         ];
         rows.forEach(([id, label, val, fn], i) => {
           const col = i % 4, row = Math.floor(i / 4);
