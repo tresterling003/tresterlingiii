@@ -37,8 +37,14 @@ export class XRInput {
   private src: { ray: THREE.Object3D; grip: THREE.Object3D; hand: THREE.Object3D & { joints?: Record<string, THREE.Object3D> }; input: XRInputSource | null; glove: Glove; line: THREE.Line; prev: boolean[]; by: number; sel: boolean; was: boolean }[] = [];
   private aim = { from: -1, ok: false, at: new THREE.Vector3() }; private marker = new THREE.Group(); private arc: THREE.Line; private turned = false; private stickUp = [false, false];
   private tunnel: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private stride = 0;
-  constructor(r: THREE.WebGLRenderer, scene: THREE.Scene, private cam: THREE.PerspectiveCamera, private nav: Nav, private ix: Interactions, gloveMat: THREE.Material) {
-    scene.add(this.rig);
+  private nav!: Nav; private ix!: Interactions; private loose: THREE.Object3D[] = [];
+  /** Enters a room. The session, the controllers and the player's hands carry on. */
+  attach(scene: THREE.Scene, nav: Nav, ix: Interactions, gloveMat: THREE.Material) {
+    this.nav = nav; this.ix = ix; this.rig.userData.keep = true; this.cam.userData.keep = true; scene.add(this.rig, ...this.loose); for (const s of this.src) s.glove.mesh.material = gloveMat;
+    for (const h of this.hands) { h.held = h.hover = null; h.drag = null; h.pushing = null; } this.marker.visible = this.arc.visible = false;
+  }
+  constructor(r: THREE.WebGLRenderer, private cam: THREE.PerspectiveCamera) {
+    const scene = { add: (...o: THREE.Object3D[]) => { for (const x of o) x.userData.keep = true; this.loose.push(...o); } }, gloveMat = new THREE.MeshBasicMaterial();
     for (let i = 0; i < 2; i++) {
       const ray = r.xr.getController(i), grip = r.xr.getControllerGrip(i), hand = r.xr.getHand(i) as never, glove = new Glove(gloveMat);
       const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -1)]), new THREE.LineBasicMaterial({ color: '#d9b978', transparent: true, opacity: 0.35 })); line.visible = false; line.frustumCulled = false; scene.add(line);

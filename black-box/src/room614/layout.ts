@@ -16,5 +16,7 @@ export const L = {
   rack: { x: -0.75, z: 2.2, h: 0.5 },
   niche: { x: 0.55, w: 0.36, y0: 1.0, y1: 1.26, d: 0.17 },
   frame: { x: 0.55, y: 1.62 },
+  /** Maintenance shaft behind the wardrobe. */
+  shaft: { z0: 3.42, z1: 3.98, y: 1.95, d: 0.75 },
   safe: { z: 4.52, y: 0.98 },
 } as const;

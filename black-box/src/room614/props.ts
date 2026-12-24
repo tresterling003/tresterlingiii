@@ -1,19 +1,19 @@
 import * as THREE from 'three';
 import type { CaseData, ContainerId, ItemId, PaintingSpot, SymbolId } from '../core/types';
-import { box, cyl, lathe, pillow, surf, tube, xf, type Geo } from '../engine/geo';
-import { Button, hitBox, Interactions, Item, Mover, Socket, type Hand, type ItemOptions } from '../engine/interact';
-import type { Region } from '../engine/materials';
+import { box, cyl, lathe, pillow, surf, tube, xf } from '../engine/geo';
+import { hitBox, Interactions, Item, Mover, Socket, type Hand } from '../engine/interact';
 import type { Physics } from '../engine/physics';
 import * as doc from './docs';
+import { Builder } from '../rooms/builder';
 import { C, doorLeaf, drawer, frame, lever, moving, number614, type Bit } from './kit';
 import { L } from './layout';
-import { texture } from './textures';
+import { label, texture } from './textures';
 import type { World } from './world';
 
-const PI = Math.PI, X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
+const PI = Math.PI, X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0);
 
 /** Every object in the suite that can be touched. Behaviour that depends on the puzzle lives in game.ts. */
-export class Props {
+export class Props extends Builder {
   readonly items = {} as Record<ItemId | 'note' | 'reservation' | 'handset', Item>;
   readonly torch = new THREE.SpotLight('#5a2bff', 0, 7, 0.42, 0.55, 1.2);
   readonly uv = { pos: { value: new THREE.Vector3() }, dir: { value: new THREE.Vector3(0, 0, -1) }, on: { value: 0 }, seen: [0, 0, 0, 0].map(() => ({ value: 0 })) };
@@ -24,13 +24,15 @@ export class Props {
   readonly wells = {} as Record<ContainerId, THREE.Object3D>;
   readonly reels: THREE.Object3D[] = [];
   readonly photoInFrame: THREE.Mesh;
+  readonly shaft: Mover;
   readonly reader: { mesh: THREE.Mesh; set(s: 'off' | 'ready' | 'ok'): void };
   readonly tv: THREE.ShaderMaterial;
   readonly water: THREE.Mesh;
   readonly tapeInside: THREE.Group;
   readonly on = { call: (_h: Hand) => {}, hour: () => {}, minute: () => {}, lamp: () => {}, room: () => {}, bath: () => {}, key: (_k: string) => {}, tv: () => {}, play: () => {}, tap: () => {}, flush: () => {}, peep: () => {}, use: (_i: string, _h: Hand) => {}, place: (_s: string, _i: Item, _h: Hand) => {} };
 
-  constructor(private w: World, readonly ix: Interactions, private phys: Physics, private data: CaseData) {
+  constructor(private w: World, ix: Interactions, phys: Physics, private data: CaseData) {
+    super(w.mats, ix, phys, w.stage.zones.main);
     const scene = w.scene;
     scene.add(this.torch, this.torch.target);
     this.doors(); this.storage(); this.phoneAndClock(); this.suitcase(); this.safe();
@@ -40,38 +42,7 @@ export class Props {
     this.reader = this.cardReader();
     this.tv = this.television();
     this.water = this.basin();
-    this.switches(); this.mirrorMarks(); this.documents(); this.caseItems(); this.clutter();
-  }
-
-  // ---------- helpers ----------
-  private put(bits: Bit[], pos: number[], rotY = 0, parent: THREE.Object3D = this.w.stage.zones.main, region: Region = 'room') {
-    const g = moving(this.w.mats, bits, region); g.position.fromArray(pos); g.rotation.y = rotY; parent.add(g); return g;
-  }
-  private picture(map: THREE.Texture, w: number, h: number, rough = 0.8, bend = 0): THREE.Mesh {
-    const g = bend ? xf(surf(12, 4, (u, v) => [(u - 0.5) * w, (0.5 - v) * h, Math.sin(u * PI) * bend + (1 - v) * (1 - v) * bend * 0.6]), [0, 0, 0]) : new THREE.PlaneGeometry(w, h);
-    if (bend) { g.computeVertexNormals(); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i)); if (g.attributes.normal.getZ(0) < 0) { const ix = g.index!; for (let i = 0; i < ix.count; i += 3) { const a = ix.getX(i); ix.setX(i, ix.getX(i + 1)); ix.setX(i + 1, a); } g.computeVertexNormals(); } }
-    return new THREE.Mesh(g, this.w.mats.wire(new THREE.MeshStandardMaterial({ map, roughness: rough, side: THREE.FrontSide }), 'probe'));
-  }
-  private mover(id: string, obj: THREE.Object3D, kind: 'hinge' | 'slide', axis: THREE.Vector3, max: number, name: string, hits: [number[], number[]][], solids?: { c: number[]; h: number[] }[]) {
-    const m = this.ix.add(new Mover(id, obj, kind, axis, max, name));
-    for (const [s, p] of hits) hitBox(m, obj, s, p);
-    if (solids) m.body = this.phys.kinematic(solids);
-    return m;
-  }
-  private button(id: string, obj: THREE.Object3D, travel: THREE.Vector3, size: number[], press: (h: Hand) => void, name: string, off = [0, 0, 0]) {
-    const b = this.ix.add(new Button(id, obj, travel, press, name)); hitBox(b, obj, size, off); return b;
-  }
-  private item(id: string, obj: THREE.Object3D, o: ItemOptions) {
-    const i = this.ix.add(new Item(id, obj, o));
-    i.onUse = h => this.on.use(id, h);
-    return i;
-  }
-  /** A sheet of paper with a printed front and plain back, resting on a surface. */
-  private paper(id: string, map: THREE.Texture, w: number, h: number, parent: THREE.Object3D, pos: number[], rot: number[], name: string, text: string, bend = 0.004, rough = 0.85) {
-    const g = new THREE.Group(), front = this.picture(map, w, h, rough, bend), back = front.clone(); back.material = this.w.mats.wire(new THREE.MeshStandardMaterial({ color: '#cfc6b0', roughness: 0.95, side: THREE.BackSide }), 'probe');
-    g.add(front, back); g.position.fromArray(pos); g.rotation.fromArray(rot as [number, number, number]); parent.add(g);
-    const d = Math.max(0.24, Math.max(w / 1.35, h) * 1.45);
-    return this.item(id, g, { name, half: [w / 2, h / 2, 0.003], text, density: 200, view: { pos: [0.02, -0.03, -d], rot: [-0.12, -0.03, 0.01] }, grip: { pos: [0, 0.02 + h * 0.3, -0.05], rot: [-0.6, 0, 0] } });
+    this.shaft = this.serviceShaft(); this.switches(); this.mirrorMarks(); this.documents(); this.caseItems(); this.clutter();
   }
 
   // ---------- doors and storage ----------
@@ -101,12 +72,6 @@ export class Props {
       this.mover('wardrobe' + s, p, 'hinge', Y, s ? 1.75 : -1.75, 'Wardrobe door', [[[kw, k.h, 0.07], [kw / 2, k.h / 2, 0]]], [{ c: [kw / 2, k.h / 2, 0], h: [kw / 2, k.h / 2, 0.013] }]);
     }
   }
-  private drawerAt(id: string, w: number, h: number, d: number, pos: number[], rotY: number, travel: number, name = 'Drawer', bits = drawer(w, h, d)) {
-    const g = this.put(bits, pos, rotY);
-    const m = this.mover(id, g, 'slide', Z, travel, name, [[[w, h, 0.07], [0, 0, 0.012]]], [{ c: [0, 0, -0.01], h: [w / 2, h / 2, 0.01] }, { c: [0, -h / 2 + 0.02, -d / 2 - 0.02], h: [w / 2 - 0.02, 0.006, d / 2] }]);
-    const well = new THREE.Group(); well.position.set(0, -h / 2 + 0.026, -0.02 - d / 2); g.add(well); g.userData.well = well;
-    return m;
-  }
   private storage() {
     const s = L.stand, fx = s.x + s.d / 2 + 0.002, up = s.h - 0.125, lo = 0.215;
     for (const [id, z] of [['standClock', s.zClock], ['standPhone', s.zPhone]] as const) this.drawerAt(id, s.w - 0.05, 0.2, 0.33, [fx, up - 0.01, z], PI / 2, 0.24);
@@ -115,7 +80,7 @@ export class Props {
     const w = s.w - 0.05, plain = drawer(w, 0.165, 0.33).filter(b => b[0] !== 'brass');
     plain.push(['walnut', xf(box(w - 0.09, 0.09, 0.008, { bevel: 0.003 }), [0, 0, 0.002]), C.walnutDark], ['weave', xf(box(w - 0.06, 0.006, 0.3, { bevel: 0.002 }), [0, -0.05, -0.18]), '#5d1f22']);
     const m = this.drawerAt('hidden', w, 0.165, 0.33, [fx, lo, s.zClock], PI / 2, 0.27, 'Hidden compartment', plain);
-    this.wells.drawer = m.obj.userData.well as THREE.Object3D;
+    this.wells.drawer = this.well('hidden'); void m;
     const d = L.desk, dz = d.z1 - 0.25, dx = d.x0 + 0.018;
     this.drawerAt('desk0', 0.37, 0.27, 0.42, [dx, 0.565, dz], -PI / 2, 0.3); this.drawerAt('desk1', 0.37, 0.27, 0.42, [dx, 0.262, dz], -PI / 2, 0.3);
     const c = L.console, cl = (c.z1 - c.z0) / 3;
@@ -308,30 +273,35 @@ export class Props {
       cassette: p => { const g = this.put([['plastic', box(0.1, 0.012, 0.063, { bevel: 0.002 }), '#1a1b1d']], [0, 0.008, 0], -0.2, p); const l = this.picture(doc.cassette(), 0.094, 0.059); l.rotation.x = -PI / 2; l.position.y = 0.0063; g.add(l); return this.item('cassette', g, { name: 'Cassette tape', half: [0.05, 0.006, 0.032], text: 'The label reads: "for me, next time."', density: 900, view: { pos: [0.08, -0.08, -0.3], rot: [1.1, 0, 0] }, grip: { pos: [0, 0.01, -0.06], rot: [0.5, 0, 0] } }); },
     };
     for (const c of Object.keys(this.data.contents) as ContainerId[]) this.data.contents[c].forEach((id, i) => {
-      const spot = new THREE.Group(), q = slots[c][i]; spot.position.set(q[0], 0.001 * i, q[1]); this.wells[c].add(spot); const it = make[id](spot); this.items[id] = it;
+      const spot = new THREE.Group(), q = slots[c][i]; spot.position.set(q[0], 0.001 * i, q[1]); this.wells[c].add(spot); const it = make[id](spot); this.items[id] = it; const box = this.ix.movers.get(c === 'drawer' ? 'hidden' : c)!; (box.contents ??= []).push(it); it.inside = { m: box, min: c === 'drawer' ? 0.1 : 0.5 };
       if (c === 'suitcase') spot.rotation.y = PI; // turned to face someone standing at the rack
     });
   }
   private clutter() {
     const main = this.w.stage.zones.main;
-    const cup = (id: string, pos: number[], rot: number) => { const g = this.put([['gloss', lathe([[0, -0.038], [0.024, -0.038], [0.026, -0.036], [0.036, 0.0], [0.04, 0.04], [0.0375, 0.04], [0.033, 0.0], [0.022, -0.032], [0, -0.033]], 30), '#ece7da'], ['gloss', tube([[0.037, 0.024, 0], [0.06, 0.02, 0], [0.058, -0.012, 0], [0.032, -0.014, 0]], 0.0042, 18, 8), '#ece7da'], ['gloss', xf(cyl(0.031, 0.031, 0.001, 24), [0, -0.006, 0]), '#2a150b']], pos, rot, main); this.item(id, g, { name: 'Coffee, long cold', half: [0.04, 0.04, 0.04], density: 500, view: { pos: [0.2, -0.18, -0.42], rot: [0, 0.6, 0] } }); };
+    const cup = (id: string, pos: number[], rot: number) => { const g = this.put([['gloss', lathe([[0, -0.038], [0.024, -0.038], [0.026, -0.036], [0.036, 0.0], [0.04, 0.04], [0.0375, 0.04], [0.033, 0.0], [0.022, -0.032], [0, -0.033]], 30), '#ece7da'], ['gloss', tube([[0.037, 0.024, 0], [0.06, 0.02, 0], [0.058, -0.012, 0], [0.032, -0.014, 0]], 0.0042, 18, 8), '#ece7da'], ['gloss', xf(cyl(0.031, 0.031, 0.001, 24), [0, -0.006, 0]), '#2a150b']], pos, rot, main); this.item(id, g, { dull: true, name: 'Coffee, long cold', half: [0.04, 0.04, 0.04], density: 500, view: { pos: [0.2, -0.18, -0.42], rot: [0, 0.6, 0] } }); };
     cup('cup0', [-1.55, 0.56, -2.03], 0.7); cup('cup1', [2.83, 0.8, -0.72], 2.4); cup('cup2', [-1.38, 0.56, -2.06], 3); cup('cup3', [2.62, 0.639, 0.06], 1.2);
-    const pen = this.put([['gloss', xf(cyl(0.0045, 0.004, 0.12, 12), [0, 0, 0], [0, 0, PI / 2]), '#12233a'], ['brass', xf(cyl(0.0048, 0.0048, 0.01, 12), [0.01, 0, 0], [0, 0, PI / 2]), C.brass], ['brass', xf(cyl(0.004, 0.0008, 0.014, 10), [-0.066, 0, 0], [0, 0, PI / 2]), C.brass]], [2.54, 0.768, -1.38], 0.9, main); this.item('pen', pen, { name: 'Hotel pen', half: [0.07, 0.005, 0.005], density: 1200 });
-    const remote = this.put([['plastic', box(0.045, 0.018, 0.16, { bevel: 0.005 }), '#161718'], ...Array.from({ length: 12 }, (_, i): Bit => ['plastic', xf(box(0.008, 0.004, 0.008, { bevel: 0.002 }), [(i % 3 - 1) * 0.012, 0.01, -0.03 + Math.floor(i / 3) * 0.018]), i ? '#777' : '#b5432f'])], [2.68, 0.611, 0.6], 1.2, main); this.item('remote', remote, { name: 'Television remote', half: [0.023, 0.01, 0.08], density: 800, view: { pos: [0.16, -0.14, -0.36], rot: [0.25, 0.1, 0] } });
-    const well = this.ix.movers.get('desk0')!.obj.userData.well as THREE.Object3D, bible = this.put([['leather', box(0.13, 0.032, 0.19, { bevel: 0.005 }), '#51302a'], ['paper', xf(box(0.122, 0.024, 0.185, { bevel: 0.001 }), [0.006, 0, 0]), '#e9dfc4'], ['brass', xf(box(0.05, 0.001, 0.05), [0, 0.0165, -0.02]), C.brass]], [0, 0.02, 0.05], 0.2, well); this.item('ledger', bible, { name: 'Guest ledger', half: [0.065, 0.017, 0.095], text: 'Every line is the same handwriting. Every line says 614. The last line is still wet.', density: 700, view: { pos: [0.05, -0.08, -0.36], rot: [1.2, 0, 0] } });
-    const soap = this.put([['plastic', lathe([[0, -0.05], [0.017, -0.05], [0.018, -0.046], [0.018, 0.02], [0.009, 0.03], [0.009, 0.034]], 22), '#b9a77a'], ['plastic', xf(cyl(0.011, 0.011, 0.018, 18), [0, 0.042, 0]), '#17181a']], [-0.93, 0.911, 4.62], 0, this.w.stage.zones.bath); this.item('soap', soap, { name: 'Bath gel', half: [0.018, 0.05, 0.018], density: 900 });
+    const pen = this.put([['gloss', xf(cyl(0.0045, 0.004, 0.12, 12), [0, 0, 0], [0, 0, PI / 2]), '#12233a'], ['brass', xf(cyl(0.0048, 0.0048, 0.01, 12), [0.01, 0, 0], [0, 0, PI / 2]), C.brass], ['brass', xf(cyl(0.004, 0.0008, 0.014, 10), [-0.066, 0, 0], [0, 0, PI / 2]), C.brass]], [2.54, 0.768, -1.38], 0.9, main); this.item('pen', pen, { dull: true, name: 'Hotel pen', half: [0.07, 0.005, 0.005], density: 1200 });
+    const remote = this.put([['plastic', box(0.045, 0.018, 0.16, { bevel: 0.005 }), '#161718'], ...Array.from({ length: 12 }, (_, i): Bit => ['plastic', xf(box(0.008, 0.004, 0.008, { bevel: 0.002 }), [(i % 3 - 1) * 0.012, 0.01, -0.03 + Math.floor(i / 3) * 0.018]), i ? '#777' : '#b5432f'])], [2.68, 0.611, 0.6], 1.2, main); this.item('remote', remote, { dull: true, name: 'Television remote', half: [0.023, 0.01, 0.08], density: 800, view: { pos: [0.16, -0.14, -0.36], rot: [0.25, 0.1, 0] } });
+    const well = this.well('desk0'), bible = this.put([['leather', box(0.13, 0.032, 0.19, { bevel: 0.005 }), '#51302a'], ['paper', xf(box(0.122, 0.024, 0.185, { bevel: 0.001 }), [0.006, 0, 0]), '#e9dfc4'], ['brass', xf(box(0.05, 0.001, 0.05), [0, 0.0165, -0.02]), C.brass]], [0, 0.02, 0], 0.2, well); this.item('ledger', bible, { name: 'Guest ledger', half: [0.065, 0.017, 0.095], text: 'Every line is the same handwriting. Every line says 614. The last line is still wet.', density: 700, view: { pos: [0.05, -0.08, -0.36], rot: [1.2, 0, 0] } }, this.ix.movers.get('desk0'));
+    this.secrets();
+    const soap = this.put([['plastic', lathe([[0, -0.05], [0.017, -0.05], [0.018, -0.046], [0.018, 0.02], [0.009, 0.03], [0.009, 0.034]], 22), '#b9a77a'], ['plastic', xf(cyl(0.011, 0.011, 0.018, 18), [0, 0.042, 0]), '#17181a']], [-0.93, 0.911, 4.62], 0, this.w.stage.zones.bath); this.item('soap', soap, { dull: true, name: 'Bath gel', half: [0.018, 0.05, 0.018], density: 900 });
     void pillow;
   }
-  /** Every hit volume inside a container only works once that container is open. */
-  gate(open: (c: ContainerId) => boolean) {
-    for (const c of Object.keys(this.data.contents) as ContainerId[]) for (const id of this.data.contents[c]) { const it = this.items[id]; it.enabled = () => it.state !== 'home' || open(c); }
-    const led = this.ix.items.get('ledger')!, d0 = this.ix.movers.get('desk0')!; led.enabled = () => led.state !== 'home' || d0.value > 0.1;
+  /** Things to come back for. */
+  private secrets() {
+    const egg = (i: Item) => { i.egg = true; };
+    const mb = this.put([['paper', box(0.05, 0.007, 0.042, { bevel: 0.001 }), '#1c2f57'], ['gloss', xf(box(0.05, 0.0075, 0.008, { bevel: 0.001 }), [0, 0, 0.018]), '#7a2320']], [-0.06, 0.012, 0.02], 0.5, this.well('console1')), lab = this.picture(doc.matchbook(), 0.048, 0.032); lab.rotation.x = -PI / 2; lab.position.set(0, 0.0042, -0.004); mb.add(lab);
+    egg(this.item('egg.matchbook', mb, { name: 'Matchbook', half: [0.026, 0.004, 0.022], density: 500, view: { pos: [0.06, -0.06, -0.24], rot: [1.1, 0, 0] } }, this.ix.movers.get('console1')));
+    const k = this.put([['brass', xf(lathe([[0.008, -0.0025], [0.0135, -0.0025], [0.0135, 0.0025], [0.008, 0.0025], [0.008, -0.0025]], 26), [-0.03, 0, 0]), C.brass], ['brass', xf(cyl(0.0028, 0.0028, 0.05, 10), [0.008, 0, 0], [0, 0, PI / 2]), C.brass], ['brass', xf(box(0.004, 0.003, 0.012, { bevel: 0.0008 }), [0.024, 0, 0.007]), C.brass], ['leather', xf(box(0.075, 0.006, 0.034, { bevel: 0.002 }), [-0.078, 0, 0.004], [0, 0.2, 0]), '#7d2b26']], [0.02, 0.008, 0], 0.3, this.well('desk1')), t = this.picture(doc.fob('613'), 0.06, 0.028); t.rotation.set(-PI / 2, 0, 0.2); t.position.set(-0.078, 0.0036, 0.004); k.add(t);
+    egg(this.item('egg.key613', k, { name: 'Another room key', half: [0.07, 0.004, 0.018], density: 2500, view: { pos: [0.08, -0.06, -0.26], rot: [1.2, 0, 0] } }, this.ix.movers.get('desk1')));
+    egg(this.paper('egg.polaroid', doc.polaroid(), 0.088, 0.107, this.well('standPhoneLow'), [0, 0.006, 0], [-PI / 2, 0, 0.25], 'Instant photograph', '', 0.001, 0.4, this.ix.movers.get('standPhoneLow')));
+  }
+  /** The back of the wardrobe is not all wall. */
+  private serviceShaft() {
+    const k = L.ward, h = L.shaft, w = h.z1 - h.z0, p = new THREE.Group(); p.position.set(k.x1 - 0.008, 0, (h.z0 + h.z1) / 2); p.rotation.y = -PI / 2; this.w.stage.zones.corridor.add(p);
+    p.add(moving(this.w.mats, [['walnut', xf(box(w, h.y, 0.014, { bevel: 0.002, grain: 'y' }), [0, h.y / 2, 0]), C.walnutDark]]));
+    const q = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.26), this.uvMat(doc.uvScrawl('the mirror reads\nit backwards'), { value: 0 }, 0)); q.position.set(0, 1.3, 0.009); p.add(q);
+    const m = this.mover('shaft', p, 'slide', X, -(w - 0.04), 'Back of the wardrobe', []); m.enabled = () => false; return m;
   }
 }
-
-function label(t: string, color = '#2a2422', size = 0): HTMLCanvasElement {
-  const c = document.createElement('canvas'); c.width = size || 128; c.height = size || 52; const g = c.getContext('2d')!;
-  if (!size && color === '#2a2422') { g.fillStyle = '#d8cfb8'; g.fillRect(0, 0, c.width, c.height); }
-  g.fillStyle = color; g.font = `bold ${size ? 46 : 36}px Arial`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, c.width / 2, c.height / 2 + 2); return c;
-}
-export type { Geo };

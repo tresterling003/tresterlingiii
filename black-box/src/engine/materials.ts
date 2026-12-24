@@ -19,6 +19,20 @@ const LOOKS = {
   wallpaper: { tex: 'wallpaper', size: 0.6, rough: 0.8, normal: 0.7 },
   hallCarpet: { tex: 'hallCarpet', size: 1.2, rough: 1, normal: 1 },
   paper: { tex: 'paper', size: 0.4, rough: 1, normal: 0.5 },
+  planks: { tex: 'planks', size: 1.6, rough: 1, normal: 1 },
+  brick: { tex: 'brick', size: 1.3, rough: 1, normal: 1 },
+  stone: { tex: 'stone', size: 1.8, rough: 1, normal: 1 },
+  concrete: { tex: 'concrete', size: 2, rough: 1, normal: 0.8 },
+  peeling: { tex: 'peeling', size: 2.4, rough: 1, normal: 1 },
+  oldtile: { tex: 'oldtile', size: 1.6, rough: 0.9, normal: 1 },
+  slab: { tex: 'slab', size: 1.8, rough: 0.8, normal: 0.8 },
+  rubber: { tex: 'rubber', size: 0.8, rough: 0.9, normal: 0.8 },
+  sand: { tex: 'sand', size: 2.5, rough: 1, normal: 1 },
+  rust: { tex: 'rust', size: 1.4, rough: 1, normal: 0.8, metal: 0.4 },
+  stripes: { tex: 'stripes', size: 1, rough: 0.7 },
+  dots: { tex: 'dots', size: 1.2, rough: 0.7 },
+  neon: { tex: 'neon', size: 2.2, rough: 1 },
+  grid: { tex: 'grid', size: 0.6, rough: 0.45 },
   chrome: { rough: 0.08, metal: 1 },
   brass: { rough: 0.26, metal: 1 },
   paint: { rough: 0.55 },
@@ -50,6 +64,7 @@ export class Materials {
   readonly envGain = { value: 1 };
   private cache = new Map<string, THREE.MeshStandardMaterial>();
   constructor(private maps: Maps) {}
+  dispose() { for (const m of this.cache.values()) m.dispose(); this.probes.value?.dispose(); this.atlas.value?.dispose(); }
 
   get(look: Look, mode: LightMode, region: Region = 'room', mirrored = false): THREE.MeshStandardMaterial {
     const id = `${look}|${mode}|${region}|${mirrored}`;
@@ -58,7 +73,7 @@ export class Materials {
       const l: { tex?: string; size?: number; rough: number; metal?: number; normal?: number } = LOOKS[look];
       m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: l.rough, metalness: l.metal ?? 0 });
       if (l.tex) {
-        const t = this.maps[l.tex], rep = 1 / l.size!;
+        const t = this.maps[l.tex], rep = 1 / l.size!; if (!t) throw new Error(`Texture set ${l.tex} was not loaded for this room`);
         for (const x of [t.c, t.n, t.r]) if (x) { x.wrapS = x.wrapT = THREE.RepeatWrapping; x.repeat.set(rep, rep); }
         m.map = t.c ?? null; m.normalMap = t.n ?? null; m.roughnessMap = t.r ?? null;
         m.normalScale.setScalar(l.normal ?? 1);

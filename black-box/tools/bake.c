@@ -7,12 +7,12 @@
 #include <string.h>
 typedef struct { float x, y, z; } V;
 typedef struct { float lo[3]; int a; float hi[3]; int n; } Node; /* n > 0: leaf of n triangles from a. n = 0: children a, a+1 */
-typedef struct { float group, hall, kind, power, pos[3], w, h, nz; } Light; /* kind 0 shade, 1 down, 2 bulb, 3 area */
+typedef struct { float group, hall, kind, power, pos[3], u[3], v[3]; } Light; /* kind 0 shade, 1 down, 2 bulb, 3 area */
 static V sub(V a, V b) { return (V){a.x - b.x, a.y - b.y, a.z - b.z}; }
 static V cross(V a, V b) { return (V){a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
 static float dot(V a, V b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 
-static int nt, total, verts, aw, nl, rays;
+static int nt, total, verts, aw, nl, rays, split;
 static float *tri, *alb, *src; static V *pos, *nor; static uint8_t *use; static Light *lights;
 static float *E, *D, *B; static Node *nodes; static int nn, *ord; static float *cen; static V *P0, *E1, *E2;
 
@@ -51,13 +51,14 @@ static float rnd(uint32_t *s) { *s += 0x6d2b79f5; uint32_t t = *s; t = (t ^ t >>
 
 static void direct(int k) {
   uint32_t sd = k * 7 + 1; V N = nor[k], P = {pos[k].x + N.x * .004f, pos[k].y + N.y * .004f, pos[k].z + N.z * .004f};
-  for (int i = 0; i < nl; i++) { Light *L = &lights[i]; int kind = L->kind; if ((P.z > 5.8f) != (L->hall > .5f)) continue;
+  for (int i = 0; i < nl; i++) { Light *L = &lights[i]; int kind = L->kind; if (split && (P.z > 5.8f) != (L->hall > .5f)) continue;
+    V lu = {L->u[0], L->u[1], L->u[2]}, lv = {L->v[0], L->v[1], L->v[2]}, ln = cross(lu, lv); float area = sqrtf(dot(ln, ln)); if (area > 0) ln = (V){ln.x / area, ln.y / area, ln.z / area};
     int S = rays < 100 ? (kind == 3 ? 16 : 6) : kind == 3 ? 48 : 24; float sum = 0;
     for (int s = 0; s < S; s++) { V q;
-      if (kind == 3) q = (V){L->pos[0] + ((s % 8) + rnd(&sd)) / 8 * L->w, L->pos[1] + ((s / 8) + rnd(&sd)) / 6 * L->h, L->pos[2]};
+      if (kind == 3) { float a = ((s % 8) + rnd(&sd)) / 8, b = ((s / 8) + rnd(&sd)) / (S / 8); q = (V){L->pos[0] + a * lu.x + b * lv.x, L->pos[1] + a * lu.y + b * lv.y, L->pos[2] + a * lu.z + b * lv.z}; }
       else { float a = rnd(&sd) * 6.283f, c = rnd(&sd) * 2 - 1, r = kind == 1 ? .045f : kind == 2 ? .05f : .055f, w = sqrtf(1 - c * c); q = (V){L->pos[0] + cosf(a) * w * r, L->pos[1] + c * r * (kind == 1 ? .1f : 1), L->pos[2] + sinf(a) * w * r}; }
       V d = sub(q, P); float d2 = dot(d, d), l = sqrtf(d2), cs = dot(d, N) / l, e; if (cs <= 0 || l < .02f) continue; d = (V){d.x / l, d.y / l, d.z / l};
-      if (kind == 3) { float c2 = -d.z * L->nz; if (c2 <= 0) continue; e = c2 * L->w * L->h * (.55f + .9f * fmaxf(0, d.y)); }
+      if (kind == 3) { float c2 = -dot(d, ln); if (c2 <= 0) continue; e = c2 * area * (.55f + .9f * fmaxf(0, d.y)); }
       else if (kind == 1) { if (d.y <= 0) continue; e = powf(d.y, 2.2f) * 1.5f; }
       else if (kind == 0) { float u = (fabsf(d.y) - .62f) / .16f; e = .75f + 1.3f * fminf(1, fmaxf(0, u)); }
       else e = 1;
@@ -82,7 +83,7 @@ static void gather(int k) {
   int m = rays - inside; if (m < 1) m = 1; for (int g = 0; g < 4; g++) D[k * 4 + g] = acc[g] / m;
 }
 int main(int c, char **v) {
-  if (c < 3) return 2; FILE *f = fopen(v[1], "rb"); int h[6]; if (!f || fread(h, 4, 6, f) != 6) return 3; nt = h[0]; total = h[1]; verts = h[2]; aw = h[3]; nl = h[4]; rays = h[5];
+  if (c < 3) return 2; FILE *f = fopen(v[1], "rb"); int h[7]; if (!f || fread(h, 4, 7, f) != 7) return 3; nt = h[0]; total = h[1]; verts = h[2]; aw = h[3]; nl = h[4]; rays = h[5]; split = h[6];
 #define RD(p, n) p = malloc((size_t)(n)); if (fread(p, 1, (size_t)(n), f) != (size_t)(n)) return 4;
   RD(tri, nt * 36L) RD(alb, nt * 4L) RD(src, nt * 24L) RD(pos, total * 12L) RD(nor, total * 12L) RD(lights, nl * sizeof(Light)) RD(use, total) fclose(f);
   E = calloc(total * 4L, 4); D = calloc(total * 4L, 4); B = calloc(total * 4L, 4); ord = malloc(nt * 4L); cen = malloc(nt * 12L); nodes = malloc(nt * 2L * sizeof(Node)); P0 = malloc(nt * 12L); E1 = malloc(nt * 12L); E2 = malloc(nt * 12L);

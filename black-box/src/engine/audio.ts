@@ -19,23 +19,31 @@ export class Audio3D {
     this.verb = c.createConvolver(); const ir = c.createBuffer(2, c.sampleRate * 0.7, c.sampleRate);
     for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < d.length; i++) d[i] = N() * Math.pow(1 - i / d.length, 5) * 0.5; }
     this.verb.buffer = ir; const wet = c.createGain(); wet.gain.value = 0.22; this.verb.connect(wet).connect(this.master);
-    this.synth();
-    await Promise.all(['call', 'tape', 'desk'].map(async n => {
-      try { const r = await fetch(`${base}voice/${n}.mp3`); this.voices.set(n, await c.decodeAudioData(await r.arrayBuffer())); } catch (e) { console.warn('[black box] voice missing', n, e); }
-    }));
+    this.synth(); this.base = base; await this.fetchVoices();
   }
+  private base = ''; private wanted: string[] = []; private live = new Set<Sound>();
+  /** Recorded lines a room needs. Fetched once sound is allowed to start. */
+  async use(names: string[]) { this.wanted = names; await this.fetchVoices(); }
+  private async fetchVoices() {
+    const c = this.ctx; if (!c) return;
+    await Promise.all(this.wanted.filter(n => !this.voices.has(n)).map(async n => { try { const r = await fetch(`${this.base}voice/${n}.mp3`); if (!r.ok) throw new Error(`HTTP ${r.status}`); this.voices.set(n, await c.decodeAudioData(await r.arrayBuffer())); } catch (e) { console.warn('[black box] voice missing', n, e); } }));
+  }
+  /** Length of a recorded line in seconds, or a fallback before it has loaded. */
+  length(name: string, or = 3) { return this.voices.get(name)?.duration ?? or; }
+  stopAll() { for (const s of this.live) s.stop(); this.live.clear(); }
   setVolume(v: number) { this.volume = v; if (this.ctx) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05); }
   suspend(on: boolean) { if (this.ctx) void (on ? this.ctx.suspend() : this.ctx.resume()); }
 
-  private make(name: string, sec: number, g: Gen) {
-    const c = this.ctx!, b = c.createBuffer(1, Math.ceil(sec * c.sampleRate), c.sampleRate), d = b.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = g(i / c.sampleRate, i);
-    this.buf.set(name, b);
+  /** Sounds are only worked out the first time they are played. */
+  private recipes = new Map<string, () => AudioBuffer>();
+  private make(name: string, sec: number, g: Gen, rate = this.ctx!.sampleRate) {
+    this.recipes.set(name, () => { const b = this.ctx!.createBuffer(1, Math.ceil(sec * rate), rate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = g(i / rate, i); return b; });
   }
+  private sound(name: string) { let b = this.buf.get(name); const r = this.recipes.get(name); if (!b && r) this.buf.set(name, b = r()); return b; }
   private synth() {
     const lp = (k: number) => { let y = 0; return (x: number) => (y += k * (x - y)); }, S = Math.sin, P = Math.PI * 2, E = Math.exp;
     // Loops cross-fade into themselves so they never click.
-    const loop = (name: string, sec: number, g: () => Gen) => { const f = g(), c = this.ctx!, n = Math.floor(sec * c.sampleRate), x = Math.floor(0.4 * c.sampleRate), raw = new Float32Array(n + x); for (let i = 0; i < raw.length; i++) raw[i] = f(i / c.sampleRate, i); this.make(name, sec, (_, i) => (i < x ? raw[i] * (i / x) + raw[n + i] * (1 - i / x) : raw[i] ?? 0)); };
+    const loop = (name: string, sec: number, g: () => Gen) => { const c = this.ctx!, n = Math.floor(sec * c.sampleRate), x = Math.floor(0.4 * c.sampleRate); let raw: Float32Array | null = null; this.make(name, sec, (_, i) => { if (!raw) { const f = g(); raw = new Float32Array(n + x); for (let k = 0; k < raw.length; k++) raw[k] = f(k / c.sampleRate, k); } return i < x ? raw[i] * (i / x) + raw[n + i] * (1 - i / x) : raw[i] ?? 0; }); };
     loop('rain', 6, () => { const a = lp(0.25), b = lp(0.03); let tick = 0; return () => { if (Math.random() < 0.0016) tick = Math.random() * 0.5; tick *= 0.985; return (a(N()) - b(N()) * 0.8) * 0.32 + tick * N() * 0.7; }; });
     loop('air', 4, () => { const a = lp(0.02), b = lp(0.3); return t => a(N()) * 1.6 + b(N()) * 0.03 + S(P * 118 * t) * 0.012 + S(P * 59 * t) * 0.02; });
     loop('hiss', 2, () => { const a = lp(0.5); return t => a(N()) * 0.1 + S(P * 50 * t) * 0.01; });
@@ -56,7 +64,38 @@ export class Audio3D {
     this.make('rattle', 0.4, t => (N() * 0.4 + S(P * 310 * t) * 0.4) * E(-((t * 1000) % 110) / 14) * E(-t * 4));
     this.make('metal', 0.6, t => (S(P * 1320 * t) + S(P * 2087 * t) * 0.6 + S(P * 3331 * t) * 0.3) * 0.2 * E(-t * 9));
     this.make('bolt', 0.5, t => (S(P * 130 * t) * E(-t * 18) + (t > 0.12 ? S(P * 240 * (t - 0.12)) * E(-(t - 0.12) * 28) + N() * 0.3 * E(-(t - 0.12) * 70) : 0)) * 0.8);
+    this.make('egg', 1.4, t => [784, 988, 1175, 1568].reduce((s, f, i) => s + (t > i * 0.09 ? S(P * f * (t - i * 0.09)) * E(-(t - i * 0.09) * 4) : 0), 0) * 0.16);
+    this.make('win', 2.6, t => [392, 494, 587, 784].reduce((s, f, i) => s + (t > i * 0.16 ? (S(P * f * t) + 0.3 * S(P * f * 2 * t)) * E(-(t - i * 0.16) * 1.7) : 0), 0) * 0.13);
+    this.make('shot', 1.2, (() => { const a = lp(0.3), b = lp(0.04); return (t: number) => a(N()) * 2.2 * E(-t * 26) + b(N()) * 2.4 * E(-t * 6) + S(P * 58 * t) * E(-t * 18); })());
+    this.make('bell', 5, t => ([[1, 1], [2.02, 0.6], [2.98, 0.45], [4.1, 0.3], [5.4, 0.2]] as const).reduce((s, [k, g]) => s + S(P * 196 * k * t) * g * E(-t * (0.7 + k * 0.35)), 0) * 0.28 * Math.min(1, t * 200));
+    this.make('glass', 0.9, t => (N() * 0.6 * E(-t * 30) + [2100, 3170, 4650, 6100].reduce((s, f, i) => s + S(P * f * t) * E(-Math.max(0, t - i * 0.05) * 14) * (t > i * 0.05 ? 0.16 : 0), 0)));
+    this.make('zap', 0.4, t => Math.sign(S(P * (90 + 1400 * E(-t * 9)) * t)) * 0.2 * E(-t * 7) + N() * 0.25 * E(-t * 14));
+    this.make('horn', 0.9, t => (((t * (240 - 60 * t)) % 1) + ((t * (302 - 70 * t)) % 1) - 1) * 0.28 * Math.min(1, t * 30) * Math.min(1, (0.9 - t) * 6));
+    this.make('raspberry', 1.1, t => Math.sign(S(P * (74 + 22 * S(t * 19) + 14 * N()) * t)) * 0.3 * Math.min(1, t * 20) * (1 - t / 1.1));
+    this.make('boing', 0.8, t => S(P * (170 + 120 * S(t * 38) * E(-t * 4)) * t) * 0.4 * E(-t * 4));
+    this.make('splat', 0.6, (() => { const a = lp(0.12); return (t: number) => a(N()) * 3 * E(-t * 12) * (0.6 + 0.4 * S(t * 120)); })());
+    this.make('typewriter', 0.08, t => (N() * 0.6 + S(P * 2400 * t) * 0.3) * E(-t * 70) * 0.6);
+    this.make('morse', 0.5, t => S(P * 640 * t) * 0.25 * Math.min(1, t * 200));
+    for (let i = 0; i < 5; i++) { const f = [262, 330, 392, 440, 523][i]; this.make('pipe' + i, 0.9, t => ([1, 2, 3, 4] as const).reduce((s, k) => s + S(P * f * k * t) / (k * k), 0) * 0.22 * Math.min(1, t * 25) * Math.min(1, (0.9 - t) * 7)); }
+    this.make('whisper', 2.2, (() => { const a = lp(0.55), b = lp(0.2); return (t: number) => { const x = N(); return (a(x) - b(x)) * 0.9 * (0.4 + 0.6 * Math.abs(S(t * 13) * S(t * 5.3))) * S(Math.PI * t / 2.2); }; })());
+    this.make('scare', 2.4, t => ([311, 329, 466, 494, 698, 740] as const).reduce((s, f) => s + (((t * f * (1 + 0.004 * S(t * 40))) % 1) - 0.5), 0) * 0.13 * E(-t * 1.6) * Math.min(1, t * 90) + S(P * 46 * t) * 0.5 * E(-t * 2));
+    this.make('heart', 1.1, t => (S(P * 48 * t) * E(-t * 16) + (t > 0.26 ? S(P * 42 * (t - 0.26)) * E(-(t - 0.26) * 14) * 0.8 : 0)) * 0.9);
+    this.make('crash', 3, (() => { const a = lp(0.1), b = lp(0.02); return (t: number) => (a(N()) * 1.6 + b(N()) * 4) * E(-t * 1.4) + S(P * 700 * t + S(t * 60) * 4) * 0.12 * E(-t * 2); })());
+    this.make('screech', 4, t => (S(P * 2300 * t + S(t * 31) * 6) * 0.1 + S(P * 3120 * t + S(t * 47) * 5) * 0.08 + N() * 0.07) * Math.min(1, t * 6) * Math.min(1, (4 - t) * 0.8));
+    loop('train', 4, () => { const a = lp(0.03), b = lp(0.25); return t => { const k = (t * 1.5) % 1, c = E(-k * 26) + 0.7 * E(-Math.abs(k - 0.16) * 60) * (k > 0.16 ? 1 : 0); return a(N()) * 1.7 + (b(N()) * 0.9 + S(P * 95 * t) * 0.3) * c * 0.5; }; });
+    loop('hum', 3, () => { const a = lp(0.08); return t => S(P * 60 * t) * 0.07 + S(P * 120 * t) * 0.06 + S(P * 180 * t) * 0.025 + S(P * 1021 * t) * 0.004 + a(N()) * 0.16; });
+    loop('wind', 6, () => { const a = lp(0.05), b = lp(0.012); return t => (a(N()) - b(N())) * (1 + 0.6 * S(t * P / 6) + 0.3 * S(t * P / 2)) * 0.9; });
+    loop('hissing', 2, () => { const a = lp(0.7), b = lp(0.2); return () => (a(N()) - b(N())) * 0.5; });
+    this.music();
     this.make('drone', 7, t => (S(P * 41 * t) + S(P * 43.7 * t) * 0.8 + S(P * 61.5 * t + S(t) * 2) * 0.4) * 0.22 * Math.sin(Math.PI * t / 7) ** 2);
+  }
+  /** Two short pieces played by nobody: an arcade loop and a fairground waltz. */
+  private music() {
+    const S = Math.sin, P = Math.PI * 2, E = Math.exp, hz = (n: number) => 440 * 2 ** ((n - 69) / 12), sq = (x: number) => Math.sign(S(P * x));
+    const bars = [[57, 60, 64, 67], [53, 57, 60, 64], [48, 55, 60, 64], [55, 59, 62, 67]], lead = [76, 0, 74, 72, 0, 72, 74, 0, 72, 0, 69, 67, 0, 69, 72, 0, 76, 0, 79, 76, 0, 74, 72, 0, 74, 0, 71, 67, 0, 71, 74, 0];
+    const st = 0.16, len = st * 64; this.make('arcade', len, t => { const k = Math.floor(t / st), u = t - k * st, b = bars[Math.floor(k / 16) % 4], a = b[k % 4] + 12, l = lead[(k >> 1) % 32], v = (t - (k >> 1) * 2 * st), bs = b[0] - 12, bu = t % (st * 4); return sq(hz(a) * t) * 0.03 * E(-u * 14) + (l ? (S(P * hz(l) * t) + 0.3 * sq(hz(l) * t)) * 0.05 * E(-v * 5) : 0) + S(P * hz(bs) * t) * 0.16 * E(-bu * 4) + (k % 8 === 4 ? N() * 0.05 * E(-u * 30) : 0) + (k % 4 === 0 ? S(P * (50 + 60 * E(-u * 40)) * u) * 0.22 * E(-u * 18) : 0); }, 22050);
+    const w = 0.24, ch = [[60, 64, 67], [59, 62, 67], [60, 64, 67], [57, 60, 65], [60, 64, 67], [62, 65, 71], [59, 62, 67], [60, 64, 67]], mel = [79, 0, 76, 79, 0, 76, 74, 0, 71, 67, 0, 0, 72, 74, 76, 77, 76, 74, 76, 0, 72, 67, 0, 0, 69, 0, 72, 77, 0, 81, 79, 0, 76, 72, 0, 0, 74, 77, 74, 71, 74, 71, 72, 0, 67, 72, 0, 0];
+    this.make('waltz', w * 48, t => { const k = Math.floor(t / w), u = t - k * w, c = ch[Math.floor(k / 6) % 8], m = mel[k % 48], org = (n: number) => S(P * hz(n) * t) + 0.5 * S(P * hz(n) * 2 * t) + 0.3 * S(P * hz(n) * 3 * t); return (k % 3 ? (org(c[1]) + org(c[2])) * 0.03 : org(c[0] - 12) * 0.08) * E(-u * 7) + (m ? org(m) * 0.05 * E(-u * 3) * Math.min(1, u * 60) : 0); }, 22050);
   }
   listener(pos: THREE.Vector3, quat: THREE.Quaternion) {
     if (!this.ctx) return; const l = this.ctx.listener, f = new THREE.Vector3(0, 0, -1).applyQuaternion(quat), u = new THREE.Vector3(0, 1, 0).applyQuaternion(quat);
@@ -65,7 +104,7 @@ export class Audio3D {
   }
   /** Plays a sound, in place if given a position. Returns a handle, or null before audio has started. */
   play(name: string, at?: THREE.Vector3 | number[] | null, o: { gain?: number; rate?: number; loop?: boolean; voice?: boolean; muffle?: number; delay?: number } = {}): Sound | null {
-    const c = this.ctx, b = o.voice ? this.voices.get(name) : this.buf.get(name); if (!c || !b) return null;
+    const c = this.ctx, b = o.voice ? this.voices.get(name) : this.sound(name); if (!c || !b) return null;
     const s = c.createBufferSource(); s.buffer = b; s.loop = !!o.loop; s.playbackRate.value = o.rate ?? 1;
     const g = c.createGain(); g.gain.value = o.gain ?? 1; let n: AudioNode = s;
     if (o.muffle) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = o.muffle; n.connect(f); n = f; }
@@ -76,7 +115,7 @@ export class Audio3D {
     } else g.connect(this.master);
     s.start(c.currentTime + (o.delay ?? 0));
     const h: Sound = { duration: b.duration / (o.rate ?? 1), ended: false, stop: () => { if (!h.ended) { g.gain.setTargetAtTime(0, c.currentTime, 0.03); s.stop(c.currentTime + 0.15); } }, gain: v => g.gain.setTargetAtTime(v, c.currentTime, 0.1), move: p => { if (pan) { pan.positionX.value = p.x; pan.positionY.value = p.y; pan.positionZ.value = p.z; } } };
-    s.onended = () => { h.ended = true; };
+    this.live.add(h); s.onended = () => { h.ended = true; this.live.delete(h); };
     return h;
   }
 }

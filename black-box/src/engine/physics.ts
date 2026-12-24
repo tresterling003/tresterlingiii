@@ -9,14 +9,15 @@ export class Physics {
   private world: RAPIER.World;
   private acc = 0;
   private fixed: RAPIER.RigidBody;
-  static async create(solids: AABB[]) { await RAPIER.init(); return new Physics(solids); }
-  private constructor(solids: AABB[]) {
+  static async create(solids: AABB[], ceiling = 2.8, reach = 16) { await RAPIER.init(); return new Physics(solids, ceiling, reach); }
+  dispose() { this.world.free(); }
+  private constructor(solids: AABB[], ceiling: number, reach: number) {
     this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
     this.world.timestep = 1 / 72;
     this.fixed = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
     for (const s of solids) this.addSolid(s);
-    this.addSolid({ min: [-12, -0.2, -3], max: [16, 0, 9] });
-    this.addSolid({ min: [-12, 2.8, -3], max: [16, 3, 9] });
+    this.addSolid({ min: [-reach, -0.2, -reach], max: [reach, 0, reach] });
+    this.addSolid({ min: [-reach, ceiling, -reach], max: [reach, ceiling + 0.2, reach] });
     this.world.step();
   }
   addSolid(s: AABB) {

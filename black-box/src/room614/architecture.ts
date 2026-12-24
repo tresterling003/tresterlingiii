@@ -81,7 +81,7 @@ export function buildArchitecture(s: Stage) {
   for (const y of [win.y0 + 0.022, win.y1 - 0.022]) s.add('main', 'metal', xf(box(ww, 0.045, 0.06, { bevel: 0.005 }), [wx, y, wz - 0.18]), bronze);
   for (const x of [win.x0 + 0.022, -0.57, 0.57, win.x1 - 0.022]) s.add('main', 'metal', xf(box(0.045, wh, 0.06, { bevel: 0.005, grain: 'y' }), [x, wy, wz - 0.18]), bronze);
   s.solid(win.x0, win.y0, wz - 0.3, win.x1, win.y1, wz - 0.17);
-  s.lights.push({ group: 3, region: 'room', kind: 'area', pos: [win.x0, win.y0, wz - 0.15], size: [ww, wh], normal: [0, 0, 1], power: 1 });
+  s.lights.push({ group: 3, region: 'room', kind: 'area', pos: [win.x0, win.y0, wz - 0.15], u: [ww, 0, 0], v: [0, wh, 0], power: 1 });
   // casing
   for (const k of [-1, 1]) s.add('main', 'walnut', xf(box(0.07, wh + 0.12, 0.022, { bevel: 0.006, grain: 'y' }), [wx + k * (ww / 2 + 0.045), wy, wz + 0.011]), C.walnutDark);
   s.add('main', 'walnut', xf(box(ww + 0.2, 0.07, 0.026, { bevel: 0.006 }), [wx, win.y1 + 0.045, wz + 0.013]), C.walnutDark);
@@ -118,11 +118,17 @@ export function buildArchitecture(s: Stage) {
 
   // ---- wardrobe ----
   const wd = w.z1 - w.z0, wc = (w.z0 + w.z1) / 2, wm = (w.x0 + w.x1) / 2;
-  s.add('corridor', 'walnut', xf(box(0.02, w.h, wd, { bevel: 0.001, grain: 'y', seg: 0.1 }), [w.x1 + 0.01, w.h / 2, wc]), '#a89078', true);
+  // The back has an opening into a maintenance shaft, closed off by a sliding panel (props.ts).
+  const sh = L.shaft, bx = w.x1 + 0.01, back = (z0: number, z1: number, y0: number, y1: number) => s.add('corridor', 'walnut', xf(box(0.02, y1 - y0, z1 - z0, { bevel: 0.001, grain: 'y', seg: 0.1 }), [bx, (y0 + y1) / 2, (z0 + z1) / 2]), '#a89078', true);
+  back(w.z0, sh.z0, 0, w.h); back(sh.z1, w.z1, 0, w.h); back(sh.z0, sh.z1, sh.y, w.h);
+  const sx = bx + sh.d, sm = bx + sh.d / 2, sc = (sh.z0 + sh.z1) / 2, dark = '#6d6458';
+  s.add('corridor', 'plaster', xf(box(0.02, 2.5, 0.9, { seg: 0.1 }), [sx, 1.2, sc]), dark, true); for (const z of [sc - 0.42, sc + 0.42]) s.add('corridor', 'plaster', xf(box(sh.d, 2.5, 0.02, { seg: 0.1 }), [sm, 1.2, z]), dark, true); s.add('corridor', 'plaster', xf(box(sh.d, 0.02, 0.84, { seg: 0.1 }), [sm, 0.0, sc]), '#3a342e');
+  for (const z of [-0.16, 0.16]) s.add('corridor', 'metal', xf(cyl(0.014, 0.014, 2.6, 10), [sx - 0.07, 1.25, sc + z]), '#6f7376'); for (let i = 0; i < 8; i++) s.add('corridor', 'metal', xf(cyl(0.01, 0.01, 0.32, 8), [sx - 0.07, 0.2 + i * 0.29, sc], [Math.PI / 2, 0, 0]), '#7f8386');
+  s.lights.push({ group: 2, region: 'room', kind: 'bulb', pos: [sm + 0.1, 2.3, sc], power: 0.12 });
   for (const z of [w.z0, w.z1]) s.add('corridor', 'walnut', xf(box(w.x1 - w.x0 + 0.06, w.h, 0.02, { bevel: 0.001, grain: 'y', seg: 0.1 }), [wm + 0.03, w.h / 2, z + (z === w.z0 ? -0.006 : 0.006)]), '#a89078', true);
   s.add('corridor', 'walnut', xf(box(w.x1 - w.x0 + 0.06, 0.02, wd, { bevel: 0.001, seg: 0.1 }), [wm + 0.03, w.h + 0.006, wc]), '#a89078');
   s.add('corridor', 'walnut', xf(box(w.x1 - w.x0 + 0.02, 0.06, wd, { bevel: 0.002, seg: 0.1 }), [wm + 0.03, 0.03, wc]), '#a89078');
-  s.block(w.x0 + 0.05, w.z0, w.x1, w.z1);
+  s.block(w.x0 + 0.05, 4.18, w.x1, w.z1); s.block(sx - 0.25, w.z0, sx + 0.3, w.z1);
   s.add('corridor', 'walnut', xf(box(0.55, 0.02, wd, { bevel: 0.003, seg: 0.1 }), [wm + 0.03, 1.93, wc]), '#a89078');
   s.add('corridor', 'chrome', xf(cyl(0.012, 0.012, wd, 14), [wm, 1.8, wc], [Math.PI / 2, 0, 0]), C.steel);
 

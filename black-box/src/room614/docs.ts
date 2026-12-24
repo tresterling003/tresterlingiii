@@ -3,10 +3,10 @@ import { Rng } from '../core/rng';
 import { timeText, type CaseData, type SymbolId } from '../core/types';
 import { canvas, texture } from './textures';
 
-type G = CanvasRenderingContext2D;
-const HAND = '"Segoe Script","Bradley Hand","Comic Neue","Comic Sans MS",cursive', TYPE = '"Courier New",Courier,monospace', SERIF = 'Georgia,"Times New Roman",serif';
+export type G = CanvasRenderingContext2D;
+export const HAND = '"Segoe Script","Bradley Hand","Comic Neue","Comic Sans MS",cursive', TYPE = '"Courier New",Courier,monospace', SERIF = 'Georgia,"Times New Roman",serif';
 
-function sheet(w: number, h: number, color = '#efe7d3', seed = 'p'): [HTMLCanvasElement, G] {
+export function sheet(w: number, h: number, color = '#efe7d3', seed = 'p'): [HTMLCanvasElement, G] {
   const [c, g] = canvas(w, h), r = new Rng(seed);
   g.fillStyle = color; g.fillRect(0, 0, w, h);
   for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(${r.next() < 0.5 ? '90,70,40' : '255,255,250'},${r.next() * 0.05})`; g.fillRect(r.range(0, w), r.range(0, h), r.range(1, 5), r.range(1, 3)); }
@@ -15,14 +15,14 @@ function sheet(w: number, h: number, color = '#efe7d3', seed = 'p'): [HTMLCanvas
   return [c, g];
 }
 /** Handwriting: each letter wanders a little. */
-function write(g: G, text: string, x: number, y: number, size: number, color: string, lh = 1.35, seed = 'h', center = false) {
+export function write(g: G, text: string, x: number, y: number, size: number, color: string, lh = 1.35, seed = 'h', center = false) {
   const r = new Rng(seed); g.fillStyle = color; g.font = `${size}px ${HAND}`; g.textAlign = 'left';
   text.split('\n').forEach((line, i) => {
     let cx = center ? x - g.measureText(line).width / 2 : x;
     for (const ch of line) { g.save(); g.translate(cx, y + i * size * lh + r.range(-1, 1) * size * 0.035); g.rotate(r.range(-0.035, 0.035)); g.fillText(ch, 0, 0); g.restore(); cx += g.measureText(ch).width; }
   });
 }
-function crest(g: G, x: number, y: number, s: number, color: string) {
+export function crest(g: G, x: number, y: number, s: number, color: string) {
   g.save(); g.translate(x, y); g.strokeStyle = g.fillStyle = color; g.lineWidth = s * 0.045; g.beginPath(); g.arc(0, 0, s, 0, 7); g.stroke(); g.beginPath(); g.arc(0, 0, s * 0.86, 0, 7); g.stroke();
   g.font = `bold ${s * 0.95}px ${SERIF}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('V', 0, s * 0.06); g.restore(); g.textBaseline = 'alphabetic';
 }
@@ -119,4 +119,12 @@ export function sevenSeg(w = 256, h = 96) {
       const L = { a: [0, 0, 1, 0], b: [1, 0, 1, 0.5], c: [1, 0.5, 1, 1], d: [0, 1, 1, 1], e: [0, 0.5, 0, 1], f: [0, 0, 0, 0.5], g: [0, 0.5, 1, 0.5] } as Record<string, number[]>; for (const s of seg[ch] ?? '') { const q = L[s], i = 0.09; g.beginPath(); g.moveTo(x + dw * (q[0] + (q[2] - q[0]) * i), y + dh * (q[1] + (q[3] - q[1]) * i)); g.lineTo(x + dw * (q[2] - (q[2] - q[0]) * i), y + dh * (q[3] - (q[3] - q[1]) * i)); g.stroke(); } x += dw + gap; }
     if (pm) { g.beginPath(); g.arc(16, h * 0.3, 6, 0, 7); g.fill(); g.shadowBlur = 0; g.font = 'bold 15px Arial'; g.textAlign = 'left'; g.fillText('PM', 6, h * 0.62); } g.shadowBlur = 0; t.needsUpdate = true;
   } };
+}
+
+export function matchbook() { const [c, g] = canvas(256, 170); g.fillStyle = '#1c2f57'; g.fillRect(0, 0, 256, 170); g.strokeStyle = '#c9a45c'; g.lineWidth = 5; g.strokeRect(10, 10, 236, 150); g.fillStyle = '#e9dcb8'; g.textAlign = 'center'; g.font = `italic 42px ${SERIF}`; g.fillText('The Blue', 128, 76); g.fillText('Room', 128, 122); g.font = `16px ${SERIF}`; g.fillText('13th FLOOR', 128, 148); return texture(c); }
+export function fob(n: string) { const [c, g] = canvas(256, 120); g.fillStyle = '#7d2b26'; g.fillRect(0, 0, 256, 120); g.fillStyle = '#e3c37a'; g.textAlign = 'center'; g.font = `bold 78px ${SERIF}`; g.fillText(n, 128, 86); return texture(c); }
+export function polaroid() {
+  const [c, g] = canvas(420, 512); g.fillStyle = '#efeadd'; g.fillRect(0, 0, 420, 512); const q = g.createRadialGradient(210, 180, 20, 210, 200, 230); q.addColorStop(0, '#6d5a43'); q.addColorStop(1, '#0d0c10'); g.fillStyle = q; g.fillRect(28, 30, 364, 366);
+  g.fillStyle = '#b9b09c'; g.beginPath(); g.ellipse(210, 330, 170, 74, 0, 0, 7); g.fill(); g.fillStyle = '#d9d2c2'; g.beginPath(); g.ellipse(150, 212, 92, 44, -0.15, 0, 7); g.fill(); g.fillStyle = '#5b4030'; g.beginPath(); g.ellipse(168, 208, 40, 33, 0.3, 0, 7); g.fill(); g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(320, 60, 40, 336); g.beginPath(); g.arc(340, 80, 26, 0, 7); g.fill();
+  write(g, 'you, 3:14 AM', 210, 458, 40, '#22324a', 1, 'pol', true); return texture(c);
 }

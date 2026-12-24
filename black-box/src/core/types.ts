@@ -14,14 +14,23 @@ export interface Action {
   consumes?: Fact[];
   /** Subtle, directional, explicit. */
   hints: [string, string, string];
+  /** Id of the thing in the room this happens at, so a hint can point to it. */
+  at?: string;
+  /** Finishing this action ends the run by this route. */
+  route?: string;
+  /** A way out that hints never mention until the player has found it. */
+  secret?: boolean;
 }
+
+/** What the engine and the solver need to know about a room. */
+export interface Puzzle { id: string; seed: string | null; title: string; actions: Action[]; goal: Fact }
 
 export type SymbolId = 'tree' | 'moon' | 'bird' | 'eye' | 'ship' | 'key';
 export type ContainerId = 'drawer' | 'suitcase' | 'safe';
 export type ItemId = 'key' | 'uv' | 'photo' | 'message' | 'keycard' | 'cassette' | 'photo2';
 export type PaintingSpot = 'southWall' | 'desk' | 'corridor' | 'bathroom';
 
-export interface CaseData {
+export interface CaseData extends Puzzle {
   format: 1;
   id: string;
   seed: string | null;

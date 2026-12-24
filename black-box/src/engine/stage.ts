@@ -2,17 +2,17 @@ import * as THREE from 'three';
 import { join, tint, type Geo } from './geo';
 import { GROUPS, type Look, type Materials, type Region } from './materials';
 
-export type Zone = 'main' | 'bath' | 'corridor' | 'hall';
+export type Zone = string;
 export interface AABB { min: [number, number, number]; max: [number, number, number] }
 export interface Hole { a: number; b: number; y0: number; y1: number }
 /** Lights known to the baker. aim: omit for a bare bulb; otherwise a downlight cone or a lampshade profile. */
-export interface BakeLight { group: number; region: Region; pos: number[]; power: number; kind: 'shade' | 'down' | 'bulb' | 'area'; size?: number[]; normal?: number[] }
+/** An area light is a rectangle: pos is a corner, u and v its edges, and it shines along u x v. */
+export interface BakeLight { group: number; region: Region; pos: number[]; power: number; kind: 'shade' | 'down' | 'bulb' | 'area'; u?: number[]; v?: number[] }
 
 interface Tile { x: number; y: number; w: number; h: number; o: number[]; u: number[]; v: number[]; n: number[]; du: number; dv: number }
-interface Part { zone: Zone; look: Look; geo: Geo }
+interface Part { zone: Zone; look: string; geo: Geo }
 
 const ATLAS = { w: 1024, h: 512 };
-const DENSITY: Record<Zone, number> = { main: 26, bath: 26, corridor: 26, hall: 13 };
 
 /**
  * Collects the fixed parts of an environment, merges them into few draw calls, and keeps the
@@ -22,14 +22,19 @@ export class Stage {
   readonly solids: AABB[] = [];
   readonly walk: { x0: number; z0: number; x1: number; z1: number; wall?: boolean }[] = [];
   readonly lights: BakeLight[] = [];
-  readonly zones = Object.fromEntries((['main', 'bath', 'corridor', 'hall'] as Zone[]).map(z => [z, new THREE.Group()])) as Record<Zone, THREE.Group>;
+  readonly zones: Record<Zone, THREE.Group> = {};
+  /** Box the light probes fill, and how many there are along each axis. */
+  probes = { min: [-3, 0.15, -3], max: [3, 2.6, 3], n: [13, 5, 13] };
+  private modelMats = new Map<string, THREE.MeshStandardMaterial>();
   private parts: Part[] = [];
   private tiles: Tile[] = [];
   private shells: { zone: Zone; look: Look; tile: Tile; quads: number[][]; color: string }[] = [];
   private shelf = { x: 1, y: 1, h: 0 };
   readonly built: { zone: Zone; mesh: THREE.Mesh; mode: 'vertex' | 'atlas' }[] = [];
 
-  constructor(readonly mats: Materials) {}
+  /** density: lightmap texels per metre, by zone. The zone called 'hall' has its own set of light groups. */
+  constructor(readonly mats: Materials, zones: Zone[] = ['main'], private density: Record<Zone, number> = {}) { for (const z of zones) this.zones[z] = new THREE.Group(); }
+  private dens(z: Zone) { return this.density[z] ?? 34; }
 
   /** Adds a fixed, vertex-lit piece. */
   add(zone: Zone, look: Look, geo: Geo, color: THREE.ColorRepresentation = '#ffffff', solid = false) {
@@ -37,6 +42,22 @@ export class Stage {
     this.parts.push({ zone, look, geo });
     if (solid) this.solidOf(geo);
     return geo;
+  }
+  /** Adds a loaded model as fixed scenery, so it is baked with everything else and casts soft shadow. */
+  model(zone: Zone, src: THREE.Object3D, pos: number[], rotY = 0, scale: number | number[] = 1, solid = true, color: THREE.ColorRepresentation = '#ffffff') {
+    const m = new THREE.Matrix4().compose(new THREE.Vector3().fromArray(pos), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rotY), typeof scale === 'number' ? new THREE.Vector3(scale, scale, scale) : new THREE.Vector3().fromArray(scale)), box = new THREE.Box3();
+    src.updateMatrixWorld(true);
+    src.traverse(o => {
+      if (!(o instanceof THREE.Mesh)) return; const g = flatten(o.geometry as Geo); g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(m, o.matrixWorld)); tint(g, color);
+      const mat = o.material as THREE.MeshStandardMaterial, key = 'model:' + mat.uuid; this.modelMats.set(key, mat);
+      this.parts.push({ zone, look: key, geo: g }); g.computeBoundingBox(); box.union(g.boundingBox!);
+    });
+    if (solid) this.solids.push({ min: box.min.toArray(), max: box.max.toArray() });
+    return box;
+  }
+  private material(look: string, mode: 'vertex' | 'atlas', region: Region) {
+    const src = this.modelMats.get(look); if (!src) return this.mats.get(look as Look, mode, region);
+    const m = src.clone(); m.vertexColors = true; return this.mats.wire(m, mode, region);
   }
   solidOf(geo: Geo) {
     geo.computeBoundingBox();
@@ -48,7 +69,7 @@ export class Stage {
   block(x0: number, z0: number, x1: number, z1: number, wall = false) { this.walk.push({ x0, z0, x1, z1, wall }); }
 
   private alloc(w: number, h: number, zone: Zone) {
-    const d = DENSITY[zone], tw = Math.max(3, Math.ceil(w * d) + 1), th = Math.max(3, Math.ceil(h * d) + 1), s = this.shelf;
+    const d = this.dens(zone), tw = Math.max(3, Math.ceil(w * d) + 1), th = Math.max(3, Math.ceil(h * d) + 1), s = this.shelf;
     if (s.x + tw + 1 > ATLAS.w) { s.x = 1; s.y += s.h + 1; s.h = 0; }
     const r = { x: s.x, y: s.y, w: tw, h: th };
     s.x += tw + 1; s.h = Math.max(s.h, th);
@@ -99,13 +120,13 @@ export class Stage {
     const region = (z: Zone): Region => (z === 'hall' ? 'hall' : 'room');
     const keys = [...new Set(this.parts.map(p => `${p.zone}|${p.look}`))];
     for (const k of keys) {
-      const [zone, look] = k.split('|') as [Zone, Look];
+      const [zone, look] = k.split('|');
       const geo = join(this.parts.filter(p => p.zone === zone && p.look === look).map(p => p.geo));
       geo.setAttribute('aBake', new THREE.BufferAttribute(new Uint8Array(geo.attributes.position.count * 4).fill(60), 4, true));
-      this.mount(zone, new THREE.Mesh(geo, this.mats.get(look, 'vertex', region(zone))), 'vertex');
+      this.mount(zone, new THREE.Mesh(geo, this.material(look, 'vertex', region(zone))), 'vertex');
     }
     // Tallest first packs the atlas tightly.
-    for (const t of [...this.shells].sort((a, b) => b.tile.dv * DENSITY[b.zone] - a.tile.dv * DENSITY[a.zone])) Object.assign(t.tile, this.alloc(t.tile.du, t.tile.dv, t.zone));
+    for (const t of [...this.shells].sort((a, b) => b.tile.dv * this.dens(b.zone) - a.tile.dv * this.dens(a.zone))) Object.assign(t.tile, this.alloc(t.tile.du, t.tile.dv, t.zone));
     const sk = [...new Set(this.shells.map(s => `${s.zone}|${s.look}`))];
     for (const k of sk) {
       const [zone, look] = k.split('|') as [Zone, Look], p: number[] = [], n: number[] = [], t: number[] = [], l: number[] = [], c: number[] = [], idx: number[] = [];
@@ -158,11 +179,22 @@ export class Stage {
     this.mats.atlas.value = t; this.mats.scale.value = f[0];
     return true;
   }
+  async loadBake(url: string): Promise<boolean> {
+    this.applyFallback();
+    try {
+      const r = await fetch(url); if (!r.ok) { console.warn('[black box] No baked light at', url); return false; }
+      let buf = await r.arrayBuffer();
+      // Some servers unpack gzip on their own; only do it when the magic bytes are still there.
+      const b = new Uint8Array(buf);
+      if (b[0] === 0x1f && b[1] === 0x8b) buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+      const ok = this.applyBake(buf); if (!ok) console.warn('[black box] Light bake does not match the geometry. Run "npm run bake".'); return ok;
+    } catch (e) { console.warn('[black box] No baked light:', e); return false; }
+  }
   /** Flat light, so the game still runs before the first bake. */
   applyFallback() {
     const t = new THREE.DataTexture(new Uint8Array([90, 70, 70, 60]), 1, 1, THREE.RGBAFormat); t.needsUpdate = true;
     this.mats.atlas.value = t; this.mats.scale.value = 3;
-    this.setProbes(new Uint8Array(2 * 2 * 2 * 6 * 4).fill(70), 2, 2, 2, [-3, 0, -3], [7, 3, 10]);
+    this.setProbes(new Uint8Array(2 * 2 * 2 * 6 * 4).fill(70), 2, 2, 2, this.probes.min, this.probes.max.map((m, i) => m - this.probes.min[i]));
   }
   private setProbes(data: Uint8Array<ArrayBuffer>, x: number, y: number, z: number, min: number[], size: number[]) {
     const p = new THREE.Data3DTexture(data, x, y, z * 6);
@@ -192,7 +224,14 @@ export class Stage {
       }
       if (b.mode === 'vertex') { for (const x of P) vp.push(x); for (const x of N) vn.push(x); base += P.length / 3; }
     }
-    return { atlas: ATLAS, verts: base, signature: this.signature(), tiles: this.tiles, lights: this.lights, tri, alb, src, vp, vn, groups: GROUPS };
+    return { atlas: ATLAS, verts: base, signature: this.signature(), tiles: this.tiles, lights: this.lights, probes: this.probes, split: !!this.zones.hall, tri, alb, src, vp, vn, groups: GROUPS };
   }
   private lookOf(m: THREE.Mesh) { return this.mats.lookName(m.material as THREE.Material); }
+}
+/** Plain float copy with only what the bake needs. Downloaded models store their numbers compressed. */
+export function flatten(g: Geo): Geo {
+  const o = new THREE.BufferGeometry(), n = g.attributes.position.count;
+  for (const [k, size] of [['position', 3], ['normal', 3], ['uv', 2]] as const) { const a = g.attributes[k], f = new Float32Array(n * size); if (a) for (let i = 0; i < n; i++) { f[i * size] = a.getX(i); f[i * size + 1] = a.getY(i); if (size === 3) f[i * size + 2] = a.getZ(i); } o.setAttribute(k, new THREE.BufferAttribute(f, size)); }
+  o.setIndex(g.index ? Array.from({ length: g.index.count }, (_, i) => g.index!.getX(i)) : Array.from({ length: n }, (_, i) => i));
+  return o;
 }

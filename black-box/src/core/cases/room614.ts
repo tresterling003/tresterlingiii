@@ -49,6 +49,14 @@ export function buildRoom614(t: Truth): CaseData {
     { id: 'exit.leave', label: 'Step out into the hallway', requires: ['open:exit'], adds: ['escaped'],
       hints: ['You can go now. Can you not?', 'The entrance is unlocked.', 'Open the entrance door and walk out.'] },
   ];
+  const at: Record<string, string> = { 'phone.answer': 'handset', 'reservation.read': 'reservation', 'clock.set': 'clockHour', 'suitcase.unlock': 'suitcaseLock', 'mirror.reveal': 'mirror', 'safe.open': 'safe5', 'photo.place': 'frame', 'tape.play': 'deck', 'exit.unlock': 'reader', 'exit.leave': 'exit' };
+  for (const a of actions) a.at = at[a.id] ?? (a.id.startsWith('take.') ? a.id.slice(5) : a.id);
+  const back = [...code].reverse().join('');
+  actions.push(
+    { id: 'shaft.open', at: 'safe5', label: `Enter the code backwards (${back}) on the safe`, requires: ['open:safe'], knows: ['know:order', ...t.order.map(s => `know:number.${s}`)], adds: ['open:shaft'], secret: true,
+      hints: ['The mirror reads it backwards.', 'Ultraviolet light shows a message on the back wall of the wardrobe.', `Close the safe door, then enter ${back}. That is the code read backwards.`] },
+    { id: 'shaft.leave', at: 'shaftMark', label: 'Climb down the service shaft', requires: ['open:shaft'], adds: ['escaped'], route: 'service', secret: true,
+      hints: ['There is a draught.', 'The back of the wardrobe has opened.', 'Walk into the wardrobe, through the coats.'] });
   return { ...t, format: 1, code, actions, goal: 'escaped' };
 }
 

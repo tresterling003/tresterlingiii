@@ -59,6 +59,8 @@ export interface ItemOptions {
   density?: number;
   /** Springs back to its home when released, like a telephone handset. */
   tethered?: boolean;
+  /** Just scenery you can pick up. Never glints. */
+  dull?: boolean;
 }
 export type ItemState = 'home' | 'held' | 'inventory' | 'world' | 'used';
 
@@ -69,18 +71,23 @@ export class Item extends Target {
   onGrab: (first: boolean, h: Hand) => void = () => {};
   onRelease: () => void = () => {};
   onUse: ((h: Hand) => void) | null = null;
-  /** Ignore furniture between hand and item, for things inside open containers. */
-  through = true;
+  /** The drawer, lid or door this item starts behind. Until that is open enough to see in, the item is not offered. */
+  inside: { m: Mover; min: number } | null = null;
+  /** A collectable secret. */
+  egg = false;
+  /** Speed when thrown on purpose, for things meant to be thrown. */
+  throws = 0;
   touched = false;
   private homeParent: THREE.Object3D; private homePos: THREE.Vector3; private homeQuat: THREE.Quaternion;
   constructor(id: string, readonly obj: THREE.Object3D, readonly o: ItemOptions) {
     super(id);
+    this.enabled = () => this.state !== 'home' || !this.inside || Math.abs(this.inside.m.value) >= this.inside.min;
     this.homeParent = obj.parent!; this.homePos = obj.position.clone(); this.homeQuat = obj.quaternion.clone();
     this.label = () => o.name;
     const p = 0.012;
     hitBox(this, obj, o.half.map(h => Math.max(0.03, h * 2 + p)));
   }
-  goHome() { this.homeParent.add(this.obj); this.obj.position.copy(this.homePos); this.obj.quaternion.copy(this.homeQuat); this.obj.scale.setScalar(1); this.obj.visible = true; this.state = 'home'; this.through = true; }
+  goHome() { this.homeParent.add(this.obj); this.obj.position.copy(this.homePos); this.obj.quaternion.copy(this.homeQuat); this.obj.scale.setScalar(1); this.obj.visible = true; this.state = 'home'; }
   setHome(parent: THREE.Object3D, pos: number[], rot: number[]) { this.homeParent = parent; this.homePos.fromArray(pos); this.homeQuat.setFromEuler(new THREE.Euler(rot[0], rot[1], rot[2])); this.goHome(); }
 }
 
@@ -92,6 +99,9 @@ export class Mover extends Target {
   onMove: (v: number, speed: number) => void = () => {};
   onLimit: (open: boolean) => void = () => {};
   body: Body | null = null;
+  /** What it holds, when it is a container the player might search. */
+  contents: Item[] | null = null;
+  get empty() { return !!this.contents && !this.contents.some(i => i.state === 'home' && i.obj.visible); }
   private p0: THREE.Vector3; private q0: THREE.Quaternion; private lastRattle = -9;
   constructor(id: string, readonly obj: THREE.Object3D, readonly kind: 'hinge' | 'slide', readonly axis: THREE.Vector3, readonly max: number, name: string) {
     super(id); this.p0 = obj.position.clone(); this.q0 = obj.quaternion.clone();
@@ -175,6 +185,7 @@ export class Interactions {
       for (const m of c) {
         const t = m.userData.target as Target; if (t instanceof Button) continue;
         const d = this.distance(m, h.pos);
+        if (d < best && t instanceof Item && t.state !== 'inventory' && this.hidden(h.pos, t)) continue;
         if (d < best) { best = d - (t instanceof Item ? 0.01 : 0); h.hover = t; h.hoverPoint.copy(h.pos); }
       }
       if (h.hover) return;
@@ -183,10 +194,12 @@ export class Interactions {
     const wall = this.physics.sight(h.origin, h.dir, h.reach + 0.1);
     for (const hit of this.ray.intersectObjects(c, false)) {
       const t = hit.object.userData.target as Target;
-      if (hit.distance > wall + 0.06 && !(t instanceof Item && t.state === 'home' && t.through)) continue;
+      if (hit.distance > wall + 0.06) continue; // never offer what cannot be seen
       h.hover = t; h.hoverPoint.copy(hit.point); return;
     }
   }
+  /** Is there furniture between the hand and the middle of this item? */
+  private hidden(p: THREE.Vector3, i: Item) { const c = i.obj.getWorldPosition(V()), d = c.clone().sub(p), l = d.length(); return l > 0.04 && this.physics.sight(p, d.divideScalar(l), l) < l - 0.06; }
   private distance(m: THREE.Mesh, p: THREE.Vector3) {
     m.updateWorldMatrix(true, false);
     const s = (m.geometry as THREE.BoxGeometry).parameters, q = tmpA.copy(p).applyMatrix4(tmpM.copy(m.matrixWorld).invert());
@@ -283,7 +296,7 @@ export class Interactions {
     if (i.state === 'inventory') { this.slots[i.slot] = null; i.slot = -1; this.onInventory(); }
     if (i.body) { this.physics.remove(i.body); i.body = null; }
     this.scene.attach(i.obj); i.obj.scale.setScalar(1); i.obj.visible = true;
-    const first = !i.touched; i.touched = true; i.state = 'held'; i.through = false; h.held = i;
+    const first = !i.touched; i.touched = true; i.state = 'held'; h.held = i;
     h.pulse(0.5, 35); i.onGrab(first, h); this.onGrabbed(i);
   }
   private carry(h: Hand, dt: number) {
@@ -298,20 +311,24 @@ export class Interactions {
   release(h: Hand, toss = 1) {
     const i = h.held; if (!i) return; h.held = null; i.onRelease();
     if (i.o.tethered) { i.goHome(); return; }
+    const speed = h.desktop ? 0 : h.velocity.length();
     const dir = i.obj.position.clone().sub(this.eye), len = dir.length(); dir.normalize();
     const wall = this.physics.sight(this.eye, dir, len + 0.1);
     if (wall < len + 0.03) i.obj.position.copy(this.eye).addScaledVector(dir, Math.max(0.05, wall - 0.08));
-    this.toWorld(i, h.desktop ? h.dir.clone().multiplyScalar(0.5 * toss) : h.velocity.clone());
+    // Real throws get a little help, because tracked hands lose speed at the moment of letting go.
+    this.toWorld(i, h.desktop ? h.dir.clone().multiplyScalar(0.5 * toss) : h.velocity.clone().multiplyScalar(i.throws && speed > 1 ? 1.35 : 1));
   }
+  /** Lets go of something on purpose, hard, along the line of sight. */
+  throwItem(h: Hand) { const i = h.held; if (!i || !i.throws) return; h.held = null; i.onRelease(); const v = h.dir.clone().multiplyScalar(i.throws); v.y += i.throws * 0.16; i.obj.position.copy(h.origin).addScaledVector(h.dir, 0.35); this.toWorld(i, v); }
   toWorld(i: Item, vel = V()) {
-    this.scene.attach(i.obj); i.obj.scale.setScalar(1); i.obj.visible = true; i.state = 'world'; i.through = false;
+    this.scene.attach(i.obj); i.obj.scale.setScalar(1); i.obj.visible = true; i.state = 'world';
     i.body = this.physics.drop(i.obj.position, i.obj.quaternion, tmpA.fromArray(i.o.half), vel, i.o.density ?? 700);
   }
   stash(i: Item, at = this.slots.indexOf(null)): boolean {
     if (at < 0 || i.o.tethered || i.state === 'used') return false;
     if (i.body) { this.physics.remove(i.body); i.body = null; }
     for (const h of this.hands()) if (h.held === i) { h.held = null; i.onRelease(); }
-    this.slots[at] = i; i.slot = at; i.state = 'inventory'; i.touched = true; i.through = false;
+    this.slots[at] = i; i.slot = at; i.state = 'inventory'; i.touched = true;
     this.tray.getObjectByName(`slot${at}`)!.add(i.obj);
     i.obj.position.set(0, 0, 0); i.obj.rotation.set(0.5, 0.4, 0); i.obj.scale.setScalar(Math.min(1, 0.045 / Math.max(...i.o.half)));
     this.onInventory(); return true;

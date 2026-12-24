@@ -10,6 +10,8 @@ const LIST = {
   weave: ['Fabric061', 512], leather: ['Leather030', 512], marble: ['Marble012', 1024],
   checker: ['Tiles074', 1024], tile: ['Tiles107', 512], metal: ['Metal009', 512],
   plaster: ['Plaster001', 512], paper: ['Paper003', 512],
+  planks: ['Planks037A', 1024], brick: ['Bricks105', 512], stone: ['Bricks113A', 1024], concrete: ['Concrete034', 512], peeling: ['PaintedPlaster014', 1024],
+  oldtile: ['Tiles133D', 1024], slab: ['Tiles141', 512], rubber: ['Rubber004', 512], sand: ['Ground080', 512], rust: ['Metal064', 512],
 };
 const src = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'bbtex-'));
 const out = resolve(import.meta.dirname, '../public/tex');

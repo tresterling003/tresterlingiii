@@ -29,7 +29,7 @@ export class World {
   baked = false;
 
   constructor(readonly mats: Materials, readonly maps: Maps) {
-    this.stage = new Stage(mats);
+    this.stage = new Stage(mats, ['main', 'bath', 'corridor', 'hall'], { main: 26, bath: 26, corridor: 26, hall: 13 }); this.stage.probes = { min: [-2.9, 0.15, -2.4], max: [3.5, 2.35, 7.7], n: [17, 5, 26] };
     buildArchitecture(this.stage);
     const glows = buildFurniture(this.stage);
     this.stage.finish();
@@ -40,19 +40,7 @@ export class World {
     this.buildMirrorRoom();
   }
 
-  async loadBake(url: string) {
-    this.stage.applyFallback();
-    try {
-      const r = await fetch(url);
-      if (!r.ok || !r.body) return;
-      let buf = await r.arrayBuffer();
-      // Some servers unpack gzip on their own; only do it when the magic bytes are still there.
-      const b = new Uint8Array(buf);
-      if (b[0] === 0x1f && b[1] === 0x8b) buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-      this.baked = this.stage.applyBake(buf);
-      if (!this.baked) console.warn('[black box] Light bake does not match the geometry. Run "npm run bake".');
-    } catch (e) { console.warn('[black box] No baked light:', e); }
-  }
+  async loadBake(url: string) { this.baked = await this.stage.loadBake(url); }
   exportForBake() { return this.stage.exportForBake(ALBEDO); }
 
   private addGlows(glows: Glow[]) {

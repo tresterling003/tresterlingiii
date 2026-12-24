@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Maps } from '../engine/materials';
 
-const load = (url: string) => new Promise<HTMLImageElement>((ok, no) => {
+export const load = (url: string) => new Promise<HTMLImageElement>((ok, no) => {
   const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error(`Could not load ${url}`)); i.src = url;
 });
 export function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
@@ -68,23 +68,46 @@ function carpet(base: HTMLImageElement, ground: string, line: string, soft: stri
   return c;
 }
 
-export async function loadMaps(base: string, onProgress: (f: number) => void): Promise<Maps> {
-  const names = ['carpet', 'walnut', 'linen', 'weave', 'leather', 'marble', 'checker', 'tile', 'metal', 'plaster', 'paper'];
-  const maps: Maps = {}; let done = 0;
-  await Promise.all(names.flatMap(n => (['c', 'n', 'r'] as const).map(async k => {
-    const img = await load(`${base}tex/${n}_${k}.jpg`);
-    let src: HTMLImageElement | HTMLCanvasElement = img;
-    // Tinted fabrics start neutral, so vertex colour alone decides their colour.
-    const lift: Record<string, string> = { linen: 'grayscale(1) brightness(1.3)', weave: 'grayscale(1) brightness(1.75)', leather: 'grayscale(1) brightness(3.4)', metal: 'grayscale(1) brightness(1.5)', plaster: 'grayscale(1) brightness(1.12)', paper: 'brightness(1.08)', walnut: 'brightness(1.8) saturate(0.42)' };
-    if (k === 'c' && lift[n]) { const [c, g] = canvas(img.width, img.height); g.filter = lift[n]; g.drawImage(img, 0, 0); src = c; }
-    if (n === 'carpet' && k === 'c') {
-      maps.hallCarpet = { ...maps.hallCarpet, c: texture(carpet(img, '#5a1f22', '#b98d4e', '#7a3230')) };
-      src = carpet(img, '#33465a', '#a89263', '#4a6078');
-    }
-    (maps[n] ??= {})[k] = texture(src, k === 'c');
-    onProgress(++done / (names.length * 3));
-  })));
-  maps.hallCarpet.n = maps.carpet.n!.clone(); maps.hallCarpet.r = maps.carpet.r!.clone();
-  maps.wallpaper = { c: texture(wallpaper()), n: maps.linen.n!.clone() };
+/** Bold printed patterns for the louder rooms. */
+function pattern(kind: 'stripes' | 'dots' | 'neon' | 'grid'): HTMLCanvasElement {
+  const S = 512, [c, g] = canvas(S, S);
+  if (kind === 'stripes') { g.fillStyle = '#f3e6c8'; g.fillRect(0, 0, S, S); g.fillStyle = '#c9333f'; g.fillRect(0, 0, S / 2, S); g.fillStyle = 'rgba(255,214,120,0.85)'; g.fillRect(S / 2 - 7, 0, 14, S); g.fillRect(0, 0, 7, S); g.fillRect(S - 7, 0, 7, S); }
+  if (kind === 'dots') { g.fillStyle = '#2b2a5e'; g.fillRect(0, 0, S, S); const K = ['#f4c542', '#ef5d8f', '#4fd1c5', '#f08a3c']; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { g.fillStyle = K[(i + j * 3) % 4]; g.beginPath(); g.arc((i + 0.5 + (j % 2) * 0.5) % 4 * S / 4 + 1, (j + 0.5) * S / 4, 30, 0, 7); g.fill(); } }
+  if (kind === 'neon') { // arcade carpet
+    g.fillStyle = '#0c0a24'; g.fillRect(0, 0, S, S); const K = ['#ff3fa4', '#28d7ff', '#ffe14a', '#8a5cff', '#3cff9a']; let r = 7; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 46; i++) { const x = rnd() * S, y = rnd() * S, k = i % 4, q = 12 + rnd() * 26, a = rnd() * 6.3; for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) { g.save(); g.translate(x + ox, y + oy); g.rotate(a); g.strokeStyle = g.fillStyle = K[i % 5]; g.lineWidth = 4; g.globalAlpha = 0.85; g.beginPath(); if (k === 0) { g.arc(0, 0, q, 0, 7); g.stroke(); } else if (k === 1) { g.moveTo(-q, q * 0.7); g.lineTo(q, q * 0.7); g.lineTo(0, -q); g.closePath(); g.stroke(); } else if (k === 2) { g.moveTo(-q * 1.6, 0); for (let t = 0; t <= 6; t++) g.lineTo((-1.6 + t * 0.53) * q, t % 2 ? -9 : 9); g.stroke(); } else { g.arc(0, 0, 5, 0, 7); g.fill(); } g.restore(); } }
+  }
+  if (kind === 'grid') { g.fillStyle = '#dfe6ea'; g.fillRect(0, 0, S, S); g.strokeStyle = '#aab6bf'; g.lineWidth = 6; g.strokeRect(0, 0, S, S); g.strokeStyle = 'rgba(255,255,255,0.8)'; g.lineWidth = 2; g.strokeRect(6, 6, S - 12, S - 12); }
+  return c;
+}
+
+/** Texture sets already loaded. Shared by every room for the whole visit. */
+const maps: Maps = {};
+const LIFT: Record<string, string> = { linen: 'grayscale(1) brightness(1.3)', weave: 'grayscale(1) brightness(1.75)', leather: 'grayscale(1) brightness(3.4)', metal: 'grayscale(1) brightness(1.5)', plaster: 'grayscale(1) brightness(1.12)', paper: 'brightness(1.08)', walnut: 'brightness(1.8) saturate(0.42)', planks: 'brightness(2.1) saturate(0.7)', concrete: 'brightness(1.1)', rubber: 'grayscale(1) brightness(2.2)', brick: 'grayscale(0.5) brightness(1.1)' };
+export const isShared = (t: THREE.Texture) => Object.values(maps).some(m => m.c === t || m.n === t || m.r === t);
+export async function loadMaps(base: string, names: string[], onProgress: (f: number) => void): Promise<Maps> {
+  const need = names.filter(n => !maps[n]); let done = 0;
+  await Promise.all(need.map(async n => {
+    if (n === 'stripes' || n === 'dots' || n === 'neon' || n === 'grid') { maps[n] = { c: texture(pattern(n)) }; done += 3; return; }
+    if (n === 'wallpaper' || n === 'hallCarpet') return;
+    const set: Maps[string] = {};
+    await Promise.all((['c', 'n', 'r'] as const).map(async k => {
+      const img = await load(`${base}tex/${n}_${k}.jpg`); let src: HTMLImageElement | HTMLCanvasElement = img;
+      // Tinted materials start near neutral, so vertex colour decides their colour.
+      if (k === 'c' && LIFT[n]) { const [c, g] = canvas(img.width, img.height); g.filter = LIFT[n]; g.drawImage(img, 0, 0); src = c; }
+      if (n === 'carpet' && k === 'c') { maps.hallCarpet = { ...maps.hallCarpet, c: texture(carpet(img, '#5a1f22', '#b98d4e', '#7a3230')) }; src = carpet(img, '#33465a', '#a89263', '#4a6078'); }
+      set[k] = texture(src, k === 'c'); onProgress(++done / (need.length * 3));
+    }));
+    maps[n] = set;
+  }));
+  if (need.includes('carpet')) { maps.hallCarpet.n = maps.carpet.n!.clone(); maps.hallCarpet.r = maps.carpet.r!.clone(); }
+  if (need.includes('wallpaper')) maps.wallpaper = { c: texture(wallpaper()), n: maps.linen.n!.clone() };
   return maps;
+}
+
+/** Small printed caption on a clear ground. */
+export function label(t: string, color = '#2a2422', size = 0): HTMLCanvasElement {
+  const c = document.createElement('canvas'); c.width = size || 128; c.height = size || 52; const g = c.getContext('2d')!;
+  if (!size && color === '#2a2422') { g.fillStyle = '#d8cfb8'; g.fillRect(0, 0, c.width, c.height); }
+  g.fillStyle = color; g.font = `bold ${size ? 46 : 36}px Arial`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, c.width / 2, c.height / 2 + 2); return c;
 }

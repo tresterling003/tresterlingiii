@@ -12,7 +12,10 @@ export class Desktop {
   onStep: () => void = () => {};
   onUnlock: () => void = () => {};
   private keys = new Set<string>(); private wasDown = false; private down = false; private useEdge = false; private stride = 0; private bob = 0;
-  constructor(private cam: THREE.PerspectiveCamera, readonly pos: THREE.Vector3, private nav: Nav, private ix: Interactions, private el: HTMLElement) {
+  pos = new THREE.Vector3(); private nav!: Nav; private ix!: Interactions;
+  /** Enters a room. */
+  attach(pos: THREE.Vector3, nav: Nav, ix: Interactions) { this.pos = pos; this.nav = nav; this.ix = ix; const h = this.hand; h.held = h.hover = null; h.drag = null; h.pushing = null; h.down = h.pressed = h.released = false; this.down = this.wasDown = false; this.keys.clear(); }
+  constructor(private cam: THREE.PerspectiveCamera, private el: HTMLElement) {
     this.hand.reach = 1.9;
     addEventListener('keydown', e => {
       if (!this.enabled || (e.target as HTMLElement).tagName === 'INPUT') return;

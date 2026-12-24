@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { PuzzleEngine } from '../src/core/engine';
-import { Hints } from '../src/core/hints';
+import { BUDGET, Hints, whereabouts, type Hint } from '../src/core/hints';
+import { MORSE, WORD } from '../src/core/cases/western';
+import { TARGET, WEIGHTS } from '../src/core/cases/funhouse';
+import { ROOMS, unlocked } from '../src/core/rooms';
 import { Rng } from '../src/core/rng';
-import { SaveFile } from '../src/core/save';
-import { findDeadEnds, solve, validate } from '../src/core/solver';
+import { SaveFile, type Profile } from '../src/core/save';
+import { findDeadEnds, routes, solve, validate, validatePuzzle, withoutSecrets } from '../src/core/solver';
 import { buildRoom614, ROOM_614 } from '../src/core/cases/room614';
 import { generate614, propose614 } from '../src/core/cases/generate614';
 
@@ -20,7 +23,7 @@ describe('Room 614, handcrafted', () => {
     expect(v.states).toBeGreaterThan(100);
   });
   it('solves in the designed order', () => {
-    const ids = solve(ROOM_614).plan.map(a => a.id);
+    const ids = solve(withoutSecrets(ROOM_614)).plan.map(a => a.id);
     const order = ['phone.answer', 'reservation.read', 'clock.set', 'take.key', 'suitcase.unlock', 'mirror.reveal', 'safe.open', 'photo.place', 'tape.play', 'exit.unlock', 'exit.leave'];
     expect(ids.filter(i => order.includes(i))).toEqual(order);
   });
@@ -53,7 +56,7 @@ describe('validator catches broken cases', () => {
   });
   it('consumable that can be wasted', () => {
     const bad = { ...ROOM_614, actions: [...ROOM_614.actions, { id: 'burn', label: 'Burn it', requires: ['have:photo'], adds: ['ash'], consumes: ['have:photo'], hints: ['', '', ''] as [string, string, string] }] };
-    expect(findDeadEnds(bad, false).deadEnds.length).toBeGreaterThan(0);
+    expect(findDeadEnds(withoutSecrets(bad), false).deadEnds.length).toBeGreaterThan(0);
     expect(validate(bad).problems.join()).toMatch(/Not solvable|Softlock/);
   });
 });
@@ -78,14 +81,44 @@ describe('generated variations', () => {
 });
 
 describe('hints', () => {
-  it('escalate, then follow progress all the way out', () => {
-    for (const data of [ROOM_614, generate614('hint').data]) {
-      const e = new PuzzleEngine(data), h = new Hints(e);
-      expect([h.next()!.level, h.next()!.level, h.next()!.level, h.next()!.level]).toEqual([1, 2, 3, 3]);
-      for (let i = 0; i < 40 && !e.has(data.goal); i++) expect(e.perform(h.next()!.step)).toBe(true);
-      expect(e.has(data.goal)).toBe(true);
-      expect(h.next()).toBeNull();
+  it('follow progress all the way out, one paid hint per step', () => {
+    for (const data of [ROOM_614, generate614('hint').data, ...ROOMS.slice(1).map(r => r.puzzle)]) {
+      const e = new PuzzleEngine(data), h = new Hints(e, Infinity); let steps = 0;
+      for (; steps < 40 && !e.has(data.goal); steps++) { const n = h.next() as Hint; expect(n.text.length).toBeGreaterThan(10); expect(e.perform(n.action.id)).toBe(true); for (const a of data.actions) if (!a.hints[0]) e.perform(a.id); }
+      expect(e.has(data.goal)).toBe(true); expect(h.used).toBe(steps); expect(h.next()).toBeNull();
     }
+  });
+  it('cost one each, asking again is free, and run out', () => {
+    expect(BUDGET).toEqual({ easy: 5, medium: 3, hard: 0 });
+    const e = new PuzzleEngine(ROOM_614), h = new Hints(e, BUDGET.medium), first = h.next() as Hint, again = h.next() as Hint;
+    expect([first.left, again.left, again.again]).toEqual([2, 2, true]); expect(again.text).not.toBe(first.text);
+    for (let i = 0; i < 2; i++) { e.perform((h.next() as Hint).action.id); h.next(); } expect(h.left).toBe(0);
+    e.perform(h.target()!.id); expect(h.next()).toBe('empty'); expect(h.used).toBe(3);
+  });
+  it('do not give away the hidden way out, until it has been found', () => {
+    const e = new PuzzleEngine(ROOM_614); for (const a of solve(ROOM_614).plan) if (!['shaft.open', 'shaft.leave', 'photo.place', 'tape.play', 'exit.unlock', 'exit.leave'].includes(a.id)) e.perform(a.id);
+    e.perform('safe.open'); expect(new Hints(e, 9).target()!.id).not.toMatch(/shaft/); e.perform('shaft.open'); expect(new Hints(e, 9).target()!.id).toBe('shaft.leave');
+  });
+  it('say where to look from where the player stands', () => {
+    const eye = { x: 0, y: 1.6, z: 0 };
+    expect(whereabouts(eye, 0, { x: 0, y: 1, z: -3 })).toMatch(/^Straight ahead, 4 steps/); expect(whereabouts(eye, 0, { x: -2, y: 1, z: 0 })).toMatch(/^To your left/);
+    expect(whereabouts(eye, 0, { x: 0.1, y: 0.2, z: 3 })).toMatch(/^Right behind you.*low down/); expect(whereabouts(eye, Math.PI / 2, { x: 0, y: 1, z: -2 })).toMatch(/^To your right/);
+  });
+});
+
+describe('every room in the arcade', () => {
+  for (const r of ROOMS) it(`${r.title}: every way out works and nothing can get stuck`, () => {
+    expect(validatePuzzle(r.puzzle).problems).toEqual([]);
+    expect(routes(r.puzzle).map(x => x.end.route).filter(Boolean).sort()).toEqual(r.routes.map(x => x.id).filter(x => r.id !== 'room614' || x === 'service').sort());
+    expect(r.routes.length).toBeGreaterThan(1); expect(r.eggs.length).toBe(3);
+  });
+  it('unlock one after another', () => {
+    const p: Profile = { records: [], eggs: {} }; expect(ROOMS.filter(r => unlocked(p, r.id)).map(r => r.id)).toEqual(['room614']);
+    for (const [i, r] of ROOMS.entries()) { p.records.push({ when: '', seconds: 60, hints: 0, ending: '', seed: null, room: r.id, difficulty: 'medium', free: false }); expect(ROOMS.filter(x => unlocked(p, x.id)).length).toBe(Math.min(ROOMS.length, i + 2)); }
+  });
+  it('the western word really is what the tape says', () => { expect([...WORD].map(c => MORSE[c]).join(' ')).toBe('-.-. .-. --- .--'); });
+  it('only one set of things balances the scale', () => {
+    const k = Object.keys(WEIGHTS), hits = []; for (let m = 1; m < 1 << k.length; m++) { const s = k.filter((_, i) => m & (1 << i)); if (s.reduce((t, x) => t + WEIGHTS[x], 0) === TARGET) hits.push(s); } expect(hits).toEqual([['elephant', 'cake', 'bananas']]);
   });
 });
 
@@ -98,13 +131,18 @@ describe('saves', () => {
     b.restore([...a.done].reverse());
     expect([...b.facts].sort()).toEqual([...a.facts].sort());
   });
+  it('carries on a game and records from the first release', () => {
+    const s = store(); s.setItem('blackbox.game', JSON.stringify({ version: 1, seed: null, done: ['phone.answer'], items: {}, clock: 515, lamps: { bed: false }, elapsed: 5, hintsUsed: 1, player: [0, 0, 0] })); s.setItem('blackbox.profile', JSON.stringify({ records: [{ when: 'x', seconds: 9, hints: 0, ending: 'answered', seed: null }] }));
+    const f = new SaveFile(s), g = f.loadGame('room614')!; expect(g.done).toEqual(['phone.answer']); expect(g.extra.clock).toBe(515); expect(unlocked(f.loadProfile(), 'western')).toBe(true); expect(unlocked(f.loadProfile(), 'tech')).toBe(false);
+    f.saveGame('room614', g); f.clearGame('room614'); expect(f.loadGame('room614')).toBeNull();
+  });
   it('ignores impossible progress and damaged data', () => {
     const e = new PuzzleEngine(ROOM_614);
     e.restore(['exit.leave', 'nonsense']);
     expect(e.facts.size).toBe(0);
     const s = store(); s.setItem('blackbox.game', '{broken'); s.setItem('blackbox.settings', '{"textSize":1.5}');
     const f = new SaveFile(s);
-    expect(f.loadGame()).toBeNull();
+    expect(f.loadGame('room614')).toBeNull();
     expect(f.loadSettings().textSize).toBe(1.5);
     expect(f.loadSettings().captions).toBe(true);
   });

@@ -1,4 +1,4 @@
-import type { Action, CaseData, Fact } from './types';
+import type { Action, Fact, Puzzle } from './types';
 
 export type EngineListener = (action: Action, silent: boolean) => void;
 
@@ -7,7 +7,7 @@ export class PuzzleEngine {
   readonly facts = new Set<Fact>();
   readonly done = new Set<string>();
   private listeners: EngineListener[] = [];
-  constructor(readonly data: CaseData) {}
+  constructor(readonly data: Puzzle) {}
 
   on(fn: EngineListener) { this.listeners.push(fn); }
   has(f: Fact) { return this.facts.has(f); }

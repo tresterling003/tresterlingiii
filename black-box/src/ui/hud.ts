@@ -13,16 +13,27 @@ export class Hud {
   private cap = { t: 0, text: '', who: '' }; private queue: { text: string; who: string; dur: number }[] = [];
   private capMesh; private panelMesh; private hot = -1; private dirty = true;
   onClick: () => void = () => {};
-  constructor(root: HTMLElement, scene: THREE.Scene) {
-    root.innerHTML = `<div id="cross"></div><div id="prompt"></div><div id="cap" aria-live="polite"></div><div id="bag"></div><div id="dev"></div><div id="load"><h1>THE BLACK BOX</h1><p>Room 614</p><i><b></b></i></div><div id="menu" hidden></div><div id="fade"></div>`;
-    for (const k of ['cross', 'prompt', 'cap', 'bag', 'dev', 'load', 'menu', 'fade']) this.el[k] = root.querySelector('#' + k)!;
-    const mk = (w: number, h: number, sw: number) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(sw, sw * h / w), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false, toneMapped: false })); m.renderOrder = 900; m.visible = false; scene.add(m); return { c, g: c.getContext('2d')!, t, m }; };
-    this.capMesh = mk(1024, 256, 0.95); this.panelMesh = mk(1024, 1024, 0.95);
+  private loose: THREE.Object3D[] = []; private tag;
+  attach(scene: THREE.Scene) { scene.add(...this.loose); }
+  constructor(root: HTMLElement) {
+    root.innerHTML = `<div id="cross"></div><div id="prompt"></div><div id="stat"></div><div id="cap" aria-live="polite"></div><div id="bag"></div><div id="dev"></div><div id="load"><h1>THE BLACK BOX</h1><p>Opening the arcade</p><i><b></b></i></div><div id="menu" hidden></div><div id="fade"></div>`;
+    for (const k of ['cross', 'prompt', 'stat', 'cap', 'bag', 'dev', 'load', 'menu', 'fade']) this.el[k] = root.querySelector('#' + k)!;
+    const mk = (w: number, h: number, sw: number) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(sw, sw * h / w), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false, toneMapped: false })); m.renderOrder = 900; m.visible = false; m.userData.keep = true; this.loose.push(m); return { c, g: c.getContext('2d')!, t, m }; };
+    this.capMesh = mk(1024, 256, 0.95); this.panelMesh = mk(1024, 1024, 0.95); this.tag = mk(512, 72, 0.24);
   }
   progress(f: number) { this.el.load.querySelector('b')!.style.width = `${Math.round(f * 100)}%`; }
   loaded() { this.el.load.hidden = true; }
   fatal(m: string) { this.el.load.innerHTML = `<h1>THE BLACK BOX</h1><p>${esc(m)}</p>`; this.el.load.hidden = false; }
   prompt(t: string) { if (this.el.prompt.textContent !== t) this.el.prompt.textContent = t; this.el.cross.classList.toggle('on', !!t); }
+  /** Hints left, and the clock when a room has one. */
+  stat(html: string) { if (this.el.stat.innerHTML !== html) this.el.stat.innerHTML = html; }
+  /** In the headset: names what a hand is pointing at or touching. */
+  label(text: string, at: THREE.Vector3 | null, eye: THREE.Vector3) {
+    const { c, g, t, m } = this.tag; m.visible = !!text && !!at && !this.menu; if (!m.visible) return;
+    if (m.userData.text !== text) { m.userData.text = text; g.clearRect(0, 0, c.width, c.height); g.font = '34px Georgia'; g.textAlign = 'center'; const w = Math.min(500, g.measureText(text).width + 36); g.fillStyle = 'rgba(6,8,10,0.8)'; g.beginPath(); g.roundRect(256 - w / 2, 6, w, 58, 14); g.fill(); g.fillStyle = '#f2ead8'; g.fillText(text, 256, 46, 480); t.needsUpdate = true; }
+    const d = at!.distanceTo(eye); m.position.copy(at!).lerp(eye, Math.min(0.5, 0.06 / Math.max(d, 0.1))); m.position.y += 0.05 + d * 0.03; m.scale.setScalar(Math.max(0.6, d * 0.85)); m.lookAt(eye);
+  }
+  loading(text: string) { this.el.load.innerHTML = `<h1>THE BLACK BOX</h1><p>${esc(text)}</p><i><b></b></i>`; this.el.load.hidden = false; }
   play(on: boolean) { document.body.classList.toggle('playing', on); }
   dev(html: string) { this.el.dev.innerHTML = html; }
   fade(a: number) { this.el.fade.style.opacity = String(a); }
@@ -51,6 +62,8 @@ export class Hud {
     this.el.menu.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { this.onClick(); m.rows[Number(b.dataset.i)].act(); this.refresh(); }));
     if (f >= 0) (this.el.menu.querySelector(`[data-i="${f}"]`) as HTMLElement | null)?.focus();
   }
+  /** Put the menu back in front of the player, after they have been moved. */
+  replace() { this.placed = false; }
   private placed = false; private rowsAt: [number, number][] = [];
   private drawPanel() {
     const { c, g, t } = this.panelMesh, m = this.menu!; g.clearRect(0, 0, 1024, 1024); g.fillStyle = 'rgba(9,14,15,0.94)'; g.beginPath(); g.roundRect(0, 0, 1024, 1024, 28); g.fill(); g.strokeStyle = '#8d7440'; g.lineWidth = 3; g.stroke();
@@ -66,7 +79,7 @@ export class Hud {
   }
   update(dt: number, cam: THREE.Camera) {
     if (this.cap.t > 0) { this.cap.t -= dt; if (this.cap.t <= 0) { const n = this.queue.shift(); if (n) this.show(n); else this.el.cap.classList.remove('on'); } }
-    if (!this.inXR) { this.capMesh.m.visible = this.panelMesh.m.visible = false; return; }
+    if (!this.inXR) { this.capMesh.m.visible = this.panelMesh.m.visible = this.tag.m.visible = false; return; }
     const p = cam.getWorldPosition(new THREE.Vector3()), d = cam.getWorldDirection(new THREE.Vector3()), flat = d.clone().setY(0).normalize(), m = this.capMesh.m;
     m.visible = this.captions && this.cap.t > 0 && !this.menu; const to = p.clone().addScaledVector(flat, 1.25); to.y += -0.36 + d.y * 0.7; m.position.lerp(to, m.position.distanceTo(to) > 2 ? 1 : Math.min(1, dt * 4)); m.lookAt(p);
     const q = this.panelMesh.m; q.visible = !!this.menu; if (this.menu) { if (!this.placed) { this.placed = true; q.position.copy(p).addScaledVector(flat, 1.15); q.position.y -= 0.08; q.lookAt(p.x, q.position.y, p.z); } if (this.dirty) { this.dirty = false; this.drawPanel(); } }

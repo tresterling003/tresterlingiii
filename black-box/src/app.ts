@@ -1,0 +1,77 @@
+import * as THREE from 'three';
+import { ROOMS, info, unlocked } from './core/rooms';
+import { SaveFile, type Settings } from './core/save';
+import { Audio3D } from './engine/audio';
+import { Desktop } from './engine/desktop';
+import type { Interactions } from './engine/interact';
+import type { Nav } from './engine/nav';
+import { XRInput } from './engine/xr';
+import { isShared } from './room614/textures';
+import { load } from './rooms/load';
+import type { Shell } from './shell';
+import type { Hud } from './ui/hud';
+
+/** The visit: one renderer, one headset session, one set of hands. Rooms come and go inside it, so changing room never leaves VR. */
+export class App {
+  readonly save = new SaveFile(); readonly audio = new Audio3D(); readonly settings: Settings; readonly desktop: Desktop; readonly xr: XRInput;
+  readonly base = import.meta.env.BASE_URL; room: Shell | null = null; xrReady = false; busy = false; readonly devMode: boolean;
+  /** Room 614 can be shuffled. */
+  seed: string | null = null;
+  private black: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private lobby = new THREE.Scene();
+  constructor(readonly r: THREE.WebGLRenderer, readonly cam: THREE.PerspectiveCamera, readonly hud: Hud, readonly q: URLSearchParams) {
+    this.settings = this.save.loadSettings(); this.devMode = import.meta.env.DEV || q.has('dev');
+    this.desktop = new Desktop(cam, r.domElement); this.xr = new XRInput(r, cam);
+    this.black = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 8), new THREE.MeshBasicMaterial({ color: '#000', side: THREE.BackSide, transparent: true, opacity: 1, depthTest: false })); this.black.renderOrder = 998; cam.add(this.black);
+    this.desktop.onKey = c => this.room?.key(c); this.desktop.onStep = this.xr.onStep = () => this.room?.step();
+    this.desktop.onUnlock = () => { const g = this.room; if (g && g.phase !== 'done' && !g.inXR && !this.busy) g.pause(true); };
+    this.xr.onMenu = () => { const g = this.room; if (g) g.pause(!g.paused); }; this.xr.onTray = () => { const g = this.room; if (g) this.xr.openTray(!g.ix.tray.visible); }; this.xr.onHint = () => { const g = this.room; if (g && !g.paused) g.hint(); };
+    this.xr.panel = h => hud.point(h); hud.onClick = () => this.audio.play('tick', null, { gain: 0.25 });
+  }
+  dark(a: number) { this.black.material.opacity = a; this.black.visible = a > 0.002; }
+  applySettings() {
+    const s = this.settings, x = this.xr; this.audio.setVolume(s.volume); this.r.toneMappingExposure = 1.15 * s.brightness; this.audio.gentle = s.reduceSudden; this.hud.textSize = s.textSize; this.hud.captions = s.captions; document.body.classList.toggle('nocap', !s.captions); this.desktop.sensitivity = s.sensitivity;
+    x.leftHanded = s.leftHanded; x.seated = s.seated; x.smooth = s.smoothMove; x.snap = s.snapTurn; x.vignette = s.vignette; this.room?.applySettings(); this.save.saveSettings(s);
+  }
+  attach(scene: THREE.Scene, pos: THREE.Vector3, nav: Nav, ix: Interactions, glove: THREE.Material) {
+    this.desktop.attach(pos, nav, ix); this.xr.attach(scene, nav, ix, glove); this.hud.attach(scene);
+    if (!this.r.xr.isPresenting) scene.add(this.cam);
+  }
+  /** Leaves this room and enters another. */
+  async go(id: string, seed: string | null = null) {
+    if (this.busy) return; this.busy = true; const old = this.room;
+    try {
+      if (id !== 'arcade' && !this.devMode && !this.q.has('test') && !unlocked(this.save.loadProfile(), id)) id = 'arcade';
+      if (old) { old.autosave(); old.phase = 'done'; old.paused = true; }
+      this.desktop.enabled = false; this.xr.openTray(false); document.exitPointerLock?.(); this.hud.close(); this.hud.play(false); this.hud.clearCaptions(); this.hud.bag([]); this.hud.stat(''); this.audio.stopAll(); this.audio.suspend(false); this.dark(1);
+      this.hud.loading(info(id)?.title ?? 'The arcade'); await new Promise(f => setTimeout(f, 30));
+      this.seed = id === 'room614' ? seed ?? this.save.loadGame(id)?.seed ?? null : null;
+      const next = await load(id, this, f => this.hud.progress(f));
+      if (old) { this.room = null; this.free(old); }
+      this.room = next; this.attach(next.scene, next.pos, next.nav, next.ix, next.mats.wire(new THREE.MeshStandardMaterial({ color: '#8d8371', roughness: 0.85 }), 'probe')); this.applySettings();
+      if (this.r.xr.isPresenting) next.xrStarted(); else { this.cam.position.set(next.startAt.x, 1.62, next.startAt.z); next.intro(); }
+      this.hud.loaded(); if (this.q.has('test') || import.meta.env.DEV) Object.assign(window, { __game: next, __THREE: THREE, __app: this });
+    } catch (e) { console.error(e); this.hud.fatal(`Could not open this room: ${(e as Error).message}`); }
+    this.busy = false;
+  }
+  /** Gives memory back. Shared textures stay. */
+  private free(g: Shell) {
+    g.dispose(); this.lobby.add(this.xr.rig, this.cam);
+    if (this.r.xr.isPresenting) this.xr.rig.add(this.cam);
+    g.scene.environment?.dispose();
+    g.scene.traverse(o => { const m = o as THREE.Mesh; if (!m.isMesh && !(o as THREE.Sprite).isSprite) return; if (o.parent && this.loose(o)) return; m.geometry?.dispose(); for (const x of Array.isArray(m.material) ? m.material : [m.material]) { for (const v of Object.values(x ?? {})) if (v instanceof THREE.Texture && !isShared(v)) v.dispose(); x?.dispose(); } });
+    g.mats.dispose();
+  }
+  /** Things that move on to the next room: hands, captions, the menu panel. */
+  private loose(o: THREE.Object3D) { for (let p: THREE.Object3D | null = o; p; p = p.parent) if (p.userData.keep) return true; return false; }
+  async enterVR() {
+    const xr = navigator.xr; if (!xr || this.r.xr.isPresenting) return; let s: XRSession;
+    try { s = await xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'] }); } catch (e) { this.hud.say('The headset did not start: ' + (e as Error).message); return; }
+    void this.audio.start(this.base); this.xr.rig.add(this.cam);
+    s.addEventListener('end', () => { this.xr.rig.remove(this.cam); this.room?.scene.add(this.cam); this.xr.openTray(false); this.hud.inXR = false; this.room?.xrEnded(); });
+    await this.r.xr.setSession(s); this.r.xr.setFoveation(1); this.hud.inXR = true;
+    const f = s as unknown as { supportedFrameRates?: Float32Array; updateTargetFrameRate(n: number): Promise<void> }; if (f.supportedFrameRates?.length) void f.updateTargetFrameRate([...f.supportedFrameRates].includes(90) ? 90 : 72).catch(() => {});
+    this.room?.xrStarted();
+  }
+  frame(dt: number) { const g = this.room; if (!g) { this.r.render(this.lobby, this.cam); return; } if (this.busy) dt = 0; g.update(dt); if (this.busy) this.dark(1); this.r.render(g.scene, this.cam); }
+}
+export { ROOMS };
