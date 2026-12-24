@@ -2,7 +2,7 @@
 // node tools/playtest.mjs [seed] [--shots dir] [--walk]
 import { check, finish, open } from './lib.mjs';
 const args = process.argv.slice(2), shotAt = args.indexOf('--shots'), shots = shotAt >= 0 ? args[shotAt + 1] : null, walk = args.includes('--walk'), seed = args[0] && !args[0].startsWith('--') ? args[0] : null;
-const g = await open(5200 + (seed ? 1 + (seed.length + seed.charCodeAt(0)) % 50 : 0) + (walk ? 60 : 0), { query: seed ? '&seed=' + seed : '', size: shots ? [1280, 760] : [320, 200] }), { page } = g;
+const g = await open(5200 + (seed ? 1 + (seed.length + seed.charCodeAt(0)) % 50 : 0) + (walk ? 60 : 0), { query: '&room=room614' + (seed ? '&seed=' + seed : ''), size: shots ? [1280, 760] : [320, 200] }), { page } = g;
 const E = (f, a) => page.evaluate(f, a), snap = async n => { if (shots) await page.screenshot({ path: `${shots}/${n}.png` }); };
 await page.addScriptTag({ content: `
   const G = window.__game, T = window.__THREE;
@@ -30,7 +30,7 @@ const D = await E(() => { const d = window.__game.data; return { code: d.code, t
 console.log('case', seed ?? 'handcrafted', JSON.stringify(D.contents), D.code);
 
 await snap('00-title');
-await page.click('text=/Wake up|Start over/'); await page.waitForFunction(() => window.__game.phase === 'play', null, { timeout: 20000 });
+await page.click('text=/^Begin|Start over/'); await page.waitForFunction(() => window.__game.phase === 'play', null, { timeout: 20000 });
 // Pointer lock is unreliable in headless browsers; accept mouse buttons without it.
 await E(() => { const v = document.getElementById('view'); Object.defineProperty(document, 'pointerLockElement', { get: () => v, configurable: true }); window.__game.pause(false); });
 await step(5, true); await snap('01-wake');
@@ -76,7 +76,7 @@ check(await has('escaped'), 'P8 walked out into the hallway'); await E(() => { w
 if (walk) { await E(() => { const G = window.__game; G.desktop.pos.set(6, 0, 6.9); G.desktop.yaw = -Math.PI / 2; }); await page.keyboard.down('KeyW'); await step(1.5); await page.keyboard.up('KeyW'); await step(10); }
 else { await use('handset'); await step(5, true); await snap('16-answer'); await step(11); }
 check(await E(() => window.__game.phase === 'done'), `ending reached (${walk ? 'walked' : 'answered'})`); await step(0.1, true); await snap('17-end');
-check(await E(() => { const p = JSON.parse(localStorage.getItem('blackbox.profile')); return p?.records.length === 1; }), 'completion recorded in the profile');
+check(await E(() => { const p = JSON.parse(localStorage.getItem('blackbox.profile')); return p?.records.length === 1 && p.records[0].room === 'room614'; }), 'completion recorded in the profile');
 
 // Restore the mid-game save in a fresh page.
 await E(s => localStorage.setItem('blackbox.game', s), JSON.stringify({ version: 1, seed, done: before.facts.length ? await E(() => { const o = [...window.__game.engine.done]; return o.filter(x => !['photo.place', 'tape.play', 'exit.unlock', 'exit.leave'].includes(x)); }) : [], items: Object.fromEntries(before.slots.map((s, i) => [s, { at: 'inventory', slot: i }]).filter(x => x[0])), clock: h24 * 60 + D.time.minute, lamps: { bed: false, room: true, bath: true }, elapsed: 300, hintsUsed: 2, player: [0, 1.6, 0] }));

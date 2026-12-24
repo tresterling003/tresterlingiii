@@ -179,10 +179,10 @@ export class Game extends Shell {
   takePhotographs() {
     const c = new THREE.PerspectiveCamera(50, this.r.domElement.width / this.r.domElement.height, 0.05, 30), w = this.world, p = this.props;
     const put = (id: 'photo' | 'photo2', cv: HTMLCanvasElement) => { const m = p.items[id].obj.children[0] as THREE.Mesh, t = texture(cv); (m.material as THREE.MeshStandardMaterial).map = t; return t; };
-    this.app.dark(0); const out: string[] = [], keep = () => out.push(this.r.domElement.toDataURL('image/jpeg', 0.9));
+    this.app.dark(0); const out: string[] = [];
     const shoot = (eye: number[], at: number[], fov: number) => { c.fov = fov; c.updateProjectionMatrix(); c.position.fromArray(eye); c.lookAt(at[0], at[1], at[2]); w.hallOpen = eye[2] > 5; w.update(0, c.position); this.r.render(this.scene, c); return this.r.domElement; };
-    const a = put('photo', photograph(shoot([2.05, 1.5, 7.75], [2.2, 1.18, 5.8], 62), 1, true)); out.push((a.image as HTMLCanvasElement).toDataURL('image/jpeg', 0.9)); void keep;
-    p.photoInFrame.visible = true; const pm = p.photoInFrame.material as THREE.MeshStandardMaterial; pm.map = a; const boost = w.target.room.slice(); w.target.room = [1.6, 2.4, 1, 1]; w.update(0, c.position);
+    const ex = this.r.toneMappingExposure; this.r.toneMappingExposure = ex * 3.2; const a = put('photo', photograph(shoot([2.05, 1.5, 7.75], [2.2, 1.18, 5.8], 62), 1, true)); out.push((a.image as HTMLCanvasElement).toDataURL('image/jpeg', 0.9));
+    this.r.toneMappingExposure = ex; p.photoInFrame.visible = true; const pm = p.photoInFrame.material as THREE.MeshStandardMaterial; pm.map = a; const boost = w.target.room.slice(); w.target.room = [1.6, 2.4, 1, 1]; w.update(0, c.position);
     const b2 = put('photo2', photograph(shoot([0.62, 1.56, 1.55], [L.frame.x, 1.56, 2.5], 42), 1)); out.push((b2.image as HTMLCanvasElement).toDataURL('image/jpeg', 0.9)); p.photoInFrame.visible = false; w.target.room = boost; w.hallOpen = false; return out;
   }
 

@@ -113,7 +113,7 @@ export class XRInput {
     // belt tray floats at waist height in front of the player
     if (this.ix.tray.visible) { const yaw = new THREE.Euler().setFromQuaternion(this.cam.getWorldQuaternion(q), 'YXZ').y, to = new THREE.Vector3(-Math.sin(yaw) * 0.42, 0, -Math.cos(yaw) * 0.42).add(head); to.y = head.y - 0.42; if (this.ix.tray.position.distanceTo(to) > 0.35) this.ix.tray.position.lerp(to, Math.min(1, dt * 6)); this.ix.tray.rotation.set(0, yaw, 0); }
   }
-  openTray(on: boolean) { this.ix.tray.visible = on; if (on) { const h = this.head; this.ix.tray.position.set(h.x, h.y - 5, h.z); } }
+  openTray(on: boolean) { if (!this.ix) return; this.ix.tray.visible = on; if (on) { const h = this.head; this.ix.tray.position.set(h.x, h.y - 5, h.z); } }
   private stretch(l: THREE.Line, h: Hand, d: number) { l.position.copy(h.origin); l.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), h.dir); l.scale.set(1, 1, d); }
   private point(h: Hand, head: THREE.Vector3) {
     const p = h.origin.clone(), v = h.dir.clone().multiplyScalar(5.2), a = this.arc.geometry.attributes.position as THREE.BufferAttribute; let end = false;

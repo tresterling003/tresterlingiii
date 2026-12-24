@@ -8,7 +8,7 @@ export async function open(port, { query = '', size = [640, 400], init, https = 
   const browser = await chromium.launch({ args: GL_ARGS }), ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] } }), page = await ctx.newPage(), errors = [];
   page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error' || (m.type() === 'warning' && /black box/.test(m.text()))) errors.push(m.text().slice(0, 700)); });
   if (init) await init(page);
-  const go = async (qq = query) => { await page.goto(`http://localhost:${port}/?test=1${qq}`); await page.waitForFunction(() => window.__game && !document.querySelector('#menu').hidden, null, { timeout: 45000 }).catch(e => { console.error('did not start', errors); throw e; }); };
+  const go = async (qq = query) => { await page.goto(`http://localhost:${port}/?test=1${qq}`); for (let i = 0; ; i++) { if (await page.evaluate(() => !!window.__game && (!!window.__shot || !document.querySelector('#menu').hidden))) break; if (i > 120 || (errors.length && i > 20)) { console.error('did not start', errors); process.exit(1); } await page.waitForTimeout(250); } };
   await go();
   return { page, errors, go, close: async () => { await browser.close(); await server.close(); } };
 }
