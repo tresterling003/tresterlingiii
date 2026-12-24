@@ -13,6 +13,8 @@ Asked for by the owner: make sure the rooms can be solved and are fun. The route
 
 **New test**: `tools/clues.mjs` hides each sign in turn and fails if the picture does not change.
 
+**Verified** (automated): all ten ways out of the five newer rooms, Room 614's main route, the arcade, 29 rule tests, the release build, and entering and leaving every room in an emulated Quest 3. One headset run timed out while the machine was busy and passed when rerun. No person has playtested this.
+
 
 ## 2026-12-24 (later): the arcade and five more rooms
 Asked for by the owner after playing Room 614: many more rooms, unlocking, free play, secrets, several ways out, a hint budget by difficulty, hints that really help, and a fix for prompts to take things that could not be seen.
