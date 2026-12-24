@@ -1,0 +1,75 @@
+import * as THREE from 'three';
+import type { Hand } from '../engine/interact';
+
+export interface Row { label: string; value?: () => string; act: () => void; primary?: boolean }
+export interface Menu { title: string; sub?: string; lines?: string[]; rows: Row[] }
+const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+
+/** Screen interface for desktop, plus floating caption and menu panels for the headset. One content source for both. */
+export class Hud {
+  private el: Record<string, HTMLElement> = {};
+  textSize = 1; captions = true; inXR = false;
+  menu: Menu | null = null;
+  private cap = { t: 0, text: '', who: '' }; private queue: { text: string; who: string; dur: number }[] = [];
+  private capMesh; private panelMesh; private hot = -1; private dirty = true;
+  onClick: () => void = () => {};
+  constructor(root: HTMLElement, scene: THREE.Scene) {
+    root.innerHTML = `<div id="cross"></div><div id="prompt"></div><div id="cap" aria-live="polite"></div><div id="bag"></div><div id="dev"></div><div id="load"><h1>THE BLACK BOX</h1><p>Room 614</p><i><b></b></i></div><div id="menu" hidden></div><div id="fade"></div>`;
+    for (const k of ['cross', 'prompt', 'cap', 'bag', 'dev', 'load', 'menu', 'fade']) this.el[k] = root.querySelector('#' + k)!;
+    const mk = (w: number, h: number, sw: number) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(sw, sw * h / w), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false, toneMapped: false })); m.renderOrder = 900; m.visible = false; scene.add(m); return { c, g: c.getContext('2d')!, t, m }; };
+    this.capMesh = mk(1024, 256, 0.95); this.panelMesh = mk(1024, 1024, 0.95);
+  }
+  progress(f: number) { this.el.load.querySelector('b')!.style.width = `${Math.round(f * 100)}%`; }
+  loaded() { this.el.load.hidden = true; }
+  fatal(m: string) { this.el.load.innerHTML = `<h1>THE BLACK BOX</h1><p>${esc(m)}</p>`; this.el.load.hidden = false; }
+  prompt(t: string) { if (this.el.prompt.textContent !== t) this.el.prompt.textContent = t; this.el.cross.classList.toggle('on', !!t); }
+  play(on: boolean) { document.body.classList.toggle('playing', on); }
+  dev(html: string) { this.el.dev.innerHTML = html; }
+  fade(a: number) { this.el.fade.style.opacity = String(a); }
+  bag(names: (string | null)[]) { this.el.bag.innerHTML = names.map((n, i) => `<span class="${n ? 'full' : ''}"><b>${i + 1}</b>${n ? esc(n) : ''}</span>`).join(''); this.el.bag.hidden = names.every(n => !n); }
+  /** Shows a line. queue = wait for the current one to finish. */
+  say(text: string, who = '', dur = 0, queue = false) {
+    const q = { text, who, dur: dur || Math.max(2.6, text.length * 0.068) };
+    if (queue && this.cap.t > 0) { this.queue.push(q); return; }
+    if (!queue) this.queue = [];
+    this.show(q);
+  }
+  private show(q: { text: string; who: string; dur: number }) {
+    this.cap = { t: q.dur, text: q.text, who: q.who };
+    this.el.cap.innerHTML = `${q.who ? `<b>${esc(q.who)}</b> ` : ''}${esc(q.text)}`; this.el.cap.style.fontSize = `${1.12 * this.textSize}rem`; this.el.cap.classList.add('on');
+    const { c, g, t } = this.capMesh; g.clearRect(0, 0, c.width, c.height); const size = 36 * this.textSize; g.font = `${size}px Georgia`; g.textAlign = 'center';
+    const lines = wrap(g, (q.who ? q.who.toUpperCase() + '  ' : '') + q.text, 940).slice(0, 4), h = lines.length * size * 1.28 + 30; g.fillStyle = 'rgba(6,8,10,0.78)'; g.beginPath(); g.roundRect(12, 0, 1000, h, 18); g.fill(); g.fillStyle = '#f2ead8'; lines.forEach((l, i) => g.fillText(l, 512, 20 + size + i * size * 1.28)); t.needsUpdate = true;
+  }
+  clearCaptions() { this.queue = []; this.cap.t = 0; this.el.cap.classList.remove('on'); this.capMesh.m.visible = false; }
+
+  open(m: Menu) { this.menu = m; this.hot = -1; this.dirty = true; this.el.menu.hidden = false; this.drawDom(); this.placed = false; }
+  close() { this.menu = null; this.el.menu.hidden = true; this.panelMesh.m.visible = false; }
+  refresh() { if (this.menu) { this.drawDom(); this.dirty = true; } }
+  private drawDom() {
+    const m = this.menu!, f = document.activeElement instanceof HTMLButtonElement ? Number(document.activeElement.dataset.i) : -1;
+    this.el.menu.innerHTML = `<div class="card"><h1>${esc(m.title)}</h1>${m.sub ? `<h2>${esc(m.sub)}</h2>` : ''}${(m.lines ?? []).map(l => `<p>${esc(l)}</p>`).join('')}<div class="rows">${m.rows.map((r, i) => `<button data-i="${i}" class="${r.primary ? 'primary' : ''}">${esc(r.label)}${r.value ? `<em>${esc(r.value())}</em>` : ''}</button>`).join('')}</div></div>`;
+    this.el.menu.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { this.onClick(); m.rows[Number(b.dataset.i)].act(); this.refresh(); }));
+    if (f >= 0) (this.el.menu.querySelector(`[data-i="${f}"]`) as HTMLElement | null)?.focus();
+  }
+  private placed = false; private rowsAt: [number, number][] = [];
+  private drawPanel() {
+    const { c, g, t } = this.panelMesh, m = this.menu!; g.clearRect(0, 0, 1024, 1024); g.fillStyle = 'rgba(9,14,15,0.94)'; g.beginPath(); g.roundRect(0, 0, 1024, 1024, 28); g.fill(); g.strokeStyle = '#8d7440'; g.lineWidth = 3; g.stroke();
+    g.fillStyle = '#d9b978'; g.textAlign = 'center'; g.font = '58px Georgia'; g.fillText(m.title, 512, 86); let y = 130; g.font = 'italic 32px Georgia'; if (m.sub) { g.fillText(m.sub, 512, y); y += 40; } g.fillStyle = '#e9e0cc'; g.font = '30px Georgia';
+    for (const l of m.lines ?? []) for (const w of wrap(g, l, 900)) { g.fillText(w, 512, y + 10); y += 40; } y += 16; this.rowsAt = []; const h = Math.min(74, (1000 - y) / m.rows.length);
+    m.rows.forEach((r, i) => { g.fillStyle = i === this.hot ? '#3a5a52' : r.primary ? '#24443d' : 'rgba(255,255,255,0.05)'; g.beginPath(); g.roundRect(60, y, 904, h - 8, 10); g.fill(); g.fillStyle = '#f2ead8'; g.font = `${Math.min(34, h * 0.5)}px Georgia`; g.textAlign = 'left'; g.fillText(r.label, 88, y + h * 0.58); if (r.value) { g.textAlign = 'right'; g.fillStyle = '#d9b978'; g.fillText(r.value(), 936, y + h * 0.58); } this.rowsAt.push([y / 1024, (y + h) / 1024]); y += h; }); void c; t.needsUpdate = true;
+  }
+  /** Lets a VR hand point at the menu. Returns true while the menu has its attention. */
+  point(h: Hand): boolean {
+    const p = this.panelMesh.m; if (!this.menu || !p.visible) return false; const hit = new THREE.Raycaster(h.origin, h.dir, 0, 5).intersectObject(p)[0];
+    const row = hit?.uv ? this.rowsAt.findIndex(r => 1 - hit.uv!.y >= r[0] && 1 - hit.uv!.y < r[1]) : -1; if (row >= 0 && row !== this.hot) { this.hot = row; this.dirty = true; h.pulse(0.15, 10); }
+    if (row >= 0 && h.pressed) { this.onClick(); h.pulse(0.5, 25); this.menu.rows[row].act(); this.refresh(); } return true;
+  }
+  update(dt: number, cam: THREE.Camera) {
+    if (this.cap.t > 0) { this.cap.t -= dt; if (this.cap.t <= 0) { const n = this.queue.shift(); if (n) this.show(n); else this.el.cap.classList.remove('on'); } }
+    if (!this.inXR) { this.capMesh.m.visible = this.panelMesh.m.visible = false; return; }
+    const p = cam.getWorldPosition(new THREE.Vector3()), d = cam.getWorldDirection(new THREE.Vector3()), flat = d.clone().setY(0).normalize(), m = this.capMesh.m;
+    m.visible = this.captions && this.cap.t > 0 && !this.menu; const to = p.clone().addScaledVector(flat, 1.25); to.y += -0.36 + d.y * 0.7; m.position.lerp(to, m.position.distanceTo(to) > 2 ? 1 : Math.min(1, dt * 4)); m.lookAt(p);
+    const q = this.panelMesh.m; q.visible = !!this.menu; if (this.menu) { if (!this.placed) { this.placed = true; q.position.copy(p).addScaledVector(flat, 1.15); q.position.y -= 0.08; q.lookAt(p.x, q.position.y, p.z); } if (this.dirty) { this.dirty = false; this.drawPanel(); } }
+  }
+}
+function wrap(g: CanvasRenderingContext2D, text: string, w: number) { const out: string[] = []; let l = ''; for (const k of text.split(' ')) { if (l && g.measureText(l + ' ' + k).width > w) { out.push(l); l = k; } else l = l ? l + ' ' + k : k; } if (l) out.push(l); return out; }

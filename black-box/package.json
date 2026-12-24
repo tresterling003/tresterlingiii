@@ -1,0 +1,31 @@
+{
+  "name": "the-black-box",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "THE BLACK BOX - VR escape room and interactive mystery (WebXR + desktop). Room 614.",
+  "scripts": {
+    "dev": "vite --host",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "tsc --noEmit && vite build",
+    "build:live": "tsc --noEmit && vite build --outDir play --emptyOutDir",
+    "preview": "vite preview --host --port 4173",
+    "bake": "node tools/bake.mjs",
+    "playtest": "node tools/playtest.mjs",
+    "xrtest": "node tools/xrtest.mjs",
+    "textures": "node tools/fetch-textures.mjs"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "iwer": "^2.10.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}
