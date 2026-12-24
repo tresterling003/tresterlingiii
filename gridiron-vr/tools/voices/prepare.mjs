@@ -12,10 +12,13 @@
 //   field1_*  field2_*  field3_*                            the single trash talkers on the field;
 //        add _line_, _tackle_, _beat_ or _score_ for when they say it (else: any time)
 //   ref_*  review_*  chant_*
+//   opp_*                                                   the other team, everywhere they talk:
+//        their bench and their players on the field (before the snap, after a tackle, ...)
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { findLines } from '../../js/core/voicedsp.js';
 
 const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../audio/voices');
 const AUDIO = /\.(m4a|mp3|wav|aac|ogg|opus|flac|caf|amr|3gp|webm|mp4|mov)$/i;
@@ -27,29 +30,25 @@ function group(name) {
   if (m) return { kind: 'sideline', sub: m[1] };
   m = n.match(/^field_?([1-3])(_|$)/);
   if (m) { const mm = n.match(/_(line|tackle|beat|score)(_|$)/); return { kind: 'field', idx: +m[1] - 1, sub: mm ? mm[1] : 'any' }; }
+  if (/^opp(onents?)?(_|$)/.test(n)) return { kind: 'opp' };
   m = n.match(/^(ref|review|chant)(_|$)/);
   if (m) return { kind: m[1] };
   return null;
 }
 
-// the lines in a memo: [start, end] in seconds, cut at pauses of a second or more
+// the lines in a memo: [start, end] in seconds, cut at pauses of about a second or more. The same
+// finder as the in-game Voice Booth (js/core/voicedsp.js): a pause is measured against the room's
+// own background noise, so a noisy phone memo still splits where you stopped talking.
 function lines(file) {
-  // (ffmpeg reports on stderr)
-  const log = String(spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-i', file, '-af', 'silencedetect=noise=-38dB:d=0.9', '-f', 'null', '-'], { encoding: 'utf8' }).stderr || '');
-  const out = [];
-  const dur = +(log.match(/Duration: (\d+):(\d+):([\d.]+)/) || []).slice(1).reduce((s, x, i) => s + x * [3600, 60, 1][i], 0) || 0;
-  const starts = [...log.matchAll(/silence_start: ([\d.]+)/g)].map((m) => +m[1]);
-  const ends = [...log.matchAll(/silence_end: ([\d.]+)/g)].map((m) => +m[1]);
-  let t = 0;
-  for (let i = 0; i < starts.length; i++) { if (starts[i] - t > 0.25) out.push([t, starts[i]]); t = ends[i] ?? dur; }
-  if (dur - t > 0.25) out.push([t, dur]);
-  return out;
+  const raw = execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-i', file, '-ac', '1', '-ar', '24000', '-f', 'f32le', '-'], { maxBuffer: 1 << 30 });
+  const x = new Float32Array(raw.buffer, raw.byteOffset, Math.floor(raw.length / 4));
+  return findLines(x, 24000, { minGap: 0.9, pad: 0.06 }).map(([a, b]) => [a / 24000, b / 24000]);
 }
 
 function convert(input, out, from = null, to = null) {
   const cut = from === null ? [] : ['-ss', Math.max(0, from - 0.08).toFixed(3), '-to', (to + 0.15).toFixed(3)];
   execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...cut, '-i', input,
-    '-af', 'silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.04,areverse,silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.12,areverse,loudnorm=I=-16:TP=-1.5:LRA=11',
+    '-af', 'silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.04,areverse,silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.12,afade=t=in:d=0.02,areverse,afade=t=in:d=0.008,loudnorm=I=-16:TP=-1.5:LRA=11',
     '-ac', '1', '-ar', '44100', '-codec:a', 'libmp3lame', '-b:a', '96k', out]);
 }
 
@@ -72,7 +71,8 @@ const index = { sideline: { trash: [], hype: [], groan: [] }, field: [], ref: []
 for (const f of fs.readdirSync(OUT).filter((x) => x.endsWith('.mp3')).sort()) {
   const g = group(f);
   if (!g) continue;
-  if (g.kind === 'sideline') index.sideline[g.sub].push(f);
+  if (g.kind === 'opp') { index.sideline.trash.push(f); (index.field[0] || (index.field[0] = { any: [], line: [], tackle: [], beat: [], score: [] })).any.push(f); }
+  else if (g.kind === 'sideline') index.sideline[g.sub].push(f);
   else if (g.kind === 'field') { const v = index.field[g.idx] || (index.field[g.idx] = { any: [], line: [], tackle: [], beat: [], score: [] }); v[g.sub].push(f); }
   else index[g.kind].push(f);
 }

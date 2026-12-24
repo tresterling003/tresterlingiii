@@ -85,6 +85,12 @@ export class TrashTalk {
     const ok = this.eligible();
     const d = ok ? Math.abs(u.head.x - BENCH_X) : 99;
     const inZ = Math.abs(u.head.z) < 22;
+    // during a play: run down their sideline and a few of them get on you as you go by
+    const pl = app.match && app.match.play;
+    if (!ok && pl && pl.phase === 'live' && !app.paused && !app.replay.active && inZ && this.chirpCool <= 0 && u.head.x < -(FIELD.halfWidth - 3.5)) {
+      this.chirpCool = 16;
+      if (!app.voices.sideline(1, 'chirp', 0.85) && app.audio.benchRoar) app.audio.benchRoar(0.4);
+    }
     const wasNear = this.near;
     const cel = this.canCelebrate();
     const bench = !cel && ok && inZ && d < NEAR;

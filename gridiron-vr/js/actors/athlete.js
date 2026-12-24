@@ -40,6 +40,7 @@ export class Athlete {
     this.shed = 0; this.shedTime = 3;
     this.cooldown = 0;           // tackle attempt cooldown
     this.stumble = 0;
+    this.held = 0;               // wrapped up by you: barely moving while he fights it (play.js hold)
     this.dive = 0;
     this.hasBall = false;
     this.route = null; this.routeIdx = 0; this.settled = false;
@@ -56,7 +57,7 @@ export class Athlete {
   place(x, z, yaw) {
     this.pos.set(x, 0, z); this.vel.set(0, 0, 0); this.yaw = yaw;
     this.hist.length = 0; this.down = false; this.fall = 0; this.fallTimer = 0;
-    this.engaged = null; this.beaten = 0; this.shed = 0; this.stumble = 0; this.dive = 0;
+    this.engaged = null; this.beaten = 0; this.shed = 0; this.stumble = 0; this.dive = 0; this.held = 0;
     this.hasBall = false; this.settled = false; this.routeIdx = 0; this.cooldown = 0; this.celebrate = 0;
     this.cmove = null; this.cmoveCD = 0; this.spinYaw = undefined; this.catchT = 0; this.lookBall = false;
   }
@@ -78,12 +79,12 @@ export class Athlete {
     if (this.fall > 0.35) { this.stop(dt); return; } // still getting up
     const dx = tx - this.pos.x, dz = tz - this.pos.z;
     const d = Math.hypot(dx, dz);
-    let sp = this.maxSpeed * frac * this.speedMul * (this.stumble > 0 ? 0.45 : 1);
+    let sp = this.maxSpeed * frac * this.speedMul * (this.stumble > 0 ? 0.45 : 1) * (this.held > 0 ? 0.2 : 1);
     if (arrive && d < 2.5) sp *= d / 2.5;
     const dvx = (d > 1e-3 ? dx / d : 0) * sp - this.vel.x;
     const dvz = (d > 1e-3 ? dz / d : 0) * sp - this.vel.z;
     const dv = Math.hypot(dvx, dvz);
-    const maxDv = this.accel * dt * (this.stumble > 0 ? 0.5 : 1);
+    const maxDv = this.accel * dt * (this.stumble > 0 ? 0.5 : 1) * (this.held > 0 ? 1.6 : 1);
     const k = dv > maxDv ? maxDv / dv : 1;
     this.vel.x += dvx * k; this.vel.z += dvz * k;
   }
@@ -107,6 +108,7 @@ export class Athlete {
     this.cooldown = Math.max(0, this.cooldown - dt);
     this.beaten = Math.max(0, this.beaten - dt);
     this.stumble = Math.max(0, this.stumble - dt);
+    this.held = Math.max(0, this.held - dt);
     this.dive = Math.max(0, this.dive - dt);
     if (this.down) {
       this.fall = Math.min(1, this.fall + dt * 3.5);

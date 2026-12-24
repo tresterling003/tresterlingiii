@@ -1,10 +1,38 @@
 {
   "sideline": {
-    "trash": [],
+    "trash": [
+      "opp_trash_01.mp3",
+      "opp_trash_02.mp3",
+      "opp_trash_03.mp3",
+      "opp_trash_04.mp3",
+      "opp_trash_05.mp3",
+      "opp_trash_06.mp3",
+      "opp_trash_07.mp3",
+      "opp_trash_08.mp3",
+      "opp_trash_09.mp3"
+    ],
     "hype": [],
     "groan": []
   },
-  "field": [],
+  "field": [
+    {
+      "any": [
+        "opp_trash_01.mp3",
+        "opp_trash_02.mp3",
+        "opp_trash_03.mp3",
+        "opp_trash_04.mp3",
+        "opp_trash_05.mp3",
+        "opp_trash_06.mp3",
+        "opp_trash_07.mp3",
+        "opp_trash_08.mp3",
+        "opp_trash_09.mp3"
+      ],
+      "line": [],
+      "tackle": [],
+      "beat": [],
+      "score": []
+    }
+  ],
   "ref": [],
   "review": [],
   "chant": []

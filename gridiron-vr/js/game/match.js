@@ -480,7 +480,7 @@ export class Match {
       const menu = this.app.ui.any;
       if (!menu) {
         // chatter at the line: now and then a defender in the box lets you hear it
-        if (this.presnapT < 1.1 && this.presnapT + dt >= 1.1 && play.kind === 'scrimmage' && chance(0.35)) {
+        if (this.presnapT < 1.1 && this.presnapT + dt >= 1.1 && play.kind === 'scrimmage' && chance(0.45)) {
           const box = play.foesOfUser().filter((d) => Math.abs(d.pos.z - play.losZ) < 6 && Math.abs(d.pos.x - this.ballX) < 8);
           if (box.length) this.fieldVoice(box[Math.floor(Math.random() * box.length)], 'line');
         }
@@ -552,9 +552,11 @@ export class Match {
       case 'throw':
         a.whoosh(); c.cheer(0.5, null, 2); a.setExcitement(0.6);
         if (ev.toUser) { hud.toast('BALL\'S COMING!', 'Look back and catch it', '#ffd400', 1.2); input.pulseBoth(0.5, 80); }
+        else if (ev.jumpBall) { hud.toast('JUMP BALL!', 'He threw it up on you: go get it', '#ffd400', 1.2); input.pulseBoth(0.5, 80); }
         break;
       case 'catch':
         a.catchSound();
+        if (ev.overYou) { hud.toast('OVER THE TOP', 'He went up and got it', '#ff5d5d', 1.4); c.cheer(0.9, null, 2.5); a.groan('ooh'); if (ev.by && chance(0.7)) this.fieldVoice(ev.by, 'tackle', 0.6); break; }
         if (this.onDefense) { c.cheer(-0.3, null, 1.5); break; }
         c.cheer(0.75, null, 2.5); a.cheer(0.6, 2);
         if (ev.user) { hud.toast('CAUGHT IT!', 'Now run!', '#38d996', 1.2); input.pulseBoth(0.8, 120); }
@@ -589,7 +591,7 @@ export class Match {
         if (ev.user) { input.pulseBoth(1, 160); c.cheer(0.9, null, 2.5); a.cheer(0.9, 2.5); }
         if (ev.user && ev.sack) hud.toast('SACK!', 'You got him!', '#38d996', 1.6);
         else if (ev.user && ev.tackle) {
-          hud.toast(ev.bigHit ? 'BIG HIT!' : ev.style === 'dive' ? 'DIVING TACKLE!' : ev.style === 'wrap' ? 'WRAPPED UP!' : ev.big ? 'BIG HIT!' : 'TACKLE!', ev.bigHit ? 'Lowered the boom' : '', '#38d996', 1.2);
+          hud.toast(ev.bigHit ? 'BIG HIT!' : ev.style === 'dive' ? 'DIVING TACKLE!' : ev.style === 'wrap' ? 'WRAPPED UP!' : ev.style === 'gang' ? 'GANG TACKLE!' : ev.style === 'hold' ? 'BROUGHT HIM DOWN!' : ev.big ? 'BIG HIT!' : 'TACKLE!', ev.bigHit ? 'Lowered the boom' : '', '#38d996', 1.2);
           if (ev.bigHit) { hud.flash(0xffffff, 0.25); a.hit(true); c.cheer(1, null, 3); this.gstats.bigHits = (this.gstats.bigHits || 0) + 1; }
         }
         else if (ev.sack && this.onDefense) { hud.toast('SACK!', '', '#38d996', 1.4); c.cheer(1, null, 2.5); }
@@ -606,7 +608,11 @@ export class Match {
         break;
       }
       case 'brokeSack': hud.toast('BROKE FREE!', ev.sack ? 'Sack avoided' : '', '#38d996', 1.4); c.cheer(1, null, 2.5); a.cheer(1, 2.5); this.gstats.brokenSacks++; break;
-      case 'brokenTackle': a.groan('ooh'); c.cheer(0.8, null, 1.5); break;
+      case 'brokenTackle':
+        a.groan('ooh'); c.cheer(0.8, null, 1.5);
+        if (ev.onUser && ev.style === 'wrap') hud.toast(ev.shook ? 'HE SHOOK YOU' : 'HE GOT LOOSE', ev.shook ? 'Get back after him!' : 'You let go', '#ffb38a', 1.1);
+        break;
+      case 'wrapUp': hud.toast('WRAPPED UP!', ev.qb ? 'Hold on: bring him down!' : 'Hold on and drive him down!', '#ffd400', 1.0); a.hit(false); input.pulseBoth(0.8, 90); break;
       case 'crossed': if (ev.qb) hud.hint('PAST THE LINE: RUN!', 'You can only pitch it backward now'); else hud.hint('RUN!', 'Juke, spin and truck your way upfield'); this.after(1.5, () => hud.clearHint()); break;
       case 'handoff': a.catchSound(); if (ev.user) { hud.toast('HANDOFF!', 'Find the hole', '#38d996', 1); input.pulseBoth(0.6, 100); } break;
       case 'kick': a.tone(75, 0.3, 'sine', 0.8); a.noiseBurst(0.08, 'lowpass', 900, 0.6); c.cheer(0.6, null, 3); break;
