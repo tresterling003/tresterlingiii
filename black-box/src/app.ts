@@ -15,6 +15,8 @@ import type { Hud } from './ui/hud';
 export class App {
   readonly save = new SaveFile(); readonly audio = new Audio3D(); readonly settings: Settings; readonly desktop: Desktop; readonly xr: XRInput;
   readonly base = import.meta.env.BASE_URL; room: Shell | null = null; xrReady = false; busy = false; readonly devMode: boolean;
+  /** Cabinets that were awake at the last visit to the arcade, and whether anybody has said hello yet. */
+  known: string[] | null = null; greeted = false;
   /** Room 614 can be shuffled. */
   seed: string | null = null;
   private black: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private lobby = new THREE.Scene();
