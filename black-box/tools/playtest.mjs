@@ -1,8 +1,8 @@
 // Plays Room 614 from waking up to the end card with real mouse and key events, then checks saving.
-// node tools/playtest.mjs [seed] [--shots dir] [--walk]
+// node tools/playtest.mjs [seed] [--shots dir] [--walk | --shaft]
 import { check, drive, finish, open } from './lib.mjs';
-const args = process.argv.slice(2), shotAt = args.indexOf('--shots'), shots = shotAt >= 0 ? args[shotAt + 1] : null, walk = args.includes('--walk'), seed = args[0] && !args[0].startsWith('--') ? args[0] : null;
-const g = await open(5200 + (seed ? 1 + (seed.length + seed.charCodeAt(0)) % 50 : 0) + (walk ? 60 : 0), { query: '&room=room614' + (seed ? '&seed=' + seed : ''), size: shots ? [1280, 760] : [320, 200] }), { page } = g;
+const args = process.argv.slice(2), shotAt = args.indexOf('--shots'), shots = shotAt >= 0 ? args[shotAt + 1] : null, walk = args.includes('--walk'), shaft = args.includes('--shaft'), seed = args[0] && !args[0].startsWith('--') ? args[0] : null;
+const g = await open(5200 + (seed ? 1 + (seed.length + seed.charCodeAt(0)) % 50 : 0) + (walk ? 60 : 0) + (shaft ? 61 : 0), { query: '&room=room614' + (seed ? '&seed=' + seed : ''), size: shots ? [1280, 760] : [320, 200] }), { page } = g;
 const E = (f, a) => page.evaluate(f, a), snap = async n => { if (shots) await page.screenshot({ path: `${shots}/${n}.png` }); };
 const { step, down, up, click, face, use } = await drive(page, { draw: !!shots });
 const has = f => E(x => window.__game.engine.has(x), f), press = async k => { await page.keyboard.press(k); await step(0.05); };
@@ -47,6 +47,12 @@ for (const c of ['suitcase', 'safe']) for (const i of D.contents[c]) if (!taken.
 // Save in the middle, reload the page, continue.
 const before = await E(() => { const G = window.__game; G.autosave(); return { facts: [...G.engine.facts].sort(), slots: G.ix.slots.map(s => s?.id ?? null) }; });
 await stow();
+if (shaft) { // the third way out, and the three secrets
+  await use('standPhoneLow'); await step(1.2); await use('console1'); await step(1.2); await use('desk1'); await step(1.2, true);
+  for (const e of ['matchbook', 'key613', 'polaroid']) { await use('egg.' + e); await step(0.4); check(await E(i => (JSON.parse(localStorage.getItem('blackbox.profile') ?? '{}').eggs?.room614 ?? []).includes(i), e), `secret found: ${e}`); await step(3); await stow(); if (await E(() => !!window.__game.desktop.hand.held)) await press('KeyG'); }
+  await use('safe'); await step(1.6); for (const k of [...D.code].reverse().join('') + 'E') await use('safe' + k); await step(2.5, true); check(await has('open:shaft'), 'the code backwards opens the back of the wardrobe'); await snap('11-shaft');
+  check(await E(() => walkable()(3.5, 3.7)), 'can walk into the shaft'); await E(() => { const G = window.__game; G.desktop.pos.set(2.6, 0, 3.7); G.desktop.yaw = -Math.PI / 2; G.desktop.pitch = 0; }); await page.keyboard.down('KeyW'); await step(1.5); await page.keyboard.up('KeyW'); await step(12, true);
+} else {
 await hold('photo'); await use('frame'); await step(1.6, true); check(await has('open:niche'), 'P7 photograph opens the niche'); await snap('11-frame');
 await hold('cassette'); await use('deck'); await step(0.3); await use('play'); await step(12, true); await snap('12-tape'); await step(18); check(await has('tape:done'), 'P7 tape played to the end');
 await hold('keycard'); await use('reader'); await step(1, true); check(await has('open:exit'), 'P8 keycard unlocks the entrance'); await snap('13-reader'); await stow();
@@ -55,11 +61,12 @@ check(await E(() => window.walkable()(2.2, 5.2)), 'can walk to the doorway'); aw
 check(await has('escaped'), 'P8 walked out into the hallway'); await E(() => { window.__game.desktop.yaw = -2.0; }); await step(0.2, true); await snap('15-hall'); await step(9); check(await E(() => window.__game.ringing), 'telephone rings again behind you');
 if (walk) { await E(() => { const G = window.__game; G.desktop.pos.set(6, 0, 6.9); G.desktop.yaw = -Math.PI / 2; }); await page.keyboard.down('KeyW'); await step(1.5); await page.keyboard.up('KeyW'); await step(10); }
 else { await use('handset'); await step(5, true); await snap('16-answer'); await step(11); }
-check(await E(() => window.__game.phase === 'done'), `ending reached (${walk ? 'walked' : 'answered'})`); await step(0.1, true); await snap('17-end');
-check(await E(() => { const p = JSON.parse(localStorage.getItem('blackbox.profile')); return p?.records.length === 1 && p.records[0].room === 'room614'; }), 'completion recorded in the profile');
+}
+check(await E(() => window.__game.phase === 'done'), `ending reached (${shaft ? 'service shaft' : walk ? 'walked' : 'answered'})`); await step(0.1, true); await snap('17-end');
+check(await E(q => { const p = JSON.parse(localStorage.getItem('blackbox.profile')); return p?.records.length === 1 && p.records[0].room === 'room614' && p.records[0].ending === q; }, shaft ? 'service' : walk ? 'walked' : 'answered'), 'completion recorded in the profile');
 
 // Restore the mid-game save in a fresh page.
-await E(s => localStorage.setItem('blackbox.game', s), JSON.stringify({ version: 1, seed, done: before.facts.length ? await E(() => { const o = [...window.__game.engine.done]; return o.filter(x => !['photo.place', 'tape.play', 'exit.unlock', 'exit.leave'].includes(x)); }) : [], items: Object.fromEntries(before.slots.map((s, i) => [s, { at: 'inventory', slot: i }]).filter(x => x[0])), clock: h24 * 60 + D.time.minute, lamps: { bed: false, room: true, bath: true }, elapsed: 300, hintsUsed: 2, player: [0, 1.6, 0] }));
+await E(s => localStorage.setItem('blackbox.game', s), JSON.stringify({ version: 1, seed, done: before.facts.length ? await E(() => { const o = [...window.__game.engine.done]; return o.filter(x => !['photo.place', 'tape.play', 'exit.unlock', 'exit.leave', 'shaft.open', 'shaft.leave'].includes(x)); }) : [], items: Object.fromEntries(before.slots.map((s, i) => [s, { at: 'inventory', slot: i }]).filter(x => x[0])), clock: h24 * 60 + D.time.minute, lamps: { bed: false, room: true, bath: true }, elapsed: 300, hintsUsed: 2, player: [0, 1.6, 0] }));
 await g.go(); await page.click('text=/^Continue/'); await page.waitForFunction(() => window.__game.phase === 'play', null, { timeout: 20000 });
 check(JSON.stringify(await E(() => [...window.__game.engine.facts].sort())) === JSON.stringify(before.facts), 'saved progress restores exactly');
 check(await E(() => Math.abs(window.__game.ix.movers.get('safe').value) > 1 && window.__game.ix.movers.get('hidden').value > 0.1), 'opened containers are still open after loading');
