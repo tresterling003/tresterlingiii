@@ -1,6 +1,7 @@
 // Floating VR menu panels drawn on canvases, with laser-pointer (VR) and mouse
 // (desktop) interaction.
 import * as THREE from 'three';
+import { drawLogo, logoImage } from '../core/logos.js';
 
 // Two open-source (SIL OFL) faces ship with the game in fonts/: Jost, a clean geometric sans
 // for the menus, and Teko for the logo and the stadium boards. They look the same on every
@@ -78,6 +79,13 @@ export function teamMark(g, team, cx, cy, size) {
   g.moveTo(-s * 0.8, -s * 0.85); g.lineTo(s * 0.8, -s * 0.85); g.lineTo(s * 0.8, s * 0.15); g.quadraticCurveTo(s * 0.8, s * 0.7, 0, s); g.quadraticCurveTo(-s * 0.8, s * 0.7, -s * 0.8, s * 0.15); g.closePath();
   g.fillStyle = css(team.secondary); g.fill();
   g.lineWidth = s * 0.12; g.strokeStyle = '#ffffff'; g.stroke();
+  if (logoImage(team)) {
+    // a school with its own logo (from its team card): the logo on a shield in its main colour
+    g.fillStyle = css(team.primary); g.fill();
+    g.clip(); drawLogo(g, team, 0, -s * 0.02, s * 1.55);
+    g.restore();
+    return;
+  }
   g.font = `700 ${Math.round(s * 1.3)}px ${LOGO}`; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
   g.fillStyle = css(team.primary); g.strokeStyle = '#ffffff'; g.lineWidth = s * 0.08;
   const by = capBaseline(g, -s * 0.02);

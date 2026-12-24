@@ -2,6 +2,7 @@
 // broadcast-style line of scrimmage / first-down lines.
 import * as THREE from 'three';
 import { YD, FIELD, zOfYard, hex, shade } from '../core/util.js';
+import { drawLogo, logoImage } from '../core/logos.js';
 
 const W_YD = 53.333; // field width in yards
 const L_YD = 120;    // including end zones
@@ -114,7 +115,7 @@ function drawField(home, away, size) {
   g.putImageData(img, 0, 0);
 
   // End zones (canvas x 0..10 is the opponent's end zone at -Z, 110..120 is ours at +Z)
-  const ez = (x0, team, flip) => {
+  const ez = (x0, team, flip, text = team.name) => {
     g.fillStyle = hex(shade(team.primary, 0.85));
     g.fillRect(X(x0), 0, X(10), ch);
     // diagonal pattern
@@ -132,12 +133,15 @@ function drawField(home, away, size) {
     g.lineWidth = Y(0.9);
     g.strokeStyle = hex(team.secondary);
     g.fillStyle = '#ffffff';
-    const label = team.name.toUpperCase();
+    const label = text.toUpperCase();
+    const fit = Math.min(1, Y(44) / g.measureText(label).width); // long school names fit the width
+    g.scale(fit, 1);
     g.strokeText(label, 0, 0);
     g.fillText(label, 0, 0);
     g.restore();
   };
-  ez(0, home, false);
+  // high schools: the town at one end, the mascot at the other
+  ez(0, home, false, home.hs ? home.city : home.name);
   ez(110, home, true);
 
   g.globalAlpha = 0.93;
@@ -189,8 +193,8 @@ function drawField(home, away, size) {
   }
 
   g.globalAlpha = 1;
-  // League marks at both 25-yard lines
-  for (const yd of [35, 85]) {
+  // League marks at both 25-yard lines (pro fields)
+  for (const yd of home.hs ? [] : [35, 85]) {
     g.save();
     g.translate(X(yd), ch / 2);
     g.rotate(-Math.PI / 2);
@@ -209,6 +213,14 @@ function drawField(home, away, size) {
   g.translate(X(60), ch / 2);
   g.rotate(-Math.PI / 2);
   const r = Y(5.2);
+  if (logoImage(home)) {
+    // the school's logo (from its team card) painted on the grass
+    g.globalAlpha = 0.94;
+    drawLogo(g, home, 0, 0, r * 2.5);
+    g.globalAlpha = 1;
+    g.restore();
+    return cv;
+  }
   g.fillStyle = hex(home.secondary);
   g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.fill();
   g.fillStyle = hex(home.primary);

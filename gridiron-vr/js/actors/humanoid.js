@@ -11,6 +11,7 @@ import { loadAthleteLOD, loadAthleteTextures } from './athleteModel.js';
 import { animPose } from './anim.js';
 import { GEAR_GLSL, CUT34 } from './gearglsl.js';
 import { S } from './slots.js';
+import { logoImage, hasLogo } from '../core/logos.js';
 
 export { animPose };
 export const BODY = { hip: RIG_BODY.hip, torso: RIG_BODY.shoulderY - RIG_BODY.hip, eye: RIG_BODY.eye };
@@ -322,12 +323,51 @@ function towel(M, d, x, y, z) {
   M.geo(g2, S.white, wf, 'towel', 3);
 }
 
-// Team logo discs on both sides of a helmet shell centred at C with half-width hr.
-function helmetLogos(M, d, C, hr, vr = 1) {
-  const add = (g, slot) => M.geo(g, slot, B.head, 'helmet', vr);
+// How far out a helmet shell reaches at (y, z) on side sx (+1 / -1): the outermost shell point
+// near there, from the shell's own vertices (pts: x, y, z, ...). null where there is no shell.
+function shellReach(pts) {
+  const cell = 0.008, map = new Map();
+  for (let i = 0; i < pts.length; i += 3) {
+    const x = pts[i], key = (x > 0 ? 1 : -1) + ':' + Math.round(pts[i + 1] / cell) + ':' + Math.round(pts[i + 2] / cell);
+    if (!(map.get(key) >= Math.abs(x))) map.set(key, Math.abs(x));
+  }
+  return (sx, y, z) => {
+    const cy = Math.round(y / cell), cz = Math.round(z / cell);
+    for (let r = 1; r <= 3; r++) {
+      let best = -1;
+      for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) { const v = map.get(sx + ':' + (cy + a) + ':' + (cz + b)); if (v > best) best = v; }
+      if (best >= 0) return best;
+    }
+    return null;
+  };
+}
+
+// Team logos on both sides of a helmet shell centred at C with half-width hr. Teams with a logo
+// image (from their team card, js/core/logos.js) get it as a decal laid on the shell (variant 5);
+// the rest keep the plain two-colour disc (variant 4). Both are hidden on coaches.
+// shell: the shell's vertex positions, so the decal follows its real curve just outside it.
+const LOGO_R = 0.056;
+function helmetLogos(M, d, C, hr, shell = null) {
+  const add = (g, slot, vr, numf) => M.geo(g, slot, B.head, 'helmet', vr, numf);
+  const cy = C.y + 0.012, cz = C.z - 0.018;
+  const reach = shell && shell.length ? shellReach(shell) : null;
+  const out = (sx, y, z, fallback) => { const r = reach && reach(sx, y, z); return r == null ? fallback : r; };
   for (const sx of [-1, 1]) {
-    add(new THREE.CircleGeometry(0.044, [6, 10, 18][d]).rotateY(sx * Math.PI / 2).translate(sx * (hr + 0.002), C.y + 0.012, C.z - 0.018), S.trim);
-    add(new THREE.CircleGeometry(0.027, [6, 10, 18][d]).rotateY(sx * Math.PI / 2).translate(sx * (hr + 0.004), C.y + 0.012, C.z - 0.018), S.jersey);
+    const x0 = out(sx, cy, cz, hr);
+    add(new THREE.CircleGeometry(0.044, [6, 10, 18][d]).rotateY(sx * Math.PI / 2).translate(sx * (x0 + 0.003), cy, cz), S.trim, 4);
+    add(new THREE.CircleGeometry(0.027, [6, 10, 18][d]).rotateY(sx * Math.PI / 2).translate(sx * (x0 + 0.005), cy, cz), S.jersey, 4);
+    // the decal: a square grid laid 3 mm outside the shell
+    const n = [4, 8, 12][d], g = new THREE.PlaneGeometry(LOGO_R * 2, LOGO_R * 2, n, n);
+    const p = g.attributes.position, R = hr + 0.012;
+    for (let i = 0; i < p.count; i++) {
+      const u = p.getX(i), v = p.getY(i);           // u: toward the front (+z), v: up
+      const sphere = Math.sqrt(Math.max(1e-4, R * R - u * u - v * v)) - 0.008;
+      p.setXYZ(i, sx * (out(sx, cy + v, cz + u, sphere) + 0.003), cy + v, cz + u);
+    }
+    // laid this way the +x side's triangles face inwards: turn them round
+    if (sx > 0) { const ix = g.index.array; for (let k = 0; k < ix.length; k += 3) { const t = ix[k + 1]; ix[k + 1] = ix[k + 2]; ix[k + 2] = t; } }
+    g.computeVertexNormals();
+    add(g, S.helmet, 5, (x, y, z) => [(z - cz) / (LOGO_R * 2) + 0.5, (y - cy) / (LOGO_R * 2) + 0.5, sx < 0 ? 4 : 5]);
   }
 }
 
@@ -370,7 +410,7 @@ function helmet(M, d, SW, SH) {
     add(g, S.trim);
   }
   // side logos, ear holes
-  helmetLogos(M, d, C, HR);
+  helmetLogos(M, d, C, HR, M.P.filter((_, k) => M.slot[Math.floor(k / 3)] === S.helmet));
   for (const sx of [-1, 1]) {
     add(new THREE.CircleGeometry(0.011, 6).rotateY(sx * Math.PI / 2).rotateX(-0.2).translate(sx * (HR * 0.985), C.y - 0.045, C.z + 0.004), S.dark);
     // chin strap from the cup back to the shell
@@ -466,7 +506,9 @@ function modelGeometry(data, d) {
   if (cnt) towel(M, d, 0.075, ty / cnt - 0.035, tz + 0.006);
   if (rig.helmet) {
     const h = rig.helmet, C = { y: (h.min[1] + h.max[1]) / 2, z: (h.min[2] + h.max[2]) / 2 - 0.01 };
-    helmetLogos(M, d, C, h.max[0] - 0.004);
+    const shell = [];
+    for (let i = 0; i < n; i++) if (A._SLOT[i] === S.helmet && A._VAR[i] === 1) shell.push(A.POSITION[i * 3], A.POSITION[i * 3 + 1], A.POSITION[i * 3 + 2]);
+    helmetLogos(M, d, C, h.max[0] - 0.004, shell);
   }
   const m = M.n, N = n + m;
   const cat = (a, b, k) => { const o = new Float32Array(N * k); o.set(a); o.set(b, n * k); return o; };
@@ -519,6 +561,35 @@ function digitAtlas() {
 // outline in green like the digits, coloured with the number colours. Shared by all renderers.
 const WORD_ROWS = 32, WORD_W = 512, WORD_H = 64;
 let WORDS = null;
+// Helmet logos: one 256 px cell per team with a helmet logo image (from its team card), 8 x 4
+// cells. Shared by all renderers.
+const LOGO_COLS = 8, LOGO_ROWS = 4, LOGO_CELL = 256;
+let LOGOS = null;
+function logoAtlas() {
+  if (LOGOS) return LOGOS;
+  const cv = document.createElement('canvas'); cv.width = LOGO_COLS * LOGO_CELL; cv.height = LOGO_ROWS * LOGO_CELL;
+  const g = cv.getContext('2d');
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.NoColorSpace; tex.anisotropy = 4;
+  LOGOS = { cv, g, tex, cells: new Map() };
+  return LOGOS;
+}
+function logoCell(team) {
+  if (!hasLogo(team, 'helmet')) return -1;
+  const L = logoAtlas();
+  if (L.cells.has(team.id)) return L.cells.get(team.id);
+  if (L.cells.size >= LOGO_COLS * LOGO_ROWS) return -1;
+  const i = L.cells.size; L.cells.set(team.id, i);
+  const x = (i % LOGO_COLS) * LOGO_CELL, y = Math.floor(i / LOGO_COLS) * LOGO_CELL;
+  const put = (img) => {
+    L.g.clearRect(x, y, LOGO_CELL, LOGO_CELL);
+    L.g.drawImage(img, x, y, LOGO_CELL, LOGO_CELL);
+    L.tex.needsUpdate = true;
+  };
+  const img = logoImage(team, 'helmet', put); // drawn now, or as soon as it loads
+  if (img) put(img);
+  return i;
+}
+
 function wordAtlas() {
   if (WORDS) return WORDS;
   const cv = document.createElement('canvas'); cv.width = WORD_W; cv.height = WORD_ROWS * WORD_H;
@@ -607,7 +678,10 @@ const skinGLSL = (C) => `
     vec4 fl = texelFetch(uPal, ivec2(${FLAGS}, INST), 0);
     if (aVar < 1.5) return fl.r > 0.5;   // helmet: hidden on coaches
     if (aVar < 2.5) return fl.r < 0.5;   // bare head + cap: coaches only
-    return fl.g < 0.5;                   // towel
+    if (aVar < 3.5) return fl.g < 0.5;   // towel
+    float lg = texelFetch(uPal, ivec2(${COL_NATIVE}, INST), 0).a;
+    if (aVar < 4.5) return fl.r > 0.5 || lg > 0.5;   // plain helmet discs: teams without a logo
+    return fl.r > 0.5 || lg < 0.5;                   // helmet logo decal
   }
   // Body type per player (palette column ${COL_BUILD}): r = belly, g = muscle, b = neck, applied in
   // the bind pose before skinning, blended across the vertex's two bones so joints stay smooth.
@@ -645,6 +719,7 @@ function makeMaterial(palette, bones, digits, C) {
     sh.uniforms.uDigits = { value: digits };
     sh.uniforms.uRimI = { value: 0.22 };
     sh.uniforms.uWords = { value: wordAtlas().tex };
+    sh.uniforms.uLogos = { value: logoAtlas().tex };
     if (C.tex) {
       sh.uniforms.uAlbedo = { value: C.texAlbedo }; sh.uniforms.uMR = { value: C.texMR }; sh.uniforms.uMask = { value: C.texMask };
       sh.uniforms.uFlat = { value: new THREE.Vector4(C.flat[0] - 0.001, C.flat[1] - 0.001, 0, 0) };
@@ -656,6 +731,7 @@ function makeMaterial(palette, bones, digits, C) {
         attribute float aTrim;
         varying float vRef;
         varying vec3 vBP;
+        varying float vLogo;
         varying vec2 vTrim;
         varying vec3 vTrimCol;
         ${C.tex ? 'attribute vec2 aUv; varying vec2 vAUv; varying vec3 vTrim2Col; varying vec3 vSkinTone; varying float vMode; varying vec2 vNat;' : ''}
@@ -716,6 +792,7 @@ function makeMaterial(palette, bones, digits, C) {
         // officials: black and white stripes on the shirt and sleeves
         vRef = (texelFetch(uPal, ivec2(${COL_NATIVE}, pl), 0).b > 0.5 && (sl == 0 || sl == 11 || sl == 20)) ? 1.0 : 0.0;
         vBP = bp;
+        vLogo = texelFetch(uPal, ivec2(${COL_NATIVE}, pl), 0).a;
         ${C.tex ? `vAUv = aUv;
         vTrim2Col = texelFetch(uPal, ivec2(${COL_TRIM2}, pl), 0).rgb;
         vSkinTone = texelFetch(uPal, ivec2(2, pl), 0).rgb;
@@ -762,6 +839,8 @@ function makeMaterial(palette, bones, digits, C) {
         varying vec3 vTrimCol;
         varying float vRef;
         varying vec3 vBP;
+        varying float vLogo;
+        uniform sampler2D uLogos;
         ${C.tex ? `uniform sampler2D uAlbedo; uniform sampler2D uMR; uniform sampler2D uMask; uniform vec4 uFlat;
         varying vec2 vAUv; varying vec3 vTrim2Col; varying vec3 vSkinTone; varying float vMode; varying vec2 vNat;
         ${C.glsl}
@@ -806,6 +885,17 @@ function makeMaterial(palette, bones, digits, C) {
           else tk = 1.0 - smoothstep(0.016 - ta, 0.016 + ta, td);
           diffuseColor.rgb = mix(diffuseColor.rgb, vTrimCol, clamp(tk, 0.0, 1.0));
         }
+        if (vNumUv.z > 3.5) {
+          // helmet logo decal: cell (index - 1) of the logo atlas. The left side (+x) shows it as on
+          // the team card (the card's helmet faces left); the right side reads the same way from outside.
+          float li = floor(vLogo - 0.5);   // rounded: the interpolated index wobbles around a whole number
+          vec2 lu = clamp(vNumUv.xy, 0.0, 1.0);
+          if (vNumUv.z > 4.5) lu.x = 1.0 - lu.x;
+          vec2 lc = vec2(mod(li, ${LOGO_COLS.toFixed(1)}), floor(li / ${LOGO_COLS.toFixed(1)}));
+          vec4 lt = texture2D(uLogos, vec2((lc.x + lu.x) / ${LOGO_COLS.toFixed(1)}, 1.0 - (lc.y + 1.0 - lu.y) / ${LOGO_ROWS.toFixed(1)}));
+          if (lt.a < 0.5) discard;
+          diffuseColor.rgb = pow(lt.rgb, vec3(2.2));
+        }
         if (vRef > 0.5) {
           // stripes around the body, about an inch wide (a whole number of them, so they meet at the back)
           float sa = atan(vBP.x, vBP.z) * ${(18 / Math.PI).toFixed(6)};
@@ -847,7 +937,7 @@ function makeMaterial(palette, bones, digits, C) {
             nuv.y = (nuv.y + 0.2) / 1.02;
           }
           float cnt = vDigits.z;
-          float inPanel = step(0.9, abs(vNumUv.z)) * step(0.0, nuv.x) * step(nuv.x, 1.0) * step(0.0, nuv.y) * step(nuv.y, 1.0) * step(0.5, cnt);
+          float inPanel = step(0.9, abs(vNumUv.z)) * step(abs(vNumUv.z), 3.0) * step(0.0, nuv.x) * step(nuv.x, 1.0) * step(0.0, nuv.y) * step(nuv.y, 1.0) * step(0.5, cnt);
           float two = step(1.5, cnt);
           float sx = nuv.x * 2.0;
           float lx = mix(sx - 0.5, fract(sx), two);
@@ -890,7 +980,7 @@ function makeMaterial(palette, bones, digits, C) {
         reflectedLight.directDiffuse *= mix(1.0, vAO, 0.55);
         reflectedLight.directSpecular *= mix(1.0, vAO, 0.4);`);
   };
-  mat.customProgramCacheKey = () => 'gridiron-athlete-v8-' + C.key;
+  mat.customProgramCacheKey = () => 'gridiron-athlete-v9-' + C.key;
   return mat;
 }
 
@@ -906,7 +996,7 @@ function makeDepthMaterial(palette, bones, C) {
         vec3 transformed = (skinMat() * vec4(bindPos(), 1.0)).xyz;
         if (hiddenVariant()) transformed = vec3(0.0, -100.0, 0.0);`);
   };
-  mat.customProgramCacheKey = () => 'gridiron-athlete-depth-v4-' + C.key;
+  mat.customProgramCacheKey = () => 'gridiron-athlete-depth-v5-' + C.key;
   return mat;
 }
 
@@ -1108,6 +1198,7 @@ export class HumanoidRenderer {
     // the master model's own uniform (no recolour) and cleats
     const nq = o + COL_NATIVE * 4;
     P[nq] = c.native ? 1 : 0; P[nq + 1] = lum(c.cleats ?? 0x16171a) < 0.2 ? 1 : 0; P[nq + 2] = c.ref ? 1 : 0;
+    { const li = c.logoTeam ? logoCell(c.logoTeam) : -1; P[nq + 3] = li < 0 ? 0 : li + 1; }
     // body type: belly, muscle, neck (0..1 each; see body.js)
     const bt = c.build || {}, q = o + COL_BUILD * 4;
     P[q] = bt.belly || 0; P[q + 1] = bt.muscle || 0; P[q + 2] = bt.neck || 0; P[q + 3] = 1;

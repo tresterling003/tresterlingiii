@@ -60,9 +60,12 @@ export class TownStadium {
     const step = this.gfx.crowdStep || 1;
 
     // Bleachers: { side, rows, half-length }. Home (with the press box) on +X, visitors on -X.
+    // each school's card gives its seats: bigger towns get taller bleachers and fuller ones
+    const V = home.venue || {}, size = Math.min(1, (V.seats || 2400) / 3100);
+    const homeRows = V.rows || Math.round(8 + 4 * size), fill = Math.max(0.3, Math.min(0.88, 0.25 + 0.6 * size));
     const stands = [
-      { sx: 1, rows: 12, half: 38, x0: HW + 13 },
-      { sx: -1, rows: 7, half: 24, x0: HW + 13 },
+      { sx: 1, rows: homeRows, half: 38, x0: HW + 13 },
+      { sx: -1, rows: Math.max(4, Math.round(homeRows * 0.6)), half: 24, x0: HW + 13 },
     ];
     for (const S of stands) {
       const depth = 0.8, rise = 0.42, base = 0.6;
@@ -75,7 +78,7 @@ export class TownStadium {
         if (r % step === 0) {
           for (let z = -S.half + 0.6; z < S.half - 0.4; z += 0.62) {
             if (Math.abs(z) < 1.4 || Math.abs(Math.abs(z) - S.half * 0.55) < 1.0) continue; // aisles
-            if (Math.random() < 0.3) continue; // empty spots: it's a small town
+            if (Math.random() > fill) continue; // empty spots: it's a small town
             seats.push({ x: X(xa + depth * 0.72), y: y + 0.02, z, dx: -S.sx, dz: 0, angle: Math.atan2(X(xa), z), tier: 1, f: r / (S.rows - 1), wide: 1, away: S.sx < 0 });
           }
         }
@@ -255,8 +258,9 @@ export class TownStadium {
     const tankTex = canvasTex(1024, 256, (g, w, h) => {
       g.fillStyle = '#c9d0d6'; g.fillRect(0, 0, w, h);
       g.font = '800 120px Jost, "Arial Black", sans-serif'; g.fillStyle = css(home.primary); g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText(home.city.toUpperCase(), w / 4, h / 2 + 6);
-      g.fillText(home.city.toUpperCase(), (w * 3) / 4, h / 2 + 6);
+      const name = (home.town || home.city).toUpperCase();
+      const fit = Math.min(1, (w * 0.44) / g.measureText(name).width);
+      for (const cx of [w / 4, (w * 3) / 4]) { g.save(); g.translate(cx, h / 2 + 6); g.scale(fit, 1); g.fillText(name, 0, 0); g.restore(); }
     });
     const tank = new THREE.Mesh(new THREE.CylinderGeometry(8, 8, 8, 28, 1), new THREE.MeshLambertMaterial({ map: tankTex }));
     tank.position.y = 29;
@@ -269,9 +273,68 @@ export class TownStadium {
     tower.rotation.y = 0.6;
     this.group.add(tower);
 
+    this.scenery(V.feature, stands);
+
     // crowd
     this.crowd = new Crowd(seats, home, away, { aa: this.gfx.crowdAA });
     this.group.add(this.crowd.mesh);
+  }
+
+  // What makes each school's field its own (from the team cards). One merged mesh, plain colours.
+  scenery(kind, stands) {
+    if (!kind) return;
+    const F = new Builder(), C = (h) => new THREE.Color(h);
+    const water = (cx, cz, rx, rz, color) => {
+      const m = new THREE.Mesh(new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color }));
+      m.scale.set(rx, 1, rz); m.position.set(cx, -0.03, cz); this.group.add(m);
+    };
+    const reeds = (cx, cz, rx, rz, n) => {
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * Math.PI * 2, d = 0.92 + Math.random() * 0.16;
+        const x = cx + Math.cos(a) * rx * d, z = cz + Math.sin(a) * rz * d, h = 0.8 + Math.random() * 1.1;
+        F.box(x - 0.04, x + 0.04, 0, h, z - 0.04, z + 0.04, C(Math.random() < 0.5 ? 0x5e6b33 : 0x7a7040), 0.9);
+      }
+    };
+    const homeS = stands[0], top = 0.6 + homeS.rows * 0.42, xBack = homeS.x0 + homeS.rows * 0.8;
+    if (kind === 'lake') {
+      // Ridge Field: the lake off past the scoreboard end
+      water(10, -112, 46, 17, 0x3f5f73);
+    } else if (kind === 'pond') {
+      // Minnow Bank: a reed pond behind the end zone, a footbridge over it
+      const cz = FENCE_Z + 15;
+      water(0, cz, 22, 8.5, 0x34584f);
+      reeds(0, cz, 22, 8.5, 140);
+      const wood = C(0x7b5a3c);
+      F.box(10, 12.4, 0.5, 0.65, cz - 11, cz + 11, wood);
+      for (const x of [10, 12.4]) {
+        F.box(x - 0.05, x + 0.05, 0.65, 1.55, cz - 11, cz + 11, wood, 0.7);
+        for (let z = cz - 11; z <= cz + 11.01; z += 2.75) F.box(x - 0.06, x + 0.06, 0, 1.6, z - 0.06, z + 0.06, wood, 0.7);
+      }
+    } else if (kind === 'chalk') {
+      // Chalk Pit: the field sits in an old limestone cut, pale rock walls on both sides
+      const bands = [0xd9cfb8, 0xcdbf9f, 0xe2d8c3, 0xc4b593, 0xd6c9ab];
+      for (const sx of [-1, 1]) {
+        const x0 = sx > 0 ? xBack + 14 : 60;
+        for (let k = 0; k < 5; k++) {
+          const xa = x0 + k * 3.5, y0 = k * 3.2;
+          F.box(Math.min(sx * xa, sx * (xa + 40)), Math.max(sx * xa, sx * (xa + 40)), y0, y0 + 3.2 + (k === 4 ? 2 : 0), -150, 150, C(bands[k]), 0.84);
+        }
+      }
+    } else if (kind === 'awning') {
+      // Rooftop Field: a tin awning over the home bleachers at midfield
+      const y = top + 4.3, x0 = homeS.x0 - 1.2, x1 = xBack + 3.8;
+      for (let z = -16; z < 16; z += 0.5) F.box(x0, x1, y, y + 0.08, z, z + 0.5, C((z * 2) % 2 === 0 ? 0xa9afb3 : 0x8c9296), 0.8);
+      for (const z of [-15.5, -5, 5, 15.5]) F.box(x0 + 0.1, x0 + 0.3, 0, y, z - 0.1, z + 0.1, C(0x6d747c));
+    } else if (kind === 'mill') {
+      // Mill Green: the old brick mill along the visitors' side, a smokestack at one end
+      const brick = C(0x8a3d2c), x = -(HW + 36);
+      F.box(x - 5, x, 0, 13, -72, 72, brick, 0.82);
+      F.box(x - 5.3, x + 0.3, 13, 13.6, -72.3, 72.3, C(0x6e2f22));
+      for (const y of [3, 7.5]) for (let z = -68; z < 68; z += 4.5) F.box(x, x + 0.06, y, y + 2.4, z, z + 2.2, C(0x1f2a30), 0.9);
+      const stack = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2.2, 34, 14), new THREE.MeshLambertMaterial({ color: 0x7d3627 }));
+      stack.position.set(x - 3, 17, 60); this.group.add(stack);
+    }
+    if (F.pos.length) this.group.add(F.mesh());
   }
 
   // Two banners on the home fence: the first and third lines the game sends.

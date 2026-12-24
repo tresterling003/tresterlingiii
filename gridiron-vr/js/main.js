@@ -24,6 +24,7 @@ import { loadSave, writeSave, defaultSeason } from './core/save.js';
 import { zOfYard, isQuestBrowser } from './core/util.js';
 import { GFX, questModel, pickProfile } from './core/gfx.js';
 import { UI, loadFonts, THEME } from './ui/panel.js';
+import { preloadLogos } from './core/logos.js';
 import { HUD } from './ui/hud.js';
 import { Screens, nextSeasonGame } from './ui/screens.js';
 import { TouchControls, isTouchDevice } from './ui/touch.js';
@@ -31,7 +32,7 @@ import { Match } from './game/match.js';
 import { Replay } from './game/replay.js';
 import { TargetRange } from './game/targets.js';
 import { fgChance, simGame } from './game/sim.js';
-import { TEAMS, teamById, teamName, SKIN_TONES, GEAR_COLORS, GEAR_KEYS, gearColors, uniformColors, modelLook } from './game/data.js';
+import { TEAMS, HS_TEAMS, teamById, teamName, SKIN_TONES, GEAR_COLORS, GEAR_KEYS, gearColors, uniformColors, modelLook, setRoadTeam } from './game/data.js';
 import { newCareer, nextGame, recordGame, startNextSeason, upgrade, posInfo, enterQuarter, depthInfo, finishHighSchool, recordCamp, signOffer, makeGoals } from './game/rtg.js';
 
 const $ = (id) => document.getElementById(id);
@@ -347,6 +348,7 @@ class App {
     if (this.match) { this.replay.reset(); this.match.dispose(); this.match = null; }
     if (this.trash) { this.trash.clear(); this.trash.near = false; }
     if (this.officials) this.officials.clear();
+    setRoadTeam(null);
     if (this.rtgActive) { this.rtgActive = false; this.profile = this.save.profile; }
     if (this.targets) { this.targets.dispose(); this.targets = null; }
     if (this.camp) { this.camp.dispose(); this.camp = null; }
@@ -465,6 +467,7 @@ class App {
     this.transitionTo(() => {
       this.endActivity();
       const home = userHome ? user : opp, away = userHome ? opp : user;
+      setRoadTeam(away.id); // the visitors wear their road uniform, where they have one
       this.buildWorld(home, away);
       this.stadium.setBenches(user, opp);
       this.sideline.setTeams(user, opp, SKIN_TONES);
@@ -858,8 +861,8 @@ class App {
   }
 }
 
-// the menus are drawn on canvases: give the game's fonts a moment to arrive first
-await loadFonts();
+// the menus are drawn on canvases: give the game's fonts (and the team logos) a moment to arrive first
+await Promise.all([loadFonts(), Promise.race([preloadLogos([...TEAMS, ...HS_TEAMS]), new Promise((r) => setTimeout(r, 4000))])]);
 
 try {
   const app = new App();

@@ -61,7 +61,11 @@ export function makeSchedule(teamId) {
   const hs = !!teamById(teamId).hs;
   const others = (hs ? HS_TEAMS : TEAMS).filter((t) => t.id !== teamId).map((t) => t.id);
   for (let i = others.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [others[i], others[j]] = [others[j], others[i]]; }
-  return others.slice(0, hs ? HS_GAMES : RTG_GAMES).map((opp, i) => ({ week: i + 1, opp, home: i % 2 === 0, result: null }));
+  const n = hs ? HS_GAMES : RTG_GAMES;
+  const weeks = others.slice(0, n).map((opp, i) => ({ opp, home: i % 2 === 0 }));
+  // the high school district has five other schools: after one game each, rematches at the other field
+  for (let i = 0; weeks.length < n && others.length; i++) weeks.push({ opp: weeks[i].opp, home: !weeks[i].home });
+  return weeks.map((w, i) => ({ week: i + 1, opp: w.opp, home: w.home, result: null }));
 }
 
 // A new career, starting as a high school senior. base: the look/name to start from (your

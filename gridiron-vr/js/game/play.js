@@ -4,6 +4,13 @@
 // resolves catches and tackles, and reports a result to the Match.
 import * as THREE from 'three';
 import { Athlete, roleRatings, randomName } from '../actors/athlete.js';
+
+// card position -> the spot that player takes on the field (slot, role)
+const CARD_POS = {
+  QB: (s) => s === 'QB', RB: (s) => s === 'RB', FB: (s) => s === 'FB' || s === 'RB',
+  WR: (s, r) => r === 'WR', TE: (s, r) => r === 'TE', G: (s) => s === 'LG' || s === 'RG',
+  CB: (s) => s === 'CB1', S: (s) => s === 'FS', LB: (s) => s === 'MLB', DE: (s) => s === 'LE' || s === 'RE',
+};
 import { GRAVITY } from '../actors/ball.js';
 import { THROW_RELEASE } from '../actors/anim.js';
 import { FORMATIONS, OL_SLOTS, ROUTES, teamBrand, uniformColors, PASTE_MODEL_LOOK, modelLook } from './data.js';
@@ -82,13 +89,27 @@ export class Play {
     };
   }
 
+  // The impact players on a team's card play their own position in their own number, every snap.
+  cardPlayer(team, role, slot) {
+    if (!team.players) return null;
+    const used = (this.cardUsed ||= new Set());
+    for (const p of team.players) {
+      if (used.has(p) || !(CARD_POS[p.pos] || (() => false))(slot, role)) continue;
+      used.add(p);
+      return p;
+    }
+    return null;
+  }
+
   spawn(side, role, slot, x, z, yaw, extra = {}) {
     const team = side === 0 ? this.ctx.offTeam : this.ctx.defTeam;
     const teamRating = side === 0 ? team.off : team.def;
     const speedMul = side === this.foeSide ? this.ctx.diff.defSpeed : 1;
     const ratings = roleRatings(role === 'NB' ? 'CB' : role, teamRating, speedMul);
+    const cp = this.cardPlayer(team, role, slot);
     const a = new Athlete({
-      side, role, slot, ratings, scale: ratings.scale, width: ratings.width, name: randomName(), number: Math.floor(rand(1, 99)),
+      side, role, slot, ratings, scale: ratings.scale, width: ratings.width,
+      name: cp ? `${cp.first} ${cp.last}` : randomName(), number: cp ? cp.num : Math.floor(rand(1, 99)),
       colors: {
         ...uniformColors(team, side),
         skin: this.ctx.skins[Math.floor(Math.random() * this.ctx.skins.length)],

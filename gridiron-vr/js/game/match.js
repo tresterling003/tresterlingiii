@@ -172,8 +172,25 @@ export class Match {
     if (this.audio.music && this.audio.vol.music > 0) this.after(1.2, () => this.audio.music.play('fight', { once: true, vol: 0.9 }));
     this.hud.toast('GAME DAY', `${teamName(this.userTeam)} vs ${teamName(this.oppTeam)}`, '#ff5a1f', 3.5);
     this.flashBoard('GAME DAY', `${this.app.stadium.fanCount.toLocaleString('en-US')} FANS IN THE HOUSE`, '#ff5a1f', 4);
-    if (this.benched()) this.after(4, () => this.hud.toast('ON THE SIDELINE', this.benchNote(), '#9aa3b2', 3.5));
-    this.after(3.8, () => this.coinToss());
+    const entry = this.tradition('entry', 3.6);
+    if (this.benched()) this.after(entry ? 7.2 : 4, () => this.hud.toast('ON THE SIDELINE', this.benchNote(), '#9aa3b2', 3.5));
+    this.after(entry ? 7 : 3.8, () => this.coinToss());
+  }
+
+  // Game-day traditions from the home team's card: the crowd's entry, 3rd-down and touchdown rituals.
+  // homeUser: whose crowd it is (true = the user's team is home); only that crowd does it.
+  tradition(kind, delay = 0, homeUser = null) {
+    if (this.practice || (homeUser !== null && homeUser !== this.isHomeUser())) return false;
+    const home = this.isHomeUser() ? this.userTeam : this.oppTeam;
+    const t = home.traditions && home.traditions[kind];
+    if (!t) return false;
+    const label = { entry: 'GAME DAY TRADITION', third: '3RD DOWN TRADITION', td: 'TOUCHDOWN TRADITION' }[kind];
+    this.after(delay, () => {
+      this.hud.toast(label, t, '#' + (home.secondary >>> 0).toString(16).padStart(6, '0'), 3.2);
+      this.crowd.cheer(kind === 'third' ? 0.7 : 1, null, 3);
+      if (kind === 'third') this.audio.claps(3); else this.audio.cheer(0.8, 2.5);
+    });
+    return true;
   }
 
   coinToss() {
@@ -275,6 +292,9 @@ export class Match {
     if (toGo <= 2) { w.cover1 += 1; w.blitz += 0.8; }
     if (this.los > 80) { w.cover1 += 0.8; w.blitz += 0.4; w.cover4 -= 0.5; }
     if (this.diffKey === 'legend') w.blitz += 0.4;
+    // the defense's own style from its team card (4-2-5 Quarters plays more cover 4, ...)
+    const pb = this.oppTeam.playbook;
+    if (pb && pb.cov) for (const [k, v] of Object.entries(pb.cov)) if (k in w) w[k] *= v;
     const tot = Object.values(w).reduce((a, b) => a + Math.max(0, b), 0);
     let r = Math.random() * tot;
     for (const c of COVERAGES) { r -= Math.max(0, w[c]); if (r <= 0) return c; }
@@ -866,6 +886,7 @@ export class Match {
           if (chance(0.15)) this.crowd.startWave();
         } else {
           this.los = newLos; this.down++;
+          if (this.down === 3) this.tradition('third', 2.6, false); // their crowd, while we face 3rd down
           if (this.down > 4) {
             hud.toast('TURNOVER ON DOWNS', '', '#ff5d5d', 2.5);
             a.boo(1.5);
@@ -897,6 +918,7 @@ export class Match {
     const scorer = r.carrier === 'user' ? `${p.first} ${p.last}` : (this.play && this.play.lastCatcher ? this.play.lastCatcher.name : r.carrier && r.carrier.name ? r.carrier.name : 'your running back');
     hud.toast('TOUCHDOWN!', r.carrier === 'user' ? `${p.first} ${p.last}!` : this.role === 'QB' ? `Pass to ${scorer}` : scorer, '#ffd400', 3.5);
     { const at = r.carrier === 'user' ? this.user.head : app.ball.pos; app.officials.signalTD(at.x, at.z); }
+    this.tradition('td', 3.8, true);
     this.flashBoard('TOUCHDOWN', scorer.toUpperCase(), '#ffd400', 5);
     c.cheer(1, 0, 7); a.cheer(1, 5); a.horn();
     if (a.music) this.after(0.3, () => a.music.cheer(0.7));
@@ -1061,6 +1083,14 @@ export class Match {
     if (this.los > 95) pRun = 0.55;
     const runs = pool.filter((p) => p.type === 'run' || p.type === 'option');
     const passes = pool.filter((p) => !(p.type === 'run' || p.type === 'option'));
+    // teams with a playbook on their card lean on their own plays (Air Raid throws, Wing T runs...)
+    const pb = this.oppTeam.playbook;
+    if (pb && pb.plays && chance(0.6)) {
+      const mine = pb.plays.map((id) => pool.find((p) => p.id === id)).filter(Boolean);
+      const fit = toGo >= 8 ? mine.filter((p) => !(p.type === 'run' || p.type === 'option')) : mine;
+      const L = fit.length ? fit : mine;
+      if (L.length) return L[Math.floor(Math.random() * L.length)];
+    }
     const list = chance(pRun) ? runs : passes;
     return list[Math.floor(Math.random() * list.length)];
   }
@@ -1101,6 +1131,7 @@ export class Match {
         hud.toast('TOUCHDOWN', `${this.oppTeam.name} score`, '#ff5d5d', 2.5);
         this.app.officials.signalTD(this.app.ball.pos.x, this.app.ball.pos.z);
         this.flashBoard('TOUCHDOWN', this.oppTeam.name.toUpperCase(), '#888888', 3);
+        this.tradition('td', 3, false);
         a.boo(2); c.cheer(-0.6, 1, 4);
         this.onDefense = false;
         if (this.quarter > 4) return this.after(3, () => this.gameOver());
@@ -1140,6 +1171,7 @@ export class Match {
           sub = `${this.oppTeam.name} first down`;
         } else {
           this.down++;
+          if (this.down === 3) this.tradition('third', 2.6, true); // our crowd, while they face 3rd down
           if (this.down > 4) {
             this.onDefense = false;
             hud.toast('STOPPED ON DOWNS!', 'Your ball', '#38d996', 2.5);
@@ -1205,7 +1237,7 @@ export class Match {
       this.board({ message: null });
       this.crowd.cheer(0.6, null, 6);
       this.after(2.2, () => {
-        if (res.result === 'td') { this.audio.cheer(1, 3); this.crowd.cheer(1, 0, 4); this.flashBoard('TOUCHDOWN', this.userTeam.name.toUpperCase(), '#ffd400', 3); this.app.fx.fireworks([this.userTeam.primary, 0xffffff], 4); }
+        if (res.result === 'td') { this.audio.cheer(1, 3); this.crowd.cheer(1, 0, 4); this.flashBoard('TOUCHDOWN', this.userTeam.name.toUpperCase(), '#ffd400', 3); this.app.fx.fireworks([this.userTeam.primary, 0xffffff], 4); this.tradition('td', 3.4, true); }
         else if (res.result === 'fg') { this.audio.cheer(0.7, 2); }
         else if (res.result === 'int' || res.result === 'fumble' || res.result === 'downs') { this.audio.groan('aww'); this.crowd.cheer(-0.4, 0.9, 2); }
       });
@@ -1283,7 +1315,7 @@ export class Match {
       if (chance(0.35)) this.crowd.startWave();
       // reactions to the result after a beat
       this.after(2.2, () => {
-        if (res.result === 'td') { this.audio.boo(2.5); this.crowd.cheer(-0.6, 1, 4); this.flashBoard('TOUCHDOWN', this.oppTeam.name.toUpperCase(), '#888888', 3); }
+        if (res.result === 'td') { this.audio.boo(2.5); this.crowd.cheer(-0.6, 1, 4); this.flashBoard('TOUCHDOWN', this.oppTeam.name.toUpperCase(), '#888888', 3); this.tradition('td', 3.4, false); }
         else if (res.result === 'fg') { this.audio.groan('aww'); this.crowd.cheer(-0.3, 0.9, 2); }
         else if (res.result === 'int' || res.result === 'fumble' || res.result === 'downs' || res.result === 'missfg') { this.audio.cheer(1, 3); this.crowd.cheer(1, -0.4, 4); this.flashBoard('TURNOVER!', 'DEFENSE!', '#38d996', 3); }
         else if (res.result === 'punt') { this.audio.cheer(0.7, 2); this.crowd.cheer(0.8, null, 3); this.flashBoard('DEFENSE!', 'THREE AND OUT', '#38d996', 3); }

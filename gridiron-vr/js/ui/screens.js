@@ -1,5 +1,6 @@
 // All menu screens, drawn as VR panels.
 import { Panel, COLORS, FONT, DISPLAY, LOGO, THEME, roundRect, disp, plate, teamMark, stars, statBoxes, teamCss } from './panel.js';
+import { drawLogo } from '../core/logos.js';
 import { TEAMS, HS_TEAMS, teamById, teamName, ARCHETYPES, STATS, STAT_MIN, STAT_MAX, STAT_BUDGET, SKIN_TONES, GEAR_COLORS, FIRST_NAMES, LAST_NAMES,
   PLAYS, PLAY_CATS, FORMATIONS, ROUTES, OL_SLOTS, HOT_ROUTES, ROUTE_LABEL, DIFFICULTY, QUARTER_OPTIONS, WEATHER, WEATHER_LABEL, DEF_PLAY, DEF_PLAY_LABEL,
   BRANDS, VISORS, SLEEVE_ARMS, SLEEVE_ARMS_LABEL, WEAR, WEAR_LABEL, NECKS, NECK_LABEL, TATTOOS, GEAR_COLOR_NAMES } from '../game/data.js';
@@ -1203,7 +1204,8 @@ function schoolCard(p, team, x, y, w, h, focus, onClick, id) {
   g.strokeStyle = 'rgba(255,255,255,0.07)'; g.lineWidth = 1;
   g.beginPath(); for (let k = 0; k < w; k += 14) { g.moveTo(x + k + 0.5, y); g.lineTo(x + k + 0.5, y + top); } for (let k = 0; k < top; k += 14) { g.moveTo(x, y + k + 0.5); g.lineTo(x + w, y + k + 0.5); } g.stroke();
   g.restore();
-  teamMark(g, team, x + w / 2, y + top / 2, top * 0.78);
+  // schools with their own logo show it big; the rest get the shield
+  if (!drawLogo(g, team, x + w / 2, y + top / 2, top * 0.94)) teamMark(g, team, x + w / 2, y + top / 2, top * 0.78);
   const ph = h * 0.12;
   plate(g, x + 6, y + top + 4, w - 12, ph, { light: true });
   p.text(team.city.toUpperCase(), x + w / 2, y + top + 4 + ph / 2, Math.round(ph * 0.55), '#14161b', 'center', '700');
