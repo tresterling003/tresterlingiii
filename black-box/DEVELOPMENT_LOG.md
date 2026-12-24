@@ -13,7 +13,7 @@ Asked for by the owner after playing Room 614: many more rooms, unlocking, free 
 - 29 of 29 rule tests.
 
 **Bugs found and fixed**
-- *"Take" was offered for things nobody could see.* Closed doors and drawer fronts did not block pointing, and nothing said a drawer was empty. Both fixed. A new test then found one secret buried inside a cushion and one readable through the side of a hat.
+- *"Take" was offered for things nobody could see.* Closed doors and drawer fronts did not block pointing, and nothing said a drawer was empty. Both fixed. A new test then found a secret buried inside a cushion, one offered through the side of a hat, and drawers and a suitcase whose sides did not block the view. All fixed; the test passes in all six rooms.
 - One of the ward's double doors could stay shut and block the way out. They now open together.
 
 

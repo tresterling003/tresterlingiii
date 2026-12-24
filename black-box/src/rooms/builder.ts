@@ -57,7 +57,7 @@ export class Builder {
   /** A drawer, front facing +z before turning. Things go in well(), which is the part that comes out into the light. */
   drawerAt(id: string, w: number, h: number, d: number, pos: number[], rotY: number, travel: number, name = 'Drawer', bits = drawer(w, h, d), parent: THREE.Object3D = this.home) {
     const g = this.put(bits, pos, rotY, parent);
-    const m = this.mover(id, g, 'slide', AX.z, travel, name, [[[w, h, 0.07], [0, 0, 0.012]]], [{ c: [0, 0, -0.01], h: [w / 2, h / 2, 0.01] }, { c: [0, -h / 2 + 0.02, -d / 2 - 0.02], h: [w / 2 - 0.02, 0.006, d / 2] }]);
+    const m = this.mover(id, g, 'slide', AX.z, travel, name, [[[w, h, 0.07], [0, 0, 0.012]]], [{ c: [0, 0, -0.01], h: [w / 2, h / 2, 0.01] }, { c: [0, -h / 2 + 0.02, -d / 2 - 0.02], h: [w / 2 - 0.02, 0.006, d / 2] }, ...[-1, 1].map(k => ({ c: [k * (w / 2 - 0.021), 0, -d / 2 - 0.02], h: [0.006, (h - 0.035) / 2, d / 2] }))]);
     m.contents = [];
     const well = new THREE.Group(); well.position.set(0, -h / 2 + 0.026, -0.02 - Math.min(d, travel) / 2); g.add(well); g.userData.well = well;
     return m;

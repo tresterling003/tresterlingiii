@@ -123,6 +123,9 @@ export class Props extends Builder {
     ];
     const base = this.put([...shell(1, H), ['brass', xf(tube([[-0.06, 0, 0], [-0.055, 0, -0.03], [0.055, 0, -0.03], [0.06, 0, 0]], 0.007, 24, 10), [0, H * 0.6, -D / 2]), edge], ['brass', xf(box(0.045, 0.04, 0.008, { bevel: 0.003 }), [0, H - 0.02, -D / 2 - 0.004]), C.brass], ['matte', xf(cyl(0.004, 0.004, 0.002, 10), [0, H - 0.024, -D / 2 - 0.009], [PI / 2, 0, 0]), '#050505']], [r.x, r.h, r.z], 0);
     this.phys.addSolid({ min: [r.x - W / 2, r.h, r.z - D / 2], max: [r.x + W / 2, r.h + 0.012, r.z + D / 2] });
+    // Sides that hide what is inside from low down; the chair's back hides the desk.
+    for (const k of [-1, 1]) { const e = r.x + k * (W / 2 - 0.004), f = r.z + k * (D / 2 - 0.004); this.phys.addSolid({ min: [e - 0.004, r.h, r.z - D / 2], max: [e + 0.004, r.h + H, r.z + D / 2] }); this.phys.addSolid({ min: [r.x - W / 2, r.h, f - 0.004], max: [r.x + W / 2, r.h + H, f + 0.004] }); }
+    this.phys.addSolid({ min: [1.6, 0.44, -1.34], max: [1.79, 0.98, -0.9] });
     const lid = new THREE.Group(); lid.position.set(0, H, D / 2); base.add(lid);
     const lg = moving(this.w.mats, [...shell(-1, 0.075), ...[-0.2, 0.2].map((x): Bit => ['brass', xf(box(0.04, 0.03, 0.006, { bevel: 0.002 }), [x, 0.004, -D / 2 - 0.004]), C.brass])]); lg.position.z = -D / 2; lid.add(lg);
     this.mover('suitcase', lid, 'hinge', X, 1.75, 'Suitcase', [[[W, 0.085, D], [0, 0.04, -D / 2]]], [{ c: [0, 0.04, -D / 2], h: [W / 2, 0.038, D / 2] }]);
@@ -134,7 +137,7 @@ export class Props extends Builder {
   private safe() {
     const s = L.safe, W = 0.42, H = 0.28, D = 0.34, t = 0.012, col = '#3b3f42';
     const b = this.put([['metal', xf(box(W, t, D), [0, t / 2, 0]), col], ['metal', xf(box(W, t, D), [0, H - t / 2, 0]), col], ...[-1, 1].map((k): Bit => ['metal', xf(box(t, H, D), [k * (W / 2 - t / 2), H / 2, 0]), col]), ['metal', xf(box(W, H, t), [0, H / 2, -D / 2 + t / 2]), col], ['weave', xf(box(W - 0.03, 0.005, D - 0.03, { bevel: 0.001 }), [0, t + 0.002, 0]), '#24302d']], [3.36, 0.778, s.z], -PI / 2, this.w.stage.zones.corridor);
-    this.phys.addSolid({ min: [3.19, 0.778, s.z - W / 2], max: [3.53, 0.792, s.z + W / 2] }); this.phys.addSolid({ min: [3.19, 0.778 + H - t, s.z - W / 2], max: [3.53, 0.778 + H, s.z + W / 2] });
+    this.phys.addSolid({ min: [3.19, 0.778, s.z - W / 2], max: [3.53, 0.792, s.z + W / 2] }); this.phys.addSolid({ min: [3.19, 0.778 + H - t, s.z - W / 2], max: [3.53, 0.778 + H, s.z + W / 2] }); for (const k of [-1, 1]) this.phys.addSolid({ min: [3.19, 0.778, s.z + k * (W / 2 - 0.006) - 0.006], max: [3.53, 0.778 + H, s.z + k * (W / 2 - 0.006) + 0.006] }); this.phys.addSolid({ min: [3.518, 0.778, s.z - W / 2], max: [3.53, 0.778 + H, s.z + W / 2] });
     const dw = W - 0.006, door = new THREE.Group(); door.position.set(-dw / 2, 0.003, D / 2); b.add(door);
     const dh = H - 0.006;
     door.add(moving(this.w.mats, [['metal', xf(box(dw, dh, 0.022, { bevel: 0.004 }), [dw / 2, dh / 2, 0.011]), '#4a4f53'], ['plastic', xf(box(0.125, 0.225, 0.006, { bevel: 0.002 }), [dw - 0.085, dh / 2, 0.024]), '#0d0e0f'], ['chrome', xf(lathe([[0, 0.03], [0.024, 0.028], [0.027, 0.012], [0.02, 0]], 26), [0.09, dh / 2, 0.022], [PI / 2, 0, 0]), C.steel], ['chrome', xf(box(0.075, 0.014, 0.012, { bevel: 0.004 }), [0.09, dh / 2, 0.054]), C.steel]]));
