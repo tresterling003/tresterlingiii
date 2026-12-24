@@ -1562,9 +1562,10 @@ export class Play {
       const d = this.wrapper; if (d) { d.knockDown(1, 2.0); d.cooldown = 2.5; }
       this.wrapper = null;
       this.userBreaks = (this.userBreaks || 0) + 1;
-      this.emit('brokeSack', { sack: !this.crossedLOS && !isReturn && up.z > this.losZ });
+      this.emit('brokeSack', { sack: !this.crossedLOS && !isReturn && up.z > this.losZ, by: d });
     } else if (w === 'down') {
       const behind = !isReturn && this.userQB && !this.crossedLOS && up.z > this.losZ;
+      if (this.wrapper) this.emit('tackledUser', { by: this.wrapper });
       this.wrapper = null;
       return this.endPlay(behind ? 'sack' : 'tackle', 'user');
     }
@@ -1590,23 +1591,23 @@ export class Play {
     // Spin: arm tackles slide off
     if (user.moveActive('spin') && chance(0.45 + ag * 0.45 - (diffMul - 1) * 0.5)) {
       d.dive = 0.5; d.knockDown(1, 1.8);
-      return this.emit('evade', { move: 'spin' });
+      return this.emit('evade', { move: 'spin', by: d });
     }
     // Juke: he bites on the fake
     if (user.moveActive('juke') && chance(0.4 + ag * 0.5 - (diffMul - 1) * 0.5)) {
       d.dive = 0.6; d.vel.multiplyScalar(1.4); d.knockDown(1, 1.4);
-      return this.emit('evade', { move: 'juke' });
+      return this.emit('evade', { move: 'juke', by: d });
     }
     // Hurdle: he went low, you went high
     if (user.airborne() && chance(0.55 + ag * 0.3)) {
       d.dive = 0.6; d.knockDown(1, 1.6);
-      return this.emit('evade', { move: 'hurdle' });
+      return this.emit('evade', { move: 'hurdle', by: d });
     }
     // Stiff arm
     const sa = user.stiffArmAt();
     if (sa && Math.hypot(sa.x - d.pos.x, sa.z - d.pos.z) < 1.4 && chance(0.4 + str * 0.45 - (d.strength - 75) / 200)) {
       d.vel.x += nx * 3; d.vel.z += nz * 3; d.knockDown(1, 2.0);
-      return this.emit('evade', { move: 'stiff' });
+      return this.emit('evade', { move: 'stiff', by: d });
     }
     // Truck: lower your shoulder into him
     if (user.moveActive('truck') && inFront) {
@@ -1614,7 +1615,7 @@ export class Play {
       if (win) {
         d.vel.x = nx * 4; d.vel.z = nz * 4; d.knockDown(-1, 2.5);
         user.stumble(0.35);
-        return this.emit('evade', { move: 'truck' });
+        return this.emit('evade', { move: 'truck', by: d });
       }
     }
     const behind = (nx * user.fwd.x + nz * user.fwd.z) < -0.4; // blindside
@@ -1629,6 +1630,7 @@ export class Play {
       user.goDown();
       this.bigHit = true;
       this.emit('hit', { big: true, bigHit: true, onUser: true });
+      this.emit('tackledUser', { by: d, big: true });
       return this.endPlay(sackSpot ? 'sack' : 'tackle', 'user');
     }
     // Otherwise he wraps you up. Shaking gives you a chance, never a sure thing: your strength

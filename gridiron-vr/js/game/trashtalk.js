@@ -4,8 +4,9 @@
 // Wander close without saying anything and they chirp at you anyway. Overdo it and the referee
 // has a word, and then a flag (15 yards, unsportsmanlike conduct).
 //
-// Voices: put your own recordings in audio/trash/ and list them in audio/trash/clips.json; until
-// then the bench is a group roar (no computer voices).
+// Voices: the user's own recordings (audio/voices/, see SCRIPT.md there): 10 to 15 different
+// people on the bench at once. Without recordings the bench is a wordless group roar (no
+// computer voices).
 import * as THREE from 'three';
 import { FIELD } from '../core/util.js';
 
@@ -32,10 +33,6 @@ export class TrashTalk {
     this.cool = 0; this.chirpCool = 0;
     this.count = 0; this.matchRef = null;
     this.near = false;
-    this.clips = null;
-    fetch(new URL('../../audio/trash/clips.json', import.meta.url)).then((r) => (r.ok ? r.json() : [])).then((l) => {
-      this.clipList = Array.isArray(l) ? l.filter((f) => typeof f === 'string') : [];
-    }).catch(() => { this.clipList = []; });
   }
 
   // between plays and close enough to their bench?
@@ -77,12 +74,14 @@ export class TrashTalk {
       const p = people.splice(Math.floor(Math.random() * people.length), 1)[0];
       app.after(0.35 + k * 0.45, () => this.bubble(p, this.line()));
     }
-    this.voice(1);
+    this.voice('trash', 1);
     app.audio.groan('ooh');
     // the referee keeps count
-    if (this.count === 3) app.after(1.6, () => { app.audio.whistle(); app.hud.toast('REF: KNOCK IT OFF', 'one more and it\'s a flag', '#f2f2f2', 2.4); });
+    // (the ref stands a few yards up the sideline from you)
+    const refAt = () => app.voices.one('ref', BENCH_X + 7, u.head.z + 4);
+    if (this.count === 3) app.after(1.6, () => { app.audio.whistle(); refAt(); app.hud.toast('REF: KNOCK IT OFF', 'one more and it\'s a flag', '#f2f2f2', 2.4); });
     if (this.count >= 4 && app.match && app.match.taunting) {
-      app.after(1.6, () => { app.audio.whistle(); app.match.taunting(); });
+      app.after(1.6, () => { app.audio.whistle(); refAt(); app.match.taunting(); });
       this.count = 1;
     }
   }
@@ -97,7 +96,7 @@ export class TrashTalk {
       const p = people.splice(Math.floor(Math.random() * people.length), 1)[0];
       app.after(0.2 + k * 0.6, () => this.bubble(p, this.line()));
     }
-    this.voice(0.55);
+    this.voice('chirp', 0.55);
   }
 
   line() {
@@ -105,14 +104,9 @@ export class TrashTalk {
     return pick((t && t.trash_talk && t.trash_talk.length ? t.trash_talk.map((s) => String(s).toUpperCase()) : THEIR_LINES));
   }
 
-  // a recorded clip if you added some, else the bench roars
-  voice(level) {
-    const a = this.app.audio, list = this.clipList || [];
-    if (list.length && a.ctx) {
-      const el = new Audio(new URL(`../../audio/trash/${pick(list)}`, import.meta.url).href);
-      el.volume = Math.min(1, 0.6 + 0.4 * level) * (a.vol ? a.vol.sfx ?? 1 : 1);
-      el.play().catch(() => a.benchRoar && a.benchRoar(level));
-    } else if (a.benchRoar) a.benchRoar(level);
+  // the whole bench in the user's recorded voices, else a wordless roar
+  voice(mood, level) {
+    if (!this.app.voices.sideline(1, mood, mood === 'chirp' ? 0.9 : 1) && this.app.audio.benchRoar) this.app.audio.benchRoar(level);
   }
 
   bubble(p, text) {

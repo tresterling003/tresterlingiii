@@ -434,7 +434,14 @@ export class Match {
     if (this.state === 'presnap' && play) {
       // the hot route menu holds the snap count while it's up
       const menu = this.app.ui.any;
-      if (!menu) this.presnapT += dt;
+      if (!menu) {
+        // chatter at the line: now and then a defender in the box lets you hear it
+        if (this.presnapT < 1.1 && this.presnapT + dt >= 1.1 && play.kind === 'scrimmage' && chance(0.35)) {
+          const box = play.foesOfUser().filter((d) => Math.abs(d.pos.z - play.losZ) < 6 && Math.abs(d.pos.x - this.ballX) < 8);
+          if (box.length) this.fieldVoice(box[Math.floor(Math.random() * box.length)], 'line');
+        }
+        this.presnapT += dt;
+      }
       play.update(dt);
       if (!menu && this.presnapT > 0.2 && (xr ? input.hands.left.pressed('a') : input.keyPressed('KeyH'))) this.openHotRoute();
       this.hikeBlock = Math.max(0, (this.hikeBlock || 0) - dt);
@@ -562,7 +569,33 @@ export class Match {
       case 'returnCatch': a.catchSound(); input.pulseBoth(0.7, 120); hud.clearHint(); if (ev.fair) hud.toast('FAIR CATCH', '', '#ffb38a', 1.5); break;
       case 'toast': hud.toast(ev.text, '', '#ffb38a', 1.5); break;
       case 'dead': a.whistle(); break;
+      // the single trash talkers on the field (the user's recordings)
+      case 'tackledUser': if (ev.by && chance(ev.big ? 0.75 : 0.5)) this.fieldVoice(ev.by, 'tackle', 0.7); break;
     }
+    if ((ev.type === 'evade' || ev.type === 'brokeSack') && ev.by && chance(0.45)) this.fieldVoice(ev.by, 'beat', 0.5);
+  }
+
+  // one player on the field talks, from where he is (if the user recorded field voices)
+  fieldVoice(p, moment, delay = 0) {
+    this.after(delay, () => { if (p && p.pos) this.app.voices.field(p.id, moment, p.pos.x, p.pos.z); });
+  }
+
+  // A sideline reacts to a big play with the user's recorded voices: the bench that got the play
+  // celebrates, the other one groans. good: for the user's team.
+  benchReact(r) {
+    const v = this.app.voices, u = r.ustats || {};
+    let good = null;
+    if (this.onDefense) {
+      if (['int', 'pick6', 'safety'].includes(r.type) || r.fumble || r.bigHit || (r.type === 'sack' && u.sacks > 0)) good = true;
+      else if (r.type === 'td' || (r.big && r.gained >= 15)) good = false;
+    } else {
+      if (r.type === 'td' || r.toeTap || (r.big && r.gained >= 15)) good = true;
+      else if (['int', 'fumble', 'safety'].includes(r.type) || r.type === 'sack' || (this.play && this.play.bigHit && r.carrier === 'user')) good = false;
+    }
+    if (good === null) return;
+    const big = r.type === 'td' || r.type === 'pick6' || r.type === 'int';
+    this.after(0.15, () => v.sideline(good ? 0 : 1, 'hype', big ? 1 : 0.85));
+    this.after(0.55, () => v.sideline(good ? 1 : 0, 'groan', 0.6));
   }
 
   // ---------- slow-motion toe tap ----------
@@ -673,6 +706,7 @@ export class Match {
     const play = this.play;
     const hl = !this.twoPoint && this.highlight(r);
     if (hl) this.app.replay.queue(hl, 1.5);
+    if (!this.twoPoint) this.benchReact(r);
     if (r.kind === 'scrimmage') { this.addRtgStats(play, r); this.checkGoals(); }
     if (this.onDefense && r.kind === 'scrimmage') { this.state = 'post'; return this.handleDefResult(r); }
     this.addStats(play.stats);

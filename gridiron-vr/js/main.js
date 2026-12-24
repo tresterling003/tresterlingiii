@@ -11,6 +11,7 @@ import { PostFX } from './world/post.js';
 import { drawBoard } from './world/jumbotron.js';
 import { Sideline } from './world/sideline.js';
 import { TrashTalk } from './game/trashtalk.js';
+import { Voices } from './core/voices.js';
 import { HumanoidRenderer, animPose, useAthleteModel, setViewer } from './actors/humanoid.js';
 import { bodyFromSize, SHOWCASE, fmtHeight } from './game/body.js';
 import { Ball } from './actors/ball.js';
@@ -111,6 +112,7 @@ class App {
     this.sideHumanoids = new HumanoidRenderer(this.scene, 28, Math.max(0, this.gfx.playerDetail - 1));
     this.sideHumanoids.setRealShadows(this.gfx.shadows);
     this.sideline = new Sideline(this.sideHumanoids);
+    this.voices = new Voices(this); // the user's own recordings (audio/voices/)
     this.trash = new TrashTalk(this);
     // the master athlete model (local files); ?athlete=classic keeps the built-in procedural one
     if (new URLSearchParams(location.search).get('athlete') !== 'classic') this.modelReady = useAthleteModel({ texLevel: this.gfx.playerDetail });
@@ -419,6 +421,7 @@ class App {
     const host = TEAMS[Math.floor(Math.random() * TEAMS.length)];
     this.ui.hideAll();
     this.audio.init();
+    this.voices.ready.then(() => this.voices.preload());
     this.transitionTo(() => {
       this.endActivity();
       this.profile = r.profile;
@@ -455,6 +458,7 @@ class App {
     const userHome = cfg.userHome !== false;
     this.ui.hideAll();
     this.audio.init();
+    this.voices.ready.then(() => this.voices.preload());
     this.transitionTo(() => {
       this.endActivity();
       const home = userHome ? user : opp, away = userHome ? opp : user;
@@ -477,6 +481,7 @@ class App {
   startTargets() {
     this.ui.hideAll();
     this.audio.init();
+    this.voices.ready.then(() => this.voices.preload());
     this.transitionTo(() => {
       this.endActivity();
       this.mode = 'targets';
@@ -662,6 +667,7 @@ class App {
 
   startDesktop() {
     this.audio.init();
+    this.voices.ready.then(() => this.voices.preload());
     this.started = true;
     this.hideOverlay();
     if (this.touch) {
@@ -682,6 +688,7 @@ class App {
 
   async startVR() {
     this.audio.init();
+    this.voices.ready.then(() => this.voices.preload());
     const g = GFX[this.quality()];
     this.renderer.xr.setFramebufferScaleFactor(g.fbScale);
     this.renderer.xr.setFoveation(g.foveation);
