@@ -14,11 +14,11 @@ export interface CaseRecord { when: string; seconds: number; hints: number; endi
 export interface Profile { records: CaseRecord[] }
 export interface Settings {
   textSize: number; volume: number; captions: boolean; reduceFlash: boolean; reduceSudden: boolean;
-  leftHanded: boolean; seated: boolean; smoothMove: boolean; snapTurn: boolean; vignette: boolean; hints: boolean; sensitivity: number;
+  leftHanded: boolean; seated: boolean; smoothMove: boolean; snapTurn: boolean; vignette: boolean; hints: boolean; sensitivity: number; brightness: number;
 }
 export const DEFAULT_SETTINGS: Settings = {
   textSize: 1, volume: 0.8, captions: true, reduceFlash: false, reduceSudden: false,
-  leftHanded: false, seated: false, smoothMove: false, snapTurn: true, vignette: true, hints: true, sensitivity: 1,
+  leftHanded: false, seated: false, smoothMove: false, snapTurn: true, vignette: true, hints: true, sensitivity: 1, brightness: 1,
 };
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;

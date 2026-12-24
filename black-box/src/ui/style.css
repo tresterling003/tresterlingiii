@@ -23,11 +23,12 @@ html,body{margin:0;height:100%;background:#05070b;overflow:hidden;color:var(--pa
 #load h1,.card h1{font-weight:400;letter-spacing:.32em;margin:0 0 0 .32em;font-size:clamp(1.4rem,3.6vw,2.6rem);white-space:nowrap;color:var(--gold)}
 #load p{letter-spacing:.14em;opacity:.8}
 #load i{display:block;width:15rem;height:2px;background:#222;margin:1.4rem auto}#load b{display:block;height:100%;width:0;background:var(--gold);transition:width .2s}
-#menu{overflow:auto;background:radial-gradient(ellipse at 50% 45%,rgba(4,7,8,.72),rgba(4,7,8,.3) 75%);z-index:2}
+#menu{overflow:auto;align-content:safe center;background:radial-gradient(ellipse at 50% 45%,rgba(4,7,8,.72),rgba(4,7,8,.3) 75%);z-index:2}
 .card{width:min(33rem,94vw);padding:2rem 1.6rem}
 .card h2{font-weight:400;font-style:italic;margin:.3rem 0 1rem;font-size:1.15rem}
 .card p{margin:.3rem 0;line-height:1.5;text-shadow:0 1px 6px #000}
 .rows{display:grid;gap:6px;margin-top:1.3rem}
+.rows:has(>:nth-child(9)){grid-template-columns:repeat(auto-fit,minmax(15rem,1fr))}.card:has(>.rows>:nth-child(9)){width:min(46rem,94vw)}
 button{font:inherit;font-size:1.02rem;color:var(--paper);background:rgba(16,24,25,.86);border:1px solid rgba(217,185,120,.28);border-radius:4px;padding:.62rem 1rem;display:flex;justify-content:space-between;align-items:center;cursor:pointer;min-height:2.7rem}
 button em{color:var(--gold);font-style:normal}
 button.primary{background:#24443d;border-color:var(--gold)}

@@ -51,7 +51,7 @@ export class Game {
     const exit = this.ix.movers.get('exit')!;
     this.nav.extra.push(() => (Math.abs(exit.value) < 0.9 ? { x0: L.exit.x0 - 0.05, x1: L.exit.x1 + 0.05, z0: 5.7, z1: 5.86, wall: true } : null));
     this.desktop = new Desktop(cam, this.pos, this.nav, this.ix, r.domElement);
-    this.xr = new XRInput(r, this.scene, cam, this.nav, this.ix, mats.wire(new THREE.MeshStandardMaterial({ color: '#2b2f33', roughness: 0.8 }), 'probe'));
+    this.xr = new XRInput(r, this.scene, cam, this.nav, this.ix, mats.wire(new THREE.MeshStandardMaterial({ color: '#8d8371', roughness: 0.85 }), 'probe'));
     this.ix.hands = () => [this.desktop.hand, ...this.xr.hands];
     this.lens = (this.ix.items.get('uv')!.obj.userData.lens as THREE.Mesh).material as THREE.MeshBasicMaterial;
     this.blackout = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 8), new THREE.MeshBasicMaterial({ color: '#000', side: THREE.BackSide, transparent: true, opacity: 1, depthTest: false })); this.blackout.renderOrder = 998; cam.add(this.blackout); this.scene.add(cam);
@@ -132,7 +132,7 @@ export class Game {
 
   private key(c: string) {
     const h = this.desktop.hand, ix = this.ix;
-    if (c === 'Backquote') { this.dev = !this.dev; if (!this.dev) this.hud.dev(''); return; }
+    if (c === 'Backquote' && (import.meta.env.DEV || new URLSearchParams(location.search).has('dev'))) { this.dev = !this.dev; if (!this.dev) this.hud.dev(''); return; }
     if (c === 'Escape' || c === 'KeyP') { if (this.phase !== 'done') this.pause(!this.paused); return; }
     if (this.paused) return;
     if (c === 'KeyG' || c === 'KeyX') { if (h.held) ix.release(h, 1.5); }
@@ -238,14 +238,14 @@ export class Game {
   private leave(seed: string | null) { const u = new URL(location.href); u.searchParams.delete('seed'); if (seed) u.searchParams.set('seed', seed); location.href = u.toString(); }
   xrReady = false;
   private controlsMenu(back: () => void) {
-    this.hud.open({ title: 'CONTROLS', lines: ['Mouse and keyboard: WASD walk, Shift hurry, C crouch, mouse look. Left click or E: take, press, open; hold and drag doors and drawers.', 'Holding something: left click or F uses it, hold right click to look closer and turn it, Q pockets it, 1 to 6 takes it out, G drops it. H asks for a hint.', 'VR controllers: grip takes and pulls, trigger presses and uses. Turn with the right stick; push a stick forward to teleport. A: hint. B: menu. X or Y: belt.', 'Hands: pinch to take, pull or press. Pinch while pointing at the floor to teleport.'], rows: [{ label: 'Back', primary: true, act: back }] });
+    this.hud.open({ title: 'CONTROLS', lines: ['Mouse and keyboard: WASD walk, Shift hurry, C crouch, mouse look. Left click or E: take, press, open; hold and drag doors and drawers.', 'Holding something: left click or F uses it, hold right click to look closer and turn it, Q pockets it, 1 to 8 takes it out, G drops it. H asks for a hint.', 'VR controllers: grip takes and pulls, trigger presses and uses. Turn with the right stick; push a stick forward to teleport. A: hint. B: menu. X or Y: belt.', 'Hands: pinch to take, pull or press. Pinch while pointing at the floor to teleport.'], rows: [{ label: 'Back', primary: true, act: back }] });
   }
   private settingsMenu(back: () => void) {
-    const s = this.settings, b = (label: string, k: keyof Settings) => ({ label, value: () => (s[k] ? 'On' : 'Off'), act: () => { (s[k] as boolean) = !s[k]; this.applySettings(); } }), cyc = (label: string, k: 'volume' | 'textSize' | 'sensitivity', v: number[]) => ({ label, value: () => Math.round(s[k] * 100) + '%', act: () => { s[k] = v[(v.findIndex(x => Math.abs(x - s[k]) < 0.01) + 1) % v.length]; this.applySettings(); } });
-    this.hud.open({ title: 'SETTINGS', rows: [cyc('Volume', 'volume', [0, 0.2, 0.4, 0.6, 0.8, 1]), b('Captions', 'captions'), cyc('Text size', 'textSize', [1, 1.25, 1.5, 0.85]), cyc('Mouse speed', 'sensitivity', [0.5, 0.75, 1, 1.5, 2]), b('Hints', 'hints'), b('Reduce flashing', 'reduceFlash'), b('Soften sudden sounds', 'reduceSudden'), b('Left-handed (VR)', 'leftHanded'), b('Seated height (VR)', 'seated'), b('Smooth walking (VR)', 'smoothMove'), b('Snap turning (VR)', 'snapTurn'), b('Comfort vignette (VR)', 'vignette'), { label: 'Back', primary: true, act: () => { this.save.saveSettings(s); back(); } }] });
+    const s = this.settings, b = (label: string, k: keyof Settings) => ({ label, value: () => (s[k] ? 'On' : 'Off'), act: () => { (s[k] as boolean) = !s[k]; this.applySettings(); } }), cyc = (label: string, k: 'volume' | 'textSize' | 'sensitivity' | 'brightness', v: number[]) => ({ label, value: () => Math.round(s[k] * 100) + '%', act: () => { s[k] = v[(v.findIndex(x => Math.abs(x - s[k]) < 0.01) + 1) % v.length]; this.applySettings(); } });
+    this.hud.open({ title: 'SETTINGS', rows: [cyc('Volume', 'volume', [0, 0.2, 0.4, 0.6, 0.8, 1]), b('Captions', 'captions'), cyc('Brightness', 'brightness', [1, 1.25, 1.5, 0.8]), cyc('Text size', 'textSize', [1, 1.25, 1.5, 0.85]), cyc('Mouse speed', 'sensitivity', [0.5, 0.75, 1, 1.5, 2]), b('Hints', 'hints'), b('Reduce flashing', 'reduceFlash'), b('Soften sudden sounds', 'reduceSudden'), b('Left-handed (VR)', 'leftHanded'), b('Seated height (VR)', 'seated'), b('Smooth walking (VR)', 'smoothMove'), b('Snap turning (VR)', 'snapTurn'), b('Comfort vignette (VR)', 'vignette'), { label: 'Back', primary: true, act: () => { this.save.saveSettings(s); back(); } }] });
   }
   private applySettings() {
-    const s = this.settings, x = this.xr; this.audio.setVolume(s.volume); this.audio.gentle = s.reduceSudden; this.hud.textSize = s.textSize; this.hud.captions = s.captions; document.body.classList.toggle('nocap', !s.captions); this.world.rain.reduceFlash = s.reduceFlash; this.desktop.sensitivity = s.sensitivity;
+    const s = this.settings, x = this.xr; this.audio.setVolume(s.volume); this.r.toneMappingExposure = 1.15 * s.brightness; this.audio.gentle = s.reduceSudden; this.hud.textSize = s.textSize; this.hud.captions = s.captions; document.body.classList.toggle('nocap', !s.captions); this.world.rain.reduceFlash = s.reduceFlash; this.desktop.sensitivity = s.sensitivity;
     x.leftHanded = s.leftHanded; x.seated = s.seated; x.smooth = s.smoothMove; x.snap = s.snapTurn; x.vignette = s.vignette; this.save.saveSettings(s);
   }
   pause(on: boolean) {

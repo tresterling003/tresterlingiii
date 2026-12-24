@@ -14,6 +14,7 @@
     "bake": "node tools/bake.mjs",
     "playtest": "node tools/playtest.mjs",
     "xrtest": "node tools/xrtest.mjs",
+    "smoke": "node tools/smoke.mjs",
     "textures": "node tools/fetch-textures.mjs"
   },
   "dependencies": {

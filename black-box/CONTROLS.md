@@ -1,0 +1,35 @@
+# Controls
+
+## Mouse and keyboard
+| | |
+|---|---|
+| Walk, hurry, crouch | WASD, Shift, C |
+| Look | Mouse, or arrow keys |
+| Take, press, open | Left click or E. Click a door to open it, or hold and drag it |
+| Use what you hold | Left click or F |
+| Look closer | Hold right click and move the mouse. Wheel changes distance |
+| Pocket it, take it out | Q, 1-8 |
+| Drop | G |
+| Hint | H |
+| Pause | Esc |
+| Solution viewer (development, or `?dev=1`) | Backquote |
+
+## VR controllers
+| | |
+|---|---|
+| Take, pull doors | Grip, touching or pointing. Let go to drop |
+| Press buttons | Poke with a fingertip, or point and pull the trigger |
+| Use what you hold | Trigger |
+| Use on something | Touch the item to it: key to lock, card to reader |
+| Turn | Right stick left or right |
+| Teleport | Push a stick forward, aim, release |
+| Belt | X or Y. Let go of an item over a ring to store it |
+| Hint, menu | A, B |
+
+Left-handed mode swaps the turning, hint and menu hand.
+
+## Tracked hands
+Pinch to take, pull or press. Poke buttons. Pinch while pointing at the floor to teleport.
+
+## Comfort and accessibility settings
+Captions, text size, brightness, volume, reduced flashing, softened sudden sounds, hints on or off, left-handed, seated height, smooth walking or teleport, snap or smooth turning, comfort vignette, mouse speed.

@@ -223,8 +223,9 @@ export class Interactions {
     if (h.tip && !h.held) {
       let on: Button | null = null;
       for (const b of this.buttons.values()) if (b.enabled() && b.hits.some(m => this.distance(m, h.tip!) < 0.004)) { on = b; break; }
-      if (on && h.pushing !== on) { h.pushing = on; h.pushT = -0.45; this.fire(on, h); }
-      else if (!on && h.pushing && !h.down) h.pushing = null;
+      // One press per approach: sliding onto a neighbouring key does nothing until the finger lifts.
+      if (on && !h.pushing) { h.pushing = on; h.pushT = -0.45; this.fire(on, h); }
+      else if (!on && h.pushing && !h.down) h.pushing = null; // lifted
     }
     if (h.pushing) {
       if (h.pushing.repeat) { h.pushT += dt; if (h.pushT > 0.11) { h.pushT = 0; this.fire(h.pushing, h); } }
