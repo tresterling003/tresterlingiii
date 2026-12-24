@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { App } from '../app';
+import { LINES, NAMES, type Line } from '../core/lines';
 import type { Puzzle } from '../core/types';
+import type { Item, ItemOptions, Mover } from '../engine/interact';
 import type { Materials } from '../engine/materials';
 import type { Physics } from '../engine/physics';
 import { Shell } from '../shell';
@@ -9,7 +11,7 @@ import type { Models } from './models';
 import type { Place, PlaceOptions } from './place';
 
 export interface RoomSpec {
-  id: string; puzzle: Puzzle; textures: string[]; models?: string[]; voices?: string[]; place: PlaceOptions;
+  id: string; puzzle: Puzzle; textures: string[]; models?: string[]; /** Prefix of this room's lines. */ voices?: string; place: PlaceOptions;
   start: { x: number; z: number; yaw: number; pitch?: number }; bounds: [number[], number[]]; /** Where lost things come back to. */ lost: number[]; ceiling?: number; env?: number[];
   /** Fixed scenery and light. Runs in the light baker too, so nothing here may depend on the player. */
   build(p: Place, m: Models): void;
@@ -34,11 +36,14 @@ export abstract class Room extends Shell {
   }
   override applySettings() { this.place.reduceFlash = this.settings.reduceFlash; }
   protected frame(dt: number, _eye: THREE.Vector3) { this.place.update(dt); }
-  /** A line of recorded speech with its caption. Without sound the caption still shows for as long. */
-  speak(voice: string, text: string, who: string, at: THREE.Vector3 | number[] | null = null, o: { gain?: number; muffle?: number; delay?: number; queue?: boolean } = {}) {
-    const d = this.audio.length(voice, Math.max(2.2, text.length * 0.065)); const go = () => { this.audio.play(voice, at, { voice: true, gain: o.gain ?? 1.4, muffle: o.muffle }); this.say(text, who, d + 0.5); };
+  /** A recorded line with its caption. Without sound the caption still shows for as long. Returns its length. */
+  speak(id: Line, at: THREE.Vector3 | number[] | null = null, o: { gain?: number; muffle?: number; delay?: number } = {}) {
+    const [who, text] = LINES[id], d = this.audio.length(id, Math.max(2.2, text.length * 0.065)), go = () => { this.audio.play(id, at, { voice: true, gain: o.gain ?? 1.5, muffle: o.muffle }); this.say(text, NAMES[who], d + 0.5); };
     if (o.delay) this.after(o.delay, go); else go(); return d + (o.delay ?? 0);
   }
   /** Several lines one after another. Returns the total length. */
-  script(lines: [voice: string, text: string][], who: string, at: THREE.Vector3 | number[] | null = null, gap = 0.45, start = 0, o: { gain?: number; muffle?: number } = {}) { let t = start; for (const [v, s] of lines) t = this.speak(v, s, who, at, { ...o, delay: Math.max(0.01, t) }) + gap; return t; }
+  script(ids: Line[], at: THREE.Vector3 | number[] | null = null, start = 0, gap = 0.5, o: { gain?: number; muffle?: number } = {}) { let t = start; for (const id of ids) t = this.speak(id, at, { ...o, delay: Math.max(0.01, t) }) + gap; return t; }
+  /** A secret that only appears once something has happened. */
+  hideItem(i: Item) { i.obj.visible = false; const was = i.enabled; i.enabled = () => i.obj.visible && was(); }
+  protected egg(id: string, obj: THREE.Object3D, name: string, half: number[], inside?: Mover, o: Partial<ItemOptions> = {}) { const i = this.b.item('egg.' + id, obj, { name, half, density: 700, ...o }, inside); i.egg = true; return i; }
 }

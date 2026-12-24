@@ -83,7 +83,7 @@ function pattern(kind: 'stripes' | 'dots' | 'neon' | 'grid'): HTMLCanvasElement 
 
 /** Texture sets already loaded. Shared by every room for the whole visit. */
 const maps: Maps = {};
-const LIFT: Record<string, string> = { linen: 'grayscale(1) brightness(1.3)', weave: 'grayscale(1) brightness(1.75)', leather: 'grayscale(1) brightness(3.4)', metal: 'grayscale(1) brightness(1.5)', plaster: 'grayscale(1) brightness(1.12)', paper: 'brightness(1.08)', walnut: 'brightness(1.8) saturate(0.42)', planks: 'brightness(2.1) saturate(0.7)', concrete: 'brightness(1.1)', rubber: 'grayscale(1) brightness(2.2)', brick: 'grayscale(0.5) brightness(1.1)' };
+const LIFT: Record<string, string> = { linen: 'grayscale(1) brightness(1.3)', weave: 'grayscale(1) brightness(1.75)', leather: 'grayscale(1) brightness(3.4)', metal: 'grayscale(1) brightness(1.5)', plaster: 'grayscale(1) brightness(1.12)', paper: 'brightness(1.08)', walnut: 'brightness(1.8) saturate(0.42)', planks: 'brightness(2.9) saturate(0.42)', concrete: 'brightness(1.1)', rubber: 'grayscale(1) brightness(2.2)', brick: 'grayscale(0.5) brightness(1.1)' };
 export const isShared = (t: THREE.Texture) => Object.values(maps).some(m => m.c === t || m.n === t || m.r === t);
 export async function loadMaps(base: string, names: string[], onProgress: (f: number) => void): Promise<Maps> {
   const need = names.filter(n => !maps[n]); let done = 0;

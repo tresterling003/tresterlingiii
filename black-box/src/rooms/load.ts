@@ -1,6 +1,7 @@
 import type { App } from '../app';
 import { generate614 } from '../core/cases/generate614';
 import { ROOM_614 } from '../core/cases/room614';
+import { LINES } from '../core/lines';
 import { Materials } from '../engine/materials';
 import { Physics } from '../engine/physics';
 import { Game } from '../game';
@@ -34,7 +35,7 @@ export async function load(id: string, app: App, progress: (f: number) => void):
     return Game.create(app, world, app.seed ? generate614(app.seed).data : ROOM_614);
   }
   const s = spec(id), { place, models } = await setUp(s, app.base, progress);
-  await place.stage.loadBake(`${app.base}bake/${id}.bin`); progress(0.92); place.captureEnvironment(app.r, s.env ?? [0, 1.5, 0]); void app.audio.use(s.voices ?? []);
+  await place.stage.loadBake(`${app.base}bake/${id}.bin`); progress(0.92); place.captureEnvironment(app.r, s.env ?? [0, 1.5, 0]); void app.audio.use(Object.keys(LINES).filter(k => k.startsWith(s.voices ?? '?')));
   return s.make({ app, spec: s, place, models, mats: place.mats, physics: await Physics.create(place.stage.solids, s.ceiling) });
 }
 /** For the light baker: only the fixed part of a room. */
