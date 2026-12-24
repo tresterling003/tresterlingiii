@@ -17,7 +17,7 @@ export const TRAIN: Puzzle = {
     { id: 'cab.open', at: 'key1', label: `Enter ${CODE} at the driver's door`, requires: [], knows: ['know:stops'], adds: ['open:cab'],
       hints: ['The driver has a system.', 'The map shows the four stops still to come. Each has an advert in this car with one big number. Use the numbers in the order of the stops.', `Type ${CODE} on the keypad by the driver's door: ${STOPS.map(s => `${s[0]} ${s[1]}`).join(', ')}.`] },
     { id: 'take.pliers', at: 'pliers', label: 'Take the pliers', requires: ['open:cab'], adds: ['have:pliers'],
-      hints: ['Every driver keeps tools.', 'The toolbox on the floor of the cab has pliers in it.', 'Take the pliers from the toolbox in the cab.'] },
+      hints: ['Every driver keeps tools.', 'There are pliers next to the toolbox in the cab.', 'Take the pliers that lie next to the toolbox in the cab.'] },
     { id: 'wire.cut', at: 'wire' + CUT, label: 'Cut the right wire', requires: ['open:cab', 'have:pliers'], adds: ['brake:armed'],
       hints: ['Read before you cut.', 'The rules are taped up beside the wires. Count the red ones first.', 'There are two red wires, so the rule is: cut the LAST red one. Fourth wire from the left.'] },
     { id: 'take.extinguisher', at: 'extinguisher', label: 'Take the fire extinguisher', requires: [], adds: ['have:extinguisher'],

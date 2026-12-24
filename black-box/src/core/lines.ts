@@ -61,7 +61,7 @@ export const LINES = {
   'f.gate': ['wobble', 'Three tickets. A paying customer. Off you go, through the shop, like everyone I have ever loved.'],
   'f.gnome': ['wobble', 'The gnome? We do not have a gnome.'],
   // ---- Ten Minutes ----
-  'n.intro': ['control', 'Last car, last car, this is Control. Is anybody on that train?'],
+  'n.intro': ['control', 'Front car, front car, this is Control. Is anybody on that train?'],
   'n.intro2': ['control', 'All right. Listen to me. There is no driver. There are no brakes. And the line ends in a wall.'],
   'n.code': ['control', 'The driver\'s door code is the adverts in your car. Four stops still to come. Take the numbers in the order of the stops. Look at the map.'],
   'n.cab': ['control', 'You are in the cab? Good. The brakes were wired off. Read the rules on the wall before you cut anything. Please.'],

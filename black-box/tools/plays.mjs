@@ -57,3 +57,17 @@ PLAYS.funhouse = {
     await x.take('nose', false); await x.use('face'); await x.did('nose.place'); await x.step(2); await x.snap('nose'); await x.take('cake', false); await x.aim([-0.35, 1.85, -2.6], [-0.35, -0.9]); await x.click(); await x.step(1.4); await x.did('pie.throw'); await x.snap('cake'); await x.step(2); await x.walk(1.85, -2.4, 1.85, -5, 1.6);
   },
 };
+const TRAIN_IN = async x => { await x.use('cab'); await x.use('rear'); await x.use('intercom'); await x.did('call.answer'); for (const k of '1111') await x.use('key' + k); x.check(!(await x.has('open:cab')), 'a wrong code is refused'); await x.step(1); for (const k of '3851') await x.use('key' + k); await x.did('cab.open'); await x.step(1.5); await x.snap('cab'); };
+PLAYS.train = {
+  async common(x) { await TRAIN_IN(x); await x.take('pliers'); await x.take('wrench'); await x.snap('tools'); },
+  async brake(x) {
+    const t = () => x.E(() => __game.used); await x.hold('pliers'); const before = await t(); await x.use('wire1'); x.check(await t() > before + 40, 'the wrong wire costs time'); await x.use('wire3'); await x.did('wire.cut'); await x.snap('wires'); await x.stow();
+    // Let the clock run out: medium gives one more chance.
+    await x.E(() => { __game.used = 598.5; }); await x.step(2.5); x.check(await x.E(() => __game.phase === 'play' && __game.rewinds === 1 && __game.left > 150), 'the clock ran out and was wound back once'); await x.step(1); await x.snap('conductor');
+    await x.use('glassLook'); await x.take('extinguisher', false); await x.use('glass'); await x.did('glass.break'); await x.stow(); await x.step(0.5); await x.snap('glass'); await x.take('handle', false); await x.use('brakeSocket'); await x.did('handle.fit'); await x.use('brake'); await x.step(1.5); await x.did('brake.pull'); await x.step(3); await x.walk(0, 0.1, 3, 0.1, 0.01); await x.snap('stopping'); await x.step(6); await x.walk(0, 0.1, 3, 0.1, 0.05); await x.snap('platform'); await x.walk(0, 0.1, 3, 0.1, 1.6);
+  },
+  async ghost(x) {
+    await x.egg('rat'); await x.egg('token'); await x.egg('letter', async () => { await x.use('suitcase'); await x.step(1.5); await x.snap('suitcase'); });
+    await x.hold('wrench'); await x.use('rearBolt'); await x.did('rear.open'); await x.step(2.5); await x.snap('rear'); await x.stow(); await x.use('pin'); await x.step(0.5); x.check(!(await x.has('loose')), 'the pin holds while the air is on'); await x.use('valve', 3); await x.did('hose.shut'); await x.snap('deck'); await x.use('pin'); await x.step(1.5); await x.did('pin.pull'); await x.snap('loose'); await x.step(8); await x.walk(0, 0.1, 3, 0.1, 0.05); await x.snap('hollow'); await x.walk(0, 0.1, 3, 0.1, 1.6);
+  },
+};

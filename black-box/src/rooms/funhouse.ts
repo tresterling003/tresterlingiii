@@ -55,7 +55,7 @@ function build(p: Place, m: Models) {
 class Funhouse extends Room {
   private head: THREE.Group; private jaw: THREE.Group; private pupils: THREE.Object3D[] = []; private noseOn!: THREE.Object3D; private hole!: THREE.Object3D; private cream!: THREE.Object3D; private talk = 0; private laugh = 0; private burst: Burst; private body!: THREE.Group;
   private presses = 0; private pressT = 0; private fed = 0; private played: number[] = []; private demo = -1; private demoT = 0; private lamps: THREE.Mesh<Geo, THREE.MeshBasicMaterial>[] = []; private lampT = [0, 0, 0, 0, 0];
-  private pan: THREE.Group; private dial = new Face(512, 256); private onPan: Item[] = []; private rotor: THREE.Group; private rotorT = 0; private gnomeAt = 0; private gnomeT = 3; private sadT = 70; private music: { fade(t: number): void } | null = null; private curtain: Mover;
+  private pan: THREE.Group; private dial = new Face(512, 256); private onPan: Item[] = []; private rotor: THREE.Group; private rotorT = 0; private gnomeAt = 0; private gnomeT = 3; private sadT = 70; private curtain: Mover;
   constructor(c: RoomContext) {
     super(c); const b = this.b, e = this.engine, au = this.audio, R = this.root; this.burst = new Burst(R);
     // --- Mister Wobble ---
@@ -123,7 +123,7 @@ class Funhouse extends Room {
     if (this.engine.perform('pie.throw')) this.ix.consume(i); else { this.wob('f.sad'); this.say('Without a nose, it would just be sad.', 'Mister Wobble'); }
   }
 
-  protected opened(from: GameSave | null) { this.music = this.audio.play('waltz', [0, 2.6, -2.5], { loop: true, gain: 0.32 }) as typeof this.music; if (!from) { this.wob('f.intro', 1.2); this.after(1.2 + this.audio.length('f.intro', 5) + 0.5, () => this.wob('f.intro2')); } }
+  protected opened(from: GameSave | null) { this.audio.play('waltz', [0, 2.6, -2.5], { loop: true, gain: 0.32 }); if (!from) { this.wob('f.intro', 1.2); this.after(1.2 + this.audio.length('f.intro', 5) + 0.5, () => this.wob('f.intro2')); } }
   protected override grabbed(id: string) { if (id === 'egg.whoopee') this.audio.play('raspberry', this.at(id), { gain: 1 }); if (id === 'egg.gnome') { this.audio.play('horn', this.at(id), { gain: 0.5, rate: 1.7 }); this.wob('f.gnome', 3.2); } }
   protected react(a: Action, silent: boolean) {
     const m = /^pay\.t(\d)$/.exec(a.id); if (m) { this.count(); return; }

@@ -69,6 +69,9 @@ export class Audio3D {
     this.make('shot', 1.2, (() => { const a = lp(0.3), b = lp(0.04); return (t: number) => a(N()) * 2.2 * E(-t * 26) + b(N()) * 2.4 * E(-t * 6) + S(P * 58 * t) * E(-t * 18); })());
     this.make('bell', 5, t => ([[1, 1], [2.02, 0.6], [2.98, 0.45], [4.1, 0.3], [5.4, 0.2]] as const).reduce((s, [k, g]) => s + S(P * 196 * k * t) * g * E(-t * (0.7 + k * 0.35)), 0) * 0.28 * Math.min(1, t * 200));
     this.make('glass', 0.9, t => (N() * 0.6 * E(-t * 30) + [2100, 3170, 4650, 6100].reduce((s, f, i) => s + S(P * f * t) * E(-Math.max(0, t - i * 0.05) * 14) * (t > i * 0.05 ? 0.16 : 0), 0)));
+    this.make('crank', 0.9, t => { const k = (t * 9) % 1; return (N() * 0.5 * E(-k * 14) + S(P * 420 * t) * 0.12 * E(-k * 9)) * Math.min(1, (0.9 - t) * 8); });
+    this.make('chime', 1.8, t => [659, 523].reduce((s, f, i) => s + (t > i * 0.45 ? (S(P * f * t) + 0.35 * S(P * f * 2 * t)) * E(-(t - i * 0.45) * 2.6) : 0), 0) * 0.2);
+    this.make('knock', 0.8, t => [0, 0.2, 0.4].reduce((s, a) => s + (t > a ? (S(P * 145 * (t - a)) * 0.8 + N() * 0.2) * E(-(t - a) * 42) : 0), 0));
     this.make('zap', 0.4, t => Math.sign(S(P * (90 + 1400 * E(-t * 9)) * t)) * 0.2 * E(-t * 7) + N() * 0.25 * E(-t * 14));
     this.make('horn', 0.9, t => (((t * (240 - 60 * t)) % 1) + ((t * (302 - 70 * t)) % 1) - 1) * 0.28 * Math.min(1, t * 30) * Math.min(1, (0.9 - t) * 6));
     this.make('raspberry', 1.1, t => Math.sign(S(P * (74 + 22 * S(t * 19) + 14 * N()) * t)) * 0.3 * Math.min(1, t * 20) * (1 - t / 1.1));
@@ -114,9 +117,9 @@ export class Audio3D {
       pan.positionX.value = p[0]; pan.positionY.value = p[1]; pan.positionZ.value = p[2]; g.connect(pan); pan.connect(this.master); pan.connect(this.verb);
     } else g.connect(this.master);
     s.start(c.currentTime + (o.delay ?? 0));
-    const h: Sound = { duration: b.duration / (o.rate ?? 1), ended: false, stop: () => { if (!h.ended) { g.gain.setTargetAtTime(0, c.currentTime, 0.03); s.stop(c.currentTime + 0.15); } }, gain: v => g.gain.setTargetAtTime(v, c.currentTime, 0.1), move: p => { if (pan) { pan.positionX.value = p.x; pan.positionY.value = p.y; pan.positionZ.value = p.z; } } };
+    const h: Sound = { duration: b.duration / (o.rate ?? 1), ended: false, stop: () => { if (!h.ended) { g.gain.setTargetAtTime(0, c.currentTime, 0.03); s.stop(c.currentTime + 0.15); } }, fade: t => { if (!h.ended) { g.gain.setTargetAtTime(0, c.currentTime, t / 4); s.stop(c.currentTime + t * 1.3); } }, gain: v => g.gain.setTargetAtTime(v, c.currentTime, 0.1), move: p => { if (pan) { pan.positionX.value = p.x; pan.positionY.value = p.y; pan.positionZ.value = p.z; } } };
     this.live.add(h); s.onended = () => { h.ended = true; this.live.delete(h); };
     return h;
   }
 }
-export interface Sound { duration: number; ended: boolean; stop(): void; gain(v: number): void; move(p: THREE.Vector3): void }
+export interface Sound { duration: number; ended: boolean; stop(): void; fade(t: number): void; gain(v: number): void; move(p: THREE.Vector3): void }

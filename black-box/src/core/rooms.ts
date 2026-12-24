@@ -33,7 +33,7 @@ export const ROOMS: RoomInfo[] = [
     blurb: 'Nobody has ever made Mister Wobble laugh. Nobody has ever left, either. Do not press the button.',
     routes: [{ id: 'shop', name: 'Exit through the gift shop' }, { id: 'slide', name: 'Make him laugh' }],
     eggs: [{ id: 'gnome', name: 'The gnome that moves', nudge: 'It is only ever still while you look at it.' }, { id: 'whoopee', name: 'Whoopee cushion', nudge: 'Take a seat.' }, { id: 'golden', name: 'Golden ticket', nudge: 'The door marked EXIT is a brick wall. Mostly.' }] },
-  { id: 'train', title: 'Ten Minutes', kind: 'Against the clock', where: 'The 11:58, last car', color: '#f2c53d', puzzle: TRAIN,
+  { id: 'train', title: 'Ten Minutes', kind: 'Against the clock', where: 'The 11:58, front car', color: '#f2c53d', puzzle: TRAIN,
     blurb: 'The last train of the night has no driver and no brakes, and the line ends in ten minutes.',
     routes: [{ id: 'brake', name: 'Stop the train' }, { id: 'ghost', name: 'Cut yourself loose' }],
     eggs: [{ id: 'rat', name: 'Gerald', nudge: 'You are not the only passenger. Look under the seats.' }, { id: 'token', name: 'Token from a closed station', nudge: 'Check where people drop their change.' }, { id: 'letter', name: 'A letter never posted', nudge: 'Somebody left a suitcase.' }] },
