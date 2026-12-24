@@ -60,7 +60,12 @@ export class Play {
   }
 
   // ---------- helpers ----------
-  emit(type, data = {}) { this.events.push({ type, ...data }); }
+  emit(type, data = {}) {
+    // close calls the replay booth may want to see again
+    if (type === 'drop') this.closeDrop = data.user ? 'you' : 'them';
+    else if (type === 'pbu') this.closePbu = true;
+    this.events.push({ type, ...data });
+  }
   get user() { return this.ctx.user; }
   get ball() { return this.ctx.ball; }
 
@@ -462,8 +467,17 @@ export class Play {
       if (this.loose && this.phase === 'live') this.updateLoose(dt);
     } else if (this.phase === 'dead') {
       this.deadTimer += dt;
+      let mi = 0;
       for (const a of this.athletes) {
-        if (a.celebrate > 0) { a.celebrate += dt; a.stop(dt); }
+        const mob = this.mob && a.side !== this.foeSide && !a.down ? this.mob : null;
+        if (mob) {
+          // you celebrated: your teammates run over and mob you
+          const ang = mi * 2.4, rad = 1.15 + (mi % 3) * 0.45; mi++;
+          const d = Math.hypot(mob.x - a.pos.x, mob.z - a.pos.z);
+          if (d < 30) { a.steer(mob.x + Math.sin(ang) * rad, mob.z + Math.cos(ang) * rad, 0.8, dt); a.face(mob.x, mob.z); if (d < 3.2) a.celebrate = Math.max(a.celebrate, 0.01); }
+          else a.stop(dt);
+          if (a.celebrate > 0) a.celebrate += dt;
+        } else if (a.celebrate > 0) { a.celebrate += dt; a.stop(dt); }
         else a.stop(dt);
         a.update(dt);
       }
@@ -1094,6 +1108,7 @@ export class Play {
     this.ball.launch(v1, v2.set(dx / d * rand(1.5, 3.5) + rand(-1.5, 1.5), rand(1.6, 3), dz / d * rand(1.5, 3.5) + rand(-1.5, 1.5)), null);
     this.loose = { t: 0 };
     this.fumbled = true;
+    this.fumbleYard = yardOfZ(c.pos.z);
     this.ustats.ff = (this.ustats.ff || 0) + 1;
     this.emit('fumble', { by: c });
   }
@@ -1943,6 +1958,8 @@ export class Play {
       if (r.type === 'oob') r.text = `${Math.round(r.gained)} YD CATCH \u00b7 TOE TAP`;
     }
     r.bigHit = !!this.bigHit;
+    r.drop = this.closeDrop || null; r.pbu = !!this.closePbu;
+    if (this.fumbled) r.fumbleYard = this.fumbleYard;
     r.ustats = this.ustats;
     r.userRole = this.role;
     this.result = r;

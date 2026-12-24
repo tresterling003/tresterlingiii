@@ -431,7 +431,7 @@ export class Replay {
     g.fillStyle = '#ffd400'; g.fillRect(0, 44, W, 4);
     g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.textAlign = 'left';
     g.font = `600 ${Math.round(40 * 1.14)}px ${DISPLAY}`;
-    g.fillText('INSTANT REPLAY', 22, 25);
+    g.fillText(this.info.review ? 'BOOTH REVIEW' : 'INSTANT REPLAY', 22, 25);
     g.textAlign = 'right'; g.fillStyle = '#ffd400';
     g.fillText(this.info.label || 'HIGHLIGHT', W - 22, 25);
     g.textAlign = 'center'; g.fillStyle = 'rgba(255,255,255,0.75)'; g.font = `600 20px ${FONT}`;
@@ -471,6 +471,7 @@ export class Replay {
     el.style.display = on ? 'block' : 'none';
     if (on) {
       el.querySelector('.rp-label').textContent = this.info.label || 'HIGHLIGHT';
+      el.querySelector('.rp-tag').textContent = this.info.review ? 'REVIEW' : 'REPLAY';
       el.querySelector('.rp-skip').textContent = this.app.input.touchMode ? 'Tap to skip' : 'SPACE: skip';
       this.tapped = false;
     }

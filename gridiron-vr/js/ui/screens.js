@@ -597,6 +597,7 @@ export class Screens {
           'Playing receiver or back? Press A to CALL FOR THE BALL. If you are open, the QB throws it to you. A yellow ring on the turf shows where the ball comes down.',
           'Kick returns: catch the ball with your hands. Raise a hand over your head to call a fair catch on punts.',
           'Tap Y (left controller) to pause. HOLD Y to recenter: forward becomes wherever you are looking. Check your WRIST for the score, clock, down and stamina.',
+          'Between plays B talks trash: at their bench, or after the whistle in the face of the guy you beat. After a score B celebrates. Do it near an official and you may get a flag.',
         ]);
         p.button('back', 910, 810, 400, 100, 'GOT IT', { selected: true, display: true, weight: 400, size: 44, onClick: () => this.open(p.data.back || 'title') });
       },

@@ -12,6 +12,7 @@ import { drawBoard } from './world/jumbotron.js';
 import { Sideline } from './world/sideline.js';
 import { TrashTalk } from './game/trashtalk.js';
 import { Voices } from './core/voices.js';
+import { Officials } from './world/officials.js';
 import { HumanoidRenderer, animPose, useAthleteModel, setViewer } from './actors/humanoid.js';
 import { bodyFromSize, SHOWCASE, fmtHeight } from './game/body.js';
 import { Ball } from './actors/ball.js';
@@ -109,9 +110,10 @@ class App {
     if (this.mobile) this.touch = new TouchControls(this);
     this.fitView();
     // sideline people are far away: their own low-detail renderer
-    this.sideHumanoids = new HumanoidRenderer(this.scene, 28, Math.max(0, this.gfx.playerDetail - 1));
+    this.sideHumanoids = new HumanoidRenderer(this.scene, 34, Math.max(0, this.gfx.playerDetail - 1));
     this.sideHumanoids.setRealShadows(this.gfx.shadows);
     this.sideline = new Sideline(this.sideHumanoids);
+    this.officials = new Officials(this, this.sideHumanoids); // the crew in stripes (games only)
     this.voices = new Voices(this); // the user's own recordings (audio/voices/)
     this.trash = new TrashTalk(this);
     // the master athlete model (local files); ?athlete=classic keeps the built-in procedural one
@@ -344,6 +346,7 @@ class App {
   endActivity() {
     if (this.match) { this.replay.reset(); this.match.dispose(); this.match = null; }
     if (this.trash) { this.trash.clear(); this.trash.near = false; }
+    if (this.officials) this.officials.clear();
     if (this.rtgActive) { this.rtgActive = false; this.profile = this.save.profile; }
     if (this.targets) { this.targets.dispose(); this.targets = null; }
     if (this.camp) { this.camp.dispose(); this.camp = null; }
@@ -465,6 +468,7 @@ class App {
       this.buildWorld(home, away);
       this.stadium.setBenches(user, opp);
       this.sideline.setTeams(user, opp, SKIN_TONES);
+      this.officials.build(SKIN_TONES);
       this.applyProfile(user);
       this.match = new Match(this, { mode: cfg.mode, user, opp, userHome, difficulty: this.settings.difficulty, quarterMin: this.settings.quarterMin, rtg: cfg.rtg });
       this.mode = 'match';
@@ -798,6 +802,7 @@ class App {
 
     // world
     this.sideline.update(dt, this.ball && this.ball.mesh.visible ? this.ball.pos : null);
+    if (this.match) this.officials.update(dt);
     this.stadium.crowd.update(dt, this.match ? 0.25 : 0.32);
     this.stadium.update(dt);
     this.env.update(dt, this.user.head);

@@ -654,6 +654,8 @@ function makeMaterial(palette, bones, digits, C) {
         ${skinGLSL(C)}
         attribute float aSlot;
         attribute float aTrim;
+        varying float vRef;
+        varying vec3 vBP;
         varying vec2 vTrim;
         varying vec3 vTrimCol;
         ${C.tex ? 'attribute vec2 aUv; varying vec2 vAUv; varying vec3 vTrim2Col; varying vec3 vSkinTone; varying float vMode; varying vec2 vNat;' : ''}
@@ -711,6 +713,9 @@ function makeMaterial(palette, bones, digits, C) {
         float hStripe = texelFetch(uPal, ivec2(${FLAGS}, pl), 0).b;
         vTrim = vec2(aTrim, sl == 0 ? 1.0 : sl == 3 ? 2.0 : (sl == 4 && hStripe > 0.5) ? 3.0 : 0.0);
         vTrimCol = texelFetch(uPal, ivec2(1, pl), 0).rgb;
+        // officials: black and white stripes on the shirt and sleeves
+        vRef = (texelFetch(uPal, ivec2(${COL_NATIVE}, pl), 0).b > 0.5 && (sl == 0 || sl == 11 || sl == 20)) ? 1.0 : 0.0;
+        vBP = bp;
         ${C.tex ? `vAUv = aUv;
         vTrim2Col = texelFetch(uPal, ivec2(${COL_TRIM2}, pl), 0).rgb;
         vSkinTone = texelFetch(uPal, ivec2(2, pl), 0).rgb;
@@ -755,6 +760,8 @@ function makeMaterial(palette, bones, digits, C) {
         varying vec3 vBrandUv;
         varying vec2 vTrim;
         varying vec3 vTrimCol;
+        varying float vRef;
+        varying vec3 vBP;
         ${C.tex ? `uniform sampler2D uAlbedo; uniform sampler2D uMR; uniform sampler2D uMask; uniform vec4 uFlat;
         varying vec2 vAUv; varying vec3 vTrim2Col; varying vec3 vSkinTone; varying float vMode; varying vec2 vNat;
         ${C.glsl}
@@ -798,6 +805,13 @@ function makeMaterial(palette, bones, digits, C) {
           else if (vTrim.y < 2.5) tk = 1.0 - smoothstep(0.013 - ta, 0.013 + ta, td);
           else tk = 1.0 - smoothstep(0.016 - ta, 0.016 + ta, td);
           diffuseColor.rgb = mix(diffuseColor.rgb, vTrimCol, clamp(tk, 0.0, 1.0));
+        }
+        if (vRef > 0.5) {
+          // stripes around the body, about an inch wide (a whole number of them, so they meet at the back)
+          float sa = atan(vBP.x, vBP.z) * ${(18 / Math.PI).toFixed(6)};
+          float sw = max(fwidth(sa), 0.001);
+          float sk = smoothstep(0.5 - sw, 0.5 + sw, abs(fract(sa) - 0.5) * 2.0);
+          diffuseColor.rgb = mix(vec3(0.88), vec3(0.025), sk) * clamp(shade, 0.75, 1.1);
         }
         float bareK = 1.0;
         if (vSkin.a > 1.0) {
@@ -876,7 +890,7 @@ function makeMaterial(palette, bones, digits, C) {
         reflectedLight.directDiffuse *= mix(1.0, vAO, 0.55);
         reflectedLight.directSpecular *= mix(1.0, vAO, 0.4);`);
   };
-  mat.customProgramCacheKey = () => 'gridiron-athlete-v7-' + C.key;
+  mat.customProgramCacheKey = () => 'gridiron-athlete-v8-' + C.key;
   return mat;
 }
 
@@ -1093,7 +1107,7 @@ export class HumanoidRenderer {
     putCol(COL_TRIM2, c.trim2 ?? (c.helmet !== trim && c.helmet !== c.jersey ? c.helmet : lum(c.jersey) > 0.6 ? 0x15171c : 0xf2f2f2));
     // the master model's own uniform (no recolour) and cleats
     const nq = o + COL_NATIVE * 4;
-    P[nq] = c.native ? 1 : 0; P[nq + 1] = lum(c.cleats ?? 0x16171a) < 0.2 ? 1 : 0;
+    P[nq] = c.native ? 1 : 0; P[nq + 1] = lum(c.cleats ?? 0x16171a) < 0.2 ? 1 : 0; P[nq + 2] = c.ref ? 1 : 0;
     // body type: belly, muscle, neck (0..1 each; see body.js)
     const bt = c.build || {}, q = o + COL_BUILD * 4;
     P[q] = bt.belly || 0; P[q + 1] = bt.muscle || 0; P[q + 2] = bt.neck || 0; P[q + 3] = 1;

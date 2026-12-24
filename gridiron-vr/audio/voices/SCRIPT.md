@@ -23,67 +23,64 @@ Everything you hear from the players is you. No computer voices anywhere.
   Any format your phone makes works (m4a, mp3, wav). I trim the silence, even out the loudness
   and convert them for the Quest and phones (`tools/voices/prepare.mjs`).
 - Send them over: upload them here, or put them in a Google Drive folder and tell me its name.
-- Clean trash talk plays best: funny beats nasty, and nothing about real people.
+- Say whatever you'd really yell: your own words. Each group below is a situation, not a script.
+  Clean trash talk plays best: funny beats nasty, and nothing about real people.
 
-## 1. The sidelines (10 to 15 people per group)
+## 1. The sidelines (many voices, one line each, 1 to 3 seconds)
 
-### `sideline_trash_01` to `_15`: the bench answers you
-You walk up to the other team's bench between plays and talk. The whole bench fires back. Ideas
-(one per person, mix them up):
-"Get outta here!" / "Scoreboard! Check the scoreboard!" / "Who even are you?" / "Wrong sideline,
-buddy!" / "Go sit down!" / "You lost, rookie?" / "We got film on you!" / "All talk!" / "Boooo!" /
-"Nah, nah, nah!" / "Go back to your bench!" / "Wait till the fourth!" / "Nice visor... cute." /
-a big laugh / "Hydrate and go home!"
-(Walk close without talking and two or three of these voices chirp at you on their own.)
+### `sideline trash` (15 voices): their bench answers you
+You walk right up to the other team's bench between plays and run your mouth. Their whole bench
+fires back at you: laughing at you, clowning your gear, telling you to get lost, reminding you of
+the score. (Wander close without talking and two or three of these voices chirp at you anyway.)
 
-### `sideline_hype_01` to `_15`: a sideline celebrating
-Plays from your bench after your big play (touchdown, deep catch, big hit, sack, pick, broken
-tackle) and from theirs after theirs.
-"LET'S GOOO!" / "HE'S GONE!" / "MONEY!" / "Can't guard him!" / "Ohhhhh!" / "Too easy!" /
-"BIG HIT!" / "That's what we do!" / "Put him on the ground!" / "Ball! Ball!" / "AND ONE!" /
-whooping / "Yeah, yeah, YEAH!" / "That's my guy!" / "Get up! Get UP!"
+### `sideline hype` (15 voices): a sideline celebrating
+A sideline just watched its guy make a huge play: a long touchdown, a monster hit, a sack, a pick,
+a one-handed catch. Pure excitement, guys jumping and yelling. Used for whichever team made the play,
+and when you celebrate a score.
 
-### `sideline_groan_01` to `_10`: a sideline that just got burned
-"Nooo!" / "Somebody tackle him!" / "Wrap up! WRAP UP!" / "Come ON!" / "Who had him?!" /
-"Wake up!" / "Next play, next play!" / a long groan / "Are you serious?!" / "Get him next time!"
+### `sideline groan` (10 voices): a sideline that just got burned
+A sideline just watched its own team get burned: a missed tackle, blown coverage, a fumble, a
+touchdown against them. Frustrated, shocked, yelling at their own guys.
 
 ## 2. On the field: 2 or 3 single trash talkers (`field1`, `field2`, `field3`)
 
-Give each one his own voice and attitude, for example field1 = loud linebacker, field2 = cocky
-corner, field3 = big slow-talking lineman. 6 to 10 lines each. Put the moment in the name so he
-says it at the right time:
+One voice each, 2 or 3 lines per situation. Give each one a personality (say a loud linebacker, a
+cocky corner, a big slow-talking lineman). Record one memo per situation:
 
-- `field1_line_...`: at the line before the snap. "Come on, let's see it!" / "Run it at me!" /
-  "Ball, ball!" / "I know what's coming!"
-- `field1_tackle_...`: he just put you on the ground. "Get up!" / "That's all you got?" /
-  "Not today!" / "Welcome to the league!"
-- `field1_beat_...`: you just beat him (juke, spin, truck, catch on him). "Lucky!" / "Do it again!" /
-  "That's holding, ref!" / "Ain't gonna happen twice!"
-- `field1_score_...`: after a score. "Enjoy it while it lasts!" / "Scoreboard!"
-- No moment in the name (`field1_whatever.m4a`) = he can say it any time.
+- `field1 line`: right before the snap. He's across from you at the line, trying to get in your head.
+- `field1 tackle`: he just put you on the ground and he's standing over you.
+- `field1 beat`: you just juked him, spun off him, trucked him or caught one on him, and he's salty
+  about it. (Also what he says back when you get in his face after the whistle.)
+- `field1 score`: his team just scored, or he just stopped you on a big down, and he lets you know.
+- `field1` with no situation: he can say it any time.
 
-## 3. Extras (optional)
+Then the same four for `field2` and `field3`, in their own voices.
 
-- `ref_01` ...: the referee. "Knock it off!" / "That's enough, number 12!" / "One more and it's a
-  flag!" / "Flag! Taunting!" / "Break it up, break it up!"
-- `review_01` ...: the referee's microphone after a booth review. "After review, the ruling on the
-  field stands." / "...is reversed." / "The runner was down by contact." / "The receiver did not get
-  both feet down: incomplete." / "The ball broke the plane: touchdown."
-- `chant_01` ...: crowd-style chants from a sideline, 4 to 6 seconds. "DE-FENSE! DE-FENSE!" /
-  "LET'S GO! LET'S GO!"
+## 3. The referee and extras
+
+- `ref` (one voice): the referee breaking up trash talk. A warning, then throwing the flag for
+  taunting, then breaking up a shoving match after the whistle.
+- `review` (optional): the referee on his microphone announcing a booth review: the call stands,
+  the call is reversed, the runner was down, the receiver was out of bounds, it's a touchdown.
+- `chant` (optional): a whole sideline chanting together for 4 to 6 seconds, the kind of thing a
+  team chants to pump up its defense or offense.
 
 ## When you can talk, and what it costs
 
 1. **Their bench, between plays.** Walk over and press TALK (B on the right controller, T on a
-   keyboard, the TALK button on a phone). The whole bench answers. The 3rd time, the ref warns you.
-   The 4th time: flag, 15 yards, unsportsmanlike conduct.
+   keyboard, the TALK button on a phone). The whole bench answers. The officials keep count: a
+   warning, then a flag (15 yards, unsportsmanlike conduct). With the line judge standing right
+   there it comes sooner.
 2. **Wander close without talking.** Two or three of them chirp at you anyway.
 3. **At the line before the snap.** A defender chirps at you (`line`).
 4. **After you get tackled.** The tackler lets you hear it (`tackle`).
 5. **When you beat a defender.** He complains (`beat`) and their bench groans.
-6. **Right after a big play.** For a few seconds after you score or beat a defender, press TALK
-   near him to get in his face. Away from the refs you get away with it; with a ref close by there's
-   a good chance of a taunting flag (15 yards).
-7. **Celebrations.** After a touchdown, hold TALK to celebrate: your teammates mob you and your
-   sideline goes nuts. Celebrating at their bench, or right in front of a ref, can draw an
-   excessive celebration flag on the kickoff.
+6. **After the whistle, in his face.** Walk up to the player you just beat (or who just hit you)
+   and press TALK. He talks back. With an official within ten yards it's a real chance of a
+   taunting flag, more each time; out of their sight you'll usually get away with it. A flag after
+   the play is walked off on the next play.
+7. **Celebrations.** After your team scores, press TALK to celebrate: your teammates run over and
+   mob you and your sideline goes nuts. Celebrating in front of their bench, or keeping it going
+   with an official watching, draws an excessive celebration flag: 15 yards on the kickoff.
+8. **Booth reviews.** Close calls (the goal line, the spot at the line to gain, fumbles, toe-tap
+   catches) go to the replay booth. After the replay the referee announces the ruling (`review`).

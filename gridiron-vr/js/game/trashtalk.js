@@ -4,6 +4,15 @@
 // Wander close without saying anything and they chirp at you anyway. Overdo it and the referee
 // has a word, and then a flag (15 yards, unsportsmanlike conduct).
 //
+// On the field: after the whistle, get in the face of the guy you just beat (or who just hit you)
+// and talk. He talks back. The officials are on the field now (officials.js): with one within ten
+// yards it's a real chance of a flag, more each time you do it; out of their sight you'll usually
+// get away with it. A flag after the play is walked off on the next play (or the kickoff).
+//
+// After your team scores: TALK celebrates. Your teammates run over and mob you and your bench
+// goes wild. Do it in front of their bench, or keep going with an official watching, and it's
+// excessive celebration: 15 yards on the kickoff.
+//
 // Voices: the user's own recordings (audio/voices/, see SCRIPT.md there): 10 to 15 different
 // people on the bench at once. Without recordings the bench is a wordless group roar (no
 // computer voices).
@@ -12,6 +21,19 @@ import { FIELD } from '../core/util.js';
 
 const BENCH_X = -(FIELD.halfWidth + 9.5); // the other team's bench (sideline.js)
 const NEAR = 8, CHIRP = 4.5;
+const IN_FACE = 3.6;      // metres: close enough to talk to a player after the whistle
+const REF_SEES = 9.2;     // metres (10 yards): an official this close hears it
+
+// what the other guy says back (speech bubble; his voice is the user's recording, see voices.js)
+const BACK_LINES = [
+  'GET OUT MY FACE!', 'LUCKY!', 'DO IT AGAIN!', 'WHO ARE YOU?', 'SCOREBOARD!', 'NEXT PLAY!',
+  'I\'LL BE HERE ALL DAY!', 'RUN THAT BACK!', 'NOT ON MY WATCH!', 'TALK IS CHEAP!',
+];
+const CELEBRATIONS = ['THE BOW', 'SPIKE IT!', 'THE SALUTE', 'BIRD WINGS', 'THE SHIMMY', 'BALL ON THE PYLON', 'THE STATUE', 'MOB TIME!'];
+const FIELD_LINES = [
+  'TOO SLOW!', 'YOU CAN\'T GUARD ME!', 'GET USED TO IT!', 'ALL DAY!', 'SIT DOWN!', 'MY HOUSE!',
+  'TELL YOUR COACH!', 'THAT\'S A REP FOR ME!', 'SEE YOU NEXT PLAY!',
+];
 
 const THEIR_LINES = [
   'WRONG SIDELINE, BUDDY!', 'SCOREBOARD!', 'YOU LOST?', 'WHO INVITED THIS GUY?', 'NICE VISOR. CUTE.',
@@ -33,6 +55,18 @@ export class TrashTalk {
     this.cool = 0; this.chirpCool = 0;
     this.count = 0; this.matchRef = null;
     this.near = false;
+    this.target = null;     // the opposing player in front of you after the whistle
+    this.fieldCount = 0; this.fieldPlay = null;
+    this.celCount = 0; this.celPlay = null;
+  }
+
+  // your team just scored and the play is still on the screen
+  canCelebrate() {
+    const m = this.app.match, play = m && m.play;
+    if (!m || m.finished || this.app.paused || this.app.replay.active || !play || play.phase !== 'dead' || m.state === 'pat') return false;
+    const r = play.result;
+    if (!r) return false;
+    return (r.type === 'td' && !play.userDef) || (r.type === 'pick6' && play.userDef);
   }
 
   // between plays and close enough to their bench?
@@ -51,8 +85,21 @@ export class TrashTalk {
     const d = ok ? Math.abs(u.head.x - BENCH_X) : 99;
     const inZ = Math.abs(u.head.z) < 22;
     const wasNear = this.near;
-    this.near = ok && inZ && d < NEAR;
-    if (this.near) {
+    const cel = this.canCelebrate();
+    const bench = !cel && ok && inZ && d < NEAR;
+    this.target = ok && !bench && !cel ? this.inFace() : null;
+    this.near = cel || bench || !!this.target;
+    if (cel) {
+      const xr = app.input.xr;
+      if (this.cool <= 0) app.hud.hint(xr ? 'B: CELEBRATE' : app.input.touchMode ? 'CELEBRATE' : 'T: CELEBRATE', 'your team mobs you. not in front of their bench!');
+      const press = xr ? app.input.hands.right.pressed('b') : app.input.keyPressed('KeyT');
+      if (press && this.cool <= 0) this.celebrate();
+    } else if (this.target) {
+      const xr = app.input.xr;
+      if (this.cool <= 0) app.hud.hint(xr ? 'B: TALK TRASH' : app.input.touchMode ? 'TALK TRASH' : 'T: TALK TRASH', 'in his face. the refs are watching');
+      const press = xr ? app.input.hands.right.pressed('b') : app.input.keyPressed('KeyT');
+      if (press && this.cool <= 0) this.fieldTaunt(this.target);
+    } else if (this.near) {
       const xr = app.input.xr;
       if (this.cool <= 0) app.hud.hint(xr ? 'B: TALK TRASH' : app.input.touchMode ? 'TALK TRASH' : 'T: TALK TRASH', 'their whole bench will hear it');
       const press = xr ? app.input.hands.right.pressed('b') : app.input.keyPressed('KeyT');
@@ -76,13 +123,84 @@ export class TrashTalk {
     }
     this.voice('trash', 1);
     app.audio.groan('ooh');
-    // the referee keeps count
-    // (the ref stands a few yards up the sideline from you)
-    const refAt = () => app.voices.one('ref', BENCH_X + 7, u.head.z + 4);
-    if (this.count === 3) app.after(1.6, () => { app.audio.whistle(); refAt(); app.hud.toast('REF: KNOCK IT OFF', 'one more and it\'s a flag', '#f2f2f2', 2.4); });
-    if (this.count >= 4 && app.match && app.match.taunting) {
-      app.after(1.6, () => { app.audio.whistle(); refAt(); app.match.taunting(); });
+    // the officials keep count, sooner with one of them standing right there (the line judge
+    // works this sideline)
+    const n = app.officials.nearest(u.head.x, u.head.z);
+    const close = n.o && n.d < REF_SEES * 1.4;
+    const refAt = () => (n.o ? app.voices.one('ref', n.o.x, n.o.z) : app.voices.one('ref', BENCH_X + 7, u.head.z + 4));
+    const warnAt = close ? 2 : 3;
+    if (this.count === warnAt) app.after(1.6, () => { app.audio.whistle(); refAt(); app.hud.toast('REF: KNOCK IT OFF', 'one more and it\'s a flag', '#f2f2f2', 2.4); });
+    if (this.count > warnAt && app.match && app.match.taunting) {
+      app.after(1.6, () => { app.audio.whistle(); app.officials.throwFlag(u.head.x, u.head.z); refAt(); app.match.taunting(); });
       this.count = 1;
+    }
+  }
+
+  // touchdown celebration
+  celebrate() {
+    const app = this.app, u = app.user, m = app.match, play = m.play;
+    if (play !== this.celPlay) { this.celPlay = play; this.celCount = 0; }
+    this.cool = 2.2; this.celCount++;
+    app.hud.clearHint();
+    app.hud.toast(pick(CELEBRATIONS), this.celCount === 1 ? 'your team mobs you' : 'still going...', '#ffd400', 1.8);
+    play.mob = { x: u.head.x, z: u.head.z };
+    app.sideline.celebrate(0, 5);
+    app.voices.sideline(0, 'hype', 1);
+    app.audio.cheer(0.8, 2.5);
+    app.input.pulseBoth(0.6, 160);
+    // in front of their bench, or overdoing it with an official watching: a flag
+    const n = app.officials.nearest(u.head.x, u.head.z);
+    const atBench = Math.abs(u.head.x - BENCH_X) < 12 && Math.abs(u.head.z) < 26;
+    const sees = n.o && n.d < REF_SEES * 1.6;
+    const pFlag = atBench ? 0.7 : this.celCount >= 2 ? (sees ? 0.55 : 0.2) : 0;
+    if (atBench) { app.sideline.react(1, 3, u.head.x, u.head.z); this.voice('trash', 1); }
+    if (Math.random() < pFlag) {
+      app.after(1.2, () => {
+        app.audio.whistle();
+        const o = app.officials.throwFlag(u.head.x, u.head.z) || n.o;
+        if (o) app.voices.one('ref', o.x, o.z);
+        m.taunting('celebration');
+      });
+    }
+  }
+
+  // after the whistle: the nearest opposing player within reach
+  inFace() {
+    const m = this.app.match, play = m && m.play, h = this.app.user.head;
+    if (!play || play.phase !== 'dead') return null;
+    let best = null, bd = IN_FACE;
+    for (const a of play.athletes) {
+      if (a.side !== (play.foeSide ?? 1) || !a.pos) continue;
+      const d = Math.hypot(a.pos.x - h.x, a.pos.z - h.z);
+      if (d < bd) { bd = d; best = a; }
+    }
+    return best;
+  }
+
+  // you said something to him: he says something back, and maybe an official saw it
+  fieldTaunt(p) {
+    const app = this.app, u = app.user, m = app.match;
+    if (m.play !== this.fieldPlay) { this.fieldPlay = m.play; this.fieldCount = 0; }
+    this.cool = 2.8; this.fieldCount++;
+    app.hud.clearHint();
+    app.hud.toast(pick(FIELD_LINES), 'you, in his face', '#f5d21c', 1.6);
+    app.after(0.5, () => {
+      this.bubble({ x: p.pos.x, z: p.pos.z }, pick(BACK_LINES));
+      app.voices.field(p, 'beat', p.pos.x, p.pos.z);
+    });
+    app.audio.groan('ooh');
+    const n = app.officials.nearest(u.head.x, u.head.z);
+    const sees = n.o && n.d < REF_SEES;
+    const pFlag = sees ? Math.min(0.85, 0.4 + 0.22 * (this.fieldCount - 1)) : 0.05;
+    if (Math.random() < pFlag) {
+      app.after(1.1, () => {
+        app.audio.whistle();
+        const o = app.officials.throwFlag(u.head.x, u.head.z) || n.o;
+        if (o) app.voices.one('ref', o.x, o.z);
+        m.taunting();
+      });
+    } else if (sees && this.fieldCount === 1) {
+      app.after(1.2, () => { app.voices.one('ref', n.o.x, n.o.z); app.hud.toast('REF: BREAK IT UP', 'he\'s watching you', '#f2f2f2', 2); });
     }
   }
 

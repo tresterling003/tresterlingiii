@@ -220,8 +220,11 @@ export class Match {
   kickoffToOpp() {
     // You kick off: simulate the return
     const tb = chance(0.6);
-    const start = tb ? 30 : clamp(Math.round(rand(18, 38)), 10, 50);
-    this.hud.toast('KICKOFF', tb ? 'Touchback' : `Returned to the ${start}`, '#ffb38a', 2.2);
+    let start = tb ? 30 : clamp(Math.round(rand(18, 38)), 10, 50);
+    // a flag on the score: you kick off from 15 yards further back
+    const foul = this.foulQueued; this.foulQueued = null;
+    if (foul) start = Math.min(55, start + 15);
+    this.hud.toast('KICKOFF', `${tb ? 'Touchback' : `Returned to the ${start}`}${foul ? ' · 15 yards tacked on' : ''}`, '#ffb38a', 2.2);
     this.audio.tone(70, 0.3, 'sine', 0.6);
     this.after(1.8, () => this.oppDrive(start));
   }
@@ -243,6 +246,7 @@ export class Match {
     this.state = 'call';
     this.board();
     this.wrist();
+    this.applyQueuedFoul();
     this.disposePlay();
     this.app.field.setLines(this.los, this.fd, this.app.settings.yellowLine);
     // Put you in the huddle spot behind the line, facing downfield
@@ -321,18 +325,38 @@ export class Match {
   // Hot route: change a receiver's route (yours, if you're not the QB) before the snap.
   // Unsportsmanlike conduct (taunting the other bench, see trashtalk.js): 15 yards, or half the
   // distance to the goal; against the defense it's also an automatic first down.
-  taunting() {
-    if (this.finished || this.state !== 'call' || this.practice) {
+  // 15 yards on your team. Between plays it is walked off at once; after the whistle (or a
+  // score) it's enforced on the next play or the kickoff. kind: 'taunting' | 'celebration'
+  taunting(kind = 'taunting') {
+    const what = kind === 'celebration' ? 'excessive celebration' : 'taunting';
+    if (this.finished || this.practice) {
       this.app.hud.toast('FLAG: UNSPORTSMANLIKE', 'offsetting fouls, no yards this time', '#f5d21c', 2.6);
       return;
     }
+    if (this.state !== 'call') {
+      this.foulQueued = what;
+      this.app.hud.toast('FLAG: UNSPORTSMANLIKE CONDUCT', `${what} · 15 yards on the next play`, '#f5d21c', 3.2);
+      return;
+    }
+    this.walkOff(what);
+  }
+
+  // a foul from after the last play, now that the next one is being called
+  applyQueuedFoul() {
+    if (!this.foulQueued || this.state !== 'call') return;
+    const what = this.foulQueued;
+    this.foulQueued = null;
+    this.walkOff(what);
+  }
+
+  walkOff(what) {
     if (this.onDefense) {
       this.los = Math.min(99, this.los + Math.min(15, (100 - this.los) / 2));
       this.down = 1; this.fd = Math.min(100, this.los + 10);
     } else this.los = Math.max(1, this.los - Math.min(15, this.los / 2));
     this.app.field.setLines(this.los, this.fd, this.app.settings.yellowLine);
     this.board(); this.wrist();
-    this.app.hud.toast('FLAG: UNSPORTSMANLIKE CONDUCT', `taunting · 15 yards${this.onDefense ? ', automatic first down' : ''}`, '#f5d21c', 3.2);
+    this.app.hud.toast('FLAG: UNSPORTSMANLIKE CONDUCT', `${what} · 15 yards${this.onDefense ? ', automatic first down' : ''}`, '#f5d21c', 3.2);
   }
 
   canHotRoute() { return !!(this.state === 'presnap' && this.play && this.presnapT > 0 && this.play.hotTargets().length); }
@@ -680,10 +704,17 @@ export class Match {
     }
   }
 
-  // Big plays get an instant replay (Settings: Instant replays). Your own mistakes don't.
+  // Big plays get an instant replay (Settings: Instant replays), and so do the ones that got away:
+  // drops, passes broken up, a catch just out of bounds.
   highlight(r) {
     if (this.app.settings.replays === false || this.benched()) return null;
     const u = r.ustats || {};
+    if (r.kind === 'scrimmage' && r.type === 'incomplete') {
+      if (r.drop) return { label: r.drop === 'you' ? 'IT WAS RIGHT THERE' : 'DROPPED' };
+      if (r.pbu) return { label: this.onDefense && u.pbu > 0 ? 'PASS BREAKUP' : 'BROKEN UP' };
+      if (/OUT OF BOUNDS/.test(r.text || '')) return { label: 'JUST OUT OF BOUNDS' };
+      return null;
+    }
     if (this.onDefense && r.kind === 'scrimmage') {
       if (r.type === 'pick6') return { label: 'PICK SIX', double: true };
       if (r.type === 'int') return { label: r.fumble ? 'FUMBLE' : 'INTERCEPTION', double: r.carrier === 'user' || r.fumble };
@@ -699,12 +730,84 @@ export class Match {
     return null;
   }
 
+  // Close calls on your drives go to the replay booth: the goal line, the spot of the ball at the
+  // line to gain, a fumble, a toe-tap catch on the sideline.
+  reviewCase(r) {
+    if (r.reviewed || this.twoPoint || this.practice || this.onDefense || r.kind !== 'scrimmage' || this.finished) return null;
+    if ((r.type === 'tackle' || r.type === 'oob') && r.endYard >= 99 && r.endYard < 100) return { kind: 'goal', label: 'GOAL LINE' };
+    if (r.fumble && r.type === 'int' && r.fumbleYard !== undefined && chance(0.7)) return { kind: 'fumble', label: 'FUMBLE' };
+    if (r.toeTap && r.type !== 'td' && chance(0.5)) return { kind: 'toe', label: 'SIDELINE CATCH' };
+    if ((r.type === 'tackle' || r.type === 'oob') && this.fd < 100 && Math.abs(r.endYard - this.fd) < 0.4 && chance(0.6)) return { kind: 'spot', label: 'SPOT OF THE BALL' };
+    return null;
+  }
+
+  boothReview(r, rv) {
+    const app = this.app;
+    r.reviewed = true;
+    this.state = 'post';
+    this.reviewing = true;
+    this.hud.toast('UNDER REVIEW', `${rv.label.toLowerCase()} · the replay official is taking a look`, '#ffd400', 3);
+    this.flashBoard('UNDER REVIEW', rv.label, '#ffd400', 9);
+    this.audio.whistle();
+    app.replay.queue({ label: rv.label, double: true, review: true }, 0.9);
+    const t0 = app.time;
+    const wait = () => {
+      if (app.match !== this || this.finished) return;
+      const busy = app.replay.active || app.replay.pending;
+      if ((busy && app.time - t0 < 16) || app.time - t0 < 4.5) return this.after(0.25, wait);
+      this.ruling(r, rv);
+    };
+    this.after(1, wait);
+  }
+
+  // the referee comes back on his microphone
+  ruling(r, rv) {
+    const app = this.app;
+    let over = false, why = '';
+    switch (rv.kind) {
+      case 'goal':
+        over = chance(r.endYard >= 99.55 ? 0.55 : 0.2);
+        if (over) { r.type = 'td'; r.endYard = 100; r.text = 'TOUCHDOWN!'; }
+        why = over ? 'the ball broke the plane. touchdown' : 'he was down short of the goal line';
+        break;
+      case 'spot': {
+        over = chance(0.35);
+        const made = r.endYard >= this.fd;
+        if (over) r.endYard = made ? this.fd - 0.2 : this.fd + 0.05;
+        why = over ? (made ? 'short of the line to gain' : 'he got there. first down') : 'the spot stands';
+        break;
+      }
+      case 'fumble':
+        over = chance(0.4);
+        if (over) { r.type = 'tackle'; r.fumble = false; r.endYard = clamp(r.fumbleYard, 0.5, 99.5); r.text = 'DOWN BY CONTACT'; }
+        why = over ? 'the runner was down by contact. your ball' : 'it\'s a fumble';
+        break;
+      case 'toe':
+        over = chance(0.15);
+        if (over) { r.type = 'incomplete'; r.endYard = this.los; r.text = 'INCOMPLETE · ONE FOOT DOWN'; r.toeTap = false; r.clockStops = true; }
+        why = over ? 'he did not get both feet down. incomplete' : 'both feet were in. catch';
+        break;
+    }
+    // good news for your team?
+    const good = rv.kind === 'spot' ? r.endYard >= this.fd : rv.kind === 'toe' ? !over : over;
+    this.hud.toast(over ? 'CALL REVERSED' : 'RULING STANDS', `after review: ${why}`, over ? '#38d996' : '#f2f2f2', 3.2);
+    this.flashBoard(over ? 'CALL REVERSED' : 'RULING STANDS', rv.label, '#ffd400', 3.5);
+    const ref = app.officials.crew.find((o) => o.id === 'R');
+    if (ref) app.voices.one('review', ref.x, ref.z);
+    if (good) { this.crowd.cheer(1, null, 2.5); this.audio.cheer(0.8, 2); } else this.audio.boo(1.5);
+    if (r.type === 'td' && ref) app.officials.signalTD(ref.x, ref.z);
+    this.reviewing = false;
+    this.after(2.8, () => { if (app.match === this && !this.finished) { this.handling = false; this.handleResult(r); } });
+  }
+
   handleResult(r) {
+    const rv = this.reviewCase(r);
+    if (rv) return this.boothReview(r, rv);
     if (this.handling) return;
     this.handling = true;
     this.after(0.01, () => { this.handling = false; });
     const play = this.play;
-    const hl = !this.twoPoint && this.highlight(r);
+    const hl = !this.twoPoint && !r.reviewed && this.highlight(r);
     if (hl) this.app.replay.queue(hl, 1.5);
     if (!this.twoPoint) this.benchReact(r);
     if (r.kind === 'scrimmage') { this.addRtgStats(play, r); this.checkGoals(); }
@@ -793,6 +896,7 @@ export class Match {
     const p = app.profile;
     const scorer = r.carrier === 'user' ? `${p.first} ${p.last}` : (this.play && this.play.lastCatcher ? this.play.lastCatcher.name : r.carrier && r.carrier.name ? r.carrier.name : 'your running back');
     hud.toast('TOUCHDOWN!', r.carrier === 'user' ? `${p.first} ${p.last}!` : this.role === 'QB' ? `Pass to ${scorer}` : scorer, '#ffd400', 3.5);
+    { const at = r.carrier === 'user' ? this.user.head : app.ball.pos; app.officials.signalTD(at.x, at.z); }
     this.flashBoard('TOUCHDOWN', scorer.toUpperCase(), '#ffd400', 5);
     c.cheer(1, 0, 7); a.cheer(1, 5); a.horn();
     if (a.music) this.after(0.3, () => a.music.cheer(0.7));
@@ -933,6 +1037,7 @@ export class Match {
     }
     this.state = 'call';
     this.board(); this.wrist();
+    this.applyQueuedFoul();
     this.disposePlay();
     this.app.field.setLines(this.los, this.fd, this.app.settings.yellowLine);
     this.transition(() => {
@@ -994,6 +1099,7 @@ export class Match {
       case 'td':
         this.score.opp += 6 + (chance(0.95) ? 1 : 0);
         hud.toast('TOUCHDOWN', `${this.oppTeam.name} score`, '#ff5d5d', 2.5);
+        this.app.officials.signalTD(this.app.ball.pos.x, this.app.ball.pos.z);
         this.flashBoard('TOUCHDOWN', this.oppTeam.name.toUpperCase(), '#888888', 3);
         a.boo(2); c.cheer(-0.6, 1, 4);
         this.onDefense = false;
@@ -1150,6 +1256,7 @@ export class Match {
     if (this.finished) return;
     if (this.practice) return this.setupDrive(this.practiceSpot);
     if ((this.role === 'DEF' && !this.benched()) || this.bothSides) { this.checkSubIn(); return this.defDrive(startYard); }
+    if (this.foulQueued) { this.foulQueued = null; startYard = Math.min(80, startYard + 15); }
     this.state = 'opp';
     this.disposePlay();
     this.app.ball.hide();

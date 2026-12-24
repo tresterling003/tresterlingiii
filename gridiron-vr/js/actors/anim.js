@@ -146,6 +146,10 @@ function addShuffle(o, p, w, dir) {
 // ---------- static poses ----------
 const READY = (() => { const o = pose({ hipAbd: 9, hipRot: 8, shFlex: 22, shAbd: 15, shRot: 12, elFlex: 72, wrFlex: 8, center: 1 }); crouch(o, 0.5); return o; })();
 const IDLE = pose({ hipAbd: 6, hipRot: 7, shAbd: 9, shRot: 8, elFlex: 16, wrFlex: 5, kneeL: 4, kneeR: 4, center: 1 });
+// a referee's touchdown signal: both arms straight up
+const ARMS_UP = pose({ shFlex: 172, shAbd: 8, shRot: 10, elFlex: 4, wrFlex: 0 });
+// a referee's flag / penalty signal: one arm up, the other at the side
+const ARM_UP_R = pose({ shFlexR: 165, shAbdR: 10, elFlexR: 6, shAbdL: 8 });
 const HANDS_HIPS = pose({ shAbd: 44, shFlex: -9, shRot: 74, elFlex: 88, elPro: 40, wrFlex: -8, wrDev: 10 });
 const ARMS_CROSSED = pose({ shFlexL: 19, shAbdL: 1, shRotL: 66, elFlexL: 91, shFlexR: 24, shAbdR: 2, shRotR: 62, elFlexR: 88, clProt: 6 });
 const CLAP_OPEN = pose({ shFlex: 52, shAbd: 26, shRot: 30, elFlex: 70, elPro: 60 });
@@ -455,9 +459,11 @@ export function animPose(a, out = {}) {
       lookW = 0.25;
       break;
     }
-    case 'idle': case 'handsOnHips': case 'coach': case 'clap': {
+    case 'idle': case 'handsOnHips': case 'coach': case 'clap': case 'signalTD': case 'signalFlag': {
       idle(T, t, seed);
       if (mode === 'handsOnHips') overlay(T, HANDS_HIPS, ARMS, 1);
+      else if (mode === 'signalTD') overlay(T, ARMS_UP, ARMS, 1);
+      else if (mode === 'signalFlag') overlay(T, ARM_UP_R, ARMS, 1);
       else if (mode === 'coach') overlay(T, ARMS_CROSSED, ARMS, 1);
       else if (mode === 'clap') { const k = 0.5 + 0.5 * Math.sin(t * 13); blendInto(st.tmp, CLAP_OPEN, CLAP_SHUT, k); overlay(T, st.tmp, ARMS, 1); }
       lookW = 0.7;
