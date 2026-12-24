@@ -11,7 +11,7 @@ import { PostFX } from './world/post.js';
 import { drawBoard } from './world/jumbotron.js';
 import { Sideline } from './world/sideline.js';
 import { TrashTalk } from './game/trashtalk.js';
-import { Voices } from './core/voices.js';
+import { Voices, VOICES_ON } from './core/voices.js';
 import { Officials } from './world/officials.js';
 import { HumanoidRenderer, animPose, useAthleteModel, setViewer } from './actors/humanoid.js';
 import { bodyFromSize, SHOWCASE, fmtHeight } from './game/body.js';
@@ -862,8 +862,9 @@ class App {
   }
 }
 
-// the Voice Booth works while the stadium is still loading
-setupVoiceBooth(document.getElementById('voiceBooth'));
+// the Voice Booth works while the stadium is still loading (hidden while recorded voices are off)
+if (VOICES_ON) setupVoiceBooth(document.getElementById('voiceBooth'));
+else document.getElementById('voiceBooth')?.closest('.booth-row')?.remove();
 
 // the menus are drawn on canvases: give the game's fonts (and the team logos) a moment to arrive first
 await Promise.all([loadFonts(), Promise.race([preloadLogos([...TEAMS, ...HS_TEAMS]), new Promise((r) => setTimeout(r, 4000))])]);

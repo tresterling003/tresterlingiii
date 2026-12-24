@@ -15,6 +15,10 @@
 import { listClips } from './voicestore.js';
 
 const BASE = new URL('../../audio/voices/', import.meta.url);
+// Recorded voices are switched off for now (the user's call): no clips load, the Voice Booth button
+// is hidden, and every bench and player falls back to the wordless crowd sounds. Set to true to
+// bring it all back; the code and the booth's saved recordings are untouched.
+export const VOICES_ON = false;
 const EMPTY = () => ({ sideline: { trash: [], hype: [], groan: [] }, field: [], ref: [], review: [], chant: [] });
 const rand = (a, b) => a + Math.random() * (b - a);
 const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -26,6 +30,7 @@ export class Voices {
     this.list = EMPTY();     // those plus the Voice Booth's
     this.booth = new Map();  // 'booth:<id>' -> Blob
     this.buffers = new Map(); // file -> AudioBuffer | Promise
+    if (!VOICES_ON) { this.ready = Promise.resolve(this.list); return; }
     const json = fetch(new URL('voices.json', BASE)).then((r) => (r.ok ? r.json() : null)).then((j) => {
       if (j && typeof j === 'object') this.base = { ...EMPTY(), ...j, sideline: { ...EMPTY().sideline, ...(j.sideline || {}) } };
     }).catch(() => {});

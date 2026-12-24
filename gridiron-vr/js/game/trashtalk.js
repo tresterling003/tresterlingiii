@@ -18,6 +18,7 @@
 // computer voices).
 import * as THREE from 'three';
 import { FIELD } from '../core/util.js';
+import { VOICES_ON } from '../core/voices.js';
 let voiceTipShown = false; // the 'record your voices' tip shows once per visit
 
 const BENCH_X = -(FIELD.halfWidth + 9.5); // the other team's bench (sideline.js)
@@ -234,7 +235,7 @@ export class TrashTalk {
     if (this.app.voices.sideline(1, mood, mood === 'chirp' ? 0.9 : 1)) return;
     if (this.app.audio.benchRoar) this.app.audio.benchRoar(level);
     // no recordings yet: say once where to make them
-    if (!this.app.voices.recorded && !voiceTipShown && mood !== 'chirp') {
+    if (VOICES_ON && !this.app.voices.recorded && !voiceTipShown && mood !== 'chirp') {
       voiceTipShown = true;
       this.app.hud.toast('NO VOICES YET', 'record yours in the VOICE BOOTH on the start screen', '#ffd400', 4);
     }

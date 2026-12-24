@@ -66,8 +66,7 @@ Then the same four for `field2` and `field3`, in their own voices.
 
 Or skip the sorting: name a memo `opp` (for example `opp trash.m4a`) and every line in it goes
 everywhere the other team talks: their bench, and their players at the line before the snap, after
-they tackle you and when they make a play on you. (Your first memo of opponent lines is in the game
-this way.)
+they tackle you and when they make a play on you.
 
 ## 3. The referee and extras
 
