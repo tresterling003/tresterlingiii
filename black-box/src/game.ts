@@ -153,8 +153,8 @@ export class Game {
     if (this.phase === 'hall') { this.finish('answered'); return; }
     if (!this.heard) {
       this.call = a.play('call', this.phonePos(), { voice: true, gain: 1.5 });
-      this.after(0.9, () => { if (this.props.items.handset.state === 'held') { this.hud.say('Check the reservation.', 'Recorded voice', 2.9); this.hud.say('They gave you the wrong night.', 'Recorded voice', 3.4, true); } });
-      this.callT = 5.6; e.perform('phone.answer');
+      this.after(0.9, () => { if (this.props.items.handset.state === 'held') { this.hud.say('Check the reservation.', 'Recorded voice', 2.9); this.hud.say('They gave you the wrong night.', 'Recorded voice', 2.8, true); } });
+      this.callT = 6.6; e.perform('phone.answer');
     } else if (this.settings.hints) this.after(1.1, () => { if (this.props.items.handset.state === 'held') this.hint(); });
     else this.hud.say('No dial tone. Somebody is breathing.');
   }
@@ -181,7 +181,7 @@ export class Game {
     if (this.tapeT >= 0) return;
     a.play('latch', this.deckPos(), { gain: 0.8 }); a.play('tape', this.deckPos(), { voice: true, gain: 1.5, delay: 0.3 }); this.tapeT = 0; this.tapeCue = 0;
   }
-  private static readonly TAPE: [number, string][] = [[1.4, 'If you are hearing this, it worked. Or it did not, and you are me again.'], [5.9, 'I stayed in this room. I got out. And then I woke up in it.'], [10.0, 'The clock. The mirror. The paintings. I left them for you, because I know how you think.'], [16.0, 'The door will take your card now. Go. And listen to me.'], [20.6, 'Whatever you do, do not trust the number on the next door.']];
+  private static readonly TAPE: [number, string][] = [[1.6, 'If you are hearing this, it worked. Or it did not, and you are me again.'], [7.1, 'I stayed in this room. I got out. And then I woke up in it.'], [12.1, 'The clock. The mirror. The paintings. I left them for you, because I know how you think.'], [18.8, 'The door will take your card now. Go. And listen to me.'], [23.8, 'Whatever you do, do not trust the number on the next door.']];
 
   // ---------- what each puzzle result does ----------
   private react(a: Action, silent: boolean) {
@@ -205,7 +205,7 @@ export class Game {
     if (this.phase === 'ending' || this.phase === 'done') return; this.phase = 'ending'; this.ringing = ending === 'walked';
     const end = (t: number) => { this.after(t, () => { this.fadeTo = 1; }); this.after(t + 2.2, () => this.complete(ending)); };
     if (ending === 'answered') {
-      this.call = this.audio.play('desk', this.phonePos(), { voice: true, gain: 1.6 }); const c = (t: number, s: string) => this.after(t, () => this.hud.say(s, 'Front desk', 2.4)); c(0.9, 'Front desk.'); c(2.9, 'Welcome back.'); c(5.4, 'Your room is ready.'); c(8.4, 'Room six fourteen.'); this.after(8.4, () => { this.world.target.room = [0, 0, 0, 1]; }); end(10.4);
+      this.call = this.audio.play('desk', this.phonePos(), { voice: true, gain: 1.6 }); const c = (t: number, s: string) => this.after(t, () => this.hud.say(s, 'Front desk', 2.4)); c(0.9, 'Front desk.'); c(2.5, 'Welcome back.'); c(4.6, 'Your room is ready.'); c(7.2, 'Room six fourteen.'); this.after(7.2, () => { this.world.target.room = [0, 0, 0, 1]; }); end(10.4);
     } else { this.hud.say('Every door is the same door.'); this.after(1.6, () => { this.fadeTo = 1; }); this.after(4, () => this.hud.say('You wake. Thunder. The telephone is ringing.')); this.after(7.5, () => { this.ringing = false; this.ring?.stop(); this.complete(ending); }); }
   }
   private complete(ending: string) {
@@ -342,8 +342,8 @@ export class Game {
     if (this.callT > 0) { this.callT -= dt; if (this.callT <= 0 || p.items.handset.state !== 'held') { const done = this.callT <= 0; this.callT = 0; if (done || this.elapsed > 0) this.heard = done || this.heard; if (!done) this.after(3, () => { if (!this.heard) this.ringing = true; }); } }
     if (this.ringing) { this.ringT -= dt; if (this.ringT <= 0) { this.ringT = 4; this.ring = au.play('ring', this.phonePos(), { gain: this.settings.reduceSudden ? 0.4 : 0.8 }); } p.items.handset.obj.rotation.z = p.items.handset.state === 'home' && this.ringT > 2.1 ? Math.sin(this.elapsed * 90) * 0.012 : p.items.handset.state === 'home' ? 0 : p.items.handset.obj.rotation.z; }
     if (this.tapeT >= 0) {
-      this.tapeT += dt; for (const r of p.reels) r.rotation.y += dt * 3; const cue = Game.TAPE[this.tapeCue]; if (cue && this.tapeT > cue[0]) { this.tapeCue++; const next = Game.TAPE[this.tapeCue]; this.hud.say(cue[1], 'Your own voice', (next ? next[0] : 25.6) - cue[0]); }
-      if (this.tapeT > 26.6) { this.tapeT = -1; au.play('latch', this.deckPos()); e.perform('tape.play'); }
+      this.tapeT += dt; for (const r of p.reels) r.rotation.y += dt * 3; const cue = Game.TAPE[this.tapeCue]; if (cue && this.tapeT > cue[0]) { this.tapeCue++; const next = Game.TAPE[this.tapeCue]; this.hud.say(cue[1], 'Your own voice', (next ? next[0] : 28.4) - cue[0]); }
+      if (this.tapeT > 28.6) { this.tapeT = -1; au.play('latch', this.deckPos()); e.perform('tape.play'); }
     }
     // ultraviolet on the mirror
     if (p.uv.on.value && !e.has('know:order') && tpNear(p.uv.pos.value)) {

@@ -20,12 +20,13 @@ All from [ambientCG](https://ambientcg.com), **CC0 1.0** (public domain, commerc
 | paper | Paper003 | Documents |
 
 ## Voices: `public/voice/`
-Synthetic, made by `tools/voices.sh`. Placeholders for real actors.
+Synthetic speech from [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), **Apache-2.0**, recorded and given telephone and tape effects by `tools/voices.mjs`. Only the recordings ship, not the model.
 
-| File | Engine | Licence |
-|---|---|---|
-| call, desk | SVOX Pico, British English | Apache-2.0 |
-| tape | CMU Flite, voice `rms` | BSD-style, commercial use allowed |
+| File | Voice |
+|---|---|
+| call | `bm_george` |
+| desk | `bf_emma` |
+| tape | `am_michael` |
 
 ## Made for this game
 | | |
@@ -40,4 +41,4 @@ Synthetic, made by `tools/voices.sh`. Placeholders for real actors.
 Fonts: system fonts only. Nothing is bundled.
 
 ## Considered and not used
-Poly Haven and Kenney (both CC0) and Hugging Face models are blocked by the network settings of the build machine. Sketchfab was avoided: licences vary per model and downloads need an account.
+Poly Haven and Kenney (both CC0) were blocked by the build machine's network settings when the room was made; ambientCG and our own models cover the same needs. Sketchfab was avoided: licences vary per model and downloads need an account.

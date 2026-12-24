@@ -68,7 +68,7 @@ for (const c of ['suitcase', 'safe']) for (const i of D.contents[c]) if (!taken.
 const before = await E(() => { const G = window.__game; G.autosave(); return { facts: [...G.engine.facts].sort(), slots: G.ix.slots.map(s => s?.id ?? null) }; });
 await stow();
 await hold('photo'); await use('frame'); await step(1.6, true); check(await has('open:niche'), 'P7 photograph opens the niche'); await snap('11-frame');
-await hold('cassette'); await use('deck'); await step(0.3); await use('play'); await step(12, true); await snap('12-tape'); await step(16); check(await has('tape:done'), 'P7 tape played to the end');
+await hold('cassette'); await use('deck'); await step(0.3); await use('play'); await step(12, true); await snap('12-tape'); await step(18); check(await has('tape:done'), 'P7 tape played to the end');
 await hold('keycard'); await use('reader'); await step(1, true); check(await has('open:exit'), 'P8 keycard unlocks the entrance'); await snap('13-reader'); await stow();
 await use('exit', 1, [1.75, 4.55]); await step(1.5, true); await snap('14-door');
 check(await E(() => window.walkable()(2.2, 5.2)), 'can walk to the doorway'); await E(() => { const G = window.__game; G.desktop.pos.set(2.2, 0, 5.2); G.desktop.yaw = Math.PI; G.desktop.pitch = 0; }); await page.keyboard.down('KeyW'); await step(1.1); await page.keyboard.up('KeyW'); await step(1.2);

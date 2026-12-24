@@ -74,7 +74,7 @@ if (hands) {
   await tap('wardrobe0'); await tap('wardrobe1'); await E(async c => { for (const k of c + 'E') await window.poke('safe' + k); await window.secs(1.5); }, D.code); check(await has('open:safe'), 'P6 safe code typed with a fingertip'); await snap('xr-safe');
   await take('keycard'); await take('cassette'); await take('photo2');
   await fromBelt('photo'); await bring('frame'); await E(() => window.secs(2)); check(await has('open:niche'), 'P7 photograph pushed into the frame'); await drop();
-  await fromBelt('cassette'); await bring('deck'); await drop(); await E(() => window.poke('play')); await E(() => window.secs(28)); check(await has('tape:done'), 'P7 tape played');
+  await fromBelt('cassette'); await bring('deck'); await drop(); await E(() => window.poke('play')); await E(() => window.secs(30)); check(await has('tape:done'), 'P7 tape played');
   await fromBelt('keycard'); await bring('reader'); await E(() => window.secs(1)); check(await has('open:exit'), 'P8 card held to the reader'); await drop();
   await tap('exit'); await E(async () => { window.__game.xr.placeAt(2.2, 6.9, -Math.PI / 2); await window.fr(4); await window.secs(10); }); check(await has('escaped'), 'P8 out in the hallway'); await snap('xr-hall');
   // Pause panel and leaving VR

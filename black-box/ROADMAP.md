@@ -15,7 +15,6 @@
 ## Before more content
 1. Play Room 614 on a real Quest 3 or 3S. Record frame rate, text legibility, reach, grip angles and comfort in `KNOWN_ISSUES.md`.
 2. Watch two or three people play who have never seen it. Note where they stop.
-3. Better voices.
 
 ## Milestone 4: the Archive
 A small dark records room replaces the title menu. Cases are boxes on a shelf; lifting a lid opens the case. A filing cabinet holds past escapes, a radio holds sound settings, a desk calendar holds the daily mystery. It loads in the time the current title does, and everything in it stays reachable from the plain menu.

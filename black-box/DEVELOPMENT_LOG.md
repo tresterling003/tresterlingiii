@@ -16,6 +16,8 @@ Built the engine choice, puzzle core, room, lighting, interactions, sound, VR an
 - On a short window the settings menu could not be scrolled to its top. It now uses two columns and scrolls.
 - Several doors opened the wrong way and the room number was mirrored.
 
+**Voices** were re-recorded with Kokoro-82M, replacing the first robotic set. Speech recognition reads all three recordings back almost word for word; captions follow the measured start of each line.
+
 **Test mistakes corrected**
 - The playtest used to stand anywhere unblocked, even outside the walls. It now only uses floor the player could walk to.
 
