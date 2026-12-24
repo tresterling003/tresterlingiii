@@ -20,7 +20,7 @@ async function main() {
   const b = await chromium.launch({ args: GL_ARGS });
   const page = await b.newPage(); page.on('pageerror', e => { console.error('page:', e.message); process.exit(1); });
   await page.goto(`http://localhost:${port}/?export=1&room=${room}`);
-  await page.waitForFunction(() => window.__bakeExport, null, { timeout: 60000 });
+  await page.waitForFunction(() => window.__bakeExport || /Could not/.test(document.querySelector('#load')?.innerText ?? ''), null, { timeout: 60000 }); if (!(await page.evaluate(() => !!window.__bakeExport))) { console.error('room did not open'); process.exit(1); }
   // JSON of a few MB is fine here and keeps the page side trivial.
   const d = JSON.parse(await page.evaluate(() => JSON.stringify(window.__bakeExport())));
   await b.close(); await server.close();

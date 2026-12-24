@@ -19,6 +19,6 @@ if (done.length) await page.evaluate(d => { __game.engine.restore(d); for (let i
 for (const n of names.length ? names : Object.keys(V)) {
   const r = await page.evaluate(([p, t]) => window.__shot(p, t), V[n]); // preserve: screenshot in the same frame
   const url = await page.evaluate(([p, t]) => { window.__shot(p, t); return document.getElementById('view').toDataURL('image/jpeg', 0.9); }, V[n]);
-  (await import('node:fs')).writeFileSync(`${out}/${n}.jpg`, Buffer.from(url.split(',')[1], 'base64')); console.log(n, r.join(' '));
+  (await import('node:fs')).mkdirSync(out, { recursive: true }); (await import('node:fs')).writeFileSync(`${out}/${n}.jpg`, Buffer.from(url.split(',')[1], 'base64')); console.log(n, r.join(' '));
 }
 await b.close(); await server.close();

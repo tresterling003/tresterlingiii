@@ -40,3 +40,20 @@ PLAYS.tech = {
     await x.take('badge', false); await x.step(0.5); await x.snap('badge'); await x.use('uplink'); await x.did('badge.use'); await x.stow(); await x.use('waveHeight', 4); await x.use('waveSpeed', 4); await x.did('wave.match'); await x.step(1); await x.snap('wave'); await x.use('send'); await x.did('upload'); await x.step(9); await x.walk(2.0, 2.3, 2.0, 4, 1.2);
   },
 };
+PLAYS.funhouse = {
+  async common(x) {
+    await x.use('fake'); await x.step(1.5); await x.snap('fake');
+    await x.use('red', 8); await x.step(4); x.check(!(await x.has('won:1')), 'eight presses is one too many'); await x.use('red', 7); await x.step(4); await x.did('button.seven'); await x.take('t1'); await x.snap('button');
+    for (let i = 0; i < 3; i++) { await x.use('ball' + i); await x.aim([-3.9, 1.62, -1.0], [-1.95, -0.35]); await x.click(); await x.step(1.6); if (!i) await x.snap('toss'); } await x.did('toss.three'); await x.take('t2');
+    await x.use('musicbox'); await x.step(4); await x.use('pipe0'); await x.use('pipe1'); x.check(!(await x.has('won:3')), 'a wrong note does nothing'); for (const i of [0, 2, 4, 3, 1]) await x.use('pipe' + i); await x.did('tune.play'); await x.step(1); await x.snap('organ'); await x.take('t3');
+  },
+  async shop(x) {
+    for (const n of [1, 2, 3]) { await x.hold('t' + n); await x.use('slot'); await x.did('pay.t' + n); } await x.did('gate.open'); await x.step(2); await x.snap('gate'); await x.walk(-1.75, 2.3, -1.75, 5, 1.6);
+  },
+  async slide(x) {
+    await x.egg('golden', async () => { if (await x.E(() => Math.abs(__game.find('fake').value) < 0.7)) await x.use('fake'); await x.step(1.5); await x.snap('exit'); await x.use('brick'); await x.step(1); await x.snap('brick'); }); await x.egg('whoopee'); await x.egg('gnome');
+    await x.take('cat', false); await x.use('scale'); await x.step(0.5); await x.take('cat', false); x.check(!(await x.has('won:4')), 'one serious cat is not funny enough'); await x.press('KeyG'); await x.step(1);
+    for (const i of ['elephant', 'cake', 'bananas']) { await x.take(i, false); await x.use('scale'); await x.step(0.4); } await x.did('scale.balance'); await x.step(2); await x.snap('scale');
+    await x.take('nose', false); await x.use('face'); await x.did('nose.place'); await x.step(2); await x.snap('nose'); await x.take('cake', false); await x.aim([-0.35, 1.85, -2.6], [-0.35, -0.9]); await x.click(); await x.step(1.4); await x.did('pie.throw'); await x.snap('cake'); await x.step(2); await x.walk(1.85, -2.4, 1.85, -5, 1.6);
+  },
+};
