@@ -38,7 +38,9 @@ A case is plain data (`CaseData` in `src/core/types.ts`). It contains no code, s
 ```
 Facts are strings by convention: `have:` items, `open:` containers and doors, `know:` information.
 
+A room's puzzle may also use `at` (the thing a hint points at), `route` (this step ends the escape, by this way out) and `secret` (hints never suggest it until it is the only step left). The newer rooms use the smaller `Puzzle` type: id, title, goal and actions.
+
 ## Validation (`validate` in `src/core/solver.ts`)
 A case is rejected if the goal cannot be reached by reasoning, if any reachable state is a dead end, if an item is missing or duplicated, if the code contradicts the clues, or if a needed painting is not on a wall. The generator retries up to 200 times and then uses the handcrafted case.
 
-Limits today: format 1 describes variations of Room 614 only. Room layout is code. Making layouts into data belongs to the Creator milestone.
+Limits today: random variations and the full format 1 describe variations of Room 614 only. Room layout is code. Making layouts into data belongs to the Creator milestone.

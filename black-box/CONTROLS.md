@@ -10,7 +10,7 @@
 | Look closer | Hold right click and move the mouse. Wheel changes distance |
 | Pocket it, take it out | Q, 1-8 |
 | Drop | G |
-| Hint | H |
+| Hint | H. Press again for the full answer to the same step, free |
 | Pause | Esc |
 | Solution viewer (development, or `?dev=1`) | Backquote |
 
@@ -32,4 +32,4 @@ Left-handed mode swaps the turning, hint and menu hand.
 Pinch to take, pull or press. Poke buttons. Pinch while pointing at the floor to teleport.
 
 ## Comfort and accessibility settings
-Captions, text size, brightness, volume, reduced flashing, softened sudden sounds, hints on or off, left-handed, seated height, smooth walking or teleport, snap or smooth turning, comfort vignette, mouse speed.
+Captions, text size, brightness, volume, reduced flashing, softened sudden sounds, difficulty, glint on things to take on or off, left-handed, seated height, smooth walking or teleport, snap or smooth turning, comfort vignette, mouse speed.

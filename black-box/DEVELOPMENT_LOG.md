@@ -1,5 +1,22 @@
 # Development log
 
+## 2026-12-24 (later): the arcade and five more rooms
+Asked for by the owner after playing Room 614: many more rooms, unlocking, free play, secrets, several ways out, a hint budget by difficulty, hints that really help, and a fix for prompts to take things that could not be seen.
+
+**Built**: the arcade, High Noon, Hello World, The Laughing Floor, Ten Minutes, The Night Ward, a third way out of Room 614, 18 secrets, 76 new voice lines, 42 CC0 models.
+
+**Verified today** (automated, on the development machine)
+- All ten ways out of the five new rooms, with every secret and a save and reload half way: 47, 53, 51, 59, 41, 62, 43, 41, 41 and 48 checks, all passing.
+- Room 614: answered, walked, a random variation, and the service shaft with its secrets (76, 76, 75, 78).
+- The arcade: 30, 14 and 44 checks, including 5 / 3 / 0 hints and free play.
+- Emulated Quest 3: Room 614 from start to finish (38), tracked hands (8), and every cabinet and back in the headset (18 and 32).
+- 29 of 29 rule tests.
+
+**Bugs found and fixed**
+- *"Take" was offered for things nobody could see.* Closed doors and drawer fronts did not block pointing, and nothing said a drawer was empty. Both fixed. A new test then found one secret buried inside a cushion and one readable through the side of a hat.
+- One of the ward's double doors could stay shut and block the way out. They now open together.
+
+
 ## 2026-12-24: Room 614, first playable
 Built the engine choice, puzzle core, room, lighting, interactions, sound, VR and desktop input, menus, saves, generator and tests.
 
@@ -21,4 +38,4 @@ Built the engine choice, puzzle core, room, lighting, interactions, sound, VR an
 **Test mistakes corrected**
 - The playtest used to stand anywhere unblocked, even outside the walls. It now only uses floor the player could walk to.
 
-**Next**: a real headset session, then milestone 4. See `ROADMAP.md`.
+**Next**: see `ROADMAP.md`.

@@ -2,7 +2,7 @@
 
 Everything in the release, where it came from and whether it may be sold. Checked December 2026.
 
-## Textures: `public/tex/` (3.2 MB)
+## Textures: `public/tex/` 
 All from [ambientCG](https://ambientcg.com), **CC0 1.0** (public domain, commercial use allowed, no credit required). Resized by `tools/fetch-textures.mjs`. Each has colour, normal and roughness.
 
 | File | ambientCG ID | Used for |
@@ -18,6 +18,28 @@ All from [ambientCG](https://ambientcg.com), **CC0 1.0** (public domain, commerc
 | metal | Metal009 | Brass, steel |
 | plaster | Plaster001 | Ceilings, painted walls |
 | paper | Paper003 | Documents |
+| planks | Planks037A | Western, funhouse floors |
+| brick | Bricks105 | Funhouse |
+| stone | Bricks113A | Western |
+| concrete | Concrete034 | Lab |
+| peeling | PaintedPlaster014 | Ward walls |
+| oldtile | Tiles133D | Ward floor |
+| slab | Tiles141 | Train station |
+| rubber | Rubber004 | Lab and train floors |
+| sand | Ground080 | Western street |
+| rust | Metal064 | Old metal |
+
+## Models: `public/models/`
+All from [Poly Haven](https://polyhaven.com), **CC0 1.0** (commercial use and redistribution allowed, no credit required). Simplified and given 512 px textures by `tools/fetch-models.mjs`. Some are used in more than one room.
+
+| Fetched for | Models |
+|---|---|
+| High Noon | [barrel_stove](https://polyhaven.com/a/barrel_stove), [wooden_crate_02](https://polyhaven.com/a/wooden_crate_02), [Rockingchair_01](https://polyhaven.com/a/Rockingchair_01) |
+| High Noon | [wooden_lantern_01](https://polyhaven.com/a/wooden_lantern_01), [bull_head](https://polyhaven.com/a/bull_head), [dartboard](https://polyhaven.com/a/dartboard), [wooden_bucket_01](https://polyhaven.com/a/wooden_bucket_01), [fishermans_hat](https://polyhaven.com/a/fishermans_hat) |
+| Hello, World | [metal_office_desk](https://polyhaven.com/a/metal_office_desk), [rubber_duck_toy](https://polyhaven.com/a/rubber_duck_toy), [gamepad](https://polyhaven.com/a/gamepad), [circuit_board](https://polyhaven.com/a/circuit_board), [security_camera_01](https://polyhaven.com/a/security_camera_01), [classic_laptop](https://polyhaven.com/a/classic_laptop), [potted_plant_04](https://polyhaven.com/a/potted_plant_04), [modern_arm_chair_01](https://polyhaven.com/a/modern_arm_chair_01), [industrial_microscope](https://polyhaven.com/a/industrial_microscope) |
+| The Laughing Floor | [garden_gnome](https://polyhaven.com/a/garden_gnome), [bananas](https://polyhaven.com/a/bananas), [strawberry_chocolate_cake](https://polyhaven.com/a/strawberry_chocolate_cake), [plunger](https://polyhaven.com/a/plunger), [Megaphone_01](https://polyhaven.com/a/Megaphone_01), [CashRegister_01](https://polyhaven.com/a/CashRegister_01), [concrete_cat_statue](https://polyhaven.com/a/concrete_cat_statue), [carved_wooden_elephant](https://polyhaven.com/a/carved_wooden_elephant) |
+| Ten Minutes | [street_rat](https://polyhaven.com/a/street_rat), [metal_toolbox](https://polyhaven.com/a/metal_toolbox), [pipe_wrench](https://polyhaven.com/a/pipe_wrench), [pliers](https://polyhaven.com/a/pliers), [korean_fire_extinguisher_01](https://polyhaven.com/a/korean_fire_extinguisher_01), [trashbag](https://polyhaven.com/a/trashbag) |
+| The Night Ward | [old_bed_frame](https://polyhaven.com/a/old_bed_frame), [wheelchair_01](https://polyhaven.com/a/wheelchair_01), [vintage_pocket_watch](https://polyhaven.com/a/vintage_pocket_watch), [medical_box](https://polyhaven.com/a/medical_box), [vintage_flashlight](https://polyhaven.com/a/vintage_flashlight), [gothic_statue](https://polyhaven.com/a/gothic_statue), [marble_bust_01](https://polyhaven.com/a/marble_bust_01), [vintage_crutches_01](https://polyhaven.com/a/vintage_crutches_01), [old_gas_mask](https://polyhaven.com/a/old_gas_mask), [wall_clock](https://polyhaven.com/a/wall_clock), [caged_hanging_light](https://polyhaven.com/a/caged_hanging_light) |
 
 ## Voices: `public/voice/`
 Synthetic speech from [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), **Apache-2.0**, recorded and given telephone and tape effects by `tools/voices.mjs`. Only the recordings ship, not the model.
@@ -27,18 +49,19 @@ Synthetic speech from [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), *
 | call | `bm_george` |
 | desk | `bf_emma` |
 | tape | `am_michael` |
+| a.*, h.*, m.*, n.*, t.*, w.* and the rest: lines in `src/core/lines.ts` | Cast list in `tools/voices.mjs` |
 
 ## Made for this game
 | | |
 |---|---|
-| All 3D models | Generated in code: `src/room614/`, `src/engine/geo.ts` |
+| Rooms, characters, cabinets, and every object not listed above | Generated in code: `src/rooms/`, `src/room614/`, `src/engine/geo.ts` |
 | Wallpaper, carpet pattern, paintings, symbols, documents, labels, skyline | Drawn in code |
 | Photographs in the case | Taken by the game, of its own rooms, at start-up |
-| All sound effects and ambience | Synthesised in `src/engine/audio.ts` |
+| All sound effects, music and ambience | Synthesised in `src/engine/audio.ts` |
 | Baked lighting, `public/bake/` | `npm run bake` |
 | The Vale Hotel name and emblem, all writing | Original |
 
 Fonts: system fonts only. Nothing is bundled.
 
 ## Considered and not used
-Poly Haven and Kenney (both CC0) were blocked by the build machine's network settings when the room was made; ambientCG and our own models cover the same needs. Sketchfab was avoided: licences vary per model and downloads need an account.
+Sketchfab: licences vary per model and downloads need an account.

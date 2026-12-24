@@ -15,6 +15,26 @@ Reusable puzzle pieces. "Varies" is what the generator may change.
 | Cassette | Load it, press PLAY, listen | Powers the door | Where the tape is |
 | Keycard | Hold it to the reader | The exit | Where the card is |
 
+## Pieces from the newer rooms
+| Piece | Room | Player does |
+|---|---|---|
+| Reach through bars | High Noon | Use a loose slat to knock a key ring off its hook |
+| Letter lock | High Noon | Turn dials to a word learned from a telegraph tape |
+| Shot at a distance | High Noon | Aim a revolver through a window at a bell |
+| Morse key | High Noon | Tap a rhythm |
+| Patch leads | Hello, World | Plug coloured leads into the right ports |
+| Laser and mirror | Hello, World | Turn a mirror until the beam reaches a sensor |
+| Tuning | Hello, World | Move two controls until a signal locks |
+| Do the forbidden thing | The Laughing Floor | Press the button you were told not to, an exact number of times |
+| Throwing | The Laughing Floor | Balls into a mouth, cake into a face |
+| Repeat the tune | The Laughing Floor | Copy a music box on pipes |
+| Weigh the laughs | The Laughing Floor | Find the set of objects that adds up |
+| Cut the right wire | Ten Minutes | Read the rules; a wrong cut costs time |
+| Clock that matters | Ten Minutes | Ten real minutes. Running out rewinds the last stretch and keeps progress |
+| Overlay | The Night Ward | Stack two X-ray films to read one number |
+| Watched enemy | The Night Ward | She moves only while unseen. Being caught puts you back in bed with nothing lost |
+| Order from a clock | The Night Ward | Give medicines in order of the hours |
+
 ## Rules for a new piece
 1. Give each step hard requirements (`requires`) and what the player must have learned (`knows`).
 2. Write three hints: subtle, directional, explicit.

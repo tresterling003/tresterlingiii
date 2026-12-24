@@ -13,18 +13,16 @@ await MeshoptSimplifier.ready;
 /** name: [triangle target, texture size] */
 export const LIST = {
   // High Noon
-  Barrel_01: [1200, 512], barrel_stove: [4500, 512], vintage_grandfather_clock_01: [6000, 1024], wooden_crate_02: [2000, 512], WoodenTable_01: [952, 512], Rockingchair_01: [5000, 512],
-  wooden_lantern_01: [3500, 512], bull_head: [5000, 512], dartboard: [2500, 512], wooden_bucket_01: [2200, 512], fishermans_hat: [2500, 512], wine_bottles_01: [5000, 512], horse_head: [3000, 512],
+  barrel_stove: [4500, 512], wooden_crate_02: [2000, 512], Rockingchair_01: [5000, 512],
+  wooden_lantern_01: [3500, 512], bull_head: [5000, 512], dartboard: [2500, 512], wooden_bucket_01: [2200, 512], fishermans_hat: [2500, 512], 
   // technology
   metal_office_desk: [3500, 512], rubber_duck_toy: [2200, 512], gamepad: [2500, 512], circuit_board: [4000, 512], security_camera_01: [4000, 512], classic_laptop: [5000, 512], potted_plant_04: [4000, 512], modern_arm_chair_01: [5000, 512], industrial_microscope: [5000, 512],
   // funhouse
-  garden_gnome: [5000, 512], bananas: [3500, 512], boombox: [5000, 512], lion_head: [4500, 512], strawberry_chocolate_cake: [3500, 512], plunger: [1800, 512], Megaphone_01: [3000, 512], CashRegister_01: [5000, 512], concrete_cat_statue: [3500, 512], carved_wooden_elephant: [2000, 512],
+  garden_gnome: [5000, 512], bananas: [3500, 512], strawberry_chocolate_cake: [3500, 512], plunger: [1800, 512], Megaphone_01: [3000, 512], CashRegister_01: [5000, 512], concrete_cat_statue: [3500, 512], carved_wooden_elephant: [2000, 512],
   // train
-  street_rat: [5000, 512], metal_toolbox: [5000, 512], pipe_wrench: [2500, 512], pliers: [2500, 512], korean_fire_extinguisher_01: [4000, 512], fire_alarm: [1500, 256], trashbag: [2000, 512], vintage_suitcase: [5000, 512], power_box_01: [5000, 512],
+  street_rat: [5000, 512], metal_toolbox: [5000, 512], pipe_wrench: [2500, 512], pliers: [2500, 512], korean_fire_extinguisher_01: [4000, 512], trashbag: [2000, 512], 
   // ward
   old_bed_frame: [8000, 512], wheelchair_01: [8000, 512], vintage_pocket_watch: [3000, 512], medical_box: [2500, 512], vintage_flashlight: [4500, 512], gothic_statue: [6000, 512], marble_bust_01: [4500, 512], vintage_crutches_01: [3000, 512], old_gas_mask: [5000, 512], wall_clock: [2500, 512], caged_hanging_light: [5000, 512],
-  // arcade
-  ClassicConsole_01: [5000, 512],
 };
 const out = resolve(import.meta.dirname, '../public/models'), cache = process.argv[2] ?? join(gt, 'cache'), only = process.argv.slice(3); mkdirSync(out, { recursive: true });
 const grab = async (url, to) => { if (existsSync(to)) return; mkdirSync(dirname(to), { recursive: true }); const r = await fetch(url); if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`); writeFileSync(to, Buffer.from(await r.arrayBuffer())); };

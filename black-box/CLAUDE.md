@@ -1,6 +1,6 @@
 # The Black Box: working notes for Claude
 
-VR escape room and interactive mystery. TypeScript + Three.js (WebXR) + Rapier + Vite. First case: Room 614.
+An arcade of VR escape rooms. TypeScript + Three.js (WebXR) + Rapier + Vite. Rooms: room614, western, tech, funhouse, train, ward; the hub is `arcade`.
 
 ## Session routine
 1. Read this file, then `ROADMAP.md` (what is next), `KNOWN_ISSUES.md` and the top of `DEVELOPMENT_LOG.md`.
@@ -19,13 +19,23 @@ VR escape room and interactive mystery. TypeScript + Three.js (WebXR) + Rapier +
 |---|---|
 | `npm run dev` | Play at http://localhost:5173 |
 | `npm test` | Puzzle engine, solver, generator, hints, saves (~20 s) |
-| `npm run playtest -- [seed] [--walk] [--shots dir]` | Full desktop playthrough in headless Chromium (~1 min) |
-| `npm run xrtest -- [--hands] [--shots dir]` | Full playthrough in an emulated Quest 3 (~40 s) |
+| `npm run playtest -- [seed] [--walk or --shaft] [--shots dir]` | Full desktop playthrough in headless Chromium (~1 min) |
+| `npm run rooms -- <room> <way out> [--shots dir]` | Plays a newer room to the end (~20-50 s). Ways out: western honest/outlaw, tech dark/free, funhouse slide/shop, train brake/ghost, ward lift/dawn |
+| `npm run hub -- new`, `rules`, `end` | The arcade, unlocking, hint budgets, finale (~1 min each) |
+| `npm run seen -- <room>` | Nothing hidden is ever offered (~1 min) |
+| `npm run xrtest -- [--hands or --tour 0-5] [--shots dir]` | Emulated Quest 3: Room 614, tracked hands, or every cabinet and back |
 | `npm run build:live && npm run smoke` | Release build into `play/`, then checks it |
-| `npm run bake` | Re-bake lighting (~2-3 min, needs gcc). Add `-- --quick` for a rough one |
+| `npm run bake -- <room>` | Re-bake lighting (~1-2 min, needs gcc). Add `--quick` for a rough one |
+| `node tools/shot.mjs <dir> --room <room> [view]` | Pictures from fixed viewpoints in `tools/views.mjs` |
+
+## Adding a room
+Puzzle in `src/core/cases/<id>.ts`, entry in `src/core/rooms.ts` (order is unlocking order), voices in `src/core/lines.ts`, room in `src/rooms/<id>.ts` (copy the shape of `train.ts`), add to `src/rooms/load.ts`, `tools/views.mjs` and `tools/plays.mjs`, a cabinet screen and prizes in `src/rooms/arcade.ts`, then bake, play every way out, and run `seen`.
 
 ## Traps
-- Changing static geometry (`architecture.ts`, `furniture.ts`) makes the bake stale. The game warns and falls back to flat light. Run `npm run bake`.
+- An action needs `at`, or its hint cannot point anywhere. Three hints each: subtle, directional, full answer.
+- Three or four browser tests at once is the limit on four cores.
+- Items that rest on models: check with `seen` and a picture that they are not sunk into them.
+- Changing static geometry (a room's `build`, or `architecture.ts` and `furniture.ts` in 614) makes the bake stale. The game warns and falls back to flat light. Run `npm run bake -- <room>`.
 - `props.ts` objects move, so they are lit by probes and need no bake.
 - After changing the game, rebuild `play/`: it is committed because GitHub Pages serves it from `main`.
 - Hit tests use matrices refreshed by rendering. A test that skips drawing must call `scene.updateMatrixWorld()`.
