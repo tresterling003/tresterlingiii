@@ -125,6 +125,38 @@ export class GameAudio {
     src.start(t, Math.random()); src.stop(t + 1.7);
   }
 
+  // A bench full of players yelling back at you (sideline trash talk): a short group roar on an
+  // "oh" to "ay" vowel, many rough voices, no words.
+  benchRoar(level = 1) {
+    if (!this.ctx) return;
+    const ctx = this.ctx, t = ctx.currentTime, dur = 1.1 + level * 0.9;
+    const out = ctx.createGain(); out.gain.value = 0; out.connect(this.sfxBus);
+    const f1 = ctx.createBiquadFilter(); f1.type = 'bandpass'; f1.Q.value = 5;
+    const f2 = ctx.createBiquadFilter(); f2.type = 'bandpass'; f2.Q.value = 6;
+    f1.frequency.setValueAtTime(480, t); f1.frequency.linearRampToValueAtTime(700, t + dur);
+    f2.frequency.setValueAtTime(900, t); f2.frequency.linearRampToValueAtTime(1650, t + dur);
+    f1.connect(out); f2.connect(out);
+    const n = Math.round(8 + level * 8);
+    for (let i = 0; i < n; i++) {
+      const o = ctx.createOscillator(); o.type = 'sawtooth';
+      const st = t + Math.random() * 0.25, f0 = 120 + Math.random() * 110;
+      o.frequency.setValueAtTime(f0, st); o.frequency.linearRampToValueAtTime(f0 * (1.15 + Math.random() * 0.25), st + 0.25);
+      o.frequency.linearRampToValueAtTime(f0 * (0.9 + Math.random() * 0.1), st + dur);
+      const vib = ctx.createOscillator(); vib.frequency.value = 5 + Math.random() * 3;
+      const vg = ctx.createGain(); vg.gain.value = 6 + Math.random() * 8; vib.connect(vg); vg.connect(o.frequency);
+      const og = ctx.createGain(); og.gain.value = 0.06;
+      o.connect(og); og.connect(f1); og.connect(f2);
+      o.start(st); o.stop(t + dur + 0.3); vib.start(st); vib.stop(t + dur + 0.3);
+    }
+    // breath and shouting noise on top
+    const src = ctx.createBufferSource(); src.buffer = this.pink; src.loop = true;
+    const nf = ctx.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 1400; nf.Q.value = 1.2;
+    const ng = ctx.createGain(); ng.gain.value = 0.35; src.connect(nf); nf.connect(ng); ng.connect(out);
+    src.start(t, Math.random()); src.stop(t + dur + 0.3);
+    out.gain.linearRampToValueAtTime(0.55 + 0.35 * level, t + 0.18);
+    out.gain.setTargetAtTime(0, t + dur * 0.65, dur * 0.2);
+  }
+
   boo(dur = 2.2) {
     if (!this.ctx) return;
     const ctx = this.ctx, t = ctx.currentTime;

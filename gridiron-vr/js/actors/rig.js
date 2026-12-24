@@ -29,6 +29,17 @@ export const JOINT = new Float32Array([
   0.098, 0.088, -0.012, -0.098, 0.088, -0.012,     // ankles
 ]);
 export const BODY = { hip: 0.93, pelvis: 0.98, shoulderY: 1.435, eye: 1.68, height: 1.9 };
+const DEFAULT = { joints: Float32Array.from(JOINT), body: { ...BODY }, sole: null };
+
+// Switch the skeleton's proportions (the master athlete model brings its own, see
+// athleteModel.js). Poses are angles, so every animation carries over; feet stay planted.
+// null restores the built-in skeleton of the procedural athlete.
+export function setSkeleton(r) {
+  JOINT.set(r ? r.joints : DEFAULT.joints);
+  Object.assign(BODY, r ? r.body : DEFAULT.body);
+  const sole = (r && r.sole) || DEFAULT.sole;
+  for (let k = 0; k < 2; k++) for (let c = 0; c < 3; c++) SOLE[k][c] = sole[k][c];
+}
 
 // ---------- channels ----------
 const SIDE_CH = ['clElev', 'clProt', 'shFlex', 'shAbd', 'shRot', 'elFlex', 'elPro', 'wrFlex', 'wrDev', 'hipFlex', 'hipAbd', 'hipRot', 'knee', 'ankle'];
@@ -182,6 +193,7 @@ export function lastWorld() { return { WT, WR }; }
 
 // heel and toe of the cleat sole, relative to the ankle joint (foot bone frame)
 const SOLE = [[0, -0.085, -0.07], [0, -0.082, 0.17]];
+DEFAULT.sole = SOLE.map((p) => p.slice());
 
 // World point of bone j at local offset (relative to the joint, bind axes).
 function bonePoint(j, x, y, z, out, k) {

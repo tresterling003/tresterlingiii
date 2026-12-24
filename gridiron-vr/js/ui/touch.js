@@ -50,6 +50,7 @@ const BUTTONS = [
   { id: 'kneel', key: 'KeyK', label: 'KNEEL', pos: [78, 176] },
   { id: 'fair', key: 'KeyC', label: 'FAIR<br>CATCH', pos: [50, 176] },
   { id: 'hot', key: 'KeyH', label: 'HOT<br>ROUTE', pos: [50, 176] },   // before the snap (shares H with PITCH)
+  { id: 'talk', key: 'KeyT', label: 'TALK<br>TRASH', pos: [78, 176] },  // next to the other team's bench
 ];
 
 export class TouchControls {
@@ -271,7 +272,7 @@ export class TouchControls {
     // toe-tap moment: one of the move buttons is the one to hit
     const q = m && m.qte;
     if (q && q.done == null && !menu) {
-      for (const id of ['main', 'jump', 'juke', 'spin', 'truck', 'stiff', 'fair', 'kneel', 'pitch', 'hot']) this.setBtn(id, false);
+      for (const id of ['main', 'jump', 'juke', 'spin', 'truck', 'stiff', 'fair', 'kneel', 'pitch', 'hot', 'talk']) this.setBtn(id, false);
       for (const o of q.opts) { this.setBtn(o.btn, true, o === q.pick ? 'TAP!' : '\u2715'); this.btns[o.btn].el.classList.toggle('pulse', o === q.pick); }
       return;
     }
@@ -294,6 +295,7 @@ export class TouchControls {
     const runPlay = !!(play && !isReturn && play.play && (play.play.type === 'run' || play.play.type === 'option') && !play.handedOff && !play.passThrown);
     this.setBtn('pitch', running && ball && runPlay);
     this.setBtn('hot', !menu && presnap && m.canHotRoute());
+    this.setBtn('talk', !menu && !!(this.app.trash && this.app.trash.near));
     // aim marker while you hold the ball
     const ch = document.getElementById('crosshair');
     if (ch) ch.style.display = (!menu && ball && (live || range)) ? 'block' : 'none';

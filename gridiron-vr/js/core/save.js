@@ -59,8 +59,9 @@ function sanitizeProfile(p) {
 
 export function loadSave() {
   try {
-    const raw = localStorage.getItem(KEY);
+    let raw = localStorage.getItem(KEY);
     if (raw) {
+      raw = raw.replace(/"BAN"/g, '"COU"'); // the Bayou Bandits became the Bayou Cougars
       const s = JSON.parse(raw);
       return {
         profile: sanitizeProfile(s.profile),

@@ -1,0 +1,3 @@
+# Not served by the game: the original model files and the asset tools (node_modules is 35 MB).
+assets/source
+tools/assets

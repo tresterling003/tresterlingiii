@@ -5,6 +5,7 @@ import { TEAMS, HS_TEAMS, teamById, teamName, ARCHETYPES, STATS, STAT_MIN, STAT_
   BRANDS, VISORS, SLEEVE_ARMS, SLEEVE_ARMS_LABEL, WEAR, WEAR_LABEL, NECKS, NECK_LABEL, TATTOOS, GEAR_COLOR_NAMES } from '../game/data.js';
 import { hex, spotText, clamp } from '../core/util.js';
 import { RTG_POS, RTG_ATTR_LABEL, RTG_ATTR_HELP, posInfo, overall, xpToNext, nextGame, statLine, DEPTH, TRUST_MAX, depthInfo, classLabel, goalValue, recruitStars, schoolsInterested } from '../game/rtg.js';
+import { fmtHeight } from '../game/body.js';
 
 // A gold star, filled when earned.
 function goldStar(g, cx, cy, size, on) {
@@ -50,6 +51,7 @@ export class Screens {
     this.app.ui.hideAll();
     this.app.ui.show(p, place);
     this.current = name;
+    this.app.showShowcase(name === 'showcase');
     if (name === 'creator') this.app.showPreview(true, p);
     else if (name === 'locker') this.app.showPreview(true, p, { profile: data.profile, view: true, dist: 2.5, side: 0.75, flatDist: 3.1, sway: 0.12 });
     else this.app.showPreview(false);
@@ -457,6 +459,16 @@ export class Screens {
       },
     });
 
+    // ---------------- BODY TYPES (the eight-athlete showcase) ----------------
+    P('showcase', {
+      w: 1.3, h: 0.36, px: 1300, draw: (g, p) => {
+        p.bg('BODY TYPES', 'One master athlete model, shaped by height, weight and position.');
+        p.button('back', 40, 220, 260, 90, 'BACK', { onClick: () => this.open('creator') });
+        p.text('Every player on the field is this same model, sized and filled out per player.', 330, 262, 24, COLORS.dim, 'left', '600');
+        p.text('Model: "American Football Player" by blakeallen25 · CC BY 4.0 · modified', 330, 300, 20, COLORS.dim, 'left', '500');
+      },
+    });
+
     // ---------------- CREATE PLAYER ----------------
     P('creator', {
       w: 1.8, h: 1.25, px: 1440, draw: (g, p) => {
@@ -470,7 +482,9 @@ export class Screens {
         p.button('hand', X + 210, 384, 190, 54, pr.hand === 'left' ? 'LEFTY' : 'RIGHTY', { onClick: () => { pr.hand = pr.hand === 'left' ? 'right' : 'left'; } });
         p.stepper('num', X, 500, 400, 62, 'Jersey number', `#${pr.number}`, (k) => { pr.number = (pr.number + k + 100) % 100; });
         p.stepper('team', X, 610, 400, 62, 'Team', teamById(pr.team).name, (k) => { pr.team = cycle(TEAMS.map((t) => t.id), pr.team, k); });
-        p.stepper('ht', X, 720, 400, 62, 'Height', `${Math.floor(pr.heightCm / 30.48)}'${Math.round((pr.heightCm / 2.54) % 12)}"`, (k) => { pr.heightCm = clamp(pr.heightCm + k * 3, 173, 203); });
+        // 5'5" to 6'10", 150 to 400 lb: the body scales and fills out to match
+        p.stepper('ht', X, 720, 195, 62, 'Height', fmtHeight(Math.round(pr.heightCm / 2.54)), (k) => { pr.heightCm = clamp(Math.round((Math.round(pr.heightCm / 2.54) + k) * 2.54), 165, 208); app.updatePreview(); });
+        p.stepper('wt', X + 205, 720, 195, 62, 'Weight', `${pr.weightLb || 215} lb`, (k) => { pr.weightLb = clamp((pr.weightLb || 215) + k * 5, 150, 400); app.updatePreview(); });
         // Look column
         const X2 = 490;
         p.stepper('skin', X2, 200, 380, 62, 'Skin tone', '', (k) => { pr.skin = (pr.skin + k + SKIN_TONES.length) % SKIN_TONES.length; });
@@ -484,6 +498,7 @@ export class Screens {
           pr.stats = { ...ARCHETYPES.find((a) => a.id === pr.archetype).stats };
         });
         p.wrap((ARCHETYPES.find((a) => a.id === pr.archetype) || ARCHETYPES[0]).blurb, X2, 606, 380, 24, COLORS.accent2);
+        p.button('models', X, 800, 400, 54, 'BODY TYPES', { sub: '', size: 24, onClick: () => this.open('showcase', {}, { y: app.input.xr ? -0.55 : -0.3, dist: app.input.xr ? 1.3 : undefined }) });
         p.button('locker', X2, 736, 380, 90, 'LOCKER ROOM', { sub: 'Sleeves, visor, tattoos, brand', size: 32, onClick: () => this.open('locker', { profile: pr, onDone: () => { app.applyProfile(); this.open('creator'); } }, { leftHalf: true }) });
         // Stats column
         const X3 = 910;
@@ -572,7 +587,7 @@ export class Screens {
           'The ball flies into your throwing hand. Hold GRIP, swing like a real throw, and let go. Aim assist (Settings) helps it find your receiver.',
           'Run plays: hold the ball out toward your running back as they run past to hand it off. On Read Option you choose: give or keep.',
           'Cross the line of scrimmage and you become a runner: you cannot throw forward anymore.',
-          'Wrapped up by a rusher? SHAKE both controllers hard (or mash buttons) to break the sack. You can still throw while wrapped.',
+          'Wrapped up? SHAKE both controllers hard (or mash buttons) for a chance to break free: strong players win more, and every tackle you break on a play makes the next one harder. A big hit at full speed puts you down, no shaking out of it. You can still throw while wrapped.',
         ]);
         col(700, 'RUNNING MOVES', [
           'Left stick runs (tilt a little to walk). Pump your arms like a real runner: the faster you swing them, the faster you go, up to a full sprint. Or hold the left trigger to sprint (watch stamina on your wrist).',

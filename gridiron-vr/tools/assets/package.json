@@ -1,0 +1,17 @@
+{
+  "name": "gridiron-vr-asset-tools",
+  "private": true,
+  "type": "module",
+  "description": "Offline import pipeline: turns downloaded character models into optimized, game-ready athlete meshes.",
+  "scripts": {
+    "import-player": "node import-player.mjs"
+  },
+  "dependencies": {
+    "@gltf-transform/core": "^4.1.1",
+    "jpeg-js": "^0.4.4",
+    "meshoptimizer": "^0.22.0",
+    "pngjs": "^7.0.0",
+    "three": "0.170.0",
+    "three-mesh-bvh": "^0.8.3"
+  }
+}

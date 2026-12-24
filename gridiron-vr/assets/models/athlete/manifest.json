@@ -1,0 +1,228 @@
+{
+  "id": "american_football_player",
+  "title": "American Football Player",
+  "generated": "2026-12-24",
+  "source": "assets/source/players/american_football_player.glb",
+  "credit": {
+    "title": "American Football Player",
+    "author": "blakeallen25 (https://sketchfab.com/blakeallen25)",
+    "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+    "url": "https://sketchfab.com/3d-models/american-football-player-10bf41a1c05a4c9cb74676b7dd8cb18e"
+  },
+  "lods": [
+    {
+      "file": "athlete_lod0.glb",
+      "triangles": 4989,
+      "vertices": 3955,
+      "bytes": 352904
+    },
+    {
+      "file": "athlete_lod1.glb",
+      "triangles": 9817,
+      "vertices": 7388,
+      "bytes": 656512
+    },
+    {
+      "file": "athlete_lod2.glb",
+      "triangles": 19435,
+      "vertices": 14074,
+      "bytes": 1249120
+    },
+    {
+      "file": "athlete_lod3.glb",
+      "triangles": 34357,
+      "vertices": 24632,
+      "bytes": 2183292
+    }
+  ],
+  "atlas": {
+    "albedo": {
+      "1024": "athlete_albedo_1024.jpg",
+      "2048": "athlete_albedo_2048.jpg"
+    },
+    "normal": {
+      "1024": "athlete_normal_1024.jpg",
+      "2048": "athlete_normal_2048.jpg"
+    },
+    "mr": {
+      "1024": "athlete_mr_1024.jpg"
+    },
+    "mask": {
+      "512": "athlete_mask_512.png",
+      "1024": "athlete_mask_1024.png"
+    },
+    "classes": {
+      "shirt": {
+        "base": [
+          1,
+          1,
+          1
+        ],
+        "trim1": [
+          0.159,
+          0.0144,
+          0.0203
+        ],
+        "trim2": [
+          0.6867,
+          0.3372,
+          0.0307
+        ]
+      },
+      "pants": {
+        "base": [
+          0.764,
+          0.764,
+          0.764
+        ],
+        "trim1": [
+          0.0749,
+          0.0193,
+          0.0239
+        ],
+        "trim2": [
+          0.6789,
+          0.2502,
+          0.0112
+        ]
+      },
+      "skin": {
+        "base": [
+          0.552,
+          0.2502,
+          0.1714
+        ]
+      },
+      "cleats": {
+        "base": [
+          0,
+          0,
+          0
+        ],
+        "trim2": [
+          0.0976,
+          0.117,
+          0.1356
+        ],
+        "accent": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "skin": [
+      0.552,
+      0.2502,
+      0.1714
+    ],
+    "flatRegion": [
+      0.75,
+      0.875,
+      1,
+      1
+    ]
+  },
+  "rig": {
+    "joints": [
+      0,
+      1.1649,
+      -0.0059,
+      0,
+      1.2502,
+      -0.0227,
+      0,
+      1.3511,
+      -0.0322,
+      0,
+      1.5973,
+      -0.0335,
+      0,
+      1.6581,
+      -0.0121,
+      0.0607,
+      1.5756,
+      -0.0358,
+      -0.0607,
+      1.5756,
+      -0.0358,
+      0.2179,
+      1.5384,
+      -0.0298,
+      -0.2179,
+      1.5384,
+      -0.0298,
+      0.2179,
+      1.2998,
+      -0.0298,
+      -0.2179,
+      1.2998,
+      -0.0298,
+      0.2179,
+      1.0516,
+      -0.0298,
+      -0.2179,
+      1.0516,
+      -0.0298,
+      0.0873,
+      1.1181,
+      0.0036,
+      -0.0873,
+      1.1181,
+      0.0036,
+      0.0873,
+      0.6442,
+      0.0036,
+      -0.0873,
+      0.6442,
+      0.0036,
+      0.0873,
+      0.1552,
+      0.0036,
+      -0.0873,
+      0.1552,
+      0.0036
+    ],
+    "sole": [
+      [
+        0,
+        -0.1472,
+        -0.055
+      ],
+      [
+        0,
+        -0.1442,
+        0.239
+      ]
+    ],
+    "body": {
+      "hip": 1.1181,
+      "pelvis": 1.1649,
+      "shoulderY": 1.5384,
+      "eye": 1.7331,
+      "height": 1.9
+    },
+    "arm": {
+      "x": 0.2179,
+      "z": -0.0298,
+      "y0": 1.0669,
+      "y1": 1.5561
+    },
+    "brand": {
+      "x": -0.072,
+      "y": 1.5273
+    },
+    "helmet": {
+      "min": [
+        -0.1333,
+        1.6654,
+        -0.0825
+      ],
+      "max": [
+        0.0945,
+        1.924,
+        0.1629
+      ]
+    }
+  }
+}

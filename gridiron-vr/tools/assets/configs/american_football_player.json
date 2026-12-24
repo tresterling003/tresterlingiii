@@ -1,0 +1,273 @@
+{
+  "id": "american_football_player",
+  "title": "American Football Player",
+  "source": "assets/source/players/american_football_player.glb",
+  "out": "assets/models/athlete",
+  "comment": "Rules are tried in order against each mesh name; the first match wins. Slots are the palette slots in js/actors/slots.js; 'classify' picks one of the import-player.mjs classifiers that split a mesh into several slots from its texture and position. 'attach: head' fixes an unskinned part (helmet, facemask) to the head bone; 'var: 1' hides it on coaches (they get a cap instead).",
+  "rules": [
+    {
+      "mesh": "^shoes",
+      "group": "shoes",
+      "classify": "shoe"
+    },
+    {
+      "mesh": "pants",
+      "group": "pants",
+      "classify": "pants"
+    },
+    {
+      "mesh": "^Body_3_2_Mat\\.2_2mat",
+      "group": "belt",
+      "slot": "trim",
+      "comment": "the belt: team trim colour"
+    },
+    {
+      "mesh": "^Body_3_2_Mat\\.2_0",
+      "group": "belt",
+      "slot": "white"
+    },
+    {
+      "mesh": "^Eyes",
+      "group": "eyes",
+      "slot": "dark",
+      "var": 1,
+      "flatColor": "#0c0b0b"
+    },
+    {
+      "mesh": "^Body_2_Bodymat",
+      "group": "skin",
+      "classify": "skin"
+    },
+    {
+      "mesh": "^Body_2_Default",
+      "group": "socks",
+      "slot": "socks"
+    },
+    {
+      "mesh": "Fabric-Linen",
+      "group": "bands",
+      "slot": "white"
+    },
+    {
+      "mesh": "Fabric-Silk",
+      "group": "skin",
+      "classify": "skin",
+      "comment": "arm sleeve on the right forearm: the body has no skin under it, so it stands in for the forearm (the skin colour when bare, the sleeve colour when the player wears one)",
+      "flatColor": "skin"
+    },
+    {
+      "mesh": "^shirt",
+      "group": "shirt",
+      "classify": "shirt"
+    },
+    {
+      "mesh": "frosted",
+      "group": "visor",
+      "slot": "visor",
+      "attach": "head",
+      "var": 1,
+      "keep": true,
+      "flip": true,
+      "comment": "the visor: kept whole behind the facemask bars, turned to face outward"
+    },
+    {
+      "mesh": "^covers_Mat\\.8",
+      "group": "mask",
+      "slot": "mask",
+      "attach": "head",
+      "var": 1
+    },
+    {
+      "mesh": "^covers_mat_1",
+      "group": "pads",
+      "slot": "dark",
+      "attach": "head",
+      "var": 1
+    },
+    {
+      "mesh": "^covers_Mat\\.2_2mat",
+      "group": "pads",
+      "slot": "trim",
+      "attach": "head",
+      "var": 1,
+      "comment": "jaw pads: team trim colour"
+    },
+    {
+      "mesh": "^covers",
+      "group": "pads",
+      "slot": "white",
+      "attach": "head",
+      "var": 1
+    },
+    {
+      "mesh": "^helmet",
+      "group": "helmet",
+      "slot": "helmet",
+      "attach": "head",
+      "var": 1,
+      "keep": true,
+      "wrap": {
+        "res": 192,
+        "jump": 0.18,
+        "inner": "#141416",
+        "thickness": 0.008
+      },
+      "comment": "the source shell is overlapping, non-manifold patches: shrink-wrapped instead of simplified",
+      "rough": 0.24,
+      "metal": 0.55
+    }
+  ],
+  "budget": {
+    "helmet": 0.17,
+    "mask": 0.1,
+    "visor": 0.016,
+    "pads": 0.04,
+    "skin": 0.2,
+    "shirt": 0.2,
+    "pants": 0.11,
+    "shoes": 0.12,
+    "socks": 0.045,
+    "belt": 0.045,
+    "bands": 0.015,
+    "eyes": 0.008
+  },
+  "lods": [
+    4500,
+    9000,
+    18000,
+    32000
+  ],
+  "heightToHelmetTop": 1.9,
+  "atlas": {
+    "_comment": "Texture atlas from the model's own textures (lib/atlas.mjs): albedo, normal, roughness/metal and a team-colour mask. rect = [x, y, w, h] in atlas pixels; classes = the source's colours (base takes the part's team colour, trim1/trim2 the team's trim colours, accent stays white); erase = [u0, v0, u1, v1] boxes (source texture, 0..1) of logos, numbers and lettering to clone out. Untextured materials get flat cells in the flat region.",
+    "size": 2048,
+    "pad": 4,
+    "cells": [
+      {
+        "material": "shirt_0",
+        "rect": [
+          0,
+          0,
+          2048,
+          1024
+        ],
+        "mode": "chroma",
+        "classes": {
+          "base": "#fdfdfd",
+          "trim1": "#7a2630",
+          "trim2": "#dca028"
+        },
+        "erase": [
+          [
+            0.524,
+            0.335,
+            0.636,
+            0.7
+          ],
+          [
+            0.606,
+            0.656,
+            0.642,
+            0.706
+          ],
+          [
+            0.561,
+            0.704,
+            0.59,
+            0.748
+          ],
+          [
+            0.816,
+            0.358,
+            0.894,
+            0.622
+          ],
+          [
+            0.77,
+            0.694,
+            0.94,
+            0.828
+          ]
+        ],
+        "key": "shirt"
+      },
+      {
+        "material": "pants",
+        "rect": [
+          1024,
+          1024,
+          1024,
+          768
+        ],
+        "mode": "chroma",
+        "emptyBelow": 0.03,
+        "classes": {
+          "base": "#ececec",
+          "trim1": "#4f282e",
+          "trim2": "#df8f1f"
+        },
+        "erase": [
+          [
+            0.035,
+            0.94,
+            0.08,
+            0.963
+          ]
+        ],
+        "key": "pants"
+      },
+      {
+        "material": "Bodymat",
+        "rect": [
+          0,
+          1024,
+          1024,
+          1024
+        ],
+        "mode": "single",
+        "key": "skin",
+        "skin": true
+      },
+      {
+        "material": "sepatu_key.obj",
+        "rect": [
+          1024,
+          1792,
+          512,
+          256
+        ],
+        "mode": "rgb",
+        "sigma": 0.02,
+        "classes": {
+          "base": "#0a0a0a",
+          "trim2": "#586067",
+          "accent": "#fdfdfd"
+        },
+        "key": "cleats"
+      }
+    ],
+    "flat": [
+      1536,
+      1792,
+      512,
+      256
+    ],
+    "files": {
+      "albedo": [
+        2048,
+        1024
+      ],
+      "normal": [
+        2048,
+        1024
+      ],
+      "mr": [
+        1024
+      ],
+      "mask": [
+        1024,
+        512
+      ]
+    }
+  }
+}

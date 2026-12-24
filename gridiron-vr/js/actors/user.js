@@ -5,7 +5,8 @@ import * as THREE from 'three';
 import { regressVelocity, clamp, angleWrap } from '../core/util.js';
 import { animPose, BODY } from './humanoid.js';
 import { GEAR_GLSL, CUT34 } from './gearglsl.js';
-import { gearColors } from '../game/data.js';
+import { gearColors, uniformColors } from '../game/data.js';
+import { bodyFromSize } from '../game/body.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const tv = new THREE.Vector3(), tv2 = new THREE.Vector3(), tq = new THREE.Quaternion();
@@ -315,7 +316,8 @@ export class UserPlayer {
     const gear = gearColors(profile, team);
     this.buildGloves(gloveHex, skinHex, team.primary, gear);
     if (this.bodySlot < 0) this.bodySlot = this.humanoids.alloc(this);
-    this.humanoids.setColors(this.bodySlot, { jersey: team.primary, helmet: team.helmet, pants: team.pants, socks: team.secondary, trim: team.secondary, skin: skinHex, gloves: gloveHex, number: profile.number, ...gear });
+    this.body = bodyFromSize((profile.heightCm || 188) / 2.54, profile.weightLb || 215);
+    this.humanoids.setColors(this.bodySlot, { ...uniformColors(team), skin: skinHex, gloves: gloveHex, number: profile.number, build: this.body.build, ...gear });
     this.ballHand = profile.hand === 'left' ? 'left' : 'right';
   }
 
@@ -423,13 +425,14 @@ export class UserPlayer {
   }
 
   // ---------- tackles ----------
-  beginWrap(need, window, nx, nz) {
-    this.wrap = { need, have: 0, t: 0, window, nx, nz };
+  // odds: the chance that filling the meter breaks the tackle (he can still hold on)
+  beginWrap(need, window, nx, nz, odds = 0.5) {
+    this.wrap = { need, have: 0, t: 0, window, nx, nz, odds };
     this.wrapResult = null;
     this.input.pulseBoth(1.0, 120);
     this.events.push('wrap');
   }
-  addWrapLoad(x) { if (this.wrap) { this.wrap.need += x; this.wrap.window = Math.max(0.3, this.wrap.window - 0.15); } }
+  addWrapLoad(x) { if (this.wrap) { this.wrap.need += x; this.wrap.window = Math.max(0.3, this.wrap.window - 0.15); this.wrap.odds *= 0.45; } }
   consumeWrapResult() { const r = this.wrapResult; this.wrapResult = null; return r; }
   isWrapped() { return !!this.wrap; }
   isDown() { return this.tackled; }
@@ -724,9 +727,14 @@ export class UserPlayer {
       }
       w.have += e * (0.6 + st.strength / 100 * 0.8);
       if (w.have >= w.need) {
-        this.wrap = null; this.wrapResult = 'free'; this.stumbleT = 0.3;
-        this.input.pulseBoth(0.9, 150);
-        if (this.profile) this.profile.career.brokenSacks++;
+        // the meter is full: the harder and faster you fought, the better your odds, but he can
+        // still hang on
+        const odds = Math.min(0.7, w.odds * (1.15 - 0.45 * w.t / w.window));
+        if (Math.random() < odds) {
+          this.wrap = null; this.wrapResult = 'free'; this.stumbleT = 0.3;
+          this.input.pulseBoth(0.9, 150);
+          if (this.profile) this.profile.career.brokenSacks++;
+        } else { this.wrapResult = 'down'; this.events.push('held'); this.goDown(); }
       } else if (w.t >= w.window) {
         this.wrapResult = 'down'; this.goDown();
       } else if (xr && Math.random() < 0.3) this.input.pulseBoth(0.25, 30);
@@ -909,7 +917,7 @@ export class UserPlayer {
     const yaw = Math.atan2(this.fwd.x, this.fwd.z);
     const sink = Math.min(0, this.camera.position.y - this.standH) + (this.rig.position.y);
     this._t = (this._t || 0) + dt;
-    const a = { x: this.head.x - this.fwd.x * 0.26, y: sink, z: this.head.z - this.fwd.z * 0.26, yaw, speed: this.speedNow(), vx: this.locoVel.x, vz: this.locoVel.z, mode: this.hasBall ? 'carry' : 'run', t: this._t, dt, scale, hideHead: true, hideArms: true };
+    const a = { x: this.head.x - this.fwd.x * 0.26, y: sink, z: this.head.z - this.fwd.z * 0.26, yaw, speed: this.speedNow(), vx: this.locoVel.x, vz: this.locoVel.z, mode: this.hasBall ? 'carry' : 'run', t: this._t, dt, scale, width: this.body ? this.body.width : 1, hideHead: true, hideArms: true };
     this.humanoids.setPose(this.bodySlot, animPose(a, this._pose || (this._pose = {})));
   }
 }

@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { Athlete, roleRatings, randomName } from '../actors/athlete.js';
 import { GRAVITY } from '../actors/ball.js';
 import { THROW_RELEASE } from '../actors/anim.js';
-import { FORMATIONS, OL_SLOTS, ROUTES, teamBrand } from './data.js';
+import { FORMATIONS, OL_SLOTS, ROUTES, teamBrand, uniformColors, PASTE_MODEL_LOOK, modelLook } from './data.js';
 import { YD, FIELD, zOfYard, yardOfZ, clamp, rand, chance, launchAngle, shade } from '../core/util.js';
 
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
@@ -85,16 +85,18 @@ export class Play {
     const a = new Athlete({
       side, role, slot, ratings, scale: ratings.scale, width: ratings.width, name: randomName(), number: Math.floor(rand(1, 99)),
       colors: {
-        jersey: team.primary, helmet: team.helmet, pants: team.pants,
-        socks: side === 0 ? team.secondary : 0xf0f0f0, trim: team.secondary,
+        ...uniformColors(team, side),
         skin: this.ctx.skins[Math.floor(Math.random() * this.ctx.skins.length)],
         gloves: chance(0.5) ? 0xf2f2f2 : shade(team.secondary, 0.9),
         cleats: chance(0.55) ? 0x16171a : 0xf2f2f2,
         ...this.randomGear(team),
         visor: chance(0.35),
+        build: ratings.build,
         towel: (role === 'RB' || role === 'WR' || role === 'CB' || role === 'S') && chance(0.35),
       },
     });
+    if (a.colors.visor && team.uniform && team.uniform.visorTint) a.colors.visorHex = team.uniform.visorTint;
+    if (PASTE_MODEL_LOOK) Object.assign(a.colors, modelLook(team, a.colors.skin), { towel: false });
     Object.assign(a, extra);
     a.react = side === 1 ? (this.userDef ? 0.22 : this.ctx.diff.react) * rand(0.8, 1.25) : 0.15;
     a.place(x, z, yaw);
@@ -1559,6 +1561,7 @@ export class Play {
     if (w === 'free') {
       const d = this.wrapper; if (d) { d.knockDown(1, 2.0); d.cooldown = 2.5; }
       this.wrapper = null;
+      this.userBreaks = (this.userBreaks || 0) + 1;
       this.emit('brokeSack', { sack: !this.crossedLOS && !isReturn && up.z > this.losZ });
     } else if (w === 'down') {
       const behind = !isReturn && this.userQB && !this.crossedLOS && up.z > this.losZ;
@@ -1614,13 +1617,30 @@ export class Play {
         return this.emit('evade', { move: 'truck' });
       }
     }
-    // Otherwise he wraps you up: break-the-sack minigame
     const behind = (nx * user.fwd.x + nz * user.fwd.z) < -0.4; // blindside
-    const need = clamp(1.0 + (d.tackle - 70) / 60 + (diffMul - 1) * 1.2 - str * 0.6 + (behind ? 0.5 : 0), 0.4, 2.2);
-    const window = clamp(0.9 + str * 0.6 - (behind ? 0.3 : 0), 0.6, 1.6);
+    const isReturn = this.kind !== 'scrimmage';
+    const sackSpot = !isReturn && this.userQB && !this.crossedLOS && this.userPos().z > this.losZ;
+    // A big hit: a tackler arriving at full speed (worst from the blind side) puts you down on
+    // the spot. No shaking out of that one.
+    const closing = d.speed() + Math.max(0, -(nx * user.locoVel.x + nz * user.locoVel.z)) * 0.5;
+    const pBig = clamp((closing - 4.2) * 0.2 + (d.tackle - 70) / 120 + (behind ? 0.35 : 0) - str * 0.3 + (diffMul - 1) * 0.6, 0, 0.85);
+    if (closing > 4.8 && chance(pBig)) {
+      d.vel.multiplyScalar(0.3);
+      user.goDown();
+      this.bigHit = true;
+      this.emit('hit', { big: true, bigHit: true, onUser: true });
+      return this.endPlay(sackSpot ? 'sack' : 'tackle', 'user');
+    }
+    // Otherwise he wraps you up. Shaking gives you a chance, never a sure thing: your strength
+    // against his tackling, worse from behind, and each tackle you already broke on this play
+    // makes the next one harder (pile-ons cut it further, see addWrapLoad).
+    this.userBreaks = this.userBreaks || 0;
+    const odds = clamp((0.12 + str * 0.4 - (d.tackle - 70) / 90 - (diffMul - 1) * 0.8 - (behind ? 0.15 : 0)) * Math.pow(0.55, this.userBreaks), 0.04, 0.6);
+    const need = clamp(1.4 + (d.tackle - 70) / 50 + (diffMul - 1) * 1.2 - str * 0.5 + (behind ? 0.5 : 0) + this.userBreaks * 0.4, 0.8, 3);
+    const window = clamp(0.8 + str * 0.5 - (behind ? 0.3 : 0), 0.55, 1.3);
     this.wrapper = d;
     d.vel.set(0, 0, 0);
-    user.beginWrap(need, window, nx, nz);
+    user.beginWrap(need, window, nx, nz, odds);
     this.emit('hit', { big: d.speed() > 5, wrap: true });
   }
 

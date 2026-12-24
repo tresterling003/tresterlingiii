@@ -6,20 +6,23 @@
 // ambient occlusion is baked into the vertices, and the jersey numbers are projected
 // from a digit atlas. Poses come from anim.js and are solved on the CPU by rig.js.
 import * as THREE from 'three';
-import { NB, JOINT, BONE as B, BODY as RIG_BODY, solvePose } from './rig.js';
+import { NB, JOINT, BONE as B, BODY as RIG_BODY, solvePose, setSkeleton } from './rig.js';
+import { loadAthleteLOD, loadAthleteTextures } from './athleteModel.js';
 import { animPose } from './anim.js';
 import { GEAR_GLSL, CUT34 } from './gearglsl.js';
+import { S } from './slots.js';
 
 export { animPose };
 export const BODY = { hip: RIG_BODY.hip, torso: RIG_BODY.shoulderY - RIG_BODY.hip, eye: RIG_BODY.eye };
+const refreshBody = () => Object.assign(BODY, { hip: RIG_BODY.hip, torso: RIG_BODY.shoulderY - RIG_BODY.hip, eye: RIG_BODY.eye });
 
-// Palette columns (per player) and fixed slots.
-// sleeve is the left arm's sleeve, sleeveR the right's; neck is bare skin or a turtleneck
-const S = { jersey: 0, trim: 1, skin: 2, pants: 3, helmet: 4, mask: 5, socks: 6, gloves: 7, cleats: 8, numFill: 9, numLine: 10, sleeve: 11, visor: 12, digits: 13, white: 14, dark: 15, face: 16, sole: 17, cap: 18, neck: 19, sleeveR: 20 };
-const PAL_W = 20;
-const ARM_X = JOINT[B.armL * 3], ARM_Z = JOINT[B.armL * 3 + 2]; // arm axis in the bind pose (tattoo mapping)
+// Palette columns (per player); the fixed slots S live in slots.js.
+const PAL_W = 21;
+const COL_BUILD = 18; // palette column: body type r = belly, g = muscle, b = neck
+const COL_TRIM2 = 19; // palette column: second trim colour (textured uniforms)
 const COL_NECK = 15, COL_SLEEVE_R = 16, COL_GEAR = 17; // palette columns; gear: r = tattoo, g/b = left/right arm bare, a = maker's mark
-const FLAGS = 14; // palette column: r = coach (bare head with cap + headset), g = towel
+const COL_NATIVE = 20; // palette column: r = the model's own uniform colours (no recolour), g = the model's own cleats
+const FLAGS = 14; // palette column: r = coach (bare head with cap + headset), g = towel, b = helmet stripe
 
 // ---------- mesh builder ----------
 class Builder {
@@ -298,22 +301,34 @@ function buildAthlete(d) {
     M.geo(roundedBox(0.098, 0.012, 0.29, 0.005, 1).translate(ax, 0.006, az + 0.052), S.sole, ft, L ? 'footL' : 'footR');
   }
 
-  // ---- towel tucked in the front of the pants (some players) ----
-  {
-    const g = new THREE.PlaneGeometry(0.085, 0.2, 1, [2, 3, 4][d]);
-    const p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setZ(i, 0.004 * Math.sin(y * 20) + Math.max(0, -y) * 0.1); }
-    g.computeVertexNormals();
-    g.translate(0.075, 0.93, 0.118);
-    M.geo(g, S.white, (x, y) => [B.pelvis, B.thighL, ss(0.98, 0.84, y) * 0.6], 'towel', 3);
-    const g2 = g.clone(); // back face
-    const n2 = g2.attributes.normal; for (let i = 0; i < n2.count; i++) n2.setXYZ(i, -n2.getX(i), -n2.getY(i), -n2.getZ(i));
-    const ix = g2.index.array; for (let i = 0; i < ix.length; i += 3) { const t = ix[i + 1]; ix[i + 1] = ix[i + 2]; ix[i + 2] = t; }
-    M.geo(g2, S.white, (x, y) => [B.pelvis, B.thighL, ss(0.98, 0.84, y) * 0.6], 'towel', 3);
-  }
+  towel(M, d, 0.075, 0.93, 0.118);
 
   bakeAO(M);
   return toGeometry(M);
+}
+
+// Towel tucked in the front of the pants (some players), hanging from (x, y, z).
+function towel(M, d, x, y, z) {
+  const g = new THREE.PlaneGeometry(0.085, 0.2, 1, [2, 3, 4][d]);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const yy = p.getY(i); p.setZ(i, 0.004 * Math.sin(yy * 20) + Math.max(0, -yy) * 0.1); }
+  g.computeVertexNormals();
+  g.translate(x, y, z);
+  const wf = (px, py) => [B.pelvis, B.thighL, ss(y + 0.05, y - 0.09, py) * 0.6];
+  M.geo(g, S.white, wf, 'towel', 3);
+  const g2 = g.clone(); // back face
+  const n2 = g2.attributes.normal; for (let i = 0; i < n2.count; i++) n2.setXYZ(i, -n2.getX(i), -n2.getY(i), -n2.getZ(i));
+  const ix = g2.index.array; for (let i = 0; i < ix.length; i += 3) { const t = ix[i + 1]; ix[i + 1] = ix[i + 2]; ix[i + 2] = t; }
+  M.geo(g2, S.white, wf, 'towel', 3);
+}
+
+// Team logo discs on both sides of a helmet shell centred at C with half-width hr.
+function helmetLogos(M, d, C, hr, vr = 1) {
+  const add = (g, slot) => M.geo(g, slot, B.head, 'helmet', vr);
+  for (const sx of [-1, 1]) {
+    add(new THREE.CircleGeometry(0.044, [6, 10, 18][d]).rotateY(sx * Math.PI / 2).translate(sx * (hr + 0.002), C.y + 0.012, C.z - 0.018), S.trim);
+    add(new THREE.CircleGeometry(0.027, [6, 10, 18][d]).rotateY(sx * Math.PI / 2).translate(sx * (hr + 0.004), C.y + 0.012, C.z - 0.018), S.jersey);
+  }
 }
 
 // Helmet on the head bone: shell with an open face, facemask, crown stripe, side logos,
@@ -355,9 +370,8 @@ function helmet(M, d, SW, SH) {
     add(g, S.trim);
   }
   // side logos, ear holes
+  helmetLogos(M, d, C, HR);
   for (const sx of [-1, 1]) {
-    add(new THREE.CircleGeometry(0.044, [6, 10, 18][d]).rotateY(sx * Math.PI / 2).translate(sx * (HR + 0.002), C.y + 0.012, C.z - 0.018), S.trim);
-    add(new THREE.CircleGeometry(0.027, [6, 10, 18][d]).rotateY(sx * Math.PI / 2).translate(sx * (HR + 0.004), C.y + 0.012, C.z - 0.018), S.jersey);
     add(new THREE.CircleGeometry(0.011, 6).rotateY(sx * Math.PI / 2).rotateX(-0.2).translate(sx * (HR * 0.985), C.y - 0.045, C.z + 0.004), S.dark);
     // chin strap from the cup back to the shell
     const st = roundedBox(0.008, 0.012, 0.1, 0.003, 1);
@@ -373,9 +387,9 @@ function helmet(M, d, SW, SH) {
   add(new THREE.TorusGeometry(0.1, 0.012, BR, BT, 1.6).rotateX(Math.PI / 2).rotateY(Math.PI / 2 - 0.8).scale(1, 1, 1.15).translate(0, C.y - 0.083, C.z - 0.012), S.dark);
 }
 
-function coachHead(M, d, SW, SH) {
-  const add = (g, slot) => M.geo(g, slot, B.head, 'helmet', 2);
-  const y0 = 1.72;
+function coachHead(M, d, SW, SH, dy = 0, dz = 0) {
+  const add = (g, slot) => M.geo(g.translate(0, 0, dz), slot, B.head, 'helmet', 2);
+  const y0 = 1.72 + dy;
   add(sphere(0.085, 0.112, 0.1, 0, y0, 0.01, SW, SH), S.skin);
   add(sphere(0.02, 0.03, 0.02, 0, y0 - 0.02, 0.105, 6, 4), S.skin);   // nose
   for (const sx of [-1, 1]) add(sphere(0.012, 0.026, 0.02, sx * 0.085, y0 - 0.005, 0.0, 6, 4), S.skin);
@@ -430,7 +444,50 @@ function toGeometry(M) {
   g.setAttribute('aNumUv', new THREE.Float32BufferAttribute(M.num, 3));
   g.setAttribute('aAO', new THREE.BufferAttribute(M.ao, 1));
   g.setAttribute('aVar', new THREE.Float32BufferAttribute(M.vr, 1));
+  g.setAttribute('aTrim', new THREE.Float32BufferAttribute(new Float32Array(M.n).fill(9), 1));
   g.setIndex(M.n > 65535 ? new THREE.Uint32BufferAttribute(M.I, 1) : new THREE.Uint16BufferAttribute(M.I, 1));
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);
+  return g;
+}
+
+// The master athlete model (athleteModel.js) in the renderer's vertex format, plus the parts the
+// file doesn't have: the coaches' cap and headset, the towel, team logos fitted to its helmet.
+function modelGeometry(data, d) {
+  const A = data.attrs, n = A.POSITION.length / 3, rig = data.info.rig;
+  const M = new Builder();
+  const SW = [10, 14, 22][d], SH = [6, 8, 14][d];
+  coachHead(M, d, SW, SH, JOINT[B.head * 3 + 1] - 1.6, JOINT[B.head * 3 + 2] + 0.005);
+  // towel: on the front of the belt, left of centre
+  let ty = 0, tz = -1, cnt = 0;
+  for (let i = 0; i < n; i++) {
+    if (A._SLOT[i] !== S.dark || A._VAR[i] !== 0 || Math.abs(A.POSITION[i * 3] - 0.075) > 0.04 || A.POSITION[i * 3 + 2] < 0) continue;
+    ty += A.POSITION[i * 3 + 1]; tz = Math.max(tz, A.POSITION[i * 3 + 2]); cnt++;
+  }
+  if (cnt) towel(M, d, 0.075, ty / cnt - 0.035, tz + 0.006);
+  if (rig.helmet) {
+    const h = rig.helmet, C = { y: (h.min[1] + h.max[1]) / 2, z: (h.min[2] + h.max[2]) / 2 - 0.01 };
+    helmetLogos(M, d, C, h.max[0] - 0.004);
+  }
+  const m = M.n, N = n + m;
+  const cat = (a, b, k) => { const o = new Float32Array(N * k); o.set(a); o.set(b, n * k); return o; };
+  const bones = new Float32Array(n * 2), w = new Float32Array(n);
+  for (let i = 0; i < n; i++) { bones[i * 2] = A.JOINTS_0[i * 4]; bones[i * 2 + 1] = A.JOINTS_0[i * 4 + 1]; w[i] = A.WEIGHTS_0[i * 4 + 1]; }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(cat(A.POSITION, M.P, 3), 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(cat(A.NORMAL, M.N, 3), 3));
+  g.setAttribute('aSlot', new THREE.BufferAttribute(cat(A._SLOT, M.slot, 1), 1));
+  g.setAttribute('aBones', new THREE.BufferAttribute(cat(bones, M.b, 2), 2));
+  g.setAttribute('aW', new THREE.BufferAttribute(cat(w, M.w, 1), 1));
+  g.setAttribute('aNumUv', new THREE.BufferAttribute(cat(A._NUMUV, M.num, 3), 3));
+  g.setAttribute('aAO', new THREE.BufferAttribute(cat(A._AO, new Float32Array(m).fill(0.9), 1), 1));
+  g.setAttribute('aVar', new THREE.BufferAttribute(cat(A._VAR, M.vr, 1), 1));
+  g.setAttribute('aTrim', new THREE.BufferAttribute(cat(A._TRIM, new Float32Array(m).fill(9), 1), 1));
+  // texture atlas coordinates; the game's own extra pieces (coach cap, towel, logos) are marked
+  // with -1: they take their palette colour
+  g.setAttribute('aUv', new THREE.BufferAttribute(cat(A.TEXCOORD_0 || new Float32Array(n * 2).fill(-1), new Float32Array(m * 2).fill(-1), 2), 2));
+  const I = N > 65535 ? new Uint32Array(data.index.length + M.I.length) : new Uint16Array(data.index.length + M.I.length);
+  I.set(data.index); for (let k = 0; k < M.I.length; k++) I[data.index.length + k] = M.I[k] + n;
+  g.setIndex(new THREE.BufferAttribute(I, 1));
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);
   return g;
 }
@@ -458,6 +515,38 @@ function digitAtlas() {
   return t;
 }
 
+// Chest wordmarks (team lettering above the front number): one row per word, fill in red and
+// outline in green like the digits, coloured with the number colours. Shared by all renderers.
+const WORD_ROWS = 32, WORD_W = 512, WORD_H = 64;
+let WORDS = null;
+function wordAtlas() {
+  if (WORDS) return WORDS;
+  const cv = document.createElement('canvas'); cv.width = WORD_W; cv.height = WORD_ROWS * WORD_H;
+  const g = cv.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, cv.width, cv.height);
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.NoColorSpace; tex.anisotropy = 4;
+  WORDS = { cv, g, tex, rows: new Map() };
+  return WORDS;
+}
+function wordRow(text) {
+  const W = wordAtlas(), key = String(text).toUpperCase().slice(0, 16);
+  if (W.rows.has(key)) return W.rows.get(key);
+  if (W.rows.size >= WORD_ROWS) return -1;
+  const r = W.rows.size; W.rows.set(key, r);
+  const g = W.g, y = r * WORD_H;
+  g.save();
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = '900 56px "Arial Black", Impact, "Helvetica Neue", Arial, sans-serif';
+  const w = g.measureText(key).width;
+  g.translate(WORD_W / 2, y + WORD_H / 2 + 3);
+  g.scale(Math.min(1.25, (WORD_W - 24) / Math.max(1, w)), 1);
+  g.lineJoin = 'round';
+  g.strokeStyle = '#00ff00'; g.lineWidth = 9; g.strokeText(key, 0, 0);
+  g.fillStyle = '#ff0000'; g.fillText(key, 0, 0);
+  g.restore();
+  W.tex.needsUpdate = true;
+  return r;
+}
+
 function shadowTexture(soft) {
   const cv = document.createElement('canvas'); cv.width = cv.height = 64;
   const g = cv.getContext('2d');
@@ -470,10 +559,35 @@ function shadowTexture(soft) {
 }
 
 // ---------- shaders ----------
-const SKIN_GLSL = `
+// Body landmarks baked into the shaders (they differ between the built-in athlete and the master
+// model): arm axis and range for tattoos and 3/4 sleeves, the chest mark, body-type anchors.
+function shaderCfg(info) {
+  const J = JOINT, rig = info && info.rig, f = (v) => v.toFixed(4);
+  const arm = rig && rig.arm, brand = rig && rig.brand;
+  const at = info && info.atlas, tex = !!(at && at.albedo);
+  const v3 = (c, d) => { const a = c || d; return `vec3(${a.map((x) => Math.max(0.002, x).toFixed(4)).join(', ')})`; };
+  const cl = (at && at.classes) || {}, sh = cl.shirt || {}, pa = cl.pants || {};
+  const fore = rig && rig.arm ? ((rig.joints[B.foreL * 3 + 1] + 0.035) - rig.arm.y0) / (rig.arm.y1 - rig.arm.y0) : 0.55;
+  return {
+    key: rig ? (tex ? 'm3' : 'm1') : 'p1', tex,
+    cutFore: fore.toFixed(3), flat: tex ? at.flatRegion : [2, 2, 2, 2],
+    glsl: tex ? `
+      const vec3 SHIRT_BASE = ${v3(sh.base, [0.96, 0.96, 0.96])}, SHIRT_T1 = ${v3(sh.trim1, [0.2, 0.02, 0.03])}, SHIRT_T2 = ${v3(sh.trim2, [0.7, 0.35, 0.02])};
+      const vec3 PANTS_BASE = ${v3(pa.base, [0.8, 0.8, 0.8])}, PANTS_T1 = ${v3(pa.trim1, [0.1, 0.02, 0.03])}, PANTS_T2 = ${v3(pa.trim2, [0.7, 0.3, 0.01])};
+      const vec3 SKIN_BASE = ${v3(at.skin, [0.5, 0.3, 0.2])};` : '',
+    armX: f(arm ? arm.x : J[B.armL * 3]), armZ: f(arm ? arm.z : J[B.armL * 3 + 2]),
+    armY0: f(arm ? arm.y0 : 0.965), armLen: f(arm ? arm.y1 - arm.y0 : 0.345),
+    brandX: f(brand ? -brand.x : 0.078), brandY: f(brand ? brand.y : 1.452),
+    pel: f(J[B.pelvis * 3 + 1]), chest: f(J[B.chest * 3 + 1]), neckZ: f(J[B.neck * 3 + 2]),
+    hipX: f(J[B.thighL * 3]), hipZ: f(J[B.thighL * 3 + 2]),
+  };
+}
+const skinGLSL = (C) => `
   attribute vec2 aBones;
   attribute float aW;
   attribute float aVar;
+  attribute float aInst; // which player (palette and bone row) this instance draws
+  #define INST int(aInst + 0.5)
   uniform highp sampler2D uBones;
   uniform highp sampler2D uPal;
   mat4 boneM(int pl, int b) {
@@ -483,31 +597,66 @@ const SKIN_GLSL = `
     return mat4(r0.x, r1.x, r2.x, 0.0, r0.y, r1.y, r2.y, 0.0, r0.z, r1.z, r2.z, 0.0, r0.w, r1.w, r2.w, 1.0);
   }
   mat4 skinMat() {
-    int pl = gl_InstanceID;
+    int pl = INST;
     mat4 m = boneM(pl, int(aBones.x + 0.5));
     if (aW > 0.001) m = m * (1.0 - aW) + boneM(pl, int(aBones.y + 0.5)) * aW;
     return m;
   }
   bool hiddenVariant() {
     if (aVar < 0.5) return false;
-    vec4 fl = texelFetch(uPal, ivec2(${FLAGS}, gl_InstanceID), 0);
+    vec4 fl = texelFetch(uPal, ivec2(${FLAGS}, INST), 0);
     if (aVar < 1.5) return fl.r > 0.5;   // helmet: hidden on coaches
     if (aVar < 2.5) return fl.r < 0.5;   // bare head + cap: coaches only
     return fl.g < 0.5;                   // towel
+  }
+  // Body type per player (palette column ${COL_BUILD}): r = belly, g = muscle, b = neck, applied in
+  // the bind pose before skinning, blended across the vertex's two bones so joints stay smooth.
+  vec3 morphB(vec3 p, int b, vec4 mo) {
+    if (b <= 2) {
+      float k = mo.r * smoothstep(${C.pel} - 0.12, ${C.pel} + 0.05, p.y) * (1.0 - smoothstep(${C.chest}, ${C.chest} + 0.16, p.y));
+      p.z += k * 0.09 * smoothstep(-0.05, 0.1, p.z);
+      p.x *= 1.0 + k * 0.13;
+      float c = mo.g * smoothstep(${C.chest} - 0.06, ${C.chest} + 0.08, p.y);
+      p.z += c * 0.02 * smoothstep(0.0, 0.1, p.z);
+      p.x *= 1.0 + c * 0.05;
+    } else if (b == 3) {
+      vec2 ax = vec2(0.0, ${C.neckZ}); p.xz = ax + (p.xz - ax) * (1.0 + mo.b * 0.3);
+    } else if (b >= 7 && b <= 10) {
+      vec2 ax = vec2(sign(p.x) * ${C.armX}, ${C.armZ}); p.xz = ax + (p.xz - ax) * (1.0 + mo.g * 0.22);
+    } else if (b >= 13 && b <= 16) {
+      vec2 ax = vec2(sign(p.x) * ${C.hipX}, ${C.hipZ}); p.xz = ax + (p.xz - ax) * (1.0 + mo.g * 0.12 + mo.r * 0.1);
+    }
+    return p;
+  }
+  vec3 bindPos() {
+    vec4 mo = texelFetch(uPal, ivec2(${COL_BUILD}, INST), 0);
+    if (mo.r + mo.g + mo.b < 0.001) return position;
+    vec3 p0 = morphB(position, int(aBones.x + 0.5), mo);
+    return aW > 0.001 ? mix(p0, morphB(position, int(aBones.y + 0.5), mo), aW) : p0;
   }`;
 
 // Standard (PBR) material whose colour, roughness and metalness come from the palette.
-function makeMaterial(palette, bones, digits) {
+function makeMaterial(palette, bones, digits, C) {
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0 });
+  if (C.tex && C.texNormal) { mat.normalMap = C.texNormal; mat.normalScale.set(1, 1); }
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uPal = { value: palette };
     sh.uniforms.uBones = { value: bones };
     sh.uniforms.uDigits = { value: digits };
     sh.uniforms.uRimI = { value: 0.22 };
+    sh.uniforms.uWords = { value: wordAtlas().tex };
+    if (C.tex) {
+      sh.uniforms.uAlbedo = { value: C.texAlbedo }; sh.uniforms.uMR = { value: C.texMR }; sh.uniforms.uMask = { value: C.texMask };
+      sh.uniforms.uFlat = { value: new THREE.Vector4(C.flat[0] - 0.001, C.flat[1] - 0.001, 0, 0) };
+    }
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
-        ${SKIN_GLSL}
+        ${skinGLSL(C)}
         attribute float aSlot;
+        attribute float aTrim;
+        varying vec2 vTrim;
+        varying vec3 vTrimCol;
+        ${C.tex ? 'attribute vec2 aUv; varying vec2 vAUv; varying vec3 vTrim2Col; varying vec3 vSkinTone; varying float vMode; varying vec2 vNat;' : ''}
         attribute vec3 aNumUv;
         attribute float aAO;
         varying vec3 vPal;
@@ -522,17 +671,20 @@ function makeMaterial(palette, bones, digits) {
         varying vec4 vSkin;
         varying float vBrand;
         varying vec3 vBrandUv;
+        varying float vWord;
         //                   jersey trim  skin  pants helm  mask  socks glove cleat nFill nLine sleeve visor dig  white dark  face  sole  cap   neck  sleeveR
         const float ROUGH[21] = float[21](0.78, 0.66, 0.55, 0.5, 0.16, 0.3, 0.86, 0.6, 0.34, 0.66, 0.66, 0.55, 0.05, 0.6, 0.62, 0.8, 0.72, 0.85, 0.75, 0.66, 0.55);
         const float METAL[21] = float[21](0.0, 0.0, 0.0, 0.0, 0.06, 0.5, 0.0, 0.0, 0.05, 0.0, 0.0, 0.0, 0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
         const float RIM[21] = float[21](1.0, 0.9, 0.5, 0.75, 0.15, 0.1, 0.8, 0.6, 0.2, 0.9, 0.9, 0.6, 0.0, 0.0, 0.6, 0.2, 0.0, 0.0, 0.8, 0.6, 0.6);`)
       .replace('#include <beginnormal_vertex>', `
         mat4 skinM = skinMat();
-        vec3 objectNormal = normalize((skinM * vec4(normal, 0.0)).xyz);`)
+        vec3 objectNormal = (skinM * vec4(normal, 0.0)).xyz;
+        objectNormal = dot(objectNormal, objectNormal) > 1e-10 ? normalize(objectNormal) : vec3(0.0, 1.0, 0.0);`)
       .replace('#include <begin_vertex>', `
-        vec3 transformed = (skinM * vec4(position, 1.0)).xyz;
+        vec3 bp = bindPos();
+        vec3 transformed = (skinM * vec4(bp, 1.0)).xyz;
         if (hiddenVariant()) transformed = vec3(0.0, -100.0, 0.0);
-        int pl = gl_InstanceID;
+        int pl = INST;
         int sl = int(aSlot + 0.5);
         if (sl == 14) vPal = vec3(0.82);
         else if (sl == 15) vPal = vec3(0.03);
@@ -550,19 +702,44 @@ function makeMaterial(palette, bones, digits) {
           float sd = sl == 11 ? 1.0 : -1.0;
           float am = sl == 11 ? gear.g : gear.b;
           vInk = gear.r * step(0.5, am);
-          if (am > 1.5) vSkin = vec4(texelFetch(uPal, ivec2(2, pl), 0).rgb, ${CUT34.toFixed(3)});
-          vArmP = vec3((position.x - sd * ${ARM_X.toFixed(4)}) * sd, position.y, position.z - (${ARM_Z.toFixed(4)}));
+          // 2 = 3/4 sleeve (skin below the cut), 3 = forearm sleeve (skin above the elbow)
+          if (am > 1.5) vSkin = vec4(texelFetch(uPal, ivec2(2, pl), 0).rgb, am > 2.5 ? 1.0 + ${C.cutFore} : ${CUT34.toFixed(3)});
+          vArmP = vec3((bp.x - sd * ${C.armX}) * sd, (bp.y - ${C.armY0}) / ${C.armLen}, bp.z - (${C.armZ}));
         }
-        if (sl == 0) { vBrand = gear.a; vBrandUv = vec3((position.x + 0.078) / 0.026, (position.y - 1.452) / 0.026, position.z); }
+        if (sl == 0) { vBrand = gear.a; vBrandUv = vec3((bp.x + ${C.brandX}) / 0.026, (bp.y - ${C.brandY}) / 0.026, bp.z); }
+        // stripes drawn from the baked distance to the stripe line (master model only)
+        float hStripe = texelFetch(uPal, ivec2(${FLAGS}, pl), 0).b;
+        vTrim = vec2(aTrim, sl == 0 ? 1.0 : sl == 3 ? 2.0 : (sl == 4 && hStripe > 0.5) ? 3.0 : 0.0);
+        vTrimCol = texelFetch(uPal, ivec2(1, pl), 0).rgb;
+        ${C.tex ? `vAUv = aUv;
+        vTrim2Col = texelFetch(uPal, ivec2(${COL_TRIM2}, pl), 0).rgb;
+        vSkinTone = texelFetch(uPal, ivec2(2, pl), 0).rgb;
+        vNat = texelFetch(uPal, ivec2(${COL_NATIVE}, pl), 0).rg;
+        // how this vertex takes its colour from the model's texture (see the fragment shader)
+        if (aUv.x < 0.0) vMode = 0.0;                    // the game's own pieces: palette colour
+        else if (sl == 0) vMode = 1.0;                   // jersey
+        else if (sl == 3) vMode = 2.0;                   // pants
+        else if (sl == 2 || sl == 16) vMode = 3.0;       // bare skin
+        else if (sl == 7 || sl == 19) vMode = distance(vPal, vSkinTone) < 0.01 ? 3.0 : 4.0; // hands / neck: bare or gloved
+        else if (sl == 11 || sl == 20) { float am = sl == 11 ? gear.g : gear.b; vMode = (am > 0.5 && am < 1.5) ? 3.0 : 4.0; }
+        else if (sl == 14 || sl == 15) vMode = 5.0;      // the model's own colour (pads, bands, eyes)
+        else if (sl == 1) vMode = 6.0;                   // belt, jaw pads: trim colour
+        else if (sl == 8) vMode = 7.0;                   // cleats
+        else vMode = 8.0;                                // helmet, facemask, socks, visor: team colour, the model's material` : ''}
         vRM = vec3(ROUGH[sl], METAL[sl], RIM[sl]);
         vNumUv = aNumUv;
         vNumFill = texelFetch(uPal, ivec2(9, pl), 0).rgb;
         vNumLine = texelFetch(uPal, ivec2(10, pl), 0).rgb;
         vDigits = texelFetch(uPal, ivec2(13, pl), 0).rgb;
-        vAO = aAO;`);
+        vWord = texelFetch(uPal, ivec2(${FLAGS}, pl), 0).a;
+        vAO = aAO;`)
+      .replace('#include <uv_vertex>', `#include <uv_vertex>
+        ${C.tex ? '#ifdef USE_NORMALMAP\n vNormalMapUv = aUv;\n#endif' : ''}`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform sampler2D uDigits;
+        uniform sampler2D uWords;
+        varying float vWord;
         uniform float uRimI;
         varying vec3 vPal;
         varying vec3 vRM;
@@ -576,17 +753,64 @@ function makeMaterial(palette, bones, digits) {
         varying vec4 vSkin;
         varying float vBrand;
         varying vec3 vBrandUv;
+        varying vec2 vTrim;
+        varying vec3 vTrimCol;
+        ${C.tex ? `uniform sampler2D uAlbedo; uniform sampler2D uMR; uniform sampler2D uMask; uniform vec4 uFlat;
+        varying vec2 vAUv; varying vec3 vTrim2Col; varying vec3 vSkinTone; varying float vMode; varying vec2 vNat;
+        ${C.glsl}
+        float lumL(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+        // a team colour with the model's shading: the pixel's brightness relative to its class
+        vec3 recol(vec3 o, vec3 t, vec3 c) { return t * clamp(lumL(o) / max(lumL(c), 0.004), 0.0, 1.8); }
+        bool inFlat(vec2 uv) { return uv.x > uFlat.x && uv.y > uFlat.y; }
+        vec4 atlasTex(sampler2D t, vec2 uv) { return inFlat(uv) ? textureLod(t, uv, 0.0) : texture2D(t, uv); }` : ''}
         ${GEAR_GLSL}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         diffuseColor.rgb = vPal;
+        vec3 skinC = vSkin.rgb;
+        float shade = 1.0; // fabric shading under the numbers
+        ${C.tex ? `if (vMode > 0.5) {
+          // the model's own texture; recoloured only where this player's colours differ from it
+          vec3 o = atlasTex(uAlbedo, vAUv).rgb, c = o;
+          int md = int(vMode + 0.5);
+          if (md == 1 || md == 2) {
+            vec3 cb = md == 1 ? SHIRT_BASE : PANTS_BASE;
+            if (vNat.x < 0.5) {
+              vec3 m = texture2D(uMask, vAUv).rgb;
+              float w0 = clamp(1.0 - m.r - m.g - m.b, 0.0, 1.0);
+              c = recol(o, vPal, cb) * w0 + recol(o, vTrimCol, md == 1 ? SHIRT_T1 : PANTS_T1) * m.r
+                + recol(o, vTrim2Col, md == 1 ? SHIRT_T2 : PANTS_T2) * m.g + o * m.b;
+            }
+            shade = clamp(lumL(o) / lumL(cb), 0.7, 1.15);
+          }
+          else if (md == 3) c = o * vSkinTone / SKIN_BASE;
+          else if (md == 4) c = vPal * clamp(lumL(o) / lumL(SKIN_BASE), 0.55, 1.3);
+          else if (md == 6) c = vNat.x > 0.5 ? o : recol(o, vTrimCol, SHIRT_T1);
+          else if (md == 7) {
+            if (vNat.y < 0.5) { vec3 m = texture2D(uMask, vAUv).rgb; c = mix(o, vPal * (0.55 + 6.0 * lumL(o)), clamp(1.0 - m.r - m.g - m.b, 0.0, 1.0)); }
+          }
+          else if (md == 8) c = vPal;
+          diffuseColor.rgb = any(isnan(c)) ? vPal : c;
+          skinC = o * vSkinTone / SKIN_BASE;
+        }` : ''}
+        if (vTrim.x < 1.0 && vTrim.y > 0.5) {
+          float td = vTrim.x, ta = max(fwidth(td), 0.0008), tk;
+          if (vTrim.y < 1.5) tk = 1.0 - smoothstep(0.018 - ta, 0.018 + ta, td) + smoothstep(0.026 - ta, 0.026 + ta, td) * (1.0 - smoothstep(0.034 - ta, 0.034 + ta, td));
+          else if (vTrim.y < 2.5) tk = 1.0 - smoothstep(0.013 - ta, 0.013 + ta, td);
+          else tk = 1.0 - smoothstep(0.016 - ta, 0.016 + ta, td);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vTrimCol, clamp(tk, 0.0, 1.0));
+        }
         float bareK = 1.0;
-        if (vSkin.a > 0.0) {
+        if (vSkin.a > 1.0) {
+          // forearm sleeve: skin above the elbow
+          bareK = smoothstep(vSkin.a - 1.012, vSkin.a - 0.988, vArmP.y);
+          diffuseColor.rgb = mix(diffuseColor.rgb, skinC, bareK);
+        } else if (vSkin.a > 0.0) {
           // 3/4 sleeve: skin below the hem
-          bareK = 1.0 - smoothstep(vSkin.a - 0.012, vSkin.a + 0.012, (vArmP.y - 0.965) / 0.345);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vSkin.rgb, bareK);
+          bareK = 1.0 - smoothstep(vSkin.a - 0.012, vSkin.a + 0.012, vArmP.y);
+          diffuseColor.rgb = mix(diffuseColor.rgb, skinC, bareK);
         }
         if (vInk > 0.5) {
-          float ink = tattooInk(atan(vArmP.z, vArmP.x) / 6.2832 + 0.5, (vArmP.y - 0.965) / 0.345, floor(vInk + 0.5));
+          float ink = tattooInk(atan(vArmP.z, vArmP.x) / 6.2832 + 0.5, vArmP.y, floor(vInk + 0.5));
           diffuseColor.rgb = mix(diffuseColor.rgb, INK, ink * 0.78 * bareK);
         }
         if (vBrand > 0.5 && vBrandUv.z > 0.04) {
@@ -596,6 +820,18 @@ function makeMaterial(palette, bones, digits) {
         }
         {
           vec2 nuv = vNumUv.xy;
+          bool front = vNumUv.z > 0.5 && vNumUv.z < 1.5;
+          if (vWord > 0.5 && front) {
+            // team wordmark across the chest; the number moves down a little under it
+            vec2 wuv = vec2((nuv.x - 0.04) / 0.92, (nuv.y - 0.86) / 0.25);
+            if (wuv.x > 0.0 && wuv.x < 1.0 && wuv.y > 0.0 && wuv.y < 1.0) {
+              vec2 wc = vec2(wuv.x, 1.0 - (floor(vWord - 0.5) + 1.0 - wuv.y) / ${WORD_ROWS.toFixed(1)});
+              vec4 wt = texture2D(uWords, wc);
+              diffuseColor.rgb = mix(diffuseColor.rgb, vNumLine * shade, wt.g);
+              diffuseColor.rgb = mix(diffuseColor.rgb, vNumFill * shade, wt.r);
+            }
+            nuv.y = (nuv.y + 0.2) / 1.02;
+          }
           float cnt = vDigits.z;
           float inPanel = step(0.9, abs(vNumUv.z)) * step(0.0, nuv.x) * step(nuv.x, 1.0) * step(0.0, nuv.y) * step(nuv.y, 1.0) * step(0.5, cnt);
           float two = step(1.5, cnt);
@@ -606,11 +842,29 @@ function makeMaterial(palette, bones, digits) {
           vec2 tc = vec2((dg + clamp(lx, 0.02, 0.98)) / 10.0, nuv.y);
           vec4 t = textureGrad(uDigits, tc, dFdx(vec2(sx / 10.0, nuv.y)), dFdy(vec2(sx / 10.0, nuv.y)));
           float m = inPanel * inDigit;
-          diffuseColor.rgb = mix(diffuseColor.rgb, vNumLine, t.g * m);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vNumFill, t.r * m);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vNumLine * shade, t.g * m);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vNumFill * shade, t.r * m);
         }`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vRM.x;')
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vRM.y;')
+      .replace('#include <roughnessmap_fragment>', C.tex ? `
+        float roughnessFactor = vRM.x;
+        float metalnessFactor = vRM.y;
+        if (vMode > 0.5 && abs(vMode - 4.0) > 0.5) {
+          // the model's own material (gloves and sleeves keep the game's fabric)
+          vec2 rm = atlasTex(uMR, vAUv).gb;
+          roughnessFactor = rm.x; metalnessFactor = rm.y;
+        }` : 'float roughnessFactor = vRM.x;')
+      .replace('#include <metalnessmap_fragment>', C.tex ? '' : 'float metalnessFactor = vRM.y;')
+      .replace('#include <normal_fragment_maps>', C.tex ? `
+        #ifdef USE_NORMALMAP_TANGENTSPACE
+        // textured cells only (flat colour cells and the game's pieces have no usable UV slope)
+        vec2 duv = abs(dFdx(vNormalMapUv)) + abs(dFdy(vNormalMapUv));
+        if (vAUv.x >= 0.0 && !inFlat(vAUv) && duv.x + duv.y > 1e-6) {
+          vec3 mapN = texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0;
+          mapN.xy *= normalScale;
+          vec3 nm = tbn * mapN;
+          if (dot(nm, nm) > 1e-8 && !any(isnan(nm))) normal = normalize(nm);
+        }
+        #endif` : '#include <normal_fragment_maps>')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         {
           float nv = saturate(dot(normal, normalize(vViewPosition)));
@@ -622,25 +876,62 @@ function makeMaterial(palette, bones, digits) {
         reflectedLight.directDiffuse *= mix(1.0, vAO, 0.55);
         reflectedLight.directSpecular *= mix(1.0, vAO, 0.4);`);
   };
-  mat.customProgramCacheKey = () => 'gridiron-athlete-v4';
+  mat.customProgramCacheKey = () => 'gridiron-athlete-v7-' + C.key;
   return mat;
 }
 
-function makeDepthMaterial(palette, bones) {
+function makeDepthMaterial(palette, bones, C) {
   const mat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uPal = { value: palette };
     sh.uniforms.uBones = { value: bones };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
-        ${SKIN_GLSL}`)
+        ${skinGLSL(C)}`)
       .replace('#include <begin_vertex>', `
-        vec3 transformed = (skinMat() * vec4(position, 1.0)).xyz;
+        vec3 transformed = (skinMat() * vec4(bindPos(), 1.0)).xyz;
         if (hiddenVariant()) transformed = vec3(0.0, -100.0, 0.0);`);
   };
-  mat.customProgramCacheKey = () => 'gridiron-athlete-depth-v2';
+  mat.customProgramCacheKey = () => 'gridiron-athlete-depth-v4-' + C.key;
   return mat;
 }
+
+// Every renderer, so the skeleton and all meshes switch to the master model in the same frame.
+const RENDERERS = new Set();
+let MODEL = null; // { info, cfg } once the master athlete model is in use
+
+// Load the master athlete model (local files) and switch every player renderer to it. Until it
+// arrives, and if it can't load, players use the built-in procedural athlete.
+// hiTex: load the large texture atlas (desktops, newer headsets)
+// Levels of detail per renderer detail setting: every player far away uses FAR, the NEAR_K
+// players closest to the viewer (within NEAR_D metres) use NEAR.
+const FAR_LOD = [0, 0, 1], NEAR_LOD = [1, 2, 3], NEAR_K = [4, 6, 10], NEAR_D = 16;
+const VIEW = new THREE.Vector3(0, 1.7, 0);
+// Where the viewer is (each frame, before commit): picks who gets the detailed mesh.
+export function setViewer(v) { VIEW.copy(v); }
+
+export async function useAthleteModel(opts = {}) {
+  if (MODEL) return true;
+  const lods = [...new Set([...RENDERERS].flatMap((r) => [FAR_LOD[r.detail], NEAR_LOD[r.detail]]))];
+  try {
+    const datas = await Promise.all(lods.map((l) => loadAthleteLOD(l)));
+    const info = datas[0].info;
+    if (!info.rig) throw new Error('model file has no skeleton');
+    const cfg = shaderCfg(info);
+    if (cfg.tex) {
+      try { Object.assign(cfg, await loadAthleteTextures(info.atlas, opts.texLevel ?? 1)); }
+      catch (e) { console.warn('Athlete textures not loaded; flat colours.', e); cfg.tex = false; cfg.key = 'm1'; }
+    }
+    setSkeleton(info.rig); refreshBody();
+    MODEL = { info, cfg };
+    for (const r of RENDERERS) r.applyModel(datas[lods.indexOf(FAR_LOD[r.detail])], datas[lods.indexOf(NEAR_LOD[r.detail])]);
+    return true;
+  } catch (e) {
+    console.warn('Master athlete model not loaded; using the built-in athlete.', e);
+    return false;
+  }
+}
+export const athleteModelInfo = () => (MODEL ? MODEL.info : null);
 
 const lum = (hex) => { const r = (hex >> 16) & 255, g = (hex >> 8) & 255, b = hex & 255; return (0.299 * r + 0.587 * g + 0.114 * b) / 255; };
 
@@ -659,10 +950,18 @@ export class HumanoidRenderer {
     this.boneTex.minFilter = this.boneTex.magFilter = THREE.NearestFilter;
     this.boneTex.needsUpdate = true;
     this.digits = digitAtlas();
-    this.mesh = new THREE.InstancedMesh(buildAthlete(detail), makeMaterial(this.palTex, this.boneTex, this.digits), capacity);
-    this.mesh.customDepthMaterial = makeDepthMaterial(this.palTex, this.boneTex);
-    this.mesh.frustumCulled = false;
-    scene.add(this.mesh);
+    const C = MODEL ? MODEL.cfg : shaderCfg(null);
+    // two meshes: far (every player) and near (the closest few, in more detail); aInst lists the
+    // players each one draws this frame
+    this.instFar = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(THREE.DynamicDrawUsage);
+    this.instNear = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(THREE.DynamicDrawUsage);
+    const mat = makeMaterial(this.palTex, this.boneTex, this.digits, C), depth = makeDepthMaterial(this.palTex, this.boneTex, C);
+    this.mesh = new THREE.InstancedMesh(this.withInst(buildAthlete(detail), this.instFar), mat, capacity);
+    this.near = new THREE.InstancedMesh(this.withInst(new THREE.BufferGeometry(), this.instNear), mat, capacity);
+    this.near.count = 0; this.near.visible = false;
+    for (const m of [this.mesh, this.near]) { m.customDepthMaterial = depth; m.frustumCulled = false; scene.add(m); }
+    RENDERERS.add(this);
+    if (MODEL) this.loadModel(detail);
     // Contact shadow under each player, plus four soft shadows thrown by the corner light banks.
     const blob = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
     const shOpts = { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8, toneMapped: false };
@@ -680,19 +979,46 @@ export class HumanoidRenderer {
     this.col = new THREE.Color();
   }
 
+  withInst(g, attr) { g.setAttribute('aInst', attr); return g; }
+
+  loadModel(detail) {
+    Promise.all([loadAthleteLOD(FAR_LOD[detail]), loadAthleteLOD(NEAR_LOD[detail])])
+      .then(([f, n]) => { if (this.detail === detail) this.applyModel(f, n); }).catch(() => {});
+  }
+
   // Swap in geometry of another detail level (graphics setting changed).
   setDetail(detail) {
     if (detail === this.detail) return;
     this.detail = detail;
+    if (MODEL) { this.loadModel(detail); return; }
     this.mesh.geometry.dispose();
-    this.mesh.geometry = buildAthlete(detail);
+    this.mesh.geometry = this.withInst(buildAthlete(detail), this.instFar);
   }
+
+  // Use the master athlete model (far and near levels of detail, shaders for its landmarks).
+  applyModel(far, near) {
+    const ex = Math.min(2, this.detail);
+    for (const [m, data, attr] of [[this.mesh, far, this.instFar], [this.near, near, this.instNear]]) {
+      const old = m.geometry;
+      m.geometry = this.withInst(modelGeometry(data, ex), attr);
+      old.dispose();
+    }
+    this.near.visible = true;
+    if (this.modelKey !== MODEL.cfg.key) {
+      this.modelKey = MODEL.cfg.key;
+      this.mesh.material.dispose(); this.mesh.customDepthMaterial.dispose();
+      const mat = makeMaterial(this.palTex, this.boneTex, this.digits, MODEL.cfg), depth = makeDepthMaterial(this.palTex, this.boneTex, MODEL.cfg);
+      for (const m of [this.mesh, this.near]) { m.material = mat; m.customDepthMaterial = depth; }
+    }
+  }
+
+  dispose() { RENDERERS.delete(this); }
 
   // With a real shadow map the four spread blobs are dropped and the contact shadow shrinks.
   setRealShadows(on) {
     this.realShadows = on;
     this.spread.visible = !on;
-    this.mesh.castShadow = on;
+    this.mesh.castShadow = this.near.castShadow = on;
   }
 
   // dir: toward the sun in a day game, or null under the stadium lights (four soft shadows).
@@ -708,7 +1034,6 @@ export class HumanoidRenderer {
     let hi = -1;
     for (let i = 0; i < this.capacity; i++) if (this.slots[i]) hi = i;
     this.used = hi + 1;
-    this.mesh.count = this.used;
     this.shadows.count = this.used;
     this.spread.count = this.used * 4;
   }
@@ -749,7 +1074,9 @@ export class HumanoidRenderer {
     putCol(COL_NECK, c.neck ?? c.skin);
     const gq = o + COL_GEAR * 4;
     // arm: 1 = bare, 0 = full sleeve, 2 = 3/4 sleeve (skin and ink below the hem)
-    P[gq] = c.tattoo || 0; P[gq + 1] = sl == null ? 1 : c.sleeve34 ? 2 : 0; P[gq + 2] = sr == null ? 1 : c.sleeve34 ? 2 : 0; P[gq + 3] = c.brand || 0;
+    // arm: 1 = bare, 0 = full sleeve, 2 = 3/4 sleeve (skin and ink below the hem), 3 = forearm sleeve
+    const style = c.sleeve34 ? 2 : c.sleeveFore ? 3 : 0;
+    P[gq] = c.tattoo || 0; P[gq + 1] = sl == null ? 1 : style; P[gq + 2] = sr == null ? 1 : style; P[gq + 3] = c.brand || 0;
     if (c.visorHex != null) put(S.visor, c.visorHex);
     else if (c.visor) put(S.visor, 0x0c1016);
     else { col.set(c.skin).multiplyScalar(0.5); P[o + S.visor * 4] = col.r; P[o + S.visor * 4 + 1] = col.g; P[o + S.visor * 4 + 2] = col.b; }
@@ -760,7 +1087,16 @@ export class HumanoidRenderer {
       P[d] = Math.floor(v / 10); P[d + 1] = v % 10; P[d + 2] = v >= 10 ? 2 : 1;
     }
     const f = o + FLAGS * 4;
-    P[f] = c.coach ? 1 : 0; P[f + 1] = c.towel ? 1 : 0; P[f + 2] = 0; P[f + 3] = 1;
+    P[f] = c.coach ? 1 : 0; P[f + 1] = c.towel ? 1 : 0; P[f + 2] = c.helmetStripe === false ? 0 : 1;
+    P[f + 3] = c.wordmark && !c.coach ? wordRow(c.wordmark) + 1 : 0;
+    // second trim colour (textured uniforms): given, or the helmet colour, or white/black
+    putCol(COL_TRIM2, c.trim2 ?? (c.helmet !== trim && c.helmet !== c.jersey ? c.helmet : lum(c.jersey) > 0.6 ? 0x15171c : 0xf2f2f2));
+    // the master model's own uniform (no recolour) and cleats
+    const nq = o + COL_NATIVE * 4;
+    P[nq] = c.native ? 1 : 0; P[nq + 1] = lum(c.cleats ?? 0x16171a) < 0.2 ? 1 : 0;
+    // body type: belly, muscle, neck (0..1 each; see body.js)
+    const bt = c.build || {}, q = o + COL_BUILD * 4;
+    P[q] = bt.belly || 0; P[q + 1] = bt.muscle || 0; P[q + 2] = bt.neck || 0; P[q + 3] = 1;
     this.palTex.needsUpdate = true;
   }
 
@@ -801,7 +1137,37 @@ export class HumanoidRenderer {
     }
   }
 
+  // Who is drawn by which mesh: the closest few players (by pelvis position) in full detail.
+  pickLods() {
+    const B3 = this.bones, pj = B.pelvis, jx = JOINT[pj * 3], jy = JOINT[pj * 3 + 1], jz = JOINT[pj * 3 + 2];
+    const K = this.near.visible ? NEAR_K[this.detail] : 0;
+    const near = this.nearPick || (this.nearPick = []);
+    near.length = 0;
+    let nf = 0;
+    const F = this.instFar.array, N = this.instNear.array;
+    for (let i = 0; i < this.used; i++) {
+      if (!this.slots[i]) continue;
+      if (K) {
+        const o = i * NB * 12 + pj * 12;
+        const x = B3[o] * jx + B3[o + 1] * jy + B3[o + 2] * jz + B3[o + 3];
+        const y = B3[o + 4] * jx + B3[o + 5] * jy + B3[o + 6] * jz + B3[o + 7];
+        const z = B3[o + 8] * jx + B3[o + 9] * jy + B3[o + 10] * jz + B3[o + 11];
+        const d = (x - VIEW.x) ** 2 + (y - VIEW.y) ** 2 + (z - VIEW.z) ** 2;
+        if (d < NEAR_D * NEAR_D) {
+          if (near.length < K) { near.push([d, i]); continue; }
+          let w = 0; for (let k = 1; k < near.length; k++) if (near[k][0] > near[w][0]) w = k;
+          if (d < near[w][0]) { F[nf++] = near[w][1]; near[w] = [d, i]; continue; }
+        }
+      }
+      F[nf++] = i;
+    }
+    for (let k = 0; k < near.length; k++) N[k] = near[k][1];
+    this.mesh.count = nf; this.near.count = near.length;
+    this.instFar.needsUpdate = true; this.instNear.needsUpdate = true;
+  }
+
   commit() {
+    this.pickLods();
     this.boneTex.needsUpdate = true;
     this.shadows.instanceMatrix.needsUpdate = true;
     if (!this.realShadows) this.spread.instanceMatrix.needsUpdate = true;

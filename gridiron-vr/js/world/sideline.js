@@ -2,6 +2,7 @@
 // your touchdowns. Animated at a reduced rate to save CPU.
 import { animPose } from '../actors/humanoid.js';
 import { FIELD } from '../core/util.js';
+import { uniformColors, PASTE_MODEL_LOOK, modelLook } from '../game/data.js';
 
 export class Sideline {
   constructor(humanoids) {
@@ -25,7 +26,8 @@ export class Sideline {
         const x = s.x + (Math.random() - 0.5) * 2.2 + (coach ? Math.sign(s.x) * -3 : 0);
         this.h.setColors(slot, coach
           ? { jersey: s.team.primary, trim: s.team.secondary, helmet: 0x222222, pants: 0x2b2b2b, socks: 0x111111, cleats: 0x111111, skin: skins[i % skins.length], gloves: skins[i % skins.length], sleeve: s.team.primary, number: -1, coach: true }
-          : { jersey: s.team.primary, trim: s.team.secondary, helmet: s.team.helmet, pants: s.team.pants, socks: s.team.secondary, skin: skins[(i * 7) % skins.length], gloves: 0xf0f0f0, number: 1 + ((i * 37 + si * 11) % 98), visor: i % 3 === 0, towel: i % 4 === 1 });
+          : { ...uniformColors(s.team), skin: skins[(i * 7) % skins.length], gloves: 0xf0f0f0, number: 1 + ((i * 37 + si * 11) % 98), visor: i % 3 === 0, towel: i % 4 === 1,
+            ...(PASTE_MODEL_LOOK ? modelLook(s.team, skins[(i * 7) % skins.length]) : {}) });
         const r = Math.random();
         this.people.push({ slot, side: si, x, z, yaw: s.face + (Math.random() - 0.5) * 0.6, phase: Math.random() * 10, mode: coach ? 'coach' : r < 0.3 ? 'handsOnHips' : 'idle', pose: {}, coach, id: i * 7 + si * 3 });
       }
@@ -33,6 +35,15 @@ export class Sideline {
   }
 
   celebrate(side, seconds) { this.cel[side] = seconds; }
+
+  // a bench answers someone (sideline trash talk): they turn to (x, z) and get loud; frac = how many
+  react(side, seconds, x, z, frac = 1) {
+    for (const p of this.people) {
+      if (p.side !== side || Math.random() > frac) continue;
+      p.react = seconds * (0.8 + Math.random() * 0.4);
+      p.reactYaw = Math.atan2(x - p.x, z - p.z);
+    }
+  }
 
   // look: the ball position, so the benches follow the play
   update(dt, look) {
@@ -44,8 +55,13 @@ export class Sideline {
     this.acc = 0;
     for (const p of this.people) {
       const cel = this.cel[p.side] > 0;
-      const mode = cel ? (p.coach ? 'clap' : 'celebrate') : p.mode;
-      const a = { x: p.x, z: p.z, yaw: p.yaw, speed: 0, mode, t: this.t + p.phase, dt: step, id: p.id, look };
+      let mode = cel ? (p.coach ? 'clap' : 'celebrate') : p.mode, yaw = p.yaw;
+      if (p.react > 0) {
+        p.react -= step;
+        // turn to whoever is talking; players get loud, coaches put their hands on their hips
+        yaw = p.reactYaw; mode = p.coach ? 'handsOnHips' : 'celebrate';
+      }
+      const a = { x: p.x, z: p.z, yaw, speed: 0, mode, t: this.t + p.phase, dt: step, id: p.id, look };
       this.h.setPose(p.slot, animPose(a, p.pose));
     }
   }

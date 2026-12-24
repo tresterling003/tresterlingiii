@@ -319,6 +319,22 @@ export class Match {
   }
 
   // Hot route: change a receiver's route (yours, if you're not the QB) before the snap.
+  // Unsportsmanlike conduct (taunting the other bench, see trashtalk.js): 15 yards, or half the
+  // distance to the goal; against the defense it's also an automatic first down.
+  taunting() {
+    if (this.finished || this.state !== 'call' || this.practice) {
+      this.app.hud.toast('FLAG: UNSPORTSMANLIKE', 'offsetting fouls, no yards this time', '#f5d21c', 2.6);
+      return;
+    }
+    if (this.onDefense) {
+      this.los = Math.min(99, this.los + Math.min(15, (100 - this.los) / 2));
+      this.down = 1; this.fd = Math.min(100, this.los + 10);
+    } else this.los = Math.max(1, this.los - Math.min(15, this.los / 2));
+    this.app.field.setLines(this.los, this.fd, this.app.settings.yellowLine);
+    this.board(); this.wrist();
+    this.app.hud.toast('FLAG: UNSPORTSMANLIKE CONDUCT', `taunting · 15 yards${this.onDefense ? ', automatic first down' : ''}`, '#f5d21c', 3.2);
+  }
+
   canHotRoute() { return !!(this.state === 'presnap' && this.play && this.presnapT > 0 && this.play.hotTargets().length); }
 
   openHotRoute() {
@@ -462,6 +478,7 @@ export class Match {
     }
     if (e === 'juke' || e === 'spin' || e === 'truck' || e === 'stiff') a.moveSound(e);
     if (e === 'wrap') { this.hud.flash(0xff2020, 0.35); }
+    if (e === 'held') this.hud.toast('HE HELD ON', 'Wrapped up', '#ff5a4a', 1.1);
   }
 
   onPlayEvent(ev) {
@@ -525,6 +542,7 @@ export class Match {
           if (ev.bigHit) { hud.flash(0xffffff, 0.25); a.hit(true); c.cheer(1, null, 3); this.gstats.bigHits = (this.gstats.bigHits || 0) + 1; }
         }
         else if (ev.sack && this.onDefense) { hud.toast('SACK!', '', '#38d996', 1.4); c.cheer(1, null, 2.5); }
+        else if (ev.onUser && ev.bigHit) { hud.toast('BLOWN UP!', 'Big hit: no breaking that one', '#ff5a4a', 1.3); hud.flash(0xff1a1a, 0.5); input.pulseBoth(1, 260); a.hit(true); }
         break;
       case 'evade': {
         const label = MOVE_LABEL[ev.move] || 'MISSED!';

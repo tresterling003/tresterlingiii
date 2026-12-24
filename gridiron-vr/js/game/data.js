@@ -13,7 +13,10 @@ export const TEAMS = [
   { id: 'STM', city: 'Gulf Coast', name: 'Storm', primary: 0x0a7d3b, secondary: 0xff8c1a, helmet: 0xffffff, pants: 0x0a7d3b, stadium: 'Tidewater Stadium', off: 83, def: 79 },
   { id: 'YET', city: 'Summit', name: 'Yetis', primary: 0xeaf4ff, secondary: 0x1f6fd1, helmet: 0x1f6fd1, pants: 0xeaf4ff, stadium: 'Glacier Field', off: 78, def: 81 },
   { id: 'FRG', city: 'Iron Valley', name: 'Forge', primary: 0x1b1b1b, secondary: 0xf4a300, helmet: 0x1b1b1b, pants: 0xf4a300, stadium: 'The Foundry', off: 85, def: 87 },
-  { id: 'BAN', city: 'Bayou', name: 'Bandits', primary: 0x6b1e2e, secondary: 0xd7b56d, helmet: 0xd7b56d, pants: 0x6b1e2e, stadium: 'Cypress Bowl', off: 81, def: 78 },
+  // the master athlete model's own uniform, exactly: white mesh jersey with maroon and gold
+  // trim, grey pants with maroon and gold stripes, gold helmet with a maroon facemask
+  { id: 'COU', city: 'Bayou', name: 'Cougars', primary: 0x74222c, secondary: 0xdca028, helmet: 0xe5a000, pants: 0xdedede, stadium: 'Cypress Bowl', off: 81, def: 78,
+    uniform: { native: true, jersey: 0xfdfdfd, trim: 0x74222c, trim2: 0xdca028, pants: 0xe4e4e4, socks: 0xf4f4f4, facemask: 0x6e1e28, numFill: 0x74222c, numLine: 0xdca028, helmetStripe: false, visorTint: 0xd6b3f3, wordmark: 'COUGARS' } },
   { id: 'KNT', city: 'Empire', name: 'Knights', primary: 0x101010, secondary: 0xd4af37, helmet: 0xd4af37, pants: 0x101010, stadium: 'Citadel Stadium', off: 88, def: 84 },
   { id: 'RIP', city: 'Pacific', name: 'Riptide', primary: 0x00b3c6, secondary: 0xffffff, helmet: 0x00b3c6, pants: 0xffffff, stadium: 'Breakwater Field', off: 84, def: 77 },
   { id: 'STP', city: 'Prairie', name: 'Stampede', primary: 0x6f4e37, secondary: 0xf6c343, helmet: 0xf6c343, pants: 0x6f4e37, stadium: 'Open Range Park', off: 77, def: 83 },
@@ -93,6 +96,28 @@ export const NECKS = ['none', 'black', 'white', 'team', 'alt'];
 export const NECK_LABEL = { none: 'Bare neck', black: 'Black turtleneck', white: 'White turtleneck', team: 'Team turtleneck', alt: 'Alt turtleneck' };
 export const TATTOOS = ['None', 'Tribal band', 'Forearm script', 'Full sleeve'];
 // Every team has an apparel deal with one of the makers.
+// A team's uniform for HumanoidRenderer.setColors. Teams may define `uniform` with any of:
+// jersey, trim, trim2 (second trim colour), pants, socks, helmet, facemask, numFill, numLine,
+// helmetStripe (false = plain shell), visorTint, wordmark (chest lettering).
+export function uniformColors(team, side = 0) {
+  const U = team.uniform || {};
+  const o = {
+    jersey: U.jersey ?? team.primary, trim: U.trim ?? team.secondary, helmet: U.helmet ?? team.helmet, pants: U.pants ?? team.pants,
+    socks: U.socks ?? (side === 0 ? team.secondary : 0xf0f0f0), helmetStripe: U.helmetStripe ?? true,
+  };
+  for (const k of ['trim2', 'facemask', 'numFill', 'numLine', 'wordmark', 'native']) if (U[k] != null) o[k] = U[k];
+  return o;
+}
+// The master model's own gear (its original look): bare hands with finger tape, a white sleeve on
+// the right forearm, wristband, tinted visor, black cleats. For now every computer player wears
+// it ("paste the one player"); set PASTE_MODEL_LOOK = false for the old mix of gear.
+export const PASTE_MODEL_LOOK = true;
+export function modelLook(team, skin) {
+  return {
+    skin, gloves: skin, sleeveL: undefined, sleeveR: 0xf4f4f4, sleeveFore: true, sleeve34: false, neck: undefined, tattoo: 0,
+    brand: teamBrand(team), visor: true, visorHex: (team.uniform && team.uniform.visorTint) || 0xd6b3f3, cleats: 0x16171a,
+  };
+}
 export function teamBrand(team) { let h = 0; for (const ch of team.id) h = (h * 31 + ch.charCodeAt(0)) % 997; return 1 + (h % 5); }
 export function wearHex(key, team) {
   return key === 'white' ? 0xf0f0f0 : key === 'team' ? team.primary : key === 'alt' ? team.secondary : key === 'grey' ? 0x8a8f98 : 0x15171c;
@@ -127,6 +152,7 @@ export function defaultProfile() {
     sleeves: 'none', sleeveColor: 'black', neck: 'none', tattoo: 0, brand: 1,
     hand: 'right',
     heightCm: 188,
+    weightLb: 215,
     career: { games: 0, wins: 0, losses: 0, att: 0, comp: 0, passYds: 0, passTD: 0, ints: 0, rushYds: 0, rushTD: 0, sacks: 0, jukes: 0, spins: 0, trucks: 0, stiffArms: 0, brokenSacks: 0 },
   };
 }

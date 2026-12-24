@@ -4,6 +4,7 @@ import { randomName } from '../core/names.js';
 export { randomName };
 import { animPose } from './humanoid.js';
 import { clamp, turnToward, rand } from '../core/util.js';
+import { randomBody } from '../game/body.js';
 
 let NEXT_ID = 1;
 
@@ -198,7 +199,7 @@ export function roleRatings(role, teamRating = 82, speedMul = 1) {
     hands: clamp(R.hands * (1 + k) * j(), 20, 99),
     tackle: clamp(R.tackle * (1 + k) * j(), 20, 99),
     agility: clamp(R.agility * (1 + k) * j(), 20, 99),
-    scale: R.scale * rand(0.97, 1.04),
-    width: R.width,
+    // size and shape from a height and weight typical of the position
+    ...(() => { const b = randomBody(role); return { scale: b.scale, width: b.width, build: b.build, heightIn: b.heightIn, weightLb: b.weightLb }; })(),
   };
 }

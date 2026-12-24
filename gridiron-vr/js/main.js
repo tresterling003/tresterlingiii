@@ -10,7 +10,9 @@ import { FX } from './world/fx.js';
 import { PostFX } from './world/post.js';
 import { drawBoard } from './world/jumbotron.js';
 import { Sideline } from './world/sideline.js';
-import { HumanoidRenderer, animPose } from './actors/humanoid.js';
+import { TrashTalk } from './game/trashtalk.js';
+import { HumanoidRenderer, animPose, useAthleteModel, setViewer } from './actors/humanoid.js';
+import { bodyFromSize, SHOWCASE, fmtHeight } from './game/body.js';
 import { Ball } from './actors/ball.js';
 import { BallMarker, TargetCue } from './world/landmark.js';
 import { UserPlayer } from './actors/user.js';
@@ -27,7 +29,7 @@ import { Match } from './game/match.js';
 import { Replay } from './game/replay.js';
 import { TargetRange } from './game/targets.js';
 import { fgChance, simGame } from './game/sim.js';
-import { TEAMS, teamById, teamName, SKIN_TONES, GEAR_COLORS, GEAR_KEYS, gearColors } from './game/data.js';
+import { TEAMS, teamById, teamName, SKIN_TONES, GEAR_COLORS, GEAR_KEYS, gearColors, uniformColors, modelLook } from './game/data.js';
 import { newCareer, nextGame, recordGame, startNextSeason, upgrade, posInfo, enterQuarter, depthInfo, finishHighSchool, recordCamp, signOffer, makeGoals } from './game/rtg.js';
 
 const $ = (id) => document.getElementById(id);
@@ -109,6 +111,9 @@ class App {
     this.sideHumanoids = new HumanoidRenderer(this.scene, 28, Math.max(0, this.gfx.playerDetail - 1));
     this.sideHumanoids.setRealShadows(this.gfx.shadows);
     this.sideline = new Sideline(this.sideHumanoids);
+    this.trash = new TrashTalk(this);
+    // the master athlete model (local files); ?athlete=classic keeps the built-in procedural one
+    if (new URLSearchParams(location.search).get('athlete') !== 'classic') this.modelReady = useAthleteModel({ texLevel: this.gfx.playerDetail });
 
     // world for your team
     const myTeam = teamById(this.profile.team);
@@ -252,11 +257,65 @@ class App {
     } else if (P.slot >= 0) this.humanoids.hideSlot(P.slot);
   }
 
+  // Body types: eight athletes of different frames lined up in front of you (one master model).
+  showShowcase(on) {
+    const S = this.showcase || (this.showcase = { items: [], labels: [] });
+    if (!on) {
+      for (const it of S.items) this.humanoids.free(it.slot);
+      for (const l of S.labels) { this.scene.remove(l); l.material.map.dispose(); l.material.dispose(); }
+      S.items = []; S.labels = [];
+      return;
+    }
+    if (S.items.length) return;
+    const head = this.user.head;
+    const f = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.getWorldQuaternion(new THREE.Quaternion())); f.y = 0;
+    if (f.lengthSq() < 1e-4) f.set(0, 0, -1);
+    f.normalize();
+    const right = new THREE.Vector3(-f.z, 0, f.x);
+    const team = teamById(this.profile.team);
+    const nums = [12, 22, 81, 72, 95, 54, 24, 31];
+    SHOWCASE.forEach((c, k) => {
+      const slot = this.humanoids.alloc(S);
+      if (slot < 0) return;
+      const bd = bodyFromSize(c.h, c.w, c.role);
+      const pos = head.clone().addScaledVector(f, 6.2).addScaledVector(right, (k - 3.5) * 1.25);
+      const yaw = Math.atan2(head.x - pos.x, head.z - pos.z);
+      this.humanoids.setColors(slot, {
+        ...uniformColors(team),
+        skin: SKIN_TONES[(k * 5 + 1) % SKIN_TONES.length], gloves: k % 2 ? 0xf2f2f2 : team.secondary, cleats: k % 3 ? 0x16171a : 0xf2f2f2,
+        number: nums[k], build: bd.build, visor: k === 2 || k === 6, sleeveL: k === 3 || k === 4 ? team.secondary : null,
+        ...modelLook(team, SKIN_TONES[(k * 5 + 1) % SKIN_TONES.length]),
+      });
+      S.items.push({ slot, x: pos.x, z: pos.z, yaw, bd, pose: {}, k });
+      // label above the head: position, height, weight
+      const cv = document.createElement('canvas'); cv.width = 256; cv.height = 112;
+      const g = cv.getContext('2d');
+      g.fillStyle = 'rgba(8,12,20,0.78)'; g.fillRect(0, 0, 256, 112);
+      g.fillStyle = '#f5d21c'; g.fillRect(0, 0, 256, 6);
+      g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = '800 46px sans-serif'; g.fillText(c.pos, 128, 54);
+      g.font = '600 28px sans-serif'; g.fillStyle = '#cfd6e4'; g.fillText(`${fmtHeight(c.h)} · ${c.w} lb`, 128, 96);
+      const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+      const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, toneMapped: false }));
+      spr.scale.set(0.8, 0.35, 1); spr.position.set(pos.x, 1.9 * bd.scale + 0.35, pos.z);
+      this.scene.add(spr); S.labels.push(spr);
+    });
+  }
+
+  tickShowcase() {
+    const S = this.showcase;
+    if (!S || !S.items.length) return;
+    for (const it of S.items) {
+      animPose({ x: it.x, z: it.z, yaw: it.yaw, speed: 0, mode: 'idle', t: this.time + it.k * 0.7, scale: it.bd.scale, width: it.bd.width }, it.pose);
+      this.humanoids.setPose(it.slot, it.pose);
+    }
+  }
+
   updatePreview() {
     const P = this.preview, pr = P.profile || this.profile;
     if (!P.on || P.slot < 0) return;
     const team = teamById(pr.team);
-    this.humanoids.setColors(P.slot, { jersey: team.primary, helmet: team.helmet, pants: team.pants, socks: team.secondary, trim: team.secondary, cleats: GEAR_COLORS[pr.cleats] ?? 0x16171a, skin: SKIN_TONES[pr.skin], gloves: GEAR_COLORS[pr.gloves], number: pr.number, ...gearColors(pr, team) });
+    const bd = bodyFromSize((pr.heightCm || 188) / 2.54, pr.weightLb || 215, P.role || null);
+    this.humanoids.setColors(P.slot, { ...uniformColors(team), cleats: GEAR_COLORS[pr.cleats] ?? 0x16171a, skin: SKIN_TONES[pr.skin], gloves: GEAR_COLORS[pr.gloves], number: pr.number, build: bd.build, ...gearColors(pr, team) });
   }
 
   // turn the preview player around (locker room: see the back and the sleeves)
@@ -266,9 +325,10 @@ class App {
     const P = this.preview;
     if (!P.on || P.slot < 0) return;
     const pr = P.profile || this.profile;
-    const s = pr.heightCm / 188;
+    const bd = bodyFromSize((pr.heightCm || 188) / 2.54, pr.weightLb || 215);
+    const s = bd.scale;
     P.turnS = (P.turnS || 0) + ((P.turn || 0) - (P.turnS || 0)) * 0.12;
-    animPose({ x: P.pos.x, z: P.pos.z, yaw: P.yaw + P.turnS + Math.sin(this.time * 0.6) * (P.sway ?? 0.5), speed: 0, mode: 'idle', t: this.time, scale: s }, P.pose);
+    animPose({ x: P.pos.x, z: P.pos.z, yaw: P.yaw + P.turnS + Math.sin(this.time * 0.6) * (P.sway ?? 0.5), speed: 0, mode: 'idle', t: this.time, scale: s, width: bd.width }, P.pose);
     this.humanoids.setPose(P.slot, P.pose);
   }
 
@@ -281,6 +341,7 @@ class App {
 
   endActivity() {
     if (this.match) { this.replay.reset(); this.match.dispose(); this.match = null; }
+    if (this.trash) { this.trash.clear(); this.trash.near = false; }
     if (this.rtgActive) { this.rtgActive = false; this.profile = this.save.profile; }
     if (this.targets) { this.targets.dispose(); this.targets = null; }
     if (this.camp) { this.camp.dispose(); this.camp = null; }
@@ -320,7 +381,7 @@ class App {
   copyLookToRtg() {
     const r = this.save.rtg, m = this.save.profile;
     if (!r) return;
-    for (const k of ['first', 'last', 'number', 'skin', 'gloves', 'cleats', 'visor', 'hand', 'heightCm', ...GEAR_KEYS]) if (m[k] !== undefined) r.profile[k] = m[k];
+    for (const k of ['first', 'last', 'number', 'skin', 'gloves', 'cleats', 'visor', 'hand', 'heightCm', 'weightLb', ...GEAR_KEYS]) if (m[k] !== undefined) r.profile[k] = m[k];
     this.persist();
     this.hud.toast('LOOK COPIED', `${m.first} ${m.last} #${m.number}`, '#38d996', 1.5);
   }
@@ -711,6 +772,7 @@ class App {
       this.user.consumeThrow();
     } else if (this.match) {
       this.match.update(dt);
+      this.trash.update(dt);
     } else if (this.targets) {
       this.targets.update(dt);
     } else if (this.camp) {
@@ -720,6 +782,7 @@ class App {
       this.user.events.length = 0;
       this.user.consumeThrow(); this.user.consumeHandoff();
       this.tickPreview();
+      this.tickShowcase();
       if (!this.started) {
         // slow orbit behind the start overlay
         this.user.desk.yaw = Math.sin(this.time * 0.05) * 0.6;
@@ -747,6 +810,7 @@ class App {
     if (this.boardT > (this.quest ? 0.2 : 0.12)) { this.boardT = 0; this.drawBoardNow(); }
     this.replay.update(dt);
     this.replay.capture(dt);
+    setViewer(this.camera.getWorldPosition(this.tmpEye || (this.tmpEye = new THREE.Vector3())));
     this.humanoids.commit();
     this.sideHumanoids.commit();
     this.hud.update(dt);
