@@ -1,0 +1,31 @@
+# Architecture
+
+## Stack: Three.js, WebXR, TypeScript, Vite
+Chosen after inspecting the environment (Linux container, Node 22, Chromium, no engine, GPU or headset) and the repository, which is browser-based and already ships a Quest title through WebXR.
+- One codebase covers Quest standalone, PC VR, passthrough, desktop and phones, with no store or install step.
+- Everything can be built, run and tested here.
+- **Trade-off:** a browser has less headroom than a native engine. The simulation has no rendering dependency, so it can move to a native client if measured headset performance demands it.
+
+Godot 4 was the runner-up: strong native Quest export, but its editor and exports could not be downloaded or exercised in this environment.
+
+## Layers
+```
+input/ (mouse, touch, keys, controllers, hands) --commands--> sim/World --changes--> view/ (Three.js)
+ui/ (page)  and  input/palette (board in the headset)            |
+                                                            storage/ (IndexedDB)
+```
+| Folder | Role |
+|---|---|
+| `src/sim` | Authoritative world: entities, terrain, navigation, clock, citizens, generation, saves. No rendering or browser UI. |
+| `src/view` | Draws the world. `Stage` owns the single scene, with everything under one scaled root. |
+| `src/input` | Turns gestures into `Toolbox` strokes, which become world commands. |
+| `src/ui` | Page interface, sound, developer panel (F2). |
+| `src/storage` | Browser database with backups. |
+
+## Choices
+- **Heightfield, 193 x 193 at 1 m**, drawn in 36 chunks. Cheap to edit, query and save. No overhangs or caves; those will need separate meshes.
+- **Water** samples the live height texture, so shorelines and foam follow edits at once.
+- **Instancing** for trees, rocks, grass and people; the village is a single merged mesh.
+- **Fixed 5-second ticks.** Same results at any frame rate, speed or after a reload.
+- **Own A\* grid** instead of Recast: the terrain changes under people's feet, and patching a small grid takes about 2 ms.
+- **Room units are metres.** The root's scale is the miniature's size, so entering life mode is a change of scale, not of world.

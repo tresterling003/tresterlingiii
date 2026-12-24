@@ -1,0 +1,32 @@
+{
+  "name": "pocket-life",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Pocket Life - a miniature world you can shape, and later live in (WebXR)",
+  "scripts": {
+    "dev": "vite --host",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "tsc --noEmit && vite build",
+    "build:live": "npm run build && node scripts/single-file.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "smoke:xr": "node scripts/smoke-xr.mjs",
+    "bench": "tsx scripts/bench.ts"
+  },
+  "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^5.3.2",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "@types/webxr": "^0.5.24",
+    "fake-indexeddb": "^6.2.9",
+    "iwer": "^2.10.0",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

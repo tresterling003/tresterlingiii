@@ -1,0 +1,329 @@
+import { decide, groundMoved, remember, tickCitizen } from './citizens';
+import { DAY, HOUR, SPEEDS, TICK, calendar, isDark, type SpeedIndex } from './clock';
+import { EntityStore } from './entities';
+import { generate } from './generate';
+import { NavGrid } from './nav';
+import { Rng, clamp, hashString, smoothstep } from './rng';
+import { CELLS, EDIT_R, HALF, N, Terrain, type SculptMode } from './terrain';
+import { PIER, boundsAround, nearLot, nearRoad, type Road } from './town';
+import { SURFACES, type Entity, type EntityId, type Rect, type Surface, type TreeSpecies, type WorldEvent } from './types';
+
+/** Every way a player can change the world. Desktop, headset and later life mode all go through execute(). */
+export type Command =
+  | { do: 'sculpt'; mode: SculptMode; x: number; z: number; radius: number; amount: number; level?: number }
+  | { do: 'paint'; x: number; z: number; radius: number; surface: Surface }
+  | { do: 'plant'; species: TreeSpecies; x: number; z: number }
+  | { do: 'rock'; x: number; z: number }
+  | { do: 'clear'; x: number; z: number; radius: number }
+  | { do: 'rename'; id: EntityId; name: string }
+  | { do: 'speed'; speed: SpeedIndex };
+export type Result = { ok: true; id?: EntityId; count?: number } | { ok: false; why: string };
+
+/** What the view listens to. The view never changes the world; it only hears about it. */
+export interface WorldListener { terrain?(r: Rect): void; entities?(kinds: Set<Entity['kind']>): void }
+
+interface Stroke { label: string; heights: Map<number, number>; surface: Map<number, number>; added: EntityId[]; removed: Entity[]; x: number; z: number }
+
+/** Years from seedling to full size are compressed so a player can watch a grove grow. */
+export const GROW_DAYS = 6;
+export function treeScale(t: NonNullable<Entity['tree']>, now: number): number {
+  return t.size * (0.22 + 0.78 * smoothstep(0, GROW_DAYS * DAY, now - t.plantedAt));
+}
+
+export class World {
+  readonly terrain = new Terrain();
+  readonly nav = new NavGrid();
+  entities = new EntityStore();
+  roads: Road[] = [];
+  history: WorldEvent[] = [];
+  nextEventId = 1;
+  time = 4 * 28 * DAY + 7 * HOUR + 1800;
+  speed: SpeedIndex = 1;
+  rng: Rng;
+  createdOn = new Date().toISOString();
+  listener: WorldListener = {};
+  private carry = 0;
+  private stroke: Stroke | null = null;
+  private undoList: Stroke[] = [];
+
+  constructor(readonly id: string, public name: string, readonly seed: number) {
+    this.rng = new Rng(seed ^ 0x5eed);
+  }
+  static create(name: string, seedText: string, id = `world-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`): World {
+    const w = new World(id, name, hashString(seedText) % 1_000_000);
+    generate(w);
+    return w;
+  }
+
+  // ---- entities and history ----
+
+  spawn(kind: Entity['kind'], x: number, z: number, ry: number, parts: Partial<Entity>): Entity {
+    return this.entities.add({ id: this.entities.newId(kind), kind, x, y: this.terrain.heightAt(x, z), z, ry, createdAt: this.time, ...parts });
+  }
+  record(type: string, text: string, entities: EntityId[] = []): void {
+    this.history.push({ id: this.nextEventId++, t: this.time, type, text, entities });
+  }
+  historyOf(id: EntityId): WorldEvent[] {
+    return this.history.filter((e) => e.entities.includes(id));
+  }
+  standingHeight(x: number, z: number): number {
+    const c = this.nav.cell(x, z);
+    return c >= 0 && this.nav.fixed[c] === 4 ? PIER.deck : this.terrain.heightAt(x, z);
+  }
+
+  /** Rebuild everything derived from buildings, roads and trees. Used after generating or loading. */
+  refreshGround(): void {
+    const { nav, terrain } = this, buildings = this.entities.ofKind('building');
+    const props = this.entities.ofKind('prop').filter((p) => p.prop!.type !== 'boat' && p.prop!.type !== 'pier');
+    nav.fixed.fill(0);
+    terrain.hold.fill(0);
+    const roads = this.roads.map((r) => ({ ...r, by: boundsAround(r.points.map((p) => [p[0], p[1]] as const), r.width / 2 + 6) }));
+    const lots = buildings.map((b) => ({ x: b.x, z: b.z, ry: b.ry, w: b.building!.w, d: b.building!.d }));
+    const inVillage = boundsAround([...roads.flatMap((r) => r.points.map((p) => [p[0], p[1]] as const)), ...lots.map((l) => [l.x, l.z] as const), ...props.map((p) => [p.x, p.z] as const), [PIER.x, PIER.z1]], 16);
+    for (let iz = 0; iz < N; iz++) for (let ix = 0; ix < N; ix++) {
+      const x = ix - HALF, z = iz - HALF;
+      if (!inVillage(x, z)) continue;
+      let near = Infinity;
+      const close = roads.filter((r) => r.by(x, z)), beside = lots.filter((l) => Math.abs(l.x - x) + Math.abs(l.z - z) < 22);
+      for (const r of close) near = Math.min(near, nearRoad(r.points, x, z).d - r.width / 2 - 1.4);
+      for (const l of beside) near = Math.min(near, nearLot(l, x, z) - 1.6);
+      for (const p of props) near = Math.min(near, Math.hypot(p.x - x, p.z - z) - (p.prop!.type === 'fountain' ? 4 : 1));
+      terrain.hold[iz * N + ix] = 1 - smoothstep(0, 3, near);
+      if (ix === CELLS || iz === CELLS) continue;
+      const cx = x + 0.5, cz = z + 0.5;
+      let f = 0;
+      for (const r of close) {
+        const d = nearRoad(r.points, cx, cz).d - r.width / 2;
+        if (d < 0) f = 1; else if (d < 1.3 && f === 0) f = 2;
+      }
+      for (const l of beside) if (nearLot(l, cx, cz) < 0.35) f = 3;
+      for (const p of props) if (p.prop!.type === 'fountain' && Math.hypot(p.x - cx, p.z - cz) < 2) f = 3;
+      if (Math.abs(cx - PIER.x) < PIER.width / 2 && cz > PIER.z0 - 1 && cz < PIER.z1) f = 4;
+      nav.fixed[iz * CELLS + ix] = f;
+    }
+    nav.trees.fill(0);
+    for (const e of this.entities.values()) this.markTree(e, 1);
+    nav.rebuild(terrain);
+  }
+  private markTree(e: Entity, on: 0 | 1): void {
+    if (e.kind !== 'tree' && !(e.rock && e.rock.size > 0.8)) return;
+    const c = this.nav.cell(e.x, e.z);
+    if (c >= 0) this.nav.trees[c] = on;
+  }
+
+  // ---- time ----
+
+  /** Advance by real seconds. Always whole ticks, so results do not depend on frame rate. */
+  advance(realSeconds: number, maxTicks = 400): void {
+    const rate = SPEEDS[this.speed];
+    if (!rate) return;
+    this.carry = Math.min(this.carry + realSeconds * rate, maxTicks * TICK);
+    while (this.carry >= TICK) { this.carry -= TICK; this.tick(); }
+  }
+  /** How far between the last tick and the next, for smooth drawing. */
+  get partial(): number { return this.carry / TICK; }
+
+  tick(): void {
+    this.time += TICK;
+    for (const e of this.citizens()) tickCitizen(this, e, TICK);
+    if (this.time % 60 === 0) this.updateLights();
+    if (this.time % HOUR === 0) this.growTrees();
+  }
+  private cachedCitizens: Entity[] | null = null;
+  citizens(): Entity[] { return (this.cachedCitizens ??= this.entities.ofKind('citizen')); }
+  runUntil(t: number): void { while (this.time < t) this.tick(); }
+  /** Jump to the next 7 am by simulating everything in between. */
+  advanceToMorning(): void {
+    const day = Math.floor(this.time / DAY) * DAY;
+    this.runUntil(day + 7 * HOUR > this.time ? day + 7 * HOUR : day + DAY + 7 * HOUR);
+    this.changed('tree', 'building', 'prop');
+  }
+
+  private updateLights(): void {
+    const dark = isDark(calendar(this.time).hourF);
+    const awake = new Set<EntityId>();
+    for (const e of this.citizens()) {
+      const c = e.citizen!;
+      if (c.insideId && c.activity.type !== 'sleep') awake.add(c.insideId);
+    }
+    let any = false;
+    for (const e of this.entities.values()) {
+      if (e.building) {
+        const on = dark && (awake.has(e.id) || e.building.type === 'lighthouse');
+        if (on !== e.building.lightsOn) { e.building.lightsOn = on; any = true; }
+      } else if (e.prop?.type === 'lamp' && e.prop.on !== dark) { e.prop.on = dark; any = true; }
+    }
+    if (any) this.changed('building', 'prop');
+  }
+  private growTrees(): void {
+    let any = false;
+    for (const e of this.entities.values()) {
+      if (!e.tree || e.tree.mature) continue;
+      any = true;
+      if (this.time - e.tree.plantedAt >= GROW_DAYS * DAY) e.tree.mature = true;
+    }
+    if (any) this.changed('tree');
+  }
+  private changed(...kinds: Entity['kind'][]): void { this.listener.entities?.(new Set(kinds)); }
+
+  // ---- player actions ----
+
+  /** Group commands into one undoable gesture. */
+  beginStroke(label: string, x: number, z: number): void {
+    this.endStroke();
+    this.stroke = { label, x, z, heights: new Map(), surface: new Map(), added: [], removed: [] };
+  }
+  endStroke(): void {
+    const s = this.stroke;
+    this.stroke = null;
+    if (!s || !(s.heights.size || s.surface.size || s.added.length || s.removed.length)) return;
+    this.undoList.push(s);
+    if (this.undoList.length > 30) this.undoList.shift();
+    const last = this.history[this.history.length - 1], text = `${s.label} near ${this.describe(s.x, s.z)}.`;
+    if (last?.type === 'player' && last.text === text && this.time - last.t < 6 * HOUR) last.t = this.time;
+    else this.record('player', text, [...s.added, ...s.removed.map((e) => e.id)]);
+    // People close by notice. One such memory per person per day is enough.
+    if (s.heights.size) for (const e of this.entities.near(s.x, s.z, 28)) {
+      const c = e.citizen;
+      if (!c || c.insideId || c.memories.some((m) => m.type === 'wonder' && this.time - m.t < DAY)) continue;
+      remember(e, { t: this.time, type: 'wonder', text: `Saw the ground move near ${this.describe(s.x, s.z)}`, importance: 0.8, with: [], feeling: -0.1, source: 'witnessed' });
+    }
+  }
+  get canUndo(): boolean { return this.undoList.length > 0; }
+  undo(): boolean {
+    this.endStroke();
+    const s = this.undoList.pop();
+    if (!s) return false;
+    for (const id of s.added) { const e = this.entities.remove(id); if (e) this.markTree(e, 0); }
+    for (const [i, h] of s.heights) this.terrain.heights[i] = h;
+    for (const [i, v] of s.surface) this.terrain.surface[i] = v;
+    for (const e of s.removed) { this.entities.add(e); this.markTree(e, 1); }
+    if (s.heights.size || s.surface.size) this.landChanged(boundsOf([...s.heights.keys(), ...s.surface.keys()]), s.heights.size > 0);
+    this.changed('tree', 'rock');
+    this.record('player', `Undone: ${s.label.toLowerCase()} near ${this.describe(s.x, s.z)}.`);
+    return true;
+  }
+
+  execute(cmd: Command): Result {
+    const single = !this.stroke;
+    const loc = 'x' in cmd ? cmd : null;
+    if (loc && !(Number.isFinite(loc.x) && Number.isFinite(loc.z))) return { ok: false, why: 'That is not a place' };
+    if (loc && Math.hypot(loc.x, loc.z) > EDIT_R) return { ok: false, why: 'Too close to the edge of the world' };
+    const open = (label: string) => { if (single) this.beginStroke(label, loc!.x, loc!.z); };
+    const close = <T extends Result>(r: T): T => { if (single) this.endStroke(); return r; };
+    switch (cmd.do) {
+      case 'speed':
+        if (!(cmd.speed in SPEEDS)) return { ok: false, why: 'No such speed' };
+        this.speed = cmd.speed;
+        return { ok: true };
+      case 'rename': {
+        const e = this.entities.get(cmd.id), name = cmd.name.trim().slice(0, 40);
+        if (!e || !name) return { ok: false, why: 'Nothing to rename' };
+        this.record('renamed', `${e.name ?? 'Something'} is now called ${name}.`, [e.id]);
+        e.name = name;
+        return { ok: true };
+      }
+      case 'sculpt': {
+        const radius = clamp(cmd.radius, 1.5, 40), amount = clamp(cmd.amount, -20, 20);
+        open('Reshaped the land');
+        const s = this.stroke!;
+        const r = this.terrain.sculpt(cmd.mode, cmd.x, cmd.z, radius, amount, cmd.level ?? 0, (i) => { if (!s.heights.has(i)) s.heights.set(i, this.terrain.heights[i]!); });
+        this.landChanged(r, true);
+        return close({ ok: true });
+      }
+      case 'paint': {
+        open('Changed the ground');
+        const s = this.stroke!;
+        const r = this.terrain.paint(cmd.x, cmd.z, clamp(cmd.radius, 1.5, 40), SURFACES.indexOf(cmd.surface), (i) => { if (!s.surface.has(i)) s.surface.set(i, this.terrain.surface[i]!); });
+        this.landChanged(r, false);
+        return close({ ok: true });
+      }
+      case 'plant':
+      case 'rock': {
+        const { x, z } = cmd, plant = cmd.do === 'plant';
+        if (plant && this.terrain.heightAt(x, z) < 0.15) return { ok: false, why: 'Too wet to plant here' };
+        const c = this.nav.cell(x, z);
+        if (this.nav.fixed[c]) return { ok: false, why: 'Something is already built here' };
+        const gap = plant ? (cmd.species === 'bush' ? 1 : 1.7) : 1;
+        if (this.entities.near(x, z, gap).some((e) => e.kind === 'tree' || e.kind === 'rock')) return { ok: false, why: 'Too crowded here' };
+        if (this.entities.near(x, z, 6).some((e) => e.building && Math.hypot(e.building.doorX - x, e.building.doorZ - z) < 1.6)) return { ok: false, why: 'That would block a door' };
+        open(plant ? 'Planted trees' : 'Placed stones');
+        const e = plant
+          ? this.spawn('tree', x, z, this.rng.range(0, 6.28), { tree: { species: cmd.species, size: this.rng.range(0.8, 1.2), plantedAt: this.time, mature: false } })
+          : this.spawn('rock', x, z, this.rng.range(0, 6.28), { rock: { size: this.rng.range(0.5, 1.5), shape: this.rng.int(3) } });
+        this.stroke!.added.push(e.id);
+        this.markTree(e, 1);
+        this.nav.rebuild(this.terrain, { x0: Math.floor(x), z0: Math.floor(z), x1: Math.ceil(x), z1: Math.ceil(z) });
+        this.changed(e.kind);
+        return close({ ok: true, id: e.id });
+      }
+      case 'clear': {
+        const hit = this.entities.near(cmd.x, cmd.z, clamp(cmd.radius, 0.5, 40)).filter((e) => e.kind === 'tree' || e.kind === 'rock');
+        if (!hit.length) return { ok: false, why: 'No trees or stones here' };
+        open('Cleared trees and stones');
+        for (const e of hit) this.take(e);
+        this.nav.rebuild(this.terrain, { x0: Math.floor(cmd.x - cmd.radius) - 1, z0: Math.floor(cmd.z - cmd.radius) - 1, x1: Math.ceil(cmd.x + cmd.radius) + 1, z1: Math.ceil(cmd.z + cmd.radius) + 1 });
+        this.changed('tree', 'rock');
+        return close({ ok: true, count: hit.length });
+      }
+    }
+  }
+  private take(e: Entity): void {
+    this.entities.remove(e.id);
+    this.markTree(e, 0);
+    const s = this.stroke, k = s ? s.added.indexOf(e.id) : -1;
+    if (k >= 0) s!.added.splice(k, 1); else s?.removed.push(e);
+  }
+
+  /** Bring everything standing on changed ground back into agreement with it. */
+  private landChanged(r: Rect, shape: boolean): void {
+    if (shape) {
+      const cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2, reach = Math.hypot(r.x1 - r.x0, r.z1 - r.z0) / 2 + 1.5;
+      const kinds = new Set<Entity['kind']>(), people: Entity[] = [];
+      for (const e of this.entities.near(cx, cz, reach)) {
+        if (e.kind === 'citizen') { people.push(e); continue; }
+        if (e.kind === 'building' || e.kind === 'prop') continue;
+        const y = this.terrain.heightAt(e.x, e.z);
+        if (e.tree && y < -0.25) { this.take(e); kinds.add('tree'); continue; }
+        if (y !== e.y) { e.y = y; kinds.add(e.kind); }
+      }
+      this.nav.rebuild(this.terrain, r);
+      for (const e of people) groundMoved(this, e);
+      // Walkers elsewhere may be heading through this area.
+      for (const e of this.citizens()) {
+        const p = e.citizen!.path;
+        if (people.includes(e)) continue;
+        let px = e.x, pz = e.z;
+        for (let i = 0; i < p.length; i += 2) {
+          if (Math.min(px, p[i]!) <= r.x1 && Math.max(px, p[i]!) >= r.x0 && Math.min(pz, p[i + 1]!) <= r.z1 && Math.max(pz, p[i + 1]!) >= r.z0) { groundMoved(this, e); break; }
+          px = p[i]!; pz = p[i + 1]!;
+        }
+      }
+      if (kinds.size) this.listener.entities?.(kinds);
+    }
+    this.listener.terrain?.(r);
+  }
+
+  /** The nearest named thing, for readable history. */
+  describe(x: number, z: number): string {
+    let best = Infinity, name = 'the open sea';
+    for (const e of this.entities.values()) {
+      if ((e.kind !== 'building' && e.kind !== 'place') || !e.name) continue;
+      const d = Math.hypot(e.x - x, e.z - z);
+      if (d < best) { best = d; name = e.name; }
+    }
+    return name;
+  }
+  /** Make a citizen reconsider now. Used after loading damaged activity data. */
+  rethink(e: Entity): void { decide(this, e); }
+  forgetCaches(): void { this.cachedCitizens = null; this.carry = 0; this.undoList = []; }
+}
+
+function boundsOf(cells: number[]): Rect {
+  const r = { x0: HALF, z0: HALF, x1: -HALF, z1: -HALF };
+  for (const i of cells) {
+    const x = (i % N) - HALF, z = Math.floor(i / N) - HALF;
+    r.x0 = Math.min(r.x0, x); r.x1 = Math.max(r.x1, x); r.z0 = Math.min(r.z0, z); r.z1 = Math.max(r.z1, z);
+  }
+  return r;
+}

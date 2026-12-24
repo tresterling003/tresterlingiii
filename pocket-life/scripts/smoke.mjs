@@ -1,0 +1,83 @@
+// Drives the built game with real mouse, keyboard and touch input: npm run build:live && npm run smoke
+import { chromium, serve } from './serve.mjs';
+const { url, close } = await serve(), start = Date.now(), shot = process.argv[2];
+const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+let failed = 0;
+const check = (name, ok, info = '') => { console.log(ok ? 'ok  ' : 'FAIL', `${((Date.now() - start) / 1000).toFixed(0)}s`, name, ok ? '' : info); if (!ok) failed++; };
+const watch = (page) => { const errors = []; page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); }); return errors; };
+const ready = (page) => page.waitForFunction('window.pocket', null, { timeout: 25000 });
+
+async function mouse() {
+  const ctx = await b.newContext({ viewport: { width: 800, height: 500 } }), page = await ctx.newPage(), errors = watch(page); page.setDefaultTimeout(8000);
+  await page.goto(`${url}?quality=low`); await ready(page);
+  // Aim at an open bit of ground by asking where it is on screen.
+  const screen = (x, z) => page.evaluate(([x, z]) => { const p = window.pocket, w = p.stage.world, cam = p.stage.scene.children.find((c) => c.isCamera), v = p.stage.toRoom(x, w.terrain.heightAt(x, z), z).project(cam); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }, [x, z]);
+  const height = (x, z) => page.evaluate(([x, z]) => window.pocket.stage.world.terrain.heightAt(x, z), [x, z]);
+  const count = (k) => page.evaluate((k) => window.pocket.stage.world.entities.ofKind(k).length, k);
+  const tool = (t) => page.click(`[data-tool=${t}]`);
+  await page.click('[aria-label=Paused]');
+  await page.waitForTimeout(400);
+  const X = -40, Z = 8, h0 = await height(X, Z);
+  await tool('pull');
+  let [x, y] = await screen(X, Z);
+  await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, y - 50, { steps: 6 }); await page.waitForTimeout(500); await page.mouse.up();
+  const h1 = await height(X, Z);
+  check('dragging up with Pull lifts a hill', h1 > h0 + 3, `${h0} -> ${h1}`);
+  await tool('plant');
+  const t0 = await count('tree');
+  [x, y] = await screen(X + 6, Z + 6);
+  await page.mouse.move(x, y); await page.mouse.down(); await page.waitForTimeout(1200); await page.mouse.up();
+  const t1 = await count('tree');
+  check('holding Plant scatters seedlings', t1 > t0 + 1, `${t0} -> ${t1}`);
+  if (shot) await page.screenshot({ path: `${shot}/hill.png` });
+  await page.keyboard.press('Control+z');
+  check('undo removes that planting', (await count('tree')) === t0);
+  await tool('dig');
+  [x, y] = await screen(-44, 24);
+  await page.mouse.move(x, y); await page.mouse.down(); await page.waitForTimeout(1500); await page.mouse.up();
+  check('digging goes below sea level', (await height(-44, 24)) < 0, String(await height(-44, 24)));
+  await tool('look');
+  const yaw = () => page.evaluate(() => window.pocket.stage.place.yaw), scale = () => page.evaluate(() => window.pocket.stage.place.scale);
+  const y0 = await yaw(), s0 = await scale();
+  await page.mouse.move(400, 230); await page.mouse.down(); await page.mouse.move(550, 230, { steps: 5 }); await page.mouse.up();
+  check('dragging turns the island', Math.abs((await yaw()) - y0) > 0.4);
+  await page.mouse.wheel(0, -600); await page.waitForTimeout(300);
+  check('the wheel resizes the island', (await scale()) > s0 * 1.2);
+  await page.click('[aria-label=Residents]'); await page.click('dialog li:nth-child(3) button'); await page.waitForTimeout(1200);
+  check('picking a resident opens their card', (await page.textContent('.card h2')) === 'Imani Reyes');
+  if (shot) await page.screenshot({ path: `${shot}/card.png` });
+  await page.click('[aria-label="Islands and saving"]');
+  if (shot) await page.screenshot({ path: `${shot}/menu.png` });
+  await page.click('text=Save now'); await page.waitForTimeout(500);
+  const print = () => page.evaluate(() => { const { savedOn, view, ...rest } = window.pocket.snapshot().body; return JSON.stringify(rest); });
+  const before = await print();
+  await page.reload(); await ready(page);
+  const after = await print();
+  check('closing and reopening restores exactly the same world', before === after, `${before.length} vs ${after.length}`);
+  await page.click('[aria-label="Islands and saving"]'); await page.fill('[aria-label="Island name"]', 'Second'); await page.fill('[aria-label=Seed]', 'abc'); await page.click('text=Create'); await page.waitForTimeout(900);
+  check('a new island opens', (await page.evaluate(() => window.pocket.stage.world.name)) === 'Second');
+  await page.click('[aria-label="Islands and saving"]'); await page.waitForTimeout(200); await page.click('dialog .list button:has-text("Heron Rock")'); await page.waitForTimeout(900);
+  check('the first island is still intact', (await print()) === before);
+  await page.keyboard.press('F2'); await page.waitForTimeout(700);
+  const stats = await page.textContent('.dev pre');
+  check('developer panel reports a healthy world', stats.includes('healthy'), stats);
+  console.log('     ' + stats.split('\n').join(' | '));
+  check('no errors on the page', !errors.length, errors.join('; '));
+}
+async function touch() {
+  const ctx = await b.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true }), page = await ctx.newPage(), errors = watch(page); page.setDefaultTimeout(8000);
+  await page.goto(`${url}?quality=low`); await ready(page);
+  const cdp = await ctx.newCDPSession(page), send = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
+  const place = () => page.evaluate(() => ({ ...window.pocket.stage.place })), a = await place();
+  await send('touchStart', [[150, 400], [240, 400]]);
+  for (let i = 1; i <= 6; i++) await send('touchMove', [[150 - i * 8, 400 - i * 6], [240 + i * 8, 400 + i * 6]]);
+  await send('touchEnd', []); await page.waitForTimeout(200);
+  const c = await place();
+  check('two fingers resize the island on a phone', c.scale > a.scale * 1.4, `${a.scale} -> ${c.scale}`);
+  check('two fingers turn the island on a phone', Math.abs(c.yaw - a.yaw) > 0.2, `${a.yaw} -> ${c.yaw}`);
+  check('nothing overflows a phone screen', await page.evaluate(() => [...document.querySelectorAll('.plate, .corner, .options, .speeds button')].every((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })));
+  check('no errors on a phone', !errors.length, errors.join('; '));
+}
+await Promise.all([mouse(), touch()]).catch((e) => check("ran to the end", false, e.message.split("\n")[0]));
+await b.close(); close();
+process.exit(failed ? 1 : 0);
