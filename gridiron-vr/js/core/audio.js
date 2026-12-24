@@ -20,9 +20,12 @@ export class GameAudio {
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -16; comp.ratio.value = 4;
     this.master.connect(comp); comp.connect(ctx.destination);
-    this.crowdBus = ctx.createGain(); this.crowdBus.connect(this.master);
+    // the crowd and the band go through `bed`, which dips while one person talks (duck)
+    this.bed = ctx.createGain(); this.bed.connect(this.master);
+    this.crowdBus = ctx.createGain(); this.crowdBus.connect(this.bed);
     this.sfxBus = ctx.createGain(); this.sfxBus.connect(this.master);
-    this.musicBus = ctx.createGain(); this.musicBus.connect(this.master);
+    this.musicBus = ctx.createGain(); this.musicBus.connect(this.bed);
+    this.voiceBus = ctx.createGain(); this.voiceBus.connect(this.master); // recorded voices (js/core/voices.js)
     this.applyVolumes();
     // noise buffers
     this.white = this.makeNoise('white', 4);
@@ -41,7 +44,19 @@ export class GameAudio {
     if (!this.ctx) return;
     this.crowdBus.gain.value = this.vol.crowd * (this.crowdScale ?? 1); // a small-town crowd is quieter
     this.sfxBus.gain.value = this.vol.sfx;
+    this.voiceBus.gain.value = Math.min(1.2, this.vol.sfx * 1.15);
     this.musicBus.gain.value = this.vol.music * 0.5;
+  }
+
+  // dip the crowd and the band to `depth` for `dur` seconds (starting `when` from now), so one
+  // voice can be understood over a packed stadium
+  duck(dur, when = 0, depth = 0.5) {
+    const ctx = this.ctx; if (!ctx || !this.bed) return;
+    const g = this.bed.gain, t = ctx.currentTime + when, end = t + dur;
+    this.duckEnd = Math.max(this.duckEnd || 0, end);
+    g.cancelScheduledValues(t);
+    g.setTargetAtTime(depth, t, 0.05);
+    g.setTargetAtTime(1, this.duckEnd, 0.25);
   }
 
   makeNoise(kind, seconds) {

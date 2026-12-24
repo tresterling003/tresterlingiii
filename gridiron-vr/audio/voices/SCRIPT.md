@@ -14,6 +14,14 @@ Everything you hear from the players is you. No computer voices anywhere.
 
 ## How to record
 
+**Easiest: the Voice Booth.** On the game's start screen, tap VOICE BOOTH. Every situation below is
+there with a RECORD button: tap it, yell your lines with a short pause between them, tap STOP.
+Each line becomes its own voice and the game uses it right away. Record on the device you play on
+(the Quest has a microphone): recordings stay in that browser. DOWNLOAD MY VOICES saves them all as
+a .zip you can send to put them in the game for good.
+
+Or with voice memos:
+
 - A phone voice memo is fine. Quiet room, phone about an arm's length away.
 - Yell it like you're on the sideline. If it crackles, step back from the phone.
 - Easiest: one memo per group. Say its lines one after another, a new voice for each, with a

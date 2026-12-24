@@ -30,6 +30,7 @@ import { Screens, nextSeasonGame } from './ui/screens.js';
 import { TouchControls, isTouchDevice } from './ui/touch.js';
 import { Match } from './game/match.js';
 import { Replay } from './game/replay.js';
+import { setupVoiceBooth } from './ui/voicebooth.js';
 import { TargetRange } from './game/targets.js';
 import { fgChance, simGame } from './game/sim.js';
 import { TEAMS, HS_TEAMS, teamById, teamName, SKIN_TONES, GEAR_COLORS, GEAR_KEYS, gearColors, uniformColors, modelLook, setRoadTeam } from './game/data.js';
@@ -860,6 +861,9 @@ class App {
     };
   }
 }
+
+// the Voice Booth works while the stadium is still loading
+setupVoiceBooth(document.getElementById('voiceBooth'));
 
 // the menus are drawn on canvases: give the game's fonts (and the team logos) a moment to arrive first
 await Promise.all([loadFonts(), Promise.race([preloadLogos([...TEAMS, ...HS_TEAMS]), new Promise((r) => setTimeout(r, 4000))])]);

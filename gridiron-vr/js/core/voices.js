@@ -10,19 +10,51 @@
 // farther away), a split second apart. With only a few recordings, takes are reused a little
 // higher or lower so the bench still sounds full. A field voice is one player talking, from where
 // he stands; each player on the other team keeps the same voice all game.
+// Lines recorded in the Voice Booth (js/ui/voicebooth.js) are kept in this browser and join the
+// lists here as 'booth:<id>' entries.
+import { listClips } from './voicestore.js';
+
 const BASE = new URL('../../audio/voices/', import.meta.url);
+const EMPTY = () => ({ sideline: { trash: [], hype: [], groan: [] }, field: [], ref: [], review: [], chant: [] });
 const rand = (a, b) => a + Math.random() * (b - a);
 const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 export class Voices {
   constructor(app) {
     this.app = app;
-    this.list = { sideline: {}, field: [], ref: [], review: [], chant: [] };
+    this.base = EMPTY();     // clips that ship with the game (audio/voices/voices.json)
+    this.list = EMPTY();     // those plus the Voice Booth's
+    this.booth = new Map();  // 'booth:<id>' -> Blob
     this.buffers = new Map(); // file -> AudioBuffer | Promise
-    this.ready = fetch(new URL('voices.json', BASE)).then((r) => (r.ok ? r.json() : null)).then((j) => {
-      if (j && typeof j === 'object') this.list = { ...this.list, ...j };
+    const json = fetch(new URL('voices.json', BASE)).then((r) => (r.ok ? r.json() : null)).then((j) => {
+      if (j && typeof j === 'object') this.base = { ...EMPTY(), ...j, sideline: { ...EMPTY().sideline, ...(j.sideline || {}) } };
     }).catch(() => {});
+    this.ready = json.then(() => this.loadBooth());
+    // new or deleted recordings in the booth
+    if (typeof window !== 'undefined') window.addEventListener('voices-changed', () => { this.ready = this.loadBooth().then(() => this.preload()); });
   }
+
+  // rebuild the lists: the game's own clips plus everything recorded in the Voice Booth
+  async loadBooth() {
+    const clips = await listClips();
+    const L = JSON.parse(JSON.stringify(this.base)), keep = new Set();
+    for (const c of clips) {
+      if (!c || !c.blob) continue;
+      const key = 'booth:' + c.id; keep.add(key); this.booth.set(key, c.blob);
+      if (c.group === 'sideline' && L.sideline[c.sub]) L.sideline[c.sub].push(key);
+      else if (c.group === 'field') {
+        const i = Math.max(0, Math.min(2, c.idx | 0));
+        while (L.field.length <= i) L.field.push({});
+        const f = L.field[i] || (L.field[i] = {}), sub = c.sub || 'any';
+        (f[sub] || (f[sub] = [])).push(key);
+      } else if (L[c.group]) L[c.group].push(key);
+    }
+    for (const k of [...this.booth.keys()]) if (!keep.has(k)) { this.booth.delete(k); this.buffers.delete(k); }
+    this.list = L;
+    return L;
+  }
+
+  get recorded() { return this.booth.size; }
 
   get audio() { return this.app.audio; }
 
@@ -38,7 +70,9 @@ export class Voices {
     const b = this.buffers.get(file);
     if (b && !(b instanceof Promise)) return b;
     if (!b && this.audio.ctx) {
-      const p = fetch(new URL(file, BASE)).then((r) => r.arrayBuffer()).then((ab) => this.audio.ctx.decodeAudioData(ab))
+      const blob = this.booth.get(file);
+      const bytes = blob ? blob.arrayBuffer() : fetch(new URL(file, BASE)).then((r) => r.arrayBuffer());
+      const p = bytes.then((ab) => this.audio.ctx.decodeAudioData(ab))
         .then((buf) => { this.buffers.set(file, buf); return buf; }).catch(() => { this.buffers.delete(file); return null; });
       this.buffers.set(file, p);
     }
@@ -55,7 +89,8 @@ export class Voices {
   }
 
   // one voice at a world position (x, z), from the listener's point of view
-  voice(file, x, z, { gain = 1, rate = 1, when = 0 } = {}) {
+  // duck: one person talking (a trash talker, the referee): the crowd and the band dip under him
+  voice(file, x, z, { gain = 1, rate = 1, when = 0, duck = false } = {}) {
     const a = this.audio, ctx = a.ctx, buf = this.buffer(file);
     if (!ctx || !buf) return false;
     const cam = this.app.camera, e = cam.matrixWorld.elements;
@@ -70,8 +105,9 @@ export class Voices {
     const g = ctx.createGain(); g.gain.value = gain / (1 + d / 9);
     let node = src.connect(lp).connect(g);
     if (ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; node = node.connect(p); }
-    node.connect(a.sfxBus);
+    node.connect(a.voiceBus || a.sfxBus);
     src.start(t);
+    if (duck && a.duck) a.duck(buf.duration / rate, when);
     return true;
   }
 
@@ -106,15 +142,17 @@ export class Voices {
     if (!F.length) return false;
     const h = typeof who === 'number' ? who : [...String(who)].reduce((s, c) => (s * 31 + c.charCodeAt(0)) | 0, 7);
     const v = F[Math.abs(h) % F.length];
-    const files = (v[moment] && v[moment].length ? v[moment] : v.any) || [];
+    // nothing for this moment: his general lines, else anything he says
+    let files = (v[moment] && v[moment].length ? v[moment] : v.any) || [];
+    if (!files.length) files = Object.values(v).flat();
     if (!files.length) return false;
-    return this.voice(files[Math.floor(Math.random() * files.length)], x, z, { gain: 1.4 * level, rate: rand(0.98, 1.02) });
+    return this.voice(files[Math.floor(Math.random() * files.length)], x, z, { gain: 1.4 * level, rate: rand(0.98, 1.02), duck: true });
   }
 
   // the referee, from where he stands (or right in front of you)
   one(group, x, z, level = 1) {
     const files = this.list[group] || [];
     if (!files.length) return false;
-    return this.voice(files[Math.floor(Math.random() * files.length)], x, z, { gain: 1.3 * level });
+    return this.voice(files[Math.floor(Math.random() * files.length)], x, z, { gain: 1.3 * level, duck: group !== 'chant' });
   }
 }
