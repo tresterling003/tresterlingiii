@@ -192,14 +192,15 @@ export class Interactions {
     }
     this.ray.set(h.origin, h.dir); this.ray.far = h.reach;
     const wall = this.physics.sight(h.origin, h.dir, h.reach + 0.1);
+    const cover = this.physics.sight(h.origin, h.dir, h.reach + 0.1, true);
     for (const hit of this.ray.intersectObjects(c, false)) {
       const t = hit.object.userData.target as Target;
-      if (hit.distance > wall + 0.06) continue; // never offer what cannot be seen
+      if (hit.distance > (t instanceof Item ? cover + 0.015 : wall + 0.06)) continue; // never offer what cannot be seen
       h.hover = t; h.hoverPoint.copy(hit.point); return;
     }
   }
   /** Is there furniture between the hand and the middle of this item? */
-  private hidden(p: THREE.Vector3, i: Item) { const c = i.obj.getWorldPosition(V()), d = c.clone().sub(p), l = d.length(); return l > 0.04 && this.physics.sight(p, d.divideScalar(l), l) < l - 0.06; }
+  private hidden(p: THREE.Vector3, i: Item) { const c = i.obj.getWorldPosition(V()), d = c.clone().sub(p), l = d.length(); return l > 0.04 && this.physics.sight(p, d.divideScalar(l), l, true) < l - 0.06; }
   private distance(m: THREE.Mesh, p: THREE.Vector3) {
     m.updateWorldMatrix(true, false);
     const s = (m.geometry as THREE.BoxGeometry).parameters, q = tmpA.copy(p).applyMatrix4(tmpM.copy(m.matrixWorld).invert());

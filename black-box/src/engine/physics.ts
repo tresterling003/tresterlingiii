@@ -37,8 +37,8 @@ export class Physics {
   }
   remove(b: Body) { this.world.removeRigidBody(b); }
   /** Distance to the first fixed surface along a ray, or Infinity. */
-  sight(o: THREE.Vector3, d: THREE.Vector3, max: number): number {
-    const h = this.world.castRay(new RAPIER.Ray(o, d), max, true, RAPIER.QueryFilterFlags.ONLY_FIXED);
+  sight(o: THREE.Vector3, d: THREE.Vector3, max: number, doors = false): number {
+    const h = this.world.castRay(new RAPIER.Ray(o, d), max, true, doors ? RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC : RAPIER.QueryFilterFlags.ONLY_FIXED);
     return h ? h.timeOfImpact : Infinity;
   }
   step(dt: number) { this.acc = Math.min(this.acc + dt, 0.06); while (this.acc >= this.world.timestep) { this.world.step(); this.acc -= this.world.timestep; } }
