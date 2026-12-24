@@ -1,5 +1,19 @@
 # Development log
 
+## 2026-12-24 (evening): can a stranger solve it?
+Asked for by the owner: make sure the rooms can be solved and are fun. The route tests know the answers, so they could not tell whether a player can. Every clue was looked at from where a player stands, in the room's own light, and every step was checked for a reason, inside the room, to try it.
+
+**Clues that did not work, now fixed**
+- *Hello, World*: the shapes under the power ports were inside the metal, so nobody could see them. The first puzzle could only be guessed. They now show, and faintly glow. The whiteboard also names its colours, because red light changes them.
+- *High Noon*: the cactus brand was black on black. It is now on a pale board. The gun rack shows one, two and three notches above its wheels. Nothing said why anyone would shoot the church bell; now a notice by the window and the deputy both do.
+- *The Night Ward*: the time clock's label was hidden behind it. "12 AM" is now "midnight".
+- *The Laughing Floor*: the scale's rule is larger, the cat's tag is clear of its paws, and picking a thing up says what it weighs.
+
+**Also new**: after two and a half minutes without progress the game offers a hint once (never on hard). The pause menu repeats the story so far.
+
+**New test**: `tools/clues.mjs` hides each sign in turn and fails if the picture does not change.
+
+
 ## 2026-12-24 (later): the arcade and five more rooms
 Asked for by the owner after playing Room 614: many more rooms, unlocking, free play, secrets, several ways out, a hint budget by difficulty, hints that really help, and a fix for prompts to take things that could not be seen.
 

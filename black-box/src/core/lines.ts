@@ -19,6 +19,7 @@ export const LINES = {
   'w.keys': ['deputy', 'What was that? If that was a rat, it is a big one.'],
   'w.free': ['deputy', 'Quiet in there! Do not make me come in and be brave.'],
   'w.door': ['deputy', 'Door is shut, friend. And I am standing in front of it.'],
+  'w.rule': ['deputy', 'Only one thing gets me off this porch, and that is the church bell. Bell rings, every deputy runs. That is the rule.'],
   'w.bell': ['deputy', 'The bell! Fire! Or a wedding! Somebody hold my hat!'],
   'w.shot': ['deputy', 'Is somebody shooting in there? No? All right then.'],
   'w.marshal': ['marshal', 'United States Marshal. You sent for me. Three short, three long, three short. Now show me something worth the ride.'],

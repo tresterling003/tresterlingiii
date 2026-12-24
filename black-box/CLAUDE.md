@@ -23,6 +23,7 @@ An arcade of VR escape rooms. TypeScript + Three.js (WebXR) + Rapier + Vite. Roo
 | `npm run rooms -- <room> <way out> [--shots dir]` | Plays a newer room to the end (~20-50 s). Ways out: western honest/outlaw, tech dark/free, funhouse slide/shop, train brake/ghost, ward lift/dawn |
 | `npm run hub -- new`, `rules`, `end` | The arcade, unlocking, hint budgets, finale (~1 min each) |
 | `npm run seen -- <room>` | Nothing hidden is ever offered (~1 min) |
+| `npm run clues -- <room> <dir>` | Every sign and label can really be seen; saves the views (~1 min) |
 | `npm run xrtest -- [--hands or --tour 0-5] [--shots dir]` | Emulated Quest 3: Room 614, tracked hands, or every cabinet and back |
 | `npm run build:live && npm run smoke` | Release build into `play/`, then checks it |
 | `npm run bake -- <room>` | Re-bake lighting (~1-2 min, needs gcc). Add `--quick` for a rough one |

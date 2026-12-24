@@ -19,6 +19,9 @@ export const newSeed = () => Math.random().toString(36).slice(2, 8);
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 const GRADE: Record<Difficulty, string> = { easy: 'Easy, 5 hints', medium: 'Medium, 3 hints', hard: 'Hard, no hints' };
 
+/** Seconds without progress before the game offers help. */
+const STUCK = 150;
+
 /** What every room shares: input, hints, difficulty, secrets, saving, menus, fades and the way in and out. Rooms add what is theirs. */
 export abstract class Shell {
   readonly app: App; readonly id: string; readonly puzzle: Puzzle; readonly scene: THREE.Scene; readonly stage: Stage; readonly mats: Materials;
@@ -108,6 +111,8 @@ export abstract class Shell {
     this.say(where + h.text + (h.again || this.inXR ? '' : ' Press H again for the full answer. It is free.'), `${h.again ? 'Full answer' : 'Hint'}${left}`, 12);
     if (spot) this.glow.point(spot); this.audio.play('beep', null, { gain: 0.2, rate: 0.7 }); this.autosave();
   }
+  /** Somebody has been getting nowhere for a while: remind them that help exists. Costs nothing. */
+  private nudge() { if (this.phase === 'play' && this.id !== 'arcade' && (this.free || (this.difficulty !== 'hard' && this.hints.left > 0))) this.say(this.inXR ? 'Stuck? Ask for a hint. It knows where you are and points the way.' : 'Stuck? Press H for a hint. It knows where you are and points the way.', '', 7, true); }
   protected hintOutside() {}
   viewYaw() { return new THREE.Euler().setFromQuaternion(this.cam.getWorldQuaternion(new THREE.Quaternion()), 'YXZ').y; }
   /** Where a hint should point. If the step needs something the player has put down somewhere, that comes first. */
@@ -148,7 +153,7 @@ export abstract class Shell {
   }
   protected pauseMenu(again: () => void): Menu {
     const left = this.free ? 'unlimited' : this.difficulty === 'hard' ? 'none' : `${this.hints.left} left`;
-    return { title: 'PAUSED', sub: 'Your progress is saved.', rows: [{ label: 'Resume', primary: true, act: () => this.pause(false) }, { label: 'Ask for a hint', value: () => left, act: () => { this.pause(false); this.hint(); } }, { label: 'Settings', act: () => this.settingsMenu(again) }, { label: 'Controls', act: () => this.controlsMenu(again) }, ...this.vrRow(), { label: 'Back to the arcade', act: () => { this.autosave(); void this.app.go('arcade'); } }] };
+    return { title: 'PAUSED', sub: 'Your progress is saved.', lines: [info(this.id)?.blurb ?? ''].filter(Boolean), rows: [{ label: 'Resume', primary: true, act: () => this.pause(false) }, { label: 'Ask for a hint', value: () => left, act: () => { this.pause(false); this.hint(); } }, { label: 'Settings', act: () => this.settingsMenu(again) }, { label: 'Controls', act: () => this.controlsMenu(again) }, ...this.vrRow(), { label: 'Back to the arcade', act: () => { this.autosave(); void this.app.go('arcade'); } }] };
   }
   protected vrRow(): Row[] { return this.inXR ? [{ label: 'Leave VR', act: () => void this.r.xr.getSession()?.end() }] : this.app.xrReady ? [{ label: 'Enter VR', act: () => void this.app.enterVR() }] : []; }
 
@@ -202,10 +207,10 @@ export abstract class Shell {
     return `${this.statExtra()}${this.free ? 'Free play' : this.difficulty === 'hard' ? 'No hints' : `Hints <b>${'●'.repeat(this.hints.left)}${'○'.repeat(Math.max(0, this.hints.budget - this.hints.left))}</b>`}<br>Secrets <b>${n}/${r.eggs.length}</b>`;
   }
   protected statExtra() { return ''; }
-  private statT = 0;
+  private statT = 0; private doneN = 0; private idleT = 0;
   /** What using the thing under the hand would do. */
   verb(t: Target, h: Hand): string {
-    const n = t.label(), low = n.charAt(0).toLowerCase() + n.slice(1);
+    const n = t.label(), low = /^[A-Z]{2}/.test(n) ? n : n.charAt(0).toLowerCase() + n.slice(1);
     if (t instanceof Item) return t.o.tethered ? n : `Take: ${low}`;
     if (t instanceof Mover) { const o = Math.abs(t.value) > Math.abs(t.max) * 0.4; return o ? (t.empty ? `${n}: empty` : `${n}: open`) : `Open: ${low}`; }
     if (t instanceof Socket) return h.held ? `Use ${h.held.o.name.toLowerCase()}: ${low}` : n;
@@ -222,6 +227,7 @@ export abstract class Shell {
     if (!this.paused) {
       this.elapsed += dt; this.timers = this.timers.filter(t => { t.t -= dt; if (t.t > 0) return true; t.fn(); return false; });
       this.ix.update(dt, hands); this.tick(dt, eye);
+      if (this.engine.done.size !== this.doneN) { this.doneN = this.engine.done.size; this.idleT = 0; } else if ((this.idleT += dt) > STUCK) { this.idleT = -Infinity; this.nudge(); }
       this.saveT += dt; if (this.saveT > 10) { this.saveT = 0; this.autosave(); }
       this.statT -= dt; if (this.statT < 0 && !this.inXR) { this.statT = 0.25; this.hud.stat(this.stat()); }
     }

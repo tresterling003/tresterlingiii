@@ -13,6 +13,7 @@ export const PLAYS = {
       if (!(await x.done('rack.open'))) await x.use('brand0', 5); await x.did('rack.open'); await x.step(1.5); await x.snap('rack');
     },
     async outlaw(x) {
+    await x.use('front'); await x.step(6.5); x.check(/church bell/.test(await x.E(() => document.body.innerText)), 'the deputy lets slip what the church bell does'); await x.E(() => { __game.idleT = 149.9; __game.hud.clearCaptions(); }); await x.step(0.6); x.check(/Stuck\?/.test(await x.E(() => document.body.innerText)), 'after a long time without progress the game offers a hint');
       await x.egg('tooth'); await x.egg('cards', async () => { await x.use('poster'); await x.step(1); });
       await x.take('revolver', false); await x.step(0.5); for (const bx of [-2.4, -2.05, -1.7]) { await x.aim([bx, 1.86, 2.48], [-0.75, 1.2]); await x.click(); await x.step(0.5); } await x.step(1); await x.stow(); await x.egg('silver');
       await x.hold('revolver'); await x.aim([-2.1, 4.25, -16], [-1.4, -1.6]); await x.snap('aim'); await x.click(); await x.did('bell.shoot'); await x.step(6); await x.stow();

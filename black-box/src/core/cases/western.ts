@@ -36,7 +36,7 @@ export const WESTERN: Puzzle = {
     { id: 'take.revolver', at: 'revolver', label: 'Take the revolver', requires: ['open:rack'], adds: ['have:revolver'],
       hints: ['The rack is open.', 'There is a loaded revolver in the open gun rack.', 'Take the revolver out of the gun rack.'] },
     { id: 'bell.shoot', at: 'bell', label: 'Shoot the church bell through the window', requires: ['have:revolver'], adds: ['deputy:gone'],
-      hints: ['The deputy needs somewhere else to be.', 'You can see the church bell through the front window. Ring it, and the deputy leaves the door.', 'Hold the revolver, aim through the front window at the church bell and fire.'] },
+      hints: ['The deputy needs somewhere else to be.', 'The notice by the window says every deputy runs when the church bell rings. You can see the bell through that window, and a bullet would ring it.', 'Hold the revolver, aim through the front window at the church bell and fire.'] },
     { id: 'door.unlock', at: 'frontLock', label: 'Unlock the front door', requires: ['have:doorkey', 'deputy:gone'], adds: ['open:front'],
       hints: ['Nobody is watching now.', 'The iron key fits the front door, once the deputy is gone.', 'Hold the iron key to the lock on the front door.'] },
     { id: 'leave.outlaw', at: 'front', label: 'Ride out before noon', requires: ['open:front'], adds: ['escaped'], route: 'outlaw',

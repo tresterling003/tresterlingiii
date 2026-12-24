@@ -6,7 +6,7 @@ export const NAMES = ['R. ASHBY', 'T. CORLISS', 'L. DRAKE', 'M. VANCE', 'P. OSTE
 /** The name on your own chart. */
 export const YOURS = 3;
 /** Medicine by bed: colour and hour. Pressed in order of the clock, evening to midnight. */
-export const DOSES: [string, string][] = [['blue', '8 PM'], ['red', '10 PM'], ['white', '6 PM'], ['amber', '12 AM']];
+export const DOSES: [string, string][] = [['blue', '8 PM'], ['red', '10 PM'], ['white', '6 PM'], ['amber', 'midnight']];
 export const DOSE_ORDER = [2, 0, 1, 3];
 const film = (n: number, where: string): Action[] => [
   { id: 'take.film' + n, at: 'film' + n, label: `Take X-ray film ${n}`, requires: [], adds: ['have:film' + n],

@@ -26,6 +26,8 @@ export class Builder {
   }
   /** A picture hung on something. */
   hang(map: THREE.Texture, w: number, h: number, pos: number[], rotY = 0, parent: THREE.Object3D = this.home, rough = 0.85) { const m = this.picture(map, w, h, rough); m.position.fromArray(pos); m.rotation.y = rotY; parent.add(m); return m; }
+  /** Lifts a clue out of the dark a little, so it can be read without lighting the room up. */
+  lift<T extends THREE.Mesh>(m: T, k = 0.3): T { const q = m.material as unknown as THREE.MeshStandardMaterial; q.emissive.set('#ffffff'); q.emissiveMap = q.map; q.emissiveIntensity = k; return m; }
   /** A surface that gives its own light: a screen, a sign, a lit dial. */
   screen(map: THREE.Texture, w: number, h: number, pos: number[], rotY = 0, parent: THREE.Object3D = this.home, gain = 1.2) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map, transparent: true })); m.material.color.setScalar(gain); m.position.fromArray(pos); m.rotation.y = rotY; parent.add(m); return m; }
   mover(id: string, obj: THREE.Object3D, kind: 'hinge' | 'slide', axis: THREE.Vector3, max: number, name: string, hits: [number[], number[]][], solids?: { c: number[]; h: number[] }[]) {

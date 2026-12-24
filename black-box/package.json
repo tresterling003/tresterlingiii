@@ -18,7 +18,8 @@
     "textures": "node tools/fetch-textures.mjs",
     "rooms": "node tools/rooms.mjs",
     "hub": "node tools/hub.mjs",
-    "seen": "node tools/seen.mjs"
+    "seen": "node tools/seen.mjs",
+    "clues": "node tools/clues.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

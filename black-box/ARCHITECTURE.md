@@ -28,6 +28,8 @@ src/app.ts    one renderer, one headset session, one pair of hands; swaps rooms 
 
 **What cannot be seen is never offered.** Pointing checks the line of sight against walls, furniture, doors and drawers. `tools/seen.mjs` checks this against what is really drawn.
 
+**Every clue can be seen.** `tools/clues.mjs <room> <dir>` stands at the nearest spot with a clear view of each sign, note and label, hides it, and fails if nothing changes. It also saves the views, because only a person can say whether a clue is clear. Use `Builder.lift` to raise a clue out of the dark.
+
 **One hand.** The mouse crosshair, controllers and tracked hands all fill in a `Hand` (position, direction, pressed, held). `Interactions` only sees hands. That is why a desktop playthrough also tests most of the VR game.
 
 **Saves** store the completed actions plus item places. Loading replays the actions; impossible or damaged progress is ignored.
