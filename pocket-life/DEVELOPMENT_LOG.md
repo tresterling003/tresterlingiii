@@ -1,5 +1,18 @@
 # Development log
 
+## Session 2, 24 December 2026
+**Asked for:** adding land, people, buildings, animals and weather, and entering the world to live in it.
+
+**Built:** a wider sea (257 grid) with a tool for new land; nine placeable building kinds, roads, newcomers who find homes and jobs, eight animal kinds, six kinds of weather with lying snow, removal and undo for all of it. Life mode: a character, a continuous flight from miniature to full size, collisions, rooms behind the real walls and windows, drawers and lights, a bag, grocer, cafe job, money ledger, cooking, eating, sleep, conversations and gifts that people remember. The same in the emulated headset with stick walking and snap turns.
+
+**Saves:** version 2. Islands from the first release open unchanged, tested with a real file from that release.
+
+**Checked:** 35 unit tests, browser checks for shaping, saving, touch and living, 32 checks in an emulated Quest 3. No physical headset.
+
+**Fixed on the way:** a tap shorter than one frame did nothing; goods on shop shelves were colourless; lights did not come on when you walked in at night.
+
+**Next:** residents using the same money and shops, furniture you can arrange, more interiors.
+
 ## Session 1, 24 December 2026
 **Built:** the project; a deterministic simulation core (entities, terrain, navigation, clock, citizens, history, saves); the island, village and people in original procedural geometry; full day and night lighting; desktop, phone, VR and passthrough controls; a tool board held in the left hand; saves with backups; developer inspector.
 

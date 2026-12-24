@@ -7,28 +7,34 @@
 - [x] Terrain editing, planting, stones, clearing, undo
 - [ ] Comfort, frame rate and controller angles checked on a Quest 3 / 3S
 
-## Milestone 2: a living world. Started
+## Milestone 2: a living world. Mostly done
 - [x] Persistent entities, history, inspector
 - [x] Clock, calendar, speeds
-- [x] Thirteen citizens with routines, needs, memories and friendships
+- [x] Citizens with routines, needs, memories and friendships
 - [x] Save, load, backups, several islands, export and import
+- [x] Add land, nine kinds of building, roads, people, eight animals and weather; remove and undo them
 - [ ] **Next:** resource gathering (timber, stone, fish) into real stores
-- [ ] **Next:** construction by citizens on player-chosen plots; demolition; runtime roads
-- [ ] Spawning new people
+- [ ] Construction by citizens over time instead of at once
 
-## Milestone 3: enter your world
-- [ ] Shrink to human scale and back, safe arrival points, comfort options
-- [ ] A furnished home with doors, drawers and lights
-- [ ] Objects that stay where they are put
+## Milestone 3: enter your world. First version done, awaiting a real headset
+- [x] Your own character, name and look
+- [x] Shrink to full size and back into the same island
+- [x] A furnished home with doors, drawers, fridge and lights
+- [x] Objects that stay where they are put, and a bag
+- [ ] **Next:** furniture you can buy and arrange, interiors for the other buildings
+- [ ] Comfort options (vignette, teleport, seated height)
 
-## Milestone 4: work and money
-Cafe job, grocer, ledger-based economy, smartphone
+## Milestone 4: work and money. Started
+- [x] Ledger-based money, grocer, cafe job with orders, tips and wages
+- [x] Eating, cooking, sleeping
+- [ ] **Next:** residents earn and spend from the same ledger; shops hold stock
+- [ ] Smartphone
 
 ## Milestone 5: memory and time
-Conversations from memories, relationships that initiate contact, offline progression, history timeline
+Relationships that initiate contact, offline progression, history timeline
 
 ## Milestone 6: hands and heavens
-Room anchors, tuned hand tracking, weather, god powers, disasters
+Room anchors, tuned hand tracking, god powers, disasters
 
 ## Milestone 7: civilisation
 Eras, technology, generations, larger cities, transport
@@ -36,4 +42,4 @@ Eras, technology, generations, larger cities, transport
 ## Milestone 8: depth
 Careers, entertainment, businesses, alternate timelines, customisation
 
-(A basic passthrough mode and early memories already exist ahead of schedule.)
+(Passthrough, weather, memories and conversations built from them already exist ahead of schedule.)

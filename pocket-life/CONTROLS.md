@@ -8,8 +8,9 @@
 | Shift-drag, middle-drag, WASD, arrows | Move across the island |
 | Wheel, + and - | Resize |
 | Q, E | Turn |
-| Click with Look | Pick a person or building |
-| 1 to 9, 0 | Tools |
+| Click with Look | Pick a person, animal or building |
+| 1 to 6 | Look, Land, Nature, Build, Life, Weather |
+| R | Turn the building you are placing |
 | [ and ] | Brush size |
 | Space | Pause |
 | Ctrl/Cmd+Z | Undo |
@@ -17,10 +18,24 @@
 | Esc | Back to Look |
 | F2 | Developer panel |
 
-**Pull:** press on the ground, then drag up or down.
+**Pull:** press on the ground, then drag up or down. **Buildings:** press, slide until the outline is green, let go. **Road:** drag along the ground.
 
 ## Touch
 One finger uses the tool. Two fingers move, turn and resize.
+
+## Living on the island
+Press **Step inside and live here**. The house button at the top right takes you back.
+
+| | Computer | Touch | Headset |
+|---|---|---|---|
+| Walk | WASD (Shift runs) | Left thumb | Left stick, or real steps |
+| Look | Mouse after a click, or drag; Q and the left/right arrows turn | Right thumb | Your head; right stick turns 30 degrees |
+| Use what you point at | E or click | Tap | Right trigger |
+| Second choice | F | Its button | Right grip |
+| Bag | B | Bag button | Bag on the board |
+| Pick an answer | 1 to 9 | Tap | Point at the board |
+
+**Cafe shift:** go in between 7 am and 6 pm, walk round the counter, use the till. Take a cup, pour what was ordered, add a pastry if asked, serve at the till. Five orders make a shift.
 
 ## Headset controllers
 | | |
@@ -31,7 +46,7 @@ One finger uses the tool. Two fingers move, turn and resize.
 | Pull tool | Hold the trigger on the ground and lift your hand |
 | Right stick | Left/right changes tool, up/down changes brush |
 | Left stick | Turn and resize |
-| Board in the left hand | Point and pull the trigger for tools, time, undo, next morning, recentre, exit |
+| Board in the left hand | Point and pull the trigger for tools, time, undo, next morning, recentre, exit, and stepping inside |
 
 ## Bare hands
 Pinch to use the tool or press the board; pinch with both hands to move, turn and resize. Written but never tried, even in the emulator.

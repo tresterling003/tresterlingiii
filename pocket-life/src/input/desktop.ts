@@ -50,10 +50,10 @@ export class DesktopInput {
     this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     this.goal = null; this.spin = 0; this.moved = 0;
     this.down = this.hover = { x: e.clientX, y: e.clientY };
-    if (this.pointers.size === 2) { this.tools.end(); this.mode = 'pinch'; this.pinch = this.measure(); return; }
+    if (this.pointers.size === 2) { this.tools.cancel(); this.mode = 'pinch'; this.pinch = this.measure(); return; }
     if (this.pointers.size > 2) return;
     if (e.button === 1 || (e.button === 0 && e.shiftKey)) this.mode = 'pan';
-    else if (e.button === 2 || this.tools.tool === 'look') this.mode = 'turn';
+    else if (e.button === 2 || !this.tools.usesGround) this.mode = 'turn';
     else {
       const at = this.spotAt(e.clientX, e.clientY);
       this.mode = at ? 'tool' : 'turn';
@@ -112,8 +112,15 @@ export class DesktopInput {
   focus(x: number, z: number, scale = Math.max(this.stage.place.scale, 1 / 34)): void { this.goal = { x, z, scale }; }
   home(): void { this.stage.followed = null; this.goal = { x: 0, z: 0, scale: this.homeScale() }; }
   /** Fit the whole island on narrow phone screens as well as wide ones. */
-  homeScale(): number { return clamp((Math.min(1, this.camera.aspect * 0.68) * 0.74) / WORLD_R, MIN, 1 / 90); }
+  homeScale(): number { return clamp((Math.min(1, this.camera.aspect * 0.68) * 0.74) / 100, MIN, 1 / 90); }
 
+  /** Where the camera stands for the current tilt. */
+  camPose(): { pos: THREE.Vector3; quat: THREE.Quaternion } {
+    const c = new THREE.PerspectiveCamera();
+    c.position.set(TARGET.x, TARGET.y + Math.sin(this.pitch) * DIST, TARGET.z + Math.cos(this.pitch) * DIST);
+    c.lookAt(TARGET.x, TARGET.y - 0.07, TARGET.z);
+    return { pos: c.position, quat: c.quaternion };
+  }
   private centreOn(x: number, z: number, k: number): void {
     const p = this.stage.place, c = Math.cos(p.yaw), s = Math.sin(p.yaw);
     p.x += (TARGET.x - (x * c + z * s) * p.scale - p.x) * k;
@@ -135,7 +142,7 @@ export class DesktopInput {
     }
     if (this.mode !== 'turn' && Math.abs(this.spin) > 0.0002) { this.turn(this.spin); this.spin *= Math.exp(-dt * 4); }
     const f = stage.world.entities.get(stage.followed);
-    if (f) { const at = stage.folk.position(f); if (this.goal) { this.goal.x = at.x; this.goal.z = at.z; } else this.centreOn(at.x, at.z, 1 - Math.exp(-dt * 8)); }
+    if (f) { const at = f.animal ? stage.herd.position(f) : stage.folk.position(f); if (this.goal) { this.goal.x = at.x; this.goal.z = at.z; } else this.centreOn(at.x, at.z, 1 - Math.exp(-dt * 8)); }
     if (this.goal) {
       p.scale *= Math.pow(this.goal.scale / p.scale, ease);
       this.centreOn(this.goal.x, this.goal.z, ease);
@@ -165,11 +172,11 @@ export class DesktopInput {
     if (stage.place.scale * WORLD_R < 1.15) stage.shadowCentre = null;
 
     if (!this.enabled) return;
-    const at = this.tools.usesBrush && this.hover && this.mode !== 'turn' && this.mode !== 'pinch' ? this.spotAt(this.hover.x, this.hover.y) : null;
+    const at = this.tools.usesGround && this.hover && this.mode !== 'turn' && this.mode !== 'pinch' ? this.spotAt(this.hover.x, this.hover.y) : null;
     if (this.mode === 'tool' && this.grab) {
       const perPixel = (2 * DIST * Math.tan((this.camera.fov * Math.PI) / 360)) / this.el.clientHeight / p.scale;
       this.tools.update(at, (this.down.y - (this.hover?.y ?? this.down.y)) * perPixel * 1.1, dt);
     }
-    stage.showBrush(this.mode === 'tool' && this.tools.tool === 'pull' ? this.grab : at, this.tools.radius);
+    this.tools.preview(this.mode === 'tool' && this.tools.tool === 'pull' ? this.grab : at);
   }
 }

@@ -1,13 +1,13 @@
-import { clamp, smoothstep } from './rng';
+import { clamp, lerp, noise2, smoothstep } from './rng';
 import type { Rect } from './types';
 
-/** Heightfield: 193 x 193 points, one metre apart, centred on 0,0. Sea level is 0. */
-export const CELLS = 192, N = CELLS + 1, HALF = CELLS / 2;
+/** Heightfield: 257 x 257 points, one metre apart, centred on 0,0. Sea level is 0. */
+export const CELLS = 256, N = CELLS + 1, HALF = CELLS / 2;
 /** The diorama is a disc. Outside EDIT_R the ground is held at RIM_H so it always meets the rock shell. */
-export const WORLD_R = 92, EDIT_R = 86, RIM_H = -5;
+export const WORLD_R = 124, EDIT_R = 117, RIM_H = -5;
 export const MIN_H = -5, MAX_H = 48;
 
-export type SculptMode = 'raise' | 'lower' | 'smooth' | 'flatten';
+export type SculptMode = 'raise' | 'lower' | 'smooth' | 'flatten' | 'land';
 
 export class Terrain {
   readonly heights = new Float32Array(N * N);
@@ -53,7 +53,12 @@ export class Terrain {
       let v = h[i]!;
       if (mode === 'raise') v += amount * w;
       else if (mode === 'lower') v -= amount * w;
-      else if (mode === 'flatten') v += (level - v) * clamp(amount * w, 0, 1);
+      else if (mode === 'land') {
+        // Grow a low, slightly ragged island out of the sea; never lowers what is there.
+        const px = (i % N) - HALF, pz = Math.floor(i / N) - HALF, edge = w + 0.12 * noise2(px / 4, pz / 4, 17);
+        const goal = lerp(MIN_H, 2.5 + 0.25 * noise2(px / 7, pz / 7, 18), smoothstep(0, 0.34, edge));
+        if (goal > v) v += (goal - v) * clamp(amount, 0, 1);
+      } else if (mode === 'flatten') v += (level - v) * clamp(amount * w, 0, 1);
       else {
         const avg = (source[i - 1]! + source[i + 1]! + source[i - N]! + source[i + N]!) / 4;
         v += (avg - v) * clamp(amount * w, 0, 1);

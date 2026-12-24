@@ -3,12 +3,18 @@ import * as THREE from 'three';
 import './ui/style.css';
 import { DesktopInput } from './input/desktop';
 import { HeadsetInput } from './input/headset';
-import { TOOLS, Toolbox } from './input/tools';
+import { GROUPS, Toolbox } from './input/tools';
+import { Walker } from './input/walker';
+import { Life } from './life/life';
+import { makeLook } from './sim/people';
+import { Rng } from './sim/rng';
 import { loadWorld, saveWorld, type SaveFile, type ViewState } from './sim/save';
+import { stride } from './sim/walk';
 import { World } from './sim/world';
 import { WorldStore } from './storage/store';
 import { Sound } from './ui/audio';
 import { DevPanel } from './ui/dev';
+import { Hud } from './ui/hud';
 import { Ui } from './ui/ui';
 import { Stage, type Placement } from './view/stage';
 
@@ -20,15 +26,17 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, alpha: true,
 renderer.setPixelRatio(low ? 0.6 : Math.min(devicePixelRatio, 2));
 renderer.xr.enabled = true;
 const camera = new THREE.PerspectiveCamera(38, 1, 0.02, 90);
-const stage = new Stage(renderer), tools = new Toolbox(stage), sound = new Sound();
+const stage = new Stage(renderer), tools = new Toolbox(stage), life = new Life(stage), sound = new Sound();
 stage.scene.add(camera);
 stage.sky.sun.castShadow = !low;
-const desktop = new DesktopInput(stage, camera, canvas, tools), headset = new HeadsetInput(stage, tools), store = await WorldStore.open();
+const desktop = new DesktopInput(stage, camera, canvas, tools), headset = new HeadsetInput(stage, tools, life), walker = new Walker(stage, camera, canvas, life), store = await WorldStore.open();
 
 const packed = (p: Placement) => [p.x, p.y, p.z, p.yaw, p.scale];
 const unpack = (a: number[]): Placement => ({ x: a[0]!, y: a[1]!, z: a[2]!, yaw: a[3]!, scale: a[4]! });
 let away: Placement | null = null, broken = false;
-const viewState = (): ViewState => ({ desktop: packed(headset.mode === 'none' || !away ? stage.place : away).concat(desktop.pitch), headset: headset.mode !== 'none' ? packed(stage.place) : headset.saved ? packed(headset.saved) : undefined });
+/** The miniature's own placement, whatever is on screen right now. */
+const desk = () => away ?? walker.home ?? stage.place;
+const viewState = (): ViewState => ({ desktop: packed(desk()).concat(desktop.pitch), headset: headset.mode !== 'none' && !life.active ? packed(stage.place) : headset.saved ? packed(headset.saved) : undefined });
 const snapshot = () => saveWorld(stage.world, JSON.parse(JSON.stringify(viewState())));
 
 let backedUp = 0;
@@ -42,7 +50,8 @@ async function save(): Promise<void> {
 const autosave = () => { if (stage.world) save().catch((e: Error) => { if (!broken) ui.toast(`Not saved: ${e.message}`); broken = true; }); };
 
 function show(world: World, view: ViewState = {}): void {
-  tools.end();
+  tools.cancel();
+  walker.abort();
   stage.show(world);
   if (view.desktop?.length === 6) { Object.assign(stage.place, unpack(view.desktop)); desktop.pitch = view.desktop[5]!; }
   else { Object.assign(stage.place, { x: 0, y: 0.9, z: 0, yaw: -0.5, scale: desktop.homeScale() }); desktop.pitch = 0.6; }
@@ -53,6 +62,7 @@ function show(world: World, view: ViewState = {}): void {
 const read = (file: unknown) => { const { world, view } = loadWorld(file); show(world, view); };
 
 const NAMES = ['Heron Rock', 'Marlow Isle', 'Thistle Key', 'Pebble Holm', 'Linden Skerry', 'Quill Island', 'Saffron Bay', 'Otter Holm'];
+const settle = (r: { ok: true; say?: string } | { ok: false; why: string }, done?: string) => { ui.toast(r.ok ? r.say ?? done ?? '' : r.why); ui.update(true); };
 const ui: Ui = new Ui(document.getElementById('ui')!, stage, tools, {
   undo: () => { if (stage.world.undo()) ui.toast('Undone'); ui.update(true); },
   morning: () => { stage.world.advanceToMorning(); ui.update(true); },
@@ -85,14 +95,50 @@ const ui: Ui = new Ui(document.getElementById('ui')!, stage, tools, {
     read(last);
     ui.toast('Went back to the earlier save');
   },
-  enter: async (kind) => { away = { ...stage.place }; sound.wake(); await headset.start(kind); },
+  live: (name, look) => {
+    if (!stage.world.player && !life.arrive(name, look)) return;
+    stage.selected = stage.followed = null;
+    tools.set({ tool: 'look' });
+    desktop.enabled = false;
+    document.body.classList.add('living');
+    walker.dive();
+    ui.update(true);
+  },
+  freshLook: () => makeLook(new Rng(Math.floor(Math.random() * 1e9)), Math.floor(Math.random() * 6), 30),
+  remove: (id) => { const name = stage.world.entities.get(id)?.name; settle(stage.world.execute({ do: 'remove', id }), `${name ?? 'The animal'} is gone. Undo brings ${name ? 'them' : 'it'} back`); if (!stage.world.entities.get(id)) stage.selected = stage.followed = null; ui.update(true); },
+  makeHome: (id) => settle(stage.world.execute({ do: 'live', action: { act: 'moveHome', id } })),
+  restyle: (name, look) => settle(stage.world.execute({ do: 'live', action: { act: 'style', name, look } })),
+  enter: async (kind) => { walker.abort(); away = { ...stage.place }; sound.wake(); await headset.start(kind); },
   follow: (id) => { stage.selected = id ?? stage.selected; stage.followed = id; const e = stage.world.entities.get(id); if (e) desktop.focus(e.x, e.z, Math.max(stage.place.scale, 1 / 26)); ui.update(true); },
   select: (id) => { stage.selected = id; const e = stage.world.entities.get(id); stage.followed = null; if (e) desktop.focus(e.x, e.z); ui.update(true); },
 });
+const hud = new Hud(life, walker, matchMedia('(pointer: coarse)').matches);
+document.getElementById('ui')!.prepend(hud.root);
+walker.deskCamera = () => desktop.camPose();
+walker.onArrive = () => { ui.toast(matchMedia('(pointer: coarse)').matches ? 'Left thumb walks, right thumb looks. Tap to use things' : 'WASD to walk, mouse to look, E to use, B for your bag. Click to hide the cursor'); void save().catch(() => {}); };
+walker.onLeft = () => { desktop.enabled = headset.mode === 'none'; document.body.classList.remove('living'); ui.update(true); autosave(); };
+life.onSay = (t) => { ui.toast(t); headset.palette.message = t; headset.palette.refresh(); };
+life.onSound = (n) => sound.play(n);
+stage.onThunder = () => sound.play('thunder');
 tools.onChange = () => { ui.syncTools(); headset.palette.refresh(); };
 tools.onRefused = (why) => { ui.toast(why); headset.palette.message = why; headset.palette.refresh(); };
 tools.onUsed = (t) => sound.use(t);
-desktop.onPick = (o, d) => { const e = stage.pick(o, d); stage.selected = e?.id ?? null; if (!e) stage.followed = null; ui.update(true); };
+const pick = (o: THREE.Vector3, d: THREE.Vector3) => {
+  const e = stage.pick(o, d);
+  if (tools.tool === 'remove') {
+    if (!e || e.kind === 'player') return;
+    const r = stage.world.execute({ do: 'remove', id: e.id });
+    tools[r.ok ? 'onUsed' : 'onRefused'](r.ok ? 'remove' as never : r.why as never);
+    if (r.ok) ui.toast('Gone. Undo brings it back');
+    ui.update(true);
+    return;
+  }
+  stage.selected = e?.id ?? null;
+  if (!e) stage.followed = null;
+  ui.update(true);
+};
+desktop.onPick = pick;
+headset.onPick = (o, d) => { pick(o, d); headset.palette.refresh(); };
 headset.onStart = () => { desktop.enabled = false; document.body.classList.add('in-headset'); };
 headset.onEnd = () => { desktop.enabled = true; away = null; document.body.classList.remove('in-headset'); resize(); autosave(); };
 addEventListener('pointerdown', () => sound.wake(), { capture: true });
@@ -101,22 +147,23 @@ function resize(): void {
   if (renderer.xr.isPresenting) return;
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight;
-  camera.fov = 38;
+  if (walker.mode === 'off') camera.fov = 38;
   camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize);
 resize();
 
 addEventListener('keydown', (e) => {
-  if (e.target instanceof HTMLInputElement) return;
+  if (e.target instanceof HTMLInputElement || walker.mode !== 'off') return;
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (stage.world.undo()) ui.toast('Undone'); ui.update(true); return; }
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === '[') tools.set({ radius: tools.radius / 1.2 });
   else if (e.key === ']') tools.set({ radius: tools.radius * 1.2 });
+  else if (e.key === 'r' && tools.tool === 'build') tools.set({ turn: tools.turn + Math.PI / 8 });
   else if (e.key === 'h') desktop.home();
   else if (e.key === 'Escape') { stage.selected = stage.followed = null; tools.set({ tool: 'look' }); ui.update(true); }
   else if (e.key === ' ' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); stage.world.execute({ do: 'speed', speed: stage.world.speed ? 0 : 1 }); ui.update(true); }
-  else if (/^\d$/.test(e.key)) { const t = [...'1234567890'].indexOf(e.key); tools.set({ tool: TOOLS[t]! }); }
+  else if (GROUPS[Number(e.key) - 1]) tools.open(GROUPS[Number(e.key) - 1]!.id);
 });
 
 // Reopen the last island, stepping back through backups if the newest save is damaged.
@@ -147,14 +194,19 @@ renderer.setAnimationLoop((now) => {
   last = now;
   stage.world.advance(dt);
   const simMs = performance.now() - t0;
-  if (headset.mode === 'none') { desktop.update(dt); eye.copy(camera.position); }
+  if (headset.mode === 'none') { if (walker.mode === 'off') desktop.update(dt); else walker.update(dt); eye.copy(camera.position); }
   else { headset.update(dt, camera); eye.setFromMatrixPosition(camera.matrixWorld); }
   stage.update(dt, eye);
   ui.update();
+  hud.update();
+  const tip = life.active && walker.mode === 'walk' ? life.advice() : null;
+  if (tip) life.onSay(tip);
+  const rain = stage.world.weather.type;
+  sound.rain((rain === 'storm' ? 1 : rain === 'rain' ? 0.7 : 0) * (stage.person ? (stage.person.indoors ? 0.35 : 1) : 0.4));
   sound.tick(stage.sky.night, stage.world.speed === 0);
   renderer.render(stage.scene, camera);
   dev.frame(dt, simMs);
 });
 document.body.classList.add('ready');
 // For automated checks and the browser console.
-Object.assign(window, { pocket: { stage, tools, desktop, headset, save, snapshot, renderer } });
+Object.assign(window, { pocket: { stage, tools, desktop, headset, life, walker, stride, save, snapshot, renderer } });

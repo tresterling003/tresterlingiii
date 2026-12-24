@@ -48,10 +48,24 @@ async function run(kind) {
   check(`${kind}: lifting a hand pulls up a hill`, !!aim && (await height()) > h0 + 4, `${JSON.stringify(aim)} ${h0} -> ${aim && (await height())}`);
 
   // Press a button on the board by pointing at it.
-  const pressed = await page.evaluate(() => { const { headset: H, tools } = window.pocket, P = H.palette, i = 7, b = P.buttons[4 + i], f = P.face, V = f.position.constructor, W = 768, HH = 640; f.updateWorldMatrix(true, false);
+  const pressed = await page.evaluate(() => { const { headset: H, tools } = window.pocket, P = H.palette, b = P.buttons.find((x) => x.id === 'Nature'), f = P.face, V = f.position.constructor, W = 768, HH = 640; f.updateWorldMatrix(true, false);
     const at = new V(((b.x + b.w / 2) / W - 0.5) * 0.27, (0.5 - (b.y + b.h / 2) / HH) * 0.225, 0).applyMatrix4(f.matrixWorld), n = new V(0, 0, 1).transformDirection(f.matrixWorld);
     const ray = H.aim(H.hands[0]); ray.origin.copy(at).addScaledVector(n, 0.2); ray.direction.copy(n).negate(); const d = P.hover(ray), ok = P.press(); return [d, ok, tools.tool]; });
   check(`${kind}: the board switches tools`, pressed[1] && pressed[2] === 'plant', JSON.stringify(pressed));
+  await page.evaluate(() => window.pocket.headset.palette.onLive()); await page.waitForFunction('window.pocket.life.active', null, { timeout: 8000 }); await wait(900);
+  const stand = () => page.evaluate(() => { const p = window.pocket, e = p.stage.world.player, w = p.stage.world, eye = p.stage.toWorld(window.xr.position.x, window.xr.position.y, window.xr.position.z); return { x: e.x, z: e.z, scale: p.stage.place.scale, off: Math.hypot(eye.x - e.x, eye.z - e.z), up: eye.y - w.standingHeight(e.x, e.z), yaw: p.stage.place.yaw }; });
+  const l0 = await stand();
+  check(`${kind}: stepping inside stands you on the island at full size`, l0.scale === 1 && l0.off < 0.1 && Math.abs(l0.up - 1.6) < 0.15, JSON.stringify(l0));
+  await page.evaluate(() => window.xr.controllers.left.updateAxes('thumbstick', 0, 1)); await wait(1200); await page.evaluate(() => window.xr.controllers.left.updateAxes('thumbstick', 0, 0));
+  await wait(); const l1 = await stand();
+  check(`${kind}: the left stick walks`, Math.hypot(l1.x - l0.x, l1.z - l0.z) > 0.5 && l1.off < 0.1, JSON.stringify([l0, l1]));
+  await page.evaluate(() => window.xr.controllers.right.updateAxes('thumbstick', 1, 0)); await wait(); await page.evaluate(() => window.xr.controllers.right.updateAxes('thumbstick', 0, 0)); await wait();
+  check(`${kind}: the right stick snap turns`, Math.abs(Math.abs((await stand()).yaw - l1.yaw) - Math.PI / 6) < 0.02, String((await stand()).yaw - l1.yaw));
+  await page.evaluate(() => { const p = window.pocket, w = p.stage.world, b = w.entities.get(w.player.player.homeId); w.execute({ do: 'live', action: { act: 'enter', id: b.id } }); w.player.ry = b.ry + Math.PI; p.life.turned = true; }); await wait(600);
+  check(`${kind}: the board shows life indoors`, await page.evaluate(() => window.pocket.headset.palette.buttons.some((b) => b.id === 'Bag')));
+  if (shot) await page.screenshot({ path: `${shot}/${kind}-home.png` });
+  await page.evaluate(() => window.pocket.headset.palette.onLive()); await page.waitForFunction('!window.pocket.life.active', null, { timeout: 8000 }); await wait(500);
+  check(`${kind}: stepping out gives the miniature back`, (await place()).scale < 0.1);
   if (shot) { await page.evaluate(() => { const x = window.xr; x.position.set(0, 1.62, 0.1); x.quaternion.set(-0.22, 0, 0, 0.975); x.controllers.left.position.set(-0.2, 1.22, -0.33); x.controllers.left.quaternion.set(0.1, 0.1, 0, 0.99); x.controllers.right.quaternion.set(-0.35, 0, 0, 0.94); x.controllers.right.position.set(0.22, 1.25, -0.4); }); await wait(900); await page.screenshot({ path: `${shot}/${kind}.png` }); }
   await page.evaluate(() => window.pocket.renderer.xr.getSession().end()); await wait(600);
   check(`${kind}: leaving returns to the desktop view`, await page.evaluate(() => window.pocket.headset.mode === 'none' && window.pocket.desktop.enabled));

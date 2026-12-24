@@ -1,12 +1,15 @@
+import { animalHeight, resettle, suits, tickAnimal } from './animals';
 import { decide, groundMoved, remember, tickCitizen } from './citizens';
 import { DAY, HOUR, SPEEDS, TICK, calendar, isDark, type SpeedIndex } from './clock';
 import { EntityStore } from './entities';
 import { generate } from './generate';
 import { NavGrid } from './nav';
+import { JOBS, PASTIMES, makeCitizen, makeLook, newcomer } from './people';
+import { act, type PlayerAction } from './player';
 import { Rng, clamp, hashString, smoothstep } from './rng';
 import { CELLS, EDIT_R, HALF, N, Terrain, type SculptMode } from './terrain';
-import { PIER, boundsAround, nearLot, nearRoad, type Road } from './town';
-import { SURFACES, type Entity, type EntityId, type Rect, type Surface, type TreeSpecies, type WorldEvent } from './types';
+import { PIER, boundsAround, lotPoint, nearLot, nearRoad, type Road } from './town';
+import { SURFACES, WEATHERS, type AnimalSpecies, type BuildingType, type Citizen, type Entity, type EntityId, type LedgerEntry, type Rect, type Surface, type TreeSpecies, type Weather, type WeatherType, type WorldEvent } from './types';
 
 /** Every way a player can change the world. Desktop, headset and later life mode all go through execute(). */
 export type Command =
@@ -15,14 +18,28 @@ export type Command =
   | { do: 'plant'; species: TreeSpecies; x: number; z: number }
   | { do: 'rock'; x: number; z: number }
   | { do: 'clear'; x: number; z: number; radius: number }
+  | { do: 'build'; type: BuildingType; x: number; z: number; ry: number }
+  | { do: 'road'; points: [number, number][] }
+  | { do: 'person'; x: number; z: number }
+  | { do: 'animal'; species: AnimalSpecies; x: number; z: number }
+  | { do: 'remove'; id: EntityId }
+  | { do: 'weather'; type: WeatherType }
+  | { do: 'live'; action: PlayerAction }
   | { do: 'rename'; id: EntityId; name: string }
   | { do: 'speed'; speed: SpeedIndex };
-export type Result = { ok: true; id?: EntityId; count?: number } | { ok: false; why: string };
+export type Result = { ok: true; id?: EntityId; count?: number; say?: string } | { ok: false; why: string };
 
 /** What the view listens to. The view never changes the world; it only hears about it. */
-export interface WorldListener { terrain?(r: Rect): void; entities?(kinds: Set<Entity['kind']>): void }
+export interface WorldListener { terrain?(r: Rect): void; entities?(kinds: Set<Entity['kind']>): void; /** Buildings or roads came or went. */ structures?(): void }
 
-interface Stroke { label: string; heights: Map<number, number>; surface: Map<number, number>; added: EntityId[]; removed: Entity[]; x: number; z: number }
+interface Stroke { label: string; heights: Map<number, number>; surface: Map<number, number>; added: EntityId[]; removed: Entity[]; x: number; z: number; roads?: Road[]; people: Map<EntityId, Citizen>; owners: Map<EntityId, EntityId | null | undefined> }
+
+/** Footprint of each kind of building, in metres. */
+export const PLOTS: Record<BuildingType, [number, number]> = { house: [9, 7.5], cafe: [10, 8], grocery: [12, 9], lighthouse: [6, 6], boathouse: [6, 7], barn: [10, 8], windmill: [6, 6], hall: [12, 9], flats: [12, 9] };
+const NAMES: Record<BuildingType, string[]> = {
+  house: ['Juniper Cottage', 'Rowan House', 'Plum Cottage', 'Hazel House', 'Thimble Cottage', 'Larkspur House', 'Willow Cottage', 'Primrose House'], cafe: ['The Corner Cup', 'Biscuit & Bean', 'The Blue Saucer'], grocery: ['Harvest Stores', 'The Little Larder', 'Barley & Co'],
+  lighthouse: ['Tern Rock Light', 'Seal Point Light'], boathouse: ['The Slipway', 'Old Boathouse'], barn: ['Meadow Farm', 'Clover Farm', 'Hillside Farm'], windmill: ['Sail Mill', 'Windy Mill'], hall: ['Village School', 'Island Hall'], flats: ['Harbour Court', 'Garden Court'],
+};
 
 /** Years from seedling to full size are compressed so a player can watch a grove grow. */
 export const GROW_DAYS = 6;
@@ -36,6 +53,8 @@ export class World {
   entities = new EntityStore();
   roads: Road[] = [];
   history: WorldEvent[] = [];
+  weather: Weather = { type: 'clear', until: 0, snow: 0 };
+  ledger: LedgerEntry[] = [];
   nextEventId = 1;
   time = 4 * 28 * DAY + 7 * HOUR + 1800;
   speed: SpeedIndex = 1;
@@ -126,10 +145,18 @@ export class World {
   tick(): void {
     this.time += TICK;
     for (const e of this.citizens()) tickCitizen(this, e, TICK);
-    if (this.time % 60 === 0) this.updateLights();
+    for (const e of this.animals()) tickAnimal(this, e, TICK);
+    if (this.time % 60 === 0) { this.updateLights(); this.tickWeather(); }
     if (this.time % HOUR === 0) this.growTrees();
   }
   private cachedCitizens: Entity[] | null = null;
+  private cachedAnimals: Entity[] | null = null;
+  animals(): Entity[] { return (this.cachedAnimals ??= this.entities.ofKind('animal')); }
+  private cachedPlayer: Entity | null | undefined;
+  /** The person you live as, once you have moved in. */
+  get player(): Entity | null { return this.cachedPlayer === undefined ? (this.cachedPlayer = this.entities.ofKind('player')[0] ?? null) : this.cachedPlayer; }
+  forgetPlayer(): void { this.cachedPlayer = undefined; }
+  itemsAt(inId: EntityId, spot: string): Entity[] { return this.entities.ofKind('item').filter((e) => e.item!.at.in === inId && e.item!.at.spot === spot); }
   citizens(): Entity[] { return (this.cachedCitizens ??= this.entities.ofKind('citizen')); }
   runUntil(t: number): void { while (this.time < t) this.tick(); }
   /** Jump to the next 7 am by simulating everything in between. */
@@ -139,17 +166,32 @@ export class World {
     this.changed('tree', 'building', 'prop');
   }
 
-  private updateLights(): void {
+  /** One minute of weather: snow settles or melts, and the sky changes its mind every few hours. */
+  private tickWeather(): void {
+    const w = this.weather;
+    w.snow = clamp(w.snow + (w.type === 'snow' ? 1 / 150 : w.type === 'rain' || w.type === 'storm' ? -1 / 90 : -1 / 420), 0, 1);
+    const p = this.player?.player;
+    if (p) { p.food = clamp(p.food - 1 / (15 * 60), 0, 1); p.energy = clamp(p.energy - 1 / (20 * 60), 0, 1); }
+    if (!w.until) w.until = this.time + 10 * HOUR;
+    if (this.time < w.until) return;
+    const cold = calendar(this.time).season === 'Winter', r = this.rng.next();
+    w.type = r < 0.5 ? 'clear' : r < 0.72 ? 'cloudy' : r < 0.88 ? (cold ? 'snow' : 'rain') : r < 0.94 ? 'fog' : cold ? 'snow' : 'storm';
+    w.until = this.time + this.rng.range(3, w.type === 'clear' ? 16 : 7) * HOUR;
+  }
+
+  updateLights(): void {
     const dark = isDark(calendar(this.time).hourF);
     const awake = new Set<EntityId>();
     for (const e of this.citizens()) {
       const c = e.citizen!;
       if (c.insideId && c.activity.type !== 'sleep') awake.add(c.insideId);
     }
+    const mine = this.player?.player!.insideId;
+    if (mine) awake.add(mine);
     let any = false;
     for (const e of this.entities.values()) {
       if (e.building) {
-        const on = dark && (awake.has(e.id) || e.building.type === 'lighthouse');
+        const b = e.building, on = b.lights ? b.lights === 'on' : dark && (awake.has(e.id) || b.type === 'lighthouse');
         if (on !== e.building.lightsOn) { e.building.lightsOn = on; any = true; }
       } else if (e.prop?.type === 'lamp' && e.prop.on !== dark) { e.prop.on = dark; any = true; }
     }
@@ -160,23 +202,27 @@ export class World {
     for (const e of this.entities.values()) {
       if (!e.tree || e.tree.mature) continue;
       any = true;
+      // Rain brings seedlings on twice as fast.
+      if (this.weather.type === 'rain' || this.weather.type === 'storm') e.tree.plantedAt -= HOUR;
       if (this.time - e.tree.plantedAt >= GROW_DAYS * DAY) e.tree.mature = true;
     }
     if (any) this.changed('tree');
   }
   private changed(...kinds: Entity['kind'][]): void { this.listener.entities?.(new Set(kinds)); }
 
+  touch(...kinds: Entity['kind'][]): void { this.changed(...kinds); }
+
   // ---- player actions ----
 
   /** Group commands into one undoable gesture. */
   beginStroke(label: string, x: number, z: number): void {
     this.endStroke();
-    this.stroke = { label, x, z, heights: new Map(), surface: new Map(), added: [], removed: [] };
+    this.stroke = { label, x, z, heights: new Map(), surface: new Map(), added: [], removed: [], people: new Map(), owners: new Map() };
   }
   endStroke(): void {
     const s = this.stroke;
     this.stroke = null;
-    if (!s || !(s.heights.size || s.surface.size || s.added.length || s.removed.length)) return;
+    if (!s || !(s.heights.size || s.surface.size || s.added.length || s.removed.length || s.roads)) return;
     this.undoList.push(s);
     if (this.undoList.length > 30) this.undoList.shift();
     const last = this.history[this.history.length - 1], text = `${s.label} near ${this.describe(s.x, s.z)}.`;
@@ -194,12 +240,26 @@ export class World {
     this.endStroke();
     const s = this.undoList.pop();
     if (!s) return false;
-    for (const id of s.added) { const e = this.entities.remove(id); if (e) this.markTree(e, 0); }
+    const built = !!s.roads || [...s.removed, ...s.added.map((id) => this.entities.get(id))].some((e) => e?.kind === 'building');
+    for (const id of s.added) {
+      const e = this.entities.get(id);
+      if (!e) continue;
+      if (e.building) { if (this.player?.player!.homeId === id) { this.undoList.push(s); return false; } this.vacate(e); }
+      if (e.citizen) this.forgetPerson(e);
+      this.entities.remove(id);
+      this.markTree(e, 0);
+    }
+    if (s.roads) this.roads = s.roads;
     for (const [i, h] of s.heights) this.terrain.heights[i] = h;
     for (const [i, v] of s.surface) this.terrain.surface[i] = v;
     for (const e of s.removed) { this.entities.add(e); this.markTree(e, 1); }
+    for (const [id, c] of s.people) { const e = this.entities.get(id); if (e?.citizen) Object.assign(e.citizen, { homeId: c.homeId, workId: c.workId, shift: c.shift, occupation: c.occupation, relations: { ...e.citizen.relations, ...c.relations } }); }
+    for (const [id, o] of s.owners) { const e = this.entities.get(id); if (e) e.ownerId = o; }
+    this.cachedCitizens = this.cachedAnimals = null;
+    if (built) this.refreshGround();
     if (s.heights.size || s.surface.size) this.landChanged(boundsOf([...s.heights.keys(), ...s.surface.keys()]), s.heights.size > 0);
     this.changed('tree', 'rock');
+    if (built) { this.settleAll(); this.listener.structures?.(); }
     this.record('player', `Undone: ${s.label.toLowerCase()} near ${this.describe(s.x, s.z)}.`);
     return true;
   }
@@ -221,6 +281,66 @@ export class World {
         if (!e || !name) return { ok: false, why: 'Nothing to rename' };
         this.record('renamed', `${e.name ?? 'Something'} is now called ${name}.`, [e.id]);
         e.name = name;
+        return { ok: true };
+      }
+      case 'live': return act(this, cmd.action);
+      case 'weather':
+        if (!WEATHERS.includes(cmd.type)) return { ok: false, why: 'No such weather' };
+        this.weather.type = cmd.type;
+        this.weather.until = this.time + 8 * HOUR;
+        this.record('player', cmd.type === 'clear' ? 'The sky was cleared.' : `The weather was turned to ${cmd.type}.`);
+        return { ok: true };
+      case 'build': return this.build(cmd.type, cmd.x, cmd.z, cmd.ry);
+      case 'road': return this.layRoad(cmd.points);
+      case 'person': {
+        const at = this.nav.nearest(cmd.x, cmd.z, 3);
+        if (!at) return { ok: false, why: 'People need dry, level ground' };
+        if (this.citizens().length >= 100) return { ok: false, why: 'The island is full: 100 people live here' };
+        const count = (id: EntityId) => this.citizens().filter((c) => c.citizen!.homeId === id).length;
+        const homes = this.entities.ofKind('building').filter((b) => (b.building!.type === 'house' && b.id !== this.player?.player!.homeId && count(b.id) < 5) || (b.building!.type === 'flats' && count(b.id) < 16));
+        const home = homes.sort((a, b) => count(a.id) - count(b.id) || Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z))[0];
+        if (!home) return { ok: false, why: 'Every home is full. Build another house' };
+        open('Welcomed a newcomer');
+        const staff = (id: EntityId) => this.citizens().filter((c) => c.citizen!.workId === id).length;
+        const work = this.entities.ofKind('building').filter((b) => JOBS[b.building!.type] && staff(b.id) < 3).sort((a, b) => staff(a.id) - staff(b.id))[0], job = work && this.rng.chance(0.8) ? JOBS[work.building!.type]! : null;
+        const p = newcomer(this.rng, job?.title ?? this.rng.pick(PASTIMES), job?.shift ?? null, job ? work!.id : null);
+        const e = this.spawn('citizen', at.x, at.z, this.rng.range(0, 6.28), { name: `${p.first} ${p.last}`, citizen: { ...makeCitizen(p, makeLook(this.rng, p.hairStyle, p.age), home.id, job ? work!.id : null), insideId: null } });
+        e.citizen!.activity = { type: 'walk', label: 'Just arrived, looking around', placeId: null, until: this.time + 600 };
+        this.cachedCitizens = null;
+        this.stroke!.added.push(e.id);
+        this.record('arrival', `${e.name} came to live at ${home.name}.`, [e.id, home.id]);
+        return close({ ok: true, id: e.id });
+      }
+      case 'animal': {
+        const { species, x, z } = cmd;
+        if (!suits(this, species, x, z)) return { ok: false, why: species === 'duck' ? 'Ducks need water' : 'Animals need dry, open ground' };
+        if (this.animals().length >= 150) return { ok: false, why: 'There are already 150 animals' };
+        open('Added animals');
+        const e = this.spawn('animal', x, z, this.rng.range(0, 6.28), { animal: { species, homeX: x, homeZ: z, tx: x, tz: z, rest: this.time + this.rng.range(0, 400) } });
+        e.y = animalHeight(this, e);
+        this.cachedAnimals = null;
+        this.stroke!.added.push(e.id);
+        return close({ ok: true, id: e.id });
+      }
+      case 'remove': {
+        const e = this.entities.get(cmd.id);
+        if (!e || !['building', 'citizen', 'animal'].includes(e.kind)) return { ok: false, why: 'That cannot be removed' };
+        const houses = this.entities.ofKind('building').filter((b) => b.building!.type === 'house');
+        if (e.id === this.player?.player!.homeId) return { ok: false, why: 'You live here. Move home first' };
+        if (e.building && houses.length === 1 && houses[0] === e) return { ok: false, why: 'This is the last house' };
+        this.beginStroke(e.building ? `Took down ${e.name}` : e.citizen ? `Sent ${e.name} away` : `Moved on a ${e.animal!.species}`, e.x, e.z);
+        const s = this.stroke!;
+        if (e.building) {
+          this.vacate(e);
+          // A terrace goes with its café.
+          for (const n of this.entities.near(e.x, e.z, 11)) if ((e.building.type === 'cafe') && (n.place?.type === 'cafe' || n.prop?.type === 'table')) { this.entities.remove(n.id); s.removed.push(n); }
+        }
+        if (e.citizen) this.forgetPerson(e);
+        this.entities.remove(e.id);
+        s.removed.push(e);
+        this.cachedCitizens = this.cachedAnimals = null;
+        this.endStroke();
+        if (e.building) { this.refreshGround(); this.settleAll(); this.listener.structures?.(); }
         return { ok: true };
       }
       case 'sculpt': {
@@ -259,8 +379,14 @@ export class World {
       }
       case 'clear': {
         const hit = this.entities.near(cmd.x, cmd.z, clamp(cmd.radius, 0.5, 40)).filter((e) => e.kind === 'tree' || e.kind === 'rock');
-        if (!hit.length) return { ok: false, why: 'No trees or stones here' };
-        open('Cleared trees and stones');
+        const paths = this.roads.filter((r) => r.id.startsWith('road-') && nearRoad(r.points, cmd.x, cmd.z).d < 2.5);
+        if (!hit.length && !paths.length) return { ok: false, why: 'Nothing to clear here' };
+        open('Cleared the ground');
+        if (paths.length) {
+          this.stroke!.roads ??= this.roads;
+          this.roads = this.roads.filter((r) => !paths.includes(r));
+          this.refreshGround(); this.settleAll(); this.listener.structures?.();
+        }
         for (const e of hit) this.take(e);
         this.nav.rebuild(this.terrain, { x0: Math.floor(cmd.x - cmd.radius) - 1, z0: Math.floor(cmd.z - cmd.radius) - 1, x1: Math.ceil(cmd.x + cmd.radius) + 1, z1: Math.ceil(cmd.z + cmd.radius) + 1 });
         this.changed('tree', 'rock');
@@ -268,6 +394,119 @@ export class World {
       }
     }
   }
+  /** Why a building cannot stand here, or null when it can. */
+  buildRefusal(type: BuildingType, x: number, z: number, ry: number): string | null {
+    const [w, d] = PLOTS[type], lot = { x, z, ry, w, d }, level = this.terrain.heightAt(x, z);
+    if (!Number.isFinite(ry)) return 'That is not a direction';
+    if (level < 0.5) return 'Buildings need dry land. Add land here first';
+    if (Math.hypot(x, z) > EDIT_R - 8) return 'Too close to the edge of the world';
+    const corners = [-1, 0, 1].flatMap((i) => [-1, 0, 1].map((k) => lotPoint(lot, (i * (w + 1)) / 2, (k * (d + 2.6)) / 2)));
+    for (const b of this.entities.ofKind('building')) if (corners.some(([cx, cz]) => nearLot({ x: b.x, z: b.z, ry: b.ry, w: b.building!.w, d: b.building!.d }, cx, cz) < 1)) return 'Too close to another building';
+    for (const r of this.roads) if (nearLot(lot, x, z) < 0 || corners.some(([cx, cz]) => nearRoad(r.points, cx, cz).d < r.width / 2 + 0.6)) return 'A road runs through here';
+    for (const p of this.entities.ofKind('prop')) if (p.prop!.type !== 'boat' && nearLot(lot, p.x, p.z) < 1) return 'Something is in the way';
+    return null;
+  }
+  /** Level a plot and put a building on it, clearing whatever grew there. */
+  private build(type: BuildingType, x: number, z: number, ry: number): Result {
+    const why = this.buildRefusal(type, x, z, ry);
+    if (why) return { ok: false, why };
+    const [w, d] = PLOTS[type], lot = { x, z, ry, w, d }, level = this.terrain.heightAt(x, z);
+    this.beginStroke(`Built a ${type === 'flats' ? 'block of flats' : type === 'hall' ? 'school' : type}`, x, z);
+    const s = this.stroke!, H = this.terrain.heights, R = Math.ceil(Math.hypot(w, d) / 2 + 7);
+    for (let iz = Math.max(0, Math.floor(z) - R + HALF); iz <= Math.min(CELLS, z + R + HALF); iz++) for (let ix = Math.max(0, Math.floor(x) - R + HALF); ix <= Math.min(CELLS, x + R + HALF); ix++) {
+      const i = iz * N + ix, k = (1 - smoothstep(2, 6.5, nearLot(lot, ix - HALF, iz - HALF))) * (1 - this.terrain.hold[i]!);
+      if (k < 0.001) continue;
+      s.heights.set(i, H[i]!);
+      H[i] = H[i]! + (level - H[i]!) * k;
+    }
+    for (const e of this.entities.near(x, z, R)) if ((e.kind === 'tree' || e.kind === 'rock') && nearLot(lot, e.x, e.z) < 1.8) this.take(e);
+    const used = new Set(this.entities.ofKind('building').map((b) => b.name)), n = this.entities.ofKind('building').length + 1, [doorX, doorZ] = lotPoint(lot, 0, d / 2 + 1);
+    const e = this.spawn('building', x, z, ry, { name: NAMES[type].find((t) => !used.has(t)) ?? `${NAMES[type][n % NAMES[type].length]} ${n}`, building: { type, w, d, style: this.rng.int(1e6), doorX, doorZ, lightsOn: false } });
+    e.y = level;
+    s.added.push(e.id);
+    this.finishStructure({ x0: Math.floor(x) - R, z0: Math.floor(z) - R, x1: Math.ceil(x) + R, z1: Math.ceil(z) + R });
+    this.endStroke();
+    return { ok: true, id: e.id };
+  }
+
+  /** Lay a road along a drawn line, easing the ground to a walkable grade. */
+  private layRoad(raw: [number, number][]): Result {
+    const pts: [number, number][] = [];
+    for (const [x, z] of raw) {
+      if (!Number.isFinite(x) || !Number.isFinite(z) || Math.hypot(x, z) > EDIT_R - 3) return { ok: false, why: 'Too close to the edge of the world' };
+      const l = pts[pts.length - 1];
+      if (!l || Math.hypot(x - l[0], z - l[1]) >= 4) pts.push([x, z]);
+    }
+    if (pts.length < 2 || pts.length > 80) return { ok: false, why: 'Drag further to draw a road' };
+    // Join up with a road that starts or ends close by.
+    for (const k of [0, pts.length - 1]) for (const r of this.roads) for (let i = 0; i + 1 < r.points.length; i++) {
+      const [ax, az] = r.points[i]!, [bx, bz] = r.points[i + 1]!, t = clamp(((pts[k]![0] - ax) * (bx - ax) + (pts[k]![1] - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2), 0, 1), jx = ax + (bx - ax) * t, jz = az + (bz - az) * t;
+      if (Math.hypot(jx - pts[k]![0], jz - pts[k]![1]) < 5) { pts[k] = [jx, jz]; break; }
+    }
+    if (pts.some(([x, z]) => this.terrain.heightAt(x, z) < 0.3)) return { ok: false, why: 'Roads cannot cross water. Add land first' };
+    let level = pts.map(([x, z]) => this.terrain.heightAt(x, z));
+    for (let k = 0; k < 3; k++) level = level.map((v, i) => (i && i < level.length - 1 ? (level[i - 1]! + v * 2 + level[i + 1]!) / 4 : v));
+    const line = pts.map(([x, z], i): [number, number, number] => [x, z, level[i]!]);
+    for (const b of this.entities.ofKind('building')) for (let i = 0; i + 1 < line.length; i++) for (let t = 0; t <= 1; t += 0.2) {
+      if (nearLot({ x: b.x, z: b.z, ry: b.ry, w: b.building!.w, d: b.building!.d }, line[i]![0] + (line[i + 1]![0] - line[i]![0]) * t, line[i]![1] + (line[i + 1]![1] - line[i]![1]) * t) < 2.6) return { ok: false, why: `${b.name} is in the way` };
+    }
+    this.beginStroke('Laid a road', pts[0]![0], pts[0]![1]);
+    const s = this.stroke!, H = this.terrain.heights, by = boundsAround(pts, 9), r: Rect = { x0: HALF, z0: HALF, x1: -HALF, z1: -HALF };
+    s.roads = this.roads;
+    for (let i = 0; i < H.length; i++) {
+      const x = (i % N) - HALF, z = Math.floor(i / N) - HALF;
+      if (!by(x, z)) continue;
+      const q = nearRoad(line, x, z), k = (1 - smoothstep(3, 7, q.d)) * (1 - this.terrain.hold[i]!);
+      if (k < 0.001) continue;
+      s.heights.set(i, H[i]!);
+      H[i] = H[i]! + (q.level - H[i]!) * k;
+      r.x0 = Math.min(r.x0, x); r.x1 = Math.max(r.x1, x); r.z0 = Math.min(r.z0, z); r.z1 = Math.max(r.z1, z);
+    }
+    for (const e of [...this.entities.values()]) if ((e.kind === 'tree' || e.kind === 'rock') && by(e.x, e.z) && nearRoad(line, e.x, e.z).d < 3.8) this.take(e);
+    this.roads = [...this.roads, { id: `road-${this.nextEventId}`, name: 'New road', width: 3.2, points: line }];
+    this.finishStructure(r);
+    this.endStroke();
+    return { ok: true };
+  }
+  private finishStructure(r: Rect): void {
+    this.refreshGround();
+    this.landChanged(r, true);
+    this.settleAll();
+    this.changed('tree', 'rock', 'building');
+    this.listener.structures?.();
+  }
+  /** Walking routes changed everywhere: make sure nobody is stuck in a wall or on a vanished road. */
+  private settleAll(): void {
+    for (const e of this.citizens()) groundMoved(this, e);
+    for (const e of [...this.animals()]) resettle(this, e);
+  }
+  private snapshotPerson(e: Entity): void { const s = this.stroke; if (s && !s.people.has(e.id)) s.people.set(e.id, structuredClone(e.citizen!)); }
+  /** Empty a building before it goes: people step out, find another home, and lose jobs there. */
+  private vacate(b: Entity): void {
+    const door = this.nav.nearest(b.building!.doorX, b.building!.doorZ) ?? { x: b.building!.doorX, z: b.building!.doorZ };
+    const homes = this.entities.ofKind('building').filter((h) => h.id !== b.id && (h.building!.type === 'house' || h.building!.type === 'flats')), count = (id: EntityId) => this.citizens().filter((c) => c.citizen!.homeId === id).length;
+    for (const e of this.citizens()) {
+      const c = e.citizen!;
+      if (c.homeId !== b.id && c.workId !== b.id && c.insideId !== b.id && c.goal?.insideId !== b.id && c.activity.placeId !== b.id) continue;
+      this.snapshotPerson(e);
+      if (c.insideId === b.id) { c.insideId = null; e.x = door.x; e.z = door.z; e.y = this.standingHeight(door.x, door.z); this.entities.index(e); }
+      if (c.homeId === b.id && homes.length) {
+        c.homeId = homes.sort((p, q) => count(p.id) - count(q.id))[0]!.id;
+        remember(e, { t: this.time, type: 'lost-home', text: `Had to leave ${b.name}`, importance: 0.95, with: [], feeling: -0.8, source: 'experienced' });
+      }
+      if (c.workId === b.id) { c.workId = null; c.shift = null; remember(e, { t: this.time, type: 'lost-job', text: `Lost my job when ${b.name} closed`, importance: 0.9, with: [], feeling: -0.7, source: 'experienced' }); }
+      c.path = []; c.goal = null; c.activity = { type: 'walk', label: 'Working out what to do', placeId: null, until: this.time + 300 };
+    }
+    const me = this.player;
+    if (me?.player!.insideId === b.id) { me.player!.insideId = null; me.x = door.x; me.z = door.z; }
+    for (const i of this.entities.ofKind('item')) if (i.item!.at.in === b.id) { if (me) i.item!.at = { in: me.id, spot: 'bag' }; else this.entities.remove(i.id); }
+  }
+  private forgetPerson(gone: Entity): void {
+    for (const e of this.citizens()) if (gone.id in e.citizen!.relations) { this.snapshotPerson(e); delete e.citizen!.relations[gone.id]; }
+    if (this.player) delete this.player.player!.talked[gone.id];
+    for (const b of this.entities.values()) if (b.ownerId === gone.id) { this.stroke?.owners.set(b.id, b.ownerId); b.ownerId = null; }
+  }
+
   private take(e: Entity): void {
     this.entities.remove(e.id);
     this.markTree(e, 0);
@@ -282,7 +521,8 @@ export class World {
       const kinds = new Set<Entity['kind']>(), people: Entity[] = [];
       for (const e of this.entities.near(cx, cz, reach)) {
         if (e.kind === 'citizen') { people.push(e); continue; }
-        if (e.kind === 'building' || e.kind === 'prop') continue;
+        if (e.kind === 'building' || e.kind === 'prop' || e.kind === 'item') continue;
+        if (e.animal) { resettle(this, e); continue; }
         const y = this.terrain.heightAt(e.x, e.z);
         if (e.tree && y < -0.25) { this.take(e); kinds.add('tree'); continue; }
         if (y !== e.y) { e.y = y; kinds.add(e.kind); }
@@ -316,7 +556,7 @@ export class World {
   }
   /** Make a citizen reconsider now. Used after loading damaged activity data. */
   rethink(e: Entity): void { decide(this, e); }
-  forgetCaches(): void { this.cachedCitizens = null; this.carry = 0; this.undoList = []; }
+  forgetCaches(): void { this.cachedCitizens = this.cachedAnimals = null; this.cachedPlayer = undefined; this.carry = 0; this.undoList = []; }
 }
 
 function boundsOf(cells: number[]): Rect {

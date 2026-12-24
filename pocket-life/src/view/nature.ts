@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { Rng, noise2 } from '../sim/rng';
+import { HALF, N } from '../sim/terrain';
 import { TREE_SPECIES, type Entity, type Rect, type TreeSpecies } from '../sim/types';
 import { treeScale, type World } from '../sim/world';
-import { Geo, blob } from './geo';
+import { Geo, blob, snowy } from './geo';
 
 function canopy(species: TreeSpecies): THREE.BufferGeometry {
   const g = new Geo(), S: [number, number] = [0.62, 1.12];
@@ -65,7 +66,7 @@ export class NatureView {
   private meshes = new Map<string, THREE.InstancedMesh>();
   private shapes = new Map<string, THREE.BufferGeometry>();
   private swayMat = this.swaying(0.05);
-  private rockMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  private rockMat = snowy(new THREE.MeshLambertMaterial({ vertexColors: true }), 'rock');
   private tufts: THREE.InstancedMesh;
   private blooms: THREE.InstancedMesh;
 
@@ -94,8 +95,7 @@ export class NatureView {
         transformed.x += bend * (sin(wind * 1.3 + at.x * 0.12 + at.y * 0.09) + 0.4 * sin(wind * 3.1 + at.x));
         transformed.z += bend * 0.6 * sin(wind * 1.1 + at.y * 0.15);`);
     };
-    mat.customProgramCacheKey = () => `sway${amount}`;
-    return mat;
+    return snowy(mat, `sway${amount}`, amount > 0.1 ? 0.5 : 0.85);
   }
 
   rebuild(): void {
@@ -151,7 +151,7 @@ export class NatureView {
     for (const t of this.spots) {
       const mesh = t.mesh ? this.blooms : this.tufts, i = t.mesh ? i1++ : i0++;
       if (area && (t.x < area.x0 || t.x > area.x1 || t.z < area.z0 || t.z > area.z1)) continue;
-      const y = terrain.heightAt(t.x, t.z), k = terrain.surface[Math.round(t.z + 96) * 193 + Math.round(t.x + 96)]!, cell = nav.cell(t.x, t.z);
+      const y = terrain.heightAt(t.x, t.z), k = terrain.surface[Math.round(t.z + HALF) * N + Math.round(t.x + HALF)]!, cell = nav.cell(t.x, t.z);
       const ok = y > 1.3 && y < 19 && terrain.slopeAt(t.x, t.z) < 0.6 && !nav.fixed[cell] && (k === 0 || k === 1 || k === 5);
       mesh.setMatrixAt(i, m.compose(p.set(t.x, y - 0.03, t.z), q.setFromAxisAngle(up, t.ry), s.setScalar(ok ? t.s : 0)));
     }

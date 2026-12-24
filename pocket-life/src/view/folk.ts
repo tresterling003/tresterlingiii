@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { WALK } from '../sim/citizens';
 import { SPEEDS, TICK } from '../sim/clock';
 import { clamp } from '../sim/rng';
-import type { Entity } from '../sim/types';
+import type { Entity, Look } from '../sim/types';
 import type { World } from '../sim/world';
 import { Geo, blob } from './geo';
 
@@ -36,6 +36,8 @@ function parts(): Record<string, THREE.BufferGeometry> {
 const root = new THREE.Matrix4(), part = new THREE.Matrix4(), q = new THREE.Quaternion(), e3 = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color();
 const PAIRED = new Set(['sleeve', 'forearm', 'leg', 'shoe']);
 
+/** Somebody drawn without a walk of their own: seated indoors, a cafe visitor, or you seen from above. */
+export interface Posed { id: string; look: Look; x: number; y: number; z: number; ry: number; /** 0 standing, 1 seated, 2 lying down */ pose: number }
 interface Drawn { x: number; y: number; z: number; ry: number; phase: number; stride: number }
 
 /** Draws whoever is outdoors. Motion between ticks is worked out here; positions belong to the simulation. */
@@ -43,13 +45,14 @@ export class FolkView {
   readonly group = new THREE.Group();
   /** People are drawn a little larger when the island is table-sized so they stay readable. */
   exaggerate = 1;
+  posed: Posed[] = [];
   private meshes = new Map<string, THREE.InstancedMesh>();
   private drawn = new Map<string, Drawn>();
 
   constructor(private world: World) {
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
     for (const [k, g] of Object.entries(parts())) {
-      const mesh = new THREE.InstancedMesh(g, mat, (PAIRED.has(k) ? 2 : 1) * 64);
+      const mesh = new THREE.InstancedMesh(g, mat, (PAIRED.has(k) ? 2 : 1) * 120);
       mesh.castShadow = k !== 'hat';
       mesh.frustumCulled = false;
       mesh.setColorAt(0, c.set('#ffffff'));
@@ -103,6 +106,16 @@ export class FolkView {
         put('shoe', L.shoes, side * 0.085, 0.86, 0, -side * swing);
       }
     }
+    for (const o of this.posed) {
+      const L = o.look, size = (L.height / 1.72) * this.exaggerate, sit = o.pose === 1, breath = Math.sin(seconds * 1.7 + o.x) * 0.006;
+      root.compose(p.set(o.x, o.y + (o.pose === 2 ? 0.66 : sit ? -0.36 : 0), o.z), q.setFromEuler(e3.set(o.pose === 2 ? -Math.PI / 2 : 0, o.ry, 0, 'YXZ')), s.set(size * L.build, size, size * L.build));
+      put('head', L.skin, 0, breath, 0); put(`hair${L.hairStyle}`, L.hair, 0, breath, 0); put('torso', L.top, 0, 0, 0);
+      for (const side of [-1, 1]) {
+        put('sleeve', L.top, side * 0.205, 1.26 + breath, 0, sit ? -0.5 : 0); put('forearm', L.skin, side * 0.205, 1.26 + breath, 0, sit ? -0.5 : 0);
+        put('leg', L.bottom, side * 0.085, 0.86, 0, sit ? -1.45 : 0); put('shoe', L.shoes, side * 0.085, 0.86, 0, sit ? -1.45 : 0);
+      }
+    }
+    e3.order = 'XYZ';
     for (const [k, mesh] of this.meshes) {
       mesh.count = count.get(k) ?? 0;
       mesh.visible = mesh.count > 0;

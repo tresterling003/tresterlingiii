@@ -4,7 +4,7 @@
 One tick is 5 simulated seconds. Speeds: paused, 30x, 150x, 900x. A year is 12 months of 28 days; day 0 is a Monday. A new world starts on 1 May at 7:30 am. Skipping to morning simulates every tick in between. Time does not pass while the game is closed (offline progression is Milestone 5).
 
 ## Land
-Heights from -5 m to 48 m; sea level is 0. Commands: raise, lower, smooth, flatten, paint. After any change:
+Heights from -5 m to 48 m; sea level is 0. Commands: raise, new land, lower, smooth, flatten, paint. After any change:
 1. Trees and stones are re-seated on the ground; trees more than 0.25 m under water are lost.
 2. Walking costs are rebuilt for that area.
 3. People in the water move to the nearest dry ground, and routes through the area are recalculated.
@@ -13,8 +13,17 @@ Heights from -5 m to 48 m; sea level is 0. Commands: raise, lower, smooth, flatt
 ## People
 Each has a home, job, shift, sleep hours, two traits (outgoing, active), two needs (food, company), relationships and memories. When an activity ends they choose the next: sleep, then work if on shift, otherwise the best-scoring option among resting, cafe, shopping, green, beach, woods, pier or visiting a friend at home. Meeting people in the same place builds a two-way relationship; at 0.5 they become friends and it enters history. If every route is cut they wait and remember being stranded.
 
+## Newcomers, animals and buildings
+A newcomer takes a home with space and usually a vacant job. A building levels its plot and clears what grew there; a road eases the ground along its line. Taking a building down rehomes its people, ends its jobs, and they remember it. Animals wander near where they were placed, keep to ground (or water, for ducks) that suits them, and rest more at night.
+
+## Weather
+Clear, cloudy, rain, storm, snow or fog, changing by itself every few hours; snow only in winter unless you ask for it. Snow settles over about two and a half hours and melts afterwards. Bad weather keeps people indoors. Rain doubles seedling growth.
+
+## You
+Food lasts about 15 hours and energy about 20. You sleep at home until 7 am, and every minute of the night is simulated. Money is whole cents and moves only between accounts in a ledger. People remember meeting you, gifts and shifts together; friendship grows at most once a day by talking, faster with gifts.
+
 ## Lights
-Street lamps follow darkness. A building is lit when it is dark and someone inside is awake.
+Street lamps follow darkness. A building is lit when it is dark and someone inside is awake, you included. A light you switch by hand stays as you left it.
 
 ## Not simulated yet
-Money, goods, shop stock, building, resource gathering, conversation, ageing, families, weather. Needs affect choices only; nothing is bought or eaten.
+Residents' money, shop stock, resource gathering, ageing, families. Residents' needs affect choices only.

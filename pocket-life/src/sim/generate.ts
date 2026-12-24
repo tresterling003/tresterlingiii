@@ -1,8 +1,8 @@
 import { FOUNDERS, makeCitizen, makeLook } from './people';
 import { Rng, clamp, fbm, lerp, noise2, smoothstep } from './rng';
-import { EDIT_R, HALF, MAX_H, N, RIM_H } from './terrain';
+import { HALF, MAX_H, N, RIM_H } from './terrain';
 import { LOTS, PARK, PIER, PROPS, ROADS, lotPoint, nearLot, nearRoad } from './town';
-import type { Entity, TreeSpecies } from './types';
+import type { AnimalSpecies, Entity, TreeSpecies } from './types';
 import type { World } from './world';
 
 /** Fill an empty world from its seed. The same seed always gives the same island. */
@@ -15,6 +15,7 @@ export function generate(world: World): void {
   growWoods(world, rng);
   world.refreshGround();
   settle(world, rng);
+  wildlife(world, rng);
 }
 
 function shapeLand(world: World, rng: Rng): void {
@@ -55,7 +56,7 @@ function shapeLand(world: World, rng: Rng): void {
     const q = nearRoad(river, x, z);
     h = lerp(Math.min(h, q.level), h, smoothstep(1.4, 6.5, q.d + wobble * 0.5));
     if (z > 57) h = lerp(h, Math.min(h, -1.2 - (z - 57) * 0.12), 1 - smoothstep(4, 14, Math.abs(x - PIER.x)));
-    heights[i] = clamp(lerp(h, RIM_H, smoothstep(EDIT_R - 2, EDIT_R + 3, r)), RIM_H, MAX_H);
+    heights[i] = clamp(lerp(h, RIM_H, smoothstep(84, 89, r)), RIM_H, MAX_H);
   }
 }
 
@@ -117,6 +118,18 @@ function growWoods(world: World, rng: Rng): void {
     if (h > 0.35 && h < 1.2 && Math.abs(x - PIER.x) > 6 && reachable(x, z)) sand.push(x, z, Math.atan2(x, z) + rng.range(-0.5, 0.5));
   }
   world.spawn('place', sand[0] ?? 0, sand[1] ?? 58, 0, { name: 'Shell Beach', place: { type: 'beach', spots: sand } });
+}
+
+function wildlife(world: World, rng: Rng): void {
+  const add = (species: AnimalSpecies, n: number, x: number, z: number, spread: number) => {
+    for (let i = 0, tries = 0; i < n && tries < 200; tries++) {
+      const px = x + rng.range(-spread, spread), pz = z + rng.range(-spread, spread);
+      if (species === 'duck' ? world.terrain.heightAt(px, pz) > -0.6 : !world.nav.walkable(px, pz) || world.nav.fixed[world.nav.cell(px, pz)]) continue;
+      world.spawn('animal', px, pz, rng.range(0, 6.28), { animal: { species, homeX: px, homeZ: pz, tx: px, tz: pz, rest: 0 } });
+      i++;
+    }
+  };
+  add('sheep', 5, -40, 14, 7); add('deer', 3, -8, -36, 12); add('rabbit', 4, 40, -14, 10); add('chicken', 3, -30, 20, 4); add('dog', 1, 6, 12, 5); add('duck', 4, 22, -40, 9);
 }
 
 function settle(world: World, rng: Rng): void {

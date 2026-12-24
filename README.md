@@ -2,7 +2,7 @@
 
 | Folder | What it is |
 |---|---|
-| [`pocket-life/`](pocket-life/) | **Pocket Life.** VR and mixed-reality miniature world you can shape, with thirteen residents living their own days (Three.js + WebXR + TypeScript). Also plays on a computer or phone. See its README. |
+| [`pocket-life/`](pocket-life/) | **Pocket Life.** VR and mixed-reality miniature world you can shape, step into and live in, with residents, animals and weather (Three.js + WebXR + TypeScript). Also plays on a computer or phone. See its README. |
 | [`raiderrecruit/`](raiderrecruit/) | **RaiderRecruit** (live demo app at https://tresterling003.github.io/tresterlingiii/raiderrecruit/play/; Phase 1 + Email Center, demo mode). Free recruiting management platform for Sunnyvale High School football: athlete and coordinator consoles, onboarding, profiles, next-action dashboard, tracker preview, and a PostgreSQL schema with row-level security (Next.js 16 + Tailwind 4). See its README. |
 | [`voice-quest/`](voice-quest/) | **Voice Quest: Christmas Kingdom.** Voice-interactive 3D adventure for young children practicing communication (TypeScript + Three.js + Vite). See its README. |
 | [`character-creator/`](character-creator/) | **Cartoon Character Creator.** Quiz-style character discovery tool for Digital Arts & Animation students: character brief, story idea, and a ready-to-copy 5-sketch AI prompt (React + Vite). See its README. |

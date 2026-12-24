@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { DAY, HOUR } from '../src/sim/clock';
-import { SaveError, loadWorld, saveWorld } from '../src/sim/save';
+import { SaveError, checkWorld, loadWorld, saveWorld } from '../src/sim/save';
 import { make, body, reload } from './helpers';
 
 describe('persistence', () => {
@@ -30,7 +32,18 @@ describe('persistence', () => {
   });
   it('upgrades old saves step by step', () => {
     const s = saveWorld(make());
-    const { world } = loadWorld(s, { 1: (b) => ({ ...b, name: `${b.name}!` }), 2: (b) => ({ ...b, name: `${b.name}?` }) }, 3);
+    const { world } = loadWorld(s, { 2: (b) => ({ ...b, name: `${b.name}!` }), 3: (b) => ({ ...b, name: `${b.name}?` }) }, 4);
     expect(world.name).toBe('Test Isle!?');
   });
+  it('opens an island saved by the first release, hill and all', () => {
+    const file = JSON.parse(gunzipSync(readFileSync(new URL('./fixtures/save-v1.json.gz', import.meta.url))).toString());
+    expect(file.version).toBe(1);
+    const { world } = loadWorld(file);
+    expect(checkWorld(world)).toEqual([]);
+    expect(world.terrain.heightAt(-40, 8)).toBeGreaterThan(8);
+    for (const e of world.entities.ofKind('tree')) expect(e.y).toBeCloseTo(world.terrain.heightAt(e.x, e.z), 3);
+    world.runUntil(world.time + DAY);
+    expect(world.execute({ do: 'live', action: { act: 'arrive', name: 'Me', look: world.citizens()[0]!.citizen!.look } }).ok).toBe(true);
+    expect(checkWorld(world)).toEqual([]);
+  }, 60000);
 });

@@ -17,7 +17,7 @@ const KEYS: Key[] = [
   { h: 20.6, sun: '#9db4ee', power: 1.1, fill: 1.15, top: '#121a3c', mid: '#28335f', low: '#4d5080', ground: '#40465e' },
   { h: 24, sun: '#9db4ee', power: 1.1, fill: 1.15, top: '#141d42', mid: '#27376a', low: '#445488', ground: '#3b4258' },
 ];
-const c1 = new THREE.Color(), c2 = new THREE.Color();
+const UP = new THREE.Vector3(0, 1, 0), c1 = new THREE.Color(), c2 = new THREE.Color();
 
 /** Sun, moon, sky dome and drifting clouds, all driven by the simulated hour. */
 export class SkyView {
@@ -78,31 +78,44 @@ export class SkyView {
     }
   }
 
-  update(hour: number, seconds: number, dt: number): void {
+  /** 0 in clear weather, 1 under a full storm. Eases so weather rolls in. */
+  gloom = 0;
+  flash = 0;
+  /** Turn of the world in the room, so the sun keeps its place over the land while you turn in a headset. */
+  heading = 0;
+  /** 1 with a roof over you: light bounces off walls instead of grass. */
+  indoors = 0;
+  update(hour: number, seconds: number, dt: number, gloomy = 0): void {
+    this.gloom += (gloomy - this.gloom) * (1 - Math.exp(-dt * 1.2));
+    this.flash *= Math.exp(-dt * 7);
     let i = 0;
     while (KEYS[i + 1]!.h < hour) i++;
     const a = KEYS[i]!, b = KEYS[i + 1]!, t = smoothstep(a.h, b.h, hour), mix = (x: string, y: string, out: THREE.Color) => out.copy(c1.set(x)).lerp(c2.set(y), t);
     const u = this.mat.uniforms;
     mix(a.top, b.top, u.top!.value); mix(a.mid, b.mid, u.mid!.value); mix(a.low, b.low, u.low!.value);
     mix(a.sun, b.sun, this.sunColor);
+    for (const k of ['top', 'mid', 'low'] as const) { const c: THREE.Color = u[k]!.value, l = c.r * 0.3 + c.g * 0.55 + c.b * 0.15; c.lerp(c1.setRGB(l * 0.78, l * 0.84, l * 0.92), this.gloom * 0.88); }
     this.horizon.copy(u.mid!.value);
     const power = a.power + (b.power - a.power) * t;
     const arc = (hour - 6) / 13, day = arc > -0.02 && arc < 1.02, k = day ? clamp(arc, 0, 1) : (((hour - 19.3 + 24) % 24) / 10.6);
     // Low in the sky the sun swings behind the island, so mornings and evenings glow through it.
     const up = Math.sin(clamp(k, 0, 1) * Math.PI);
     this.dir.set(Math.cos(k * Math.PI) * 0.95, 0.12 + up * 0.95, -0.42 + up * 0.95).normalize();
+    if (this.heading) this.dir.applyAxisAngle(UP, this.heading);
     // Fade through the hand-over from sun to moon so nothing pops.
     const swap = Math.min(Math.abs(hour - 5.75), Math.abs(hour - 19.28)), fade = smoothstep(0, 0.45, swap);
     this.sun.color.copy(this.sunColor);
-    this.sun.intensity = power * (0.15 + 0.85 * fade);
+    this.sun.intensity = power * (0.15 + 0.85 * fade) * (1 - 0.72 * this.gloom) + this.flash * 2;
     this.night = clamp(smoothstep(18.6, 20.2, hour) + 1 - smoothstep(5, 6.6, hour), 0, 1);
     this.daylight = 1 - this.night;
     this.fill.color.copy(u.mid!.value).lerp(c1.set('#ffffff'), 0.35);
     this.fill.groundColor.set(a.ground).lerp(c2.set(b.ground), t);
-    this.fill.intensity = a.fill + (b.fill - a.fill) * t;
-    u.sunC!.value.copy(this.sunColor); u.sun!.value.copy(this.dir); u.night!.value = this.night; u.time!.value = seconds;
+    this.fill.intensity = a.fill + (b.fill - a.fill) * t + this.gloom * 0.25 + this.flash * 5;
+    if (this.indoors) { this.fill.groundColor.lerp(c1.set('#d8c3a0'), 0.85 * this.daylight).multiplyScalar(1 - 0.3 * this.night); this.fill.color.lerp(c1.set('#fff1dc'), 0.5 * this.daylight); this.fill.intensity *= 1.5; }
+    u.sunC!.value.copy(this.sunColor).multiplyScalar(1 - this.gloom); u.sun!.value.copy(this.dir); u.night!.value = this.night; u.time!.value = seconds;
     this.cloudMat.emissive.copy(u.mid!.value).lerp(c1.set('#ffffff'), 0.4);
-    this.cloudMat.emissiveIntensity = 0.42;
+    this.cloudMat.emissiveIntensity = 0.42 * (1 - this.gloom * 0.5);
+    this.cloudMat.color.setScalar(1 - this.gloom * 0.55);
     this.clouds.rotation.y += dt * 0.006;
   }
 

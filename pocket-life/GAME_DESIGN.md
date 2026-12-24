@@ -20,7 +20,7 @@ Stylised realism: a crafted diorama. Rounded forms, layered roofs, trim and plan
 - **People are drawn up to 1.9 times larger at table size** so they can be seen. At close range they are true scale. Simulation positions are unaffected.
 
 ## Modes
-God mode exists now, with sandbox rules. Life, realistic, career, generation, observation, survival and creative modes come later on the same simulation.
+God mode and life mode exist now, with sandbox rules. Realistic, career, generation, observation, survival and creative modes come later on the same simulation.
 
 ## Starting village
-Thirteen residents in eight homes, a cafe (The Copper Kettle), a grocer (Fern & Barrow), a boathouse, a lighthouse, a village green, a pier, a beach and woods. The cafe and grocer are placed for the Milestone 4 job and shopping loop.
+Thirteen residents in eight homes, a cafe (The Copper Kettle), a grocer (Fern & Barrow), a boathouse, a lighthouse, a village green, a pier, a beach and woods. A ninth house stands empty for you.

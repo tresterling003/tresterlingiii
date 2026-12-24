@@ -3,7 +3,7 @@ import { clamp, noise2, smoothstep } from '../sim/rng';
 import { CELLS, HALF, N, RIM_H, WORLD_R } from '../sim/terrain';
 import type { Rect } from '../sim/types';
 import type { World } from '../sim/world';
-import { Geo, NOISE_GLSL } from './geo';
+import { Geo, NOISE_GLSL, snowy } from './geo';
 
 const C = (h: string) => new THREE.Color(h);
 const PAL = {
@@ -31,6 +31,7 @@ export class LandView {
           float n1 = vnoise(vLand.xz * 0.55), n2 = vnoise(vLand.xz * 2.7);
           diffuseColor.rgb *= 0.9 + 0.13 * n1 + 0.09 * n2;`);
     };
+    snowy(mat, 'land', 0.92, 'smoothstep(0.1, 0.5, vLand.y)');
     for (let cz = 0; cz < CHUNKS; cz++) for (let cx = 0; cx < CHUNKS; cx++) {
       const g = new THREE.BufferGeometry(), idx: number[] = [];
       for (const a of ['position', 'normal', 'color']) g.setAttribute(a, new THREE.BufferAttribute(new Float32Array(SIDE * SIDE * 3), 3).setUsage(THREE.DynamicDrawUsage));
@@ -75,6 +76,13 @@ export class LandView {
     return true;
   }
 
+  /** Open seabed is flat, so it needs two triangles instead of two thousand. */
+  private flat(cx: number, cz: number): boolean {
+    const h = this.world.terrain.heights;
+    if (Math.max(Math.abs(cx * CHUNK - HALF), Math.abs((cx + 1) * CHUNK - HALF)) ** 2 + Math.max(Math.abs(cz * CHUNK - HALF), Math.abs((cz + 1) * CHUNK - HALF)) ** 2 > WORLD_R ** 2) return false;
+    for (let z = 0; z <= CHUNK; z++) for (let x = 0; x <= CHUNK; x++) if (h[(cz * CHUNK + z) * N + cx * CHUNK + x] !== RIM_H) return false;
+    return true;
+  }
   private rebuild(cx: number, cz: number, g: THREE.BufferGeometry): void {
     const P = g.getAttribute('position') as THREE.BufferAttribute, Nn = g.getAttribute('normal') as THREE.BufferAttribute, K = g.getAttribute('color') as THREE.BufferAttribute;
     const h = this.world.terrain.heights, surface = this.world.terrain.surface;
@@ -90,6 +98,9 @@ export class LandView {
       this.paint(wx, wz, y, Math.hypot(nx, nz) / 2, surface[i]!);
       K.setXYZ(k, this.tmp.r, this.tmp.g, this.tmp.b);
     }
+    if (!g.userData.full) g.userData.full = g.index;
+    const low = this.flat(cx, cz), last = SIDE * SIDE - 1;
+    if (g.userData.full && low !== !!g.userData.low) { g.userData.low = low; g.setIndex(low ? [0, last - CHUNK, CHUNK, CHUNK, last - CHUNK, last] : g.userData.full); }
     P.needsUpdate = Nn.needsUpdate = K.needsUpdate = true;
     g.computeBoundingSphere();
     g.computeBoundingBox();
@@ -121,6 +132,7 @@ export class LandView {
   private scratch = new THREE.Color();
   private shade(a: THREE.Color, b: THREE.Color, t: number) { return this.scratch.copy(a).lerp(b, clamp(t, 0, 1)); }
 
+  fog(f: THREE.FogExp2): void { this.water.uniforms.mist!.value = f.density; this.water.uniforms.mistColor!.value.copy(f.color); }
   animate(seconds: number, sun: THREE.Vector3, sunColor: THREE.Color, sky: THREE.Color, daylight: number): void {
     const u = this.water.uniforms;
     u.time!.value = seconds;
@@ -136,16 +148,16 @@ export class LandView {
 function waterMaterial(heights: THREE.Texture): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
-    uniforms: { heights: { value: heights }, time: { value: 0 }, sun: { value: new THREE.Vector3(0, 1, 0) }, sunColor: { value: new THREE.Color() }, sky: { value: new THREE.Color() }, light: { value: 1 } },
+    uniforms: { heights: { value: heights }, time: { value: 0 }, sun: { value: new THREE.Vector3(0, 1, 0) }, sunColor: { value: new THREE.Color() }, sky: { value: new THREE.Color() }, mist: { value: 0 }, mistColor: { value: new THREE.Color() }, light: { value: 1 } },
     vertexShader: /* glsl */ `varying vec2 vp; varying vec3 vw;
       void main(){ vp = position.xz; vec4 w = modelMatrix * vec4(position, 1.0); vw = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: /* glsl */ `precision highp float;
       varying vec2 vp; varying vec3 vw;
-      uniform sampler2D heights; uniform float time, light; uniform vec3 sun, sunColor, sky;
+      uniform sampler2D heights; uniform float time, light; uniform vec3 sun, sunColor, sky, mistColor; uniform float mist;
       ${NOISE_GLSL}
       float wave(vec2 p){ return vnoise(p * 0.45 + vec2(time * 0.22, time * 0.13)) + 0.5 * vnoise(p * 1.1 - vec2(time * 0.3, -time * 0.21)); }
       void main(){
-        float depth = -texture2D(heights, (vp + 96.5) / 193.0).r;
+        float depth = -texture2D(heights, (vp + 128.5) / 257.0).r;
         if (depth < -0.12) discard;
         float w = wave(vp), wx = wave(vp + vec2(0.35, 0.0)), wz = wave(vp + vec2(0.0, 0.35));
         vec3 n = normalize(vec3((w - wx) * 0.5, 1.0, (w - wz) * 0.5));
@@ -164,6 +176,8 @@ function waterMaterial(heights: THREE.Texture): THREE.ShaderMaterial {
         float foam = clamp(edge * 0.8 + line * 0.6, 0.0, 1.0);
         c = mix(c, vec3(0.94, 0.97, 0.95) * light, foam);
         float a = mix(0.42, 0.93, smoothstep(0.0, 2.6, depth));
+        float far = length(cameraPosition - vw) * mist;
+        c = mix(c, mistColor, 1.0 - exp(-far * far));
         gl_FragColor = vec4(c, max(max(a, foam * 0.9), fres));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -192,7 +206,7 @@ function wallMaterial(): THREE.ShaderMaterial {
 
 /** Layered rock hanging below the island. */
 function underside(seed: number): THREE.Mesh {
-  const rings = 15, sides = 72, bottom = -58, P: number[] = [], K: number[] = [];
+  const rings = 15, sides = 72, bottom = -72, P: number[] = [], K: number[] = [];
   const layers = ['#a08a6c', '#8b7259', '#75604f', '#8d7a68', '#64554c', '#57504d', '#6b615a', '#4b4648'].map(C), c = new THREE.Color();
   const pt = (i: number, j: number): [number, number, number] => {
     const t = i / rings, a = (j / sides) * Math.PI * 2;

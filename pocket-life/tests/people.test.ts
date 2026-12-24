@@ -32,7 +32,7 @@ describe('people', () => {
     let e = undefined as ReturnType<World['citizens']>[number] | undefined;
     for (let i = 0; i < 20000 && !e; i++) {
       w.tick();
-      e = w.citizens().find((p) => !p.citizen!.insideId && w.terrain.hold[Math.round(p.z + 96) * 193 + Math.round(p.x + 96)] === 0 && w.nav.fixed[w.nav.cell(p.x, p.z)] === 0);
+      e = w.citizens().find((p) => !p.citizen!.insideId && w.terrain.hold[Math.round(p.z + 128) * 257 + Math.round(p.x + 128)] === 0 && w.nav.fixed[w.nav.cell(p.x, p.z)] === 0);
     }
     expect(e).toBeDefined();
     for (let i = 0; i < 8; i++) w.execute({ do: 'sculpt', mode: 'lower', x: e!.x, z: e!.z, radius: 7, amount: 3 });

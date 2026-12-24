@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { clamp } from '../sim/rng';
+import { WORLD_R } from '../sim/terrain';
 import { MAX_SCALE, MIN_SCALE, type Placement, type Spot, type Stage } from '../view/stage';
 import { Palette } from './palette';
+import type { Life } from '../life/life';
 import type { Toolbox } from './tools';
 
 interface Hand {
@@ -20,6 +22,7 @@ export class HeadsetInput {
   saved: Placement | null = null;
   onEnd: () => void = () => {};
   onStart: () => void = () => {};
+  onPick: (origin: THREE.Vector3, dir: THREE.Vector3) => void = () => {};
   onFeel: (hand: THREE.Vector3) => void = () => {};
   private hands: Hand[] = [];
   private hold: { ids: string; mid: THREE.Vector3; angle: number; dist: number; from: Placement } | null = null;
@@ -27,14 +30,23 @@ export class HeadsetInput {
   private needsPlacing = false;
   private buzz = 0;
 
-  constructor(private stage: Stage, private tools: Toolbox) {
-    this.palette = new Palette(stage, tools);
+  private veil = new THREE.Mesh(new THREE.SphereGeometry(0.25, 16, 12), new THREE.MeshBasicMaterial({ color: '#17130f', side: THREE.BackSide, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false }));
+  private step: { to: 'in' | 'out'; t: number } | null = null;
+  private miniature: Placement | null = null;
+  private lastEye: THREE.Vector3 | null = null;
+  private snapped = true;
+
+  constructor(private stage: Stage, private tools: Toolbox, private life: Life) {
+    this.palette = new Palette(stage, tools, life);
+    this.veil.renderOrder = 100;
+    this.veil.visible = false;
+    this.palette.onLive = () => { if (!this.step) this.step = { to: life.active ? 'out' : 'in', t: 0 }; };
     this.palette.board.visible = false;
     this.palette.onLeave = () => void stage.renderer.xr.getSession()?.end();
     this.palette.onRecentre = () => { this.needsPlacing = true; this.saved = null; };
     this.deck = deck();
     this.deck.visible = false;
-    stage.scene.add(this.rig, this.deck);
+    stage.scene.add(this.rig, this.deck, this.veil);
     const xr = stage.renderer.xr;
     for (let i = 0; i < 2; i++) {
       const ray = xr.getController(i), grip = xr.getControllerGrip(i);
@@ -49,7 +61,7 @@ export class HeadsetInput {
       ray.addEventListener('disconnected', () => { this.drop(h); h.source = null; this.arrange(); });
       ray.addEventListener('selectstart', () => this.triggerDown(h));
       ray.addEventListener('selectend', () => this.triggerUp(h));
-      ray.addEventListener('squeezestart', () => { h.grab = true; });
+      ray.addEventListener('squeezestart', () => { h.grab = true; if (this.life.active && !this.carrier(h)) this.life.use(true); });
       ray.addEventListener('squeezeend', () => { h.grab = false; });
       this.hands.push(h);
     }
@@ -73,6 +85,8 @@ export class HeadsetInput {
     xr.setReferenceSpaceType('local-floor');
     xr.setFoveation(0.6);
     session.addEventListener('end', () => {
+      if (this.life.active) this.stepOut();
+      this.step = null; this.veil.visible = false;
       this.saved = { ...stage.place };
       for (const h of this.hands) this.drop(h);
       this.mode = 'none';
@@ -81,7 +95,7 @@ export class HeadsetInput {
       stage.sky.dome.visible = true;
       stage.shadowEvery = 1;
       if (this.desktop) Object.assign(stage.place, this.desktop);
-      stage.showBrush(null, 0);
+      this.tools.preview(null);
       this.onEnd();
     });
     await xr.setSession(session);
@@ -113,8 +127,9 @@ export class HeadsetInput {
     if (this.carrier(h)) return;
     const ray = this.aim(h);
     if (this.palette.hover(ray) !== null) { if (this.palette.press()) this.pulse(h, 0.5, 25); return; }
+    if (this.life.active) { this.life.use(); this.pulse(h, 0.3, 20); return; }
     if (this.hands.some((o) => o.using) || this.hold) return;
-    if (this.tools.tool === 'look') { this.stage.selected = this.stage.pick(ray.origin, ray.direction)?.id ?? null; this.palette.refresh(); this.pulse(h, 0.3, 20); return; }
+    if (!this.tools.usesGround) { this.onPick(ray.origin, ray.direction); this.palette.refresh(); this.pulse(h, 0.3, 20); return; }
     const at = this.touch(h) ?? this.stage.ground(ray.origin, ray.direction);
     if (!at) return;
     h.using = true; h.spot = at; h.startY = ray.origin.y;
@@ -126,7 +141,7 @@ export class HeadsetInput {
   /** Reaching right into the island uses the ground under the fingertip instead of the pointing ray. */
   private touch(h: Hand): Spot | null {
     const o = new THREE.Vector3().setFromMatrixPosition(h.ray.matrixWorld), p = this.stage.toWorld(o.x, o.y, o.z), T = this.stage.world.terrain;
-    if (Math.hypot(p.x, p.z) > 90) return null;
+    if (Math.hypot(p.x, p.z) > WORLD_R) return null;
     const y = Math.max(0, T.heightAt(p.x, p.z)), gap = (p.y - y) * this.stage.place.scale;
     return gap < 0.035 && gap > -0.12 ? { x: p.x, y, z: p.z } : null;
   }
@@ -144,7 +159,7 @@ export class HeadsetInput {
       else {
         // At a comfortable table height, within reach, in front of wherever the player is facing.
         const f = new THREE.Vector3(0, 0, -1).transformDirection(head.matrixWorld).setY(0).normalize();
-        Object.assign(stage.place, { x: eye.x + f.x * 0.92, y: clamp(eye.y - 0.58, 0.5, 1.15), z: eye.z + f.z * 0.92, yaw: Math.atan2(-f.x, -f.z), scale: 1 / 165 });
+        Object.assign(stage.place, { x: eye.x + f.x * 0.92, y: clamp(eye.y - 0.58, 0.5, 1.15), z: eye.z + f.z * 0.92, yaw: Math.atan2(-f.x, -f.z), scale: 1 / 190 });
       }
       this.deck.position.set(eye.x, 0, eye.z);
     }
@@ -157,6 +172,8 @@ export class HeadsetInput {
       palette.board.position.set(0.02, 0.1, -0.07);
       palette.board.rotation.set(-0.85, 0, 0);
     }
+    this.blink(dt, eye);
+    if (this.life.active) { this.live(dt, eye, head); return; }
     this.manipulate();
     this.sticks(dt);
 
@@ -177,11 +194,86 @@ export class HeadsetInput {
         this.buzz -= dt;
         if (this.buzz < 0) { this.buzz = 0.09; this.pulse(h, 0.16, 18); this.onFeel(ray.origin); }
         brush = tools.tool === 'pull' ? h.spot : at;
-      } else if (!brush && tools.usesBrush && board === null) brush = at;
+      } else if (!brush && tools.usesGround && board === null) brush = at;
     }
     if (!hovering) palette.hover(null);
-    stage.showBrush(brush, tools.radius);
+    tools.preview(brush);
     palette.update();
+  }
+
+  /** Step between the miniature and full size behind a short blackout, because flying would feel sick. */
+  private blink(dt: number, eye: THREE.Vector3): void {
+    const s = this.step;
+    if (s) {
+      s.t += dt;
+      if (s.t > 0.35) {
+        this.step = null;
+        this.life.fade = 1;
+        if (s.to === 'in') {
+          if (!this.life.world.player && !this.life.arrive()) { this.palette.message = 'Build a house first'; return; }
+          this.miniature = { ...this.stage.place };
+          Object.assign(this.stage.place, { scale: 1 });
+          this.stage.applyPlacement(true);
+          this.life.start(); this.life.turned = true; this.life.fade = 1;
+          this.stage.depth = 1; this.stage.lamp.visible = true;
+          this.stage.sky.dome.visible = true; this.deck.visible = false;
+          this.lastEye = null;
+          this.tools.preview(null);
+          this.palette.message = 'Left stick walks, right stick turns. Trigger to use, grip for the second choice';
+        } else { this.stepOut(); this.life.fade = 1; }
+      }
+    } else if (!this.life.active) this.life.fade = Math.max(0, this.life.fade - dt / 0.35);
+    this.veil.position.copy(eye);
+    this.veil.material.opacity = Math.max(this.life.fade, s ? s.t / 0.35 : 0);
+    this.veil.visible = this.veil.material.opacity > 0.01;
+  }
+  private stepOut(): void {
+    this.life.hand.removeFromParent();
+    this.life.stop();
+    this.stage.depth = 0; this.stage.lamp.visible = false;
+    if (this.miniature) Object.assign(this.stage.place, this.miniature);
+    this.stage.applyPlacement();
+    this.stage.shadowCentre = null;
+    this.stage.sky.dome.visible = this.deck.visible = this.mode === 'vr';
+    this.palette.message = 'Back with the miniature';
+    this.palette.refresh();
+  }
+  /** Walking about at full size. Your real steps and the stick both move you; walls stop both. */
+  private live(dt: number, eye: THREE.Vector3, head: THREE.Object3D): void {
+    const { life, stage } = this, p = stage.place, look = new THREE.Vector3(0, 0, -1).transformDirection(head.matrixWorld), facing = Math.atan2(look.x, look.z);
+    if (life.turned) { p.yaw = facing - life.me.ry; life.turned = false; }
+    const into = (x: number, z: number): [number, number] => { const c = Math.cos(p.yaw), s = Math.sin(p.yaw); return [x * c - z * s, x * s + z * c]; };
+    let mx = 0, mz = 0;
+    if (this.lastEye && !life.seat) { mx = eye.x - this.lastEye.x; mz = eye.z - this.lastEye.z; }
+    this.lastEye = eye.clone();
+    for (const h of this.hands) {
+      const ax = h.source?.gamepad?.axes;
+      if (!ax || ax.length < 4) continue;
+      const x = Math.abs(ax[2]!) > 0.15 ? ax[2]! : 0, y = Math.abs(ax[3]!) > 0.15 ? ax[3]! : 0;
+      if (h.source!.handedness === 'left') { const v = 2.1 * dt; mx += (-Math.sin(facing) * y - Math.cos(facing) * x) * v; mz += (-Math.cos(facing) * y + Math.sin(facing) * x) * v; }
+      else if (Math.abs(x) > 0.7 && this.snapped) { this.snapped = false; p.yaw += (Math.sign(x) * Math.PI) / 6; }
+      else if (Math.abs(x) < 0.3) this.snapped = true;
+    }
+    if (Math.hypot(mx, mz) > 1e-4) life.move(...into(mx, mz));
+    life.face(facing - p.yaw);
+    life.update(dt);
+    // Slide the whole world so that where you stand in it is under your real feet.
+    const s = life.seat, px = s?.x ?? life.me.x, pz = s?.z ?? life.me.z, c = Math.cos(p.yaw), n = Math.sin(p.yaw);
+    p.x = eye.x - (px * c + pz * n); p.z = eye.z - (-px * n + pz * c); p.y = -life.floor;
+    stage.applyPlacement(true);
+    stage.shadowCentre = eye;
+    let aimed = false;
+    for (const h of this.hands) {
+      const seen = !!h.source && !this.carrier(h);
+      h.line.visible = h.tip.visible = seen;
+      if (!seen) continue;
+      const ray = this.aim(h), board = this.palette.hover(ray);
+      if (life.hand.parent !== h.ray) { h.ray.add(life.hand); life.hand.position.set(0, 0.02, -0.08); life.hand.rotation.set(0, 0, 0); }
+      if (board === null && !aimed) { const r = stage.localRay(ray.origin, ray.direction); life.aim(r.origin.clone(), r.direction.clone()); aimed = true; }
+      const reach = board ?? (life.target ? stage.toRoom(life.target.at.x, life.target.at.y, life.target.at.z).distanceTo(ray.origin) : 0.5);
+      h.line.scale.z = reach; h.tip.position.copy(ray.origin).addScaledVector(ray.direction, reach);
+    }
+    this.palette.update();
   }
 
   /** One grip carries the island; two grips also turn and resize it, like handling a globe. */

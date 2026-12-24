@@ -2,10 +2,11 @@ import * as THREE from 'three';
 import { SPEED_NAMES, formatDate, formatTime, type SpeedIndex } from '../sim/clock';
 import type { Stage } from '../view/stage';
 import { ICONS, svg } from '../ui/icons';
-import { PAINTS, SPECIES, TOOLS, TOOL_INFO, type Toolbox } from './tools';
+import type { Life } from '../life/life';
+import { BEASTS, BUILDS, GROUPS, PAINTS, SKIES, SPECIES, TOOL_INFO, groupOf, type Toolbox } from './tools';
 
 const W = 768, H = 640, WIDE = 0.27, TALL = (WIDE * H) / W;
-interface Button { x: number; y: number; w: number; h: number; run: () => void }
+interface Button { id: string; x: number; y: number; w: number; h: number; run: () => void }
 
 /** A wooden board carried in the off hand. Touch it with the other hand or point at it and pull the trigger. */
 export class Palette {
@@ -20,10 +21,12 @@ export class Palette {
   private minute = -1;
   private hot = -1;
   message = '';
+  onLive: () => void = () => {};
+  private lifeKey = '';
   onLeave: () => void = () => {};
   onRecentre: () => void = () => {};
 
-  constructor(private stage: Stage, private tools: Toolbox) {
+  constructor(private stage: Stage, private tools: Toolbox, private life: Life) {
     this.canvas.width = W; this.canvas.height = H;
     this.tex = new THREE.CanvasTexture(this.canvas);
     this.tex.colorSpace = THREE.SRGBColorSpace;
@@ -73,6 +76,8 @@ export class Palette {
   }
 
   update(): void {
+    const { life } = this;
+    if (life.active) { const s = life.status(), key = JSON.stringify([life.target?.first.label, life.target?.second?.label, life.panel?.title, life.panel?.text, life.orderText, s.money, s.place]); if (key !== this.lifeKey) { this.lifeKey = key; this.stale = true; } }
     const min = Math.floor(this.stage.world.time / 60);
     if (min !== this.minute && (this.stage.world.speed < 2 || min % 15 === 0)) { this.minute = min; this.stale = true; }
     if (!this.stale || !this.board.visible) return;
@@ -87,26 +92,32 @@ export class Palette {
     g.fillStyle = '#f6efdf'; g.fillRect(0, 0, W, H);
     g.textBaseline = 'middle';
     const button = (x: number, y: number, bw: number, bh: number, on: boolean, run: () => void, icon?: keyof typeof ICONS, label?: string, swatch?: string) => {
-      const i = this.buttons.push({ x, y, w: bw, h: bh, run }) - 1;
+      const i = this.buttons.push({ id: label ?? icon ?? '', x, y, w: bw, h: bh, run }) - 1;
       g.fillStyle = on ? '#2f6a5e' : i === this.hot ? '#e2d3b2' : '#ebe0c8';
       g.beginPath(); g.roundRect(x, y, bw, bh, 18); g.fill();
       if (swatch) { g.fillStyle = swatch.startsWith('linear') ? '#cfc49a' : swatch; g.beginPath(); g.arc(x + bw / 2, y + bh / 2 - 12, 22, 0, 7); g.fill(); }
-      const img = icon && this.icons.get(icon + (on ? '#fffaf0' : INK)), size = label ? 50 : 54;
-      if (img?.complete && img.naturalWidth) g.drawImage(img, x + (bw - size) / 2, y + (bh - size) / 2 - (label ? 14 : 0), size, size);
-      if (label) { g.fillStyle = on ? '#fffaf0' : INK; font(icon || swatch ? 21 : 24); g.textAlign = 'center'; g.fillText(label, x + bw / 2, icon || swatch ? y + bh - 20 : y + bh / 2 + 1); }
+      const img = icon && this.icons.get(icon + (on ? '#fffaf0' : INK)), size = label ? (bh < 100 ? 40 : 50) : 54;
+      if (img?.complete && img.naturalWidth) g.drawImage(img, x + (bw - size) / 2, y + (bh - size) / 2 - (label ? 12 : 0), size, size);
+      if (label) { g.fillStyle = on ? '#fffaf0' : INK; font(icon || swatch ? 21 : 24); g.textAlign = 'center'; g.fillText(label, x + bw / 2, icon || swatch ? y + bh - 17 : y + bh / 2 + 1, bw - 8); }
     };
     g.fillStyle = INK; g.textAlign = 'left'; font(40, 700); g.fillText(formatTime(w.time), 28, 42);
     font(24, 500); g.fillStyle = '#6a5f50'; g.fillText(formatDate(w.time), 28, 80);
     (['pause', 'play', 'fast', 'faster'] as const).forEach((k, i) => button(404 + i * 86, 20, 78, 72, w.speed === i, () => { w.execute({ do: 'speed', speed: i as SpeedIndex }); this.message = SPEED_NAMES[i]!; }, k));
-    TOOLS.forEach((t, i) => button(24 + (i % 5) * 146, 112 + Math.floor(i / 5) * 122, 136, 112, tools.tool === t, () => { tools.set({ tool: t }); this.message = TOOL_INFO[t].hint; }, t, TOOL_INFO[t].name));
-    const y = 362;
-    if (tools.tool === 'paint') PAINTS.forEach((o, i) => button(24 + i * 104, y, 96, 92, tools.paint === o.id, () => tools.set({ paint: o.id }), undefined, o.name === 'As it was' ? 'Reset' : o.name, o.color));
-    else if (tools.tool === 'plant') SPECIES.forEach((o, i) => button(24 + i * 104, y, 96, 92, tools.species === o.id, () => tools.set({ species: o.id }), undefined, o.name));
+    if (this.life.active) { this.drawLife(g, button, font); return; }
+    const group = groupOf(tools.tool), y = 300;
+    GROUPS.forEach((k, i) => button(24 + i * 121, 108, 113, 88, group === k, () => { tools.open(k.id); this.message = TOOL_INFO[tools.tool].hint; }, k.icon, k.name));
+    if (group.tools.length > 1) group.tools.forEach((t, i, all) => { const w = Math.min(720 / all.length, 146); button(24 + i * w, 206, w - 8, 84, tools.tool === t, () => { tools.set({ tool: t }); this.message = TOOL_INFO[t].hint; }, t, TOOL_INFO[t].name); });
+    const chips = (list: { id: string; name: string; color?: string }[], on: string, pick: (id: never) => void) => { const per = Math.ceil(list.length / (list.length > 7 ? 2 : 1)), w = 720 / per, h = list.length > 7 ? 74 : 88; list.forEach((o, i) => button(24 + (i % per) * w, y + Math.floor(i / per) * (h + 8), w - 8, h, on === o.id, () => pick(o.id as never), undefined, o.name === 'As it was' ? 'Reset' : o.name, o.color)); };
+    if (tools.tool === 'paint') chips(PAINTS, tools.paint, (paint) => tools.set({ paint }));
+    else if (tools.tool === 'plant') chips(SPECIES, tools.species, (species) => tools.set({ species }));
+    else if (tools.tool === 'build') chips([...BUILDS, { id: 'turn', name: 'Turn' }], tools.building, (id) => (id === 'turn' ? tools.set({ turn: tools.turn + Math.PI / 8 }) : tools.set({ building: id })));
+    else if (tools.tool === 'animal') chips(BEASTS, tools.animal, (animal) => tools.set({ animal }));
+    else if (tools.tool === 'weather') chips(SKIES, w.weather.type, (sky) => tools.sky(sky));
     else {
       const sel = w.entities.get(stage.selected);
-      g.textAlign = 'left'; g.fillStyle = INK; font(28, 700); g.fillText(sel?.name ?? TOOL_INFO[tools.tool].name, 28, y + 24, 710);
+      g.textAlign = 'left'; g.fillStyle = INK; font(28, 700); g.fillText(sel?.name ?? TOOL_INFO[tools.tool].name, 28, y + 34, 710);
       g.fillStyle = '#6a5f50'; font(24, 500);
-      g.fillText(sel?.citizen ? `${sel.citizen.occupation}, ${sel.citizen.age}. ${sel.citizen.activity.label}` : sel ? 'A building on your island' : TOOL_INFO[tools.tool].hint, 28, y + 62, 710);
+      g.fillText(sel?.citizen ? `${sel.citizen.occupation}, ${sel.citizen.age}. ${sel.citizen.activity.label}` : sel ? 'On your island' : TOOL_INFO[tools.tool].hint, 28, y + 72, 710);
     }
     button(24, 472, 92, 80, false, () => tools.set({ radius: tools.radius / 1.3 }), undefined, 'Less');
     g.textAlign = 'center'; g.fillStyle = INK; font(24); g.fillText(`Brush ${Math.round(tools.radius)} m`, 196, 513);
@@ -115,6 +126,35 @@ export class Palette {
     button(484, 472, 84, 80, false, () => { w.advanceToMorning(); this.message = 'A new morning'; }, 'morning');
     button(576, 472, 84, 80, false, () => this.onRecentre(), 'home');
     button(668, 472, 76, 80, false, () => this.onLeave(), 'close');
-    g.fillStyle = '#6a5f50'; font(23, 500); g.textAlign = 'left'; g.fillText(this.message, 28, 596, 710);
+    button(500, 562, 244, 64, true, () => this.onLive(), undefined, w.player ? `Live as ${w.player.name!.split(' ')[0]}` : 'Step inside');
+    g.fillStyle = '#6a5f50'; font(23, 500); g.textAlign = 'left'; g.fillText(this.message, 28, 596, 456);
+  }
+  /** The board while living in the world: how you are, what is in reach, and any conversation. */
+  private drawLife(g: CanvasRenderingContext2D, button: (x: number, y: number, bw: number, bh: number, on: boolean, run: () => void, icon?: keyof typeof ICONS, label?: string) => void, font: (n: number, b?: number) => string): void {
+    const { life } = this, s = life.status(), INK = '#2f2a24', SOFT = '#6a5f50';
+    const text = (t: string, x: number, y: number, size: number, bold: number, color: string, width: number, lines = 1) => {
+      font(size, bold); g.fillStyle = color; g.textAlign = 'left';
+      let line = '', n = 0;
+      for (const word of t.split(' ')) {
+        if (g.measureText(`${line} ${word}`).width > width && n < lines - 1) { g.fillText(line, x, y + n++ * size * 1.25, width); line = word; } else line = line ? `${line} ${word}` : word;
+      }
+      g.fillText(line, x, y + n * size * 1.25, width);
+    };
+    const bar = (x: number, label: string, v: number) => { text(label, x, 134, 22, 600, SOFT, 80); g.fillStyle = '#ddceae'; g.beginPath(); g.roundRect(x + 82, 124, 150, 20, 10); g.fill(); g.fillStyle = v < 0.25 ? '#c8553d' : '#2f6a5e'; g.beginPath(); g.roundRect(x + 82, 124, Math.max(20, 150 * v), 20, 10); g.fill(); };
+    text(s.money, 28, 134, 30, 700, INK, 150); bar(200, 'Food', s.food); bar(480, 'Energy', s.energy);
+    const p = life.panel;
+    if (p) {
+      text(p.title, 28, 184, 27, 700, INK, 710); text(p.text, 28, 222, 24, 500, SOFT, 710, 3);
+      p.choices.slice(0, 9).forEach((c, i) => button(24 + (i % 3) * 242, 316 + Math.floor(i / 3) * 78, 232, 70, false, () => { c.run(); this.stale = true; }, undefined, c.label));
+    } else {
+      text(s.place, 28, 184, 27, 700, INK, 710);
+      if (life.job) text(life.orderText, 28, 226, 25, 600, '#a4432e', 710, 3);
+      const t = life.target;
+      if (t) { button(24, 330, 720, 84, true, () => life.use(), undefined, t.first.label); if (t.second) button(24, 424, 720, 74, false, () => life.use(true), undefined, t.second.label); }
+      else text('Point at a door, a person or an object', 28, 366, 25, 500, SOFT, 710);
+      text(this.message, 28, 530, 23, 500, SOFT, 710);
+    }
+    button(24, 562, 200, 64, false, () => life.bag(), undefined, p ? 'Close' : 'Bag');
+    button(424, 562, 320, 64, false, () => this.onLive(), undefined, 'Back to the miniature');
   }
 }

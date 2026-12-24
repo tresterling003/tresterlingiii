@@ -11,6 +11,8 @@ Read this first each session, then `ROADMAP.md` and the top of `DEVELOPMENT_LOG.
 - Any change to saved data means: raise `SAVE_VERSION`, add a `MIGRATIONS` step, add a test.
 - God mode and life mode must use the same entities. Never build a second copy of the island.
 
+- Life mode (`src/life/`) holds only passing state such as an open conversation or a shift in progress. Lasting changes are `{ do: 'live', action }` commands in `src/sim/player.ts`. Money moves only through `pay()`.
+
 ## Commands
 `npm run dev`, `npm test`, `npm run bench`, `npm run build:live` (writes `play/index.html`), then `npm run smoke` and `npm run smoke:xr`.
 Run the two smoke suites one after the other: they are software-rendered and starve each other. Screenshots: `node scripts/shot.mjs <dir> [scene]`.

@@ -5,16 +5,21 @@ import { WORLD_R } from '../sim/terrain';
 import type { Entity, Rect } from '../sim/types';
 import type { World } from '../sim/world';
 import { FolkView } from './folk';
+import { SNOW } from './geo';
+import { HerdView } from './herd';
 import { LandView } from './land';
 import { NatureView } from './nature';
 import { SkyView } from './sky';
 import { VillageView } from './village';
+import { GLOOM, WeatherView } from './weather';
 
 export interface Spot { x: number; y: number; z: number }
 /** Where the miniature sits in the room: position, turn and metres-per-world-metre. */
 export interface Placement { x: number; y: number; z: number; yaw: number; scale: number }
 export const MIN_SCALE = 1 / 420, MAX_SCALE = 1 / 9;
 
+/** Height of each building, for picking and markers. */
+export const TALL: Record<string, number> = { house: 8, cafe: 8, grocery: 8, lighthouse: 17, boathouse: 7, barn: 8, windmill: 11, hall: 11, flats: 13 };
 const v = new THREE.Vector3(), inv = new THREE.Matrix4(), ray = new THREE.Ray();
 
 /** The one scene shared by desktop, VR and mixed reality. Everything island-shaped hangs under `root`. */
@@ -28,6 +33,14 @@ export class Stage {
   nature!: NatureView;
   village!: VillageView;
   folk!: FolkView;
+  herd!: HerdView;
+  readonly weather = new WeatherView();
+  /** The ceiling light of whichever room you are in. */
+  readonly lamp = new THREE.PointLight('#ffd9a0', 0, 16, 1.4);
+  /** Set while you walk the island yourself: where you stand, and whether a roof is over you. */
+  person: { x: number; y: number; z: number; indoors: boolean } | null = null;
+  /** 0 seen as a miniature, 1 seen at full size, in between while diving in. */
+  depth = 0;
   selected: string | null = null;
   followed: string | null = null;
   shadowEvery = 1;
@@ -35,6 +48,12 @@ export class Stage {
   private marker: THREE.Mesh;
   private dirtyTrees = false;
   private dirtyLights = false;
+  private dirtyVillage = false;
+  private plan = new THREE.Group();
+  private planBox: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  private planDoor: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  private track: THREE.Line<THREE.BufferGeometry, THREE.LineBasicMaterial>;
+  private fog = new THREE.FogExp2('#ffffff', 0);
   private seconds = 0;
   private frame = 0;
 
@@ -55,13 +74,26 @@ export class Stage {
     this.marker = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.7, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: '#f2a73d', depthTest: false }));
     this.marker.renderOrder = 21;
     this.marker.visible = false;
-    this.root.add(this.ring, this.marker);
+    const see = { transparent: true, depthWrite: false };
+    this.planBox = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ ...see, opacity: 0.45 }));
+    this.planDoor = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.4, 1.4).translate(0, 1.2, 0), new THREE.MeshBasicMaterial({ ...see, color: '#fff6df', opacity: 0.85 }));
+    this.plan.add(this.planBox, this.planDoor);
+    this.plan.visible = false;
+    this.track = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(240 * 3), 3)), new THREE.LineBasicMaterial({ color: '#fff6df', depthTest: false }));
+    this.track.renderOrder = 20;
+    this.track.frustumCulled = this.track.visible = false;
+    this.root.add(this.ring, this.marker, this.plan, this.track, this.weather.group, this.lamp);
+    this.lamp.visible = false;
+    this.scene.fog = this.fog;
+    this.weather.onThunder = () => { this.sky.flash = 1; this.onThunder(); };
   }
+
+  onThunder: () => void = () => {};
 
   show(world: World): void {
     if (this.world) {
       this.world.listener = {};
-      for (const o of [this.land, this.nature, this.village, this.folk]) { this.root.remove(o.group); o.dispose(); }
+      for (const o of [this.land, this.nature, this.village, this.folk, this.herd]) { this.root.remove(o.group); o.dispose(); }
     }
     this.world = world;
     this.selected = this.followed = null;
@@ -69,9 +101,11 @@ export class Stage {
     this.nature = new NatureView(world);
     this.village = new VillageView(world);
     this.folk = new FolkView(world);
-    this.root.add(this.land.group, this.nature.group, this.village.group, this.folk.group);
+    this.herd = new HerdView(world);
+    this.root.add(this.land.group, this.nature.group, this.village.group, this.folk.group, this.herd.group);
     world.listener = {
       terrain: (r: Rect) => { this.land.mark(r); this.nature.seat(r); },
+      structures: () => { this.dirtyVillage = true; },
       entities: (kinds) => {
         if (kinds.has('tree') || kinds.has('rock')) this.dirtyTrees = true;
         if (kinds.has('building') || kinds.has('prop')) this.dirtyLights = true;
@@ -79,9 +113,12 @@ export class Stage {
     };
   }
 
-  applyPlacement(): void {
+  /** Set while standing in the world, where the scale is exactly one. */
+  private full = false;
+  applyPlacement(full = this.full): void {
     const p = this.place;
-    p.scale = clamp(p.scale, MIN_SCALE, MAX_SCALE);
+    this.full = p.scale === 1 && full;
+    if (!this.full) p.scale = clamp(p.scale, MIN_SCALE, MAX_SCALE);
     this.root.position.set(p.x, p.y, p.z);
     this.root.rotation.y = p.yaw;
     this.root.scale.setScalar(p.scale);
@@ -114,11 +151,24 @@ export class Stage {
       const reach = Math.max(1.1 * this.folk.exaggerate, along * 0.016), d = r.distanceToPoint(p) / reach;
       if (d < score) { score = d; best = e; }
     }
+    const me = this.world.player;
+    if (me && !me.player!.insideId && !this.person) {
+      p.set(me.x, me.y + 0.9 * this.folk.exaggerate, me.z);
+      const along = p.clone().sub(r.origin).dot(r.direction), d = r.distanceToPoint(p) / Math.max(1.1 * this.folk.exaggerate, along * 0.016);
+      if (along > 0 && along < far + 4 && d < score) best = me;
+    }
+    if (best) return best;
+    for (const e of this.world.animals()) {
+      const at = this.herd.position(e);
+      p.set(at.x, Math.max(0, e.y) + 0.5, at.z);
+      const along = p.clone().sub(r.origin).dot(r.direction), d = r.distanceToPoint(p) / Math.max(0.9, along * 0.014);
+      if (along > 0 && along < far + 4 && d < score) { score = d; best = e; }
+    }
     if (best) return best;
     let near = far + 6;
     const box = new THREE.Box3(), local = new THREE.Ray(), m = new THREE.Matrix4();
     for (const e of this.world.entities.ofKind('building')) {
-      const b = e.building!, h = b.type === 'lighthouse' ? 17 : 8;
+      const b = e.building!, h = TALL[b.type]!;
       m.makeRotationY(e.ry).setPosition(e.x, e.y, e.z).invert();
       local.copy(r).applyMatrix4(m);
       box.min.set(-b.w / 2, 0, -b.d / 2); box.max.set(b.w / 2, h, b.d / 2);
@@ -140,29 +190,70 @@ export class Stage {
     P.needsUpdate = true;
   }
 
+  /** Show where a building would stand, or hide it. */
+  showPlan(p: { x: number; z: number; ry: number; w: number; d: number; h: number; ok: boolean } | null): void {
+    this.plan.visible = !!p;
+    if (!p) return;
+    this.plan.position.set(p.x, Math.max(0, this.world.terrain.heightAt(p.x, p.z)), p.z);
+    this.plan.rotation.y = p.ry;
+    this.planBox.scale.set(p.w - 1, p.h, p.d - 1);
+    this.planBox.material.color.set(p.ok ? '#9fd48a' : '#e0644c');
+    this.planDoor.position.z = p.d / 2;
+  }
+  showTrack(points: [number, number][] | null): void {
+    this.track.visible = !!points && points.length > 1;
+    if (!points) return;
+    const P = this.track.geometry.getAttribute('position') as THREE.BufferAttribute, n = Math.min(240, points.length);
+    for (let i = 0; i < n; i++) P.setXYZ(i, points[i]![0], Math.max(0, this.world.terrain.heightAt(...points[i]!)) + 0.5, points[i]![1]);
+    P.needsUpdate = true;
+    this.track.geometry.setDrawRange(0, n);
+  }
+
   /** Draw the simulation as it is now. `eye` is the viewer in room space. */
   update(dt: number, eye: THREE.Vector3): void {
     this.seconds += dt;
     this.frame++;
     this.applyPlacement();
     if (this.dirtyTrees) { this.nature.rebuild(); this.dirtyTrees = false; }
+    if (this.dirtyVillage) {
+      this.root.remove(this.village.group);
+      this.village.dispose();
+      this.village = new VillageView(this.world);
+      this.root.add(this.village.group);
+      this.dirtyVillage = this.dirtyLights = false;
+    }
     if (this.dirtyLights) { this.village.refreshLights(); this.dirtyLights = false; }
     this.land.flush();
     const hour = calendar(this.world.time + this.world.partial * 5).hourF;
-    this.sky.update(hour, this.seconds, dt);
+    const w = this.world.weather, type = w.type, P = this.person;
+    // A headset keeps the room still, so only a person standing in the world gets a sun tied to the land.
+    this.sky.heading = this.place.yaw * this.depth;
+    this.sky.indoors = P?.indoors ? 1 : 0;
+    this.sky.update(hour, this.seconds, dt, GLOOM[type]);
+    SNOW.value += (w.snow - SNOW.value) * (1 - Math.exp(-dt * 2));
+    this.weather.update(dt, this.seconds, type, P, this.place.scale, !!P?.indoors);
+    const thick = type === 'fog' ? 1 : type === 'storm' ? 0.35 : type === 'rain' || type === 'snow' ? 0.25 : 0;
+    this.haze += (thick - this.haze) * (1 - Math.exp(-dt * 1.2));
+    // Density is per metre of the room, so the miniature needs far thicker air than the full-size island.
+    this.fog.density = this.place.scale > 0.5 ? (0.003 + this.haze * 0.026) * this.depth : this.haze * 0.36;
+    this.fog.color.copy(this.sky.horizon);
     this.sky.dome.position.copy(eye);
     this.nature.wind.value = this.seconds;
-    this.folk.setScale(this.place.scale);
+    this.folk.setScale(this.place.scale > 0.5 ? (1 / 60) * Math.pow(60, this.depth) : this.place.scale);
+    const me = this.world.player;
+    if (!P) this.folk.posed = me && !me.player!.insideId ? [{ id: me.id, look: me.player!.look, x: me.x, y: me.y, z: me.z, ry: me.ry, pose: 0 }] : [];
     this.folk.update(dt, this.seconds);
+    this.herd.update(dt, this.seconds, this.folk.exaggerate);
+    this.land.fog(this.fog);
     this.land.animate(this.seconds, this.sky.dir, this.sky.sunColor, this.sky.horizon, this.sky.daylight);
-    this.village.animate(this.seconds, this.sky.night);
+    this.village.animate(this.seconds, this.sky.night, type === 'storm' ? 3 : type === 'clear' ? 1 : 1.5);
     this.nature.detail(this.place.scale > 1 / 95);
 
     const sel = this.world.entities.get(this.selected);
-    this.marker.visible = !!sel;
-    if (sel) {
-      const inside = this.world.entities.get(sel.citizen?.insideId), on = inside ?? sel, at = sel.citizen && !inside ? this.folk.position(sel) : on;
-      const top = on.building ? (on.building.type === 'lighthouse' ? 19 : 10.5) : 2.3 * this.folk.exaggerate, size = clamp(0.012 / this.place.scale, 0.5, 2.4);
+    this.marker.visible = !!sel && !this.depth;
+    if (sel && !this.depth) {
+      const inside = this.world.entities.get(sel.citizen?.insideId), on = inside ?? sel, at = sel.citizen && !inside ? this.folk.position(sel) : sel.animal ? { ...this.herd.position(sel), y: sel.y } : on;
+      const top = on.building ? TALL[on.building.type]! + 2.2 : 2.3 * this.folk.exaggerate, size = clamp(0.012 / this.place.scale, 0.5, 2.4);
       this.marker.scale.setScalar(size);
       this.marker.position.set(at.x, at.y + top + size * (0.4 + 0.15 * Math.sin(this.seconds * 3)), at.z);
       this.marker.rotation.y = this.seconds * 1.5;
@@ -174,6 +265,7 @@ export class Stage {
       this.renderer.shadowMap.needsUpdate = true;
     }
   }
+  private haze = 0;
   /** Desktop sets this to what the camera is looking at. */
   shadowCentre: THREE.Vector3 | null = null;
 }

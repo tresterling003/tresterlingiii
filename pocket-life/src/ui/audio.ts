@@ -46,10 +46,42 @@ export class Sound {
     const now = performance.now();
     if (!this.ctx || now - this.lastUse < (tool === 'plant' || tool === 'stone' ? 60 : 110)) return;
     this.lastUse = now;
-    if (tool === 'plant') this.tone(320 + Math.random() * 260, 760, 0.12, 0.13);
+    if (tool === 'plant' || tool === 'person') this.tone(320 + Math.random() * 260, 760, 0.12, 0.13);
     else if (tool === 'stone') { this.tone(150 + Math.random() * 50, 60, 0.14, 0.3); this.grit(900, 0.06, 0.2); }
+    else if (tool === 'build' || tool === 'road') { this.play('click'); this.tone(140, 80, 0.2, 0.25); }
+    else if (tool === 'animal' || tool === 'weather') this.play('pop');
     else if (tool === 'paint' || tool === 'smooth') this.grit(2400, 0.16, 0.05);
     else this.grit(180 + Math.random() * 120, 0.2, 0.3);
+  }
+  /** Everyday noises while living in the world. */
+  play(name: 'door' | 'click' | 'coin' | 'pour' | 'eat' | 'pop' | 'chime' | 'step' | 'no' | 'thunder'): void {
+    if (!this.ctx) return;
+    switch (name) {
+      case 'door': this.tone(160, 90, 0.16, 0.16, 0, 'triangle'); this.grit(500, 0.12, 0.12); this.tone(220, 180, 0.06, 0.1, 0.2, 'triangle'); break;
+      case 'click': this.grit(1800, 0.04, 0.25); this.tone(300, 200, 0.05, 0.08); break;
+      case 'coin': this.tone(1250, 1260, 0.12, 0.09); this.tone(1870, 1880, 0.25, 0.09, 0.08); break;
+      case 'pour': this.grit(1100, 0.5, 0.12); this.tone(300, 620, 0.45, 0.03); break;
+      case 'eat': for (let i = 0; i < 3; i++) setTimeout(() => this.grit(1500, 0.07, 0.18), i * 170); break;
+      case 'pop': this.tone(380, 720, 0.08, 0.12); break;
+      case 'chime': this.tone(660, 662, 0.3, 0.07); this.tone(880, 882, 0.4, 0.07, 0.12); break;
+      case 'step': this.grit(260 + Math.random() * 120, 0.08, 0.13); break;
+      case 'no': this.tone(190, 150, 0.14, 0.12, 0, 'triangle'); break;
+      case 'thunder': { const d = 0.3 + Math.random() * 1.2; setTimeout(() => { this.grit(90, 2.4, 0.9); this.tone(62, 34, 1.8, 0.35); }, d * 1000); }
+    }
+  }
+  private rainGain: GainNode | null = null;
+  /** 0 dry to 1 downpour. Softer with a roof over you. */
+  rain(amount: number): void {
+    const c = this.ctx;
+    if (!c) return;
+    if (!this.rainGain) {
+      if (!amount) return;
+      const s = c.createBufferSource(), f = c.createBiquadFilter();
+      s.buffer = this.noise; s.loop = true; f.type = 'highpass'; f.frequency.value = 1400;
+      this.rainGain = c.createGain(); this.rainGain.gain.value = 0;
+      s.connect(f).connect(this.rainGain).connect(this.out); s.start();
+    }
+    this.rainGain.gain.setTargetAtTime(amount * 0.09, c.currentTime, 0.6);
   }
   tick(night: number, paused: boolean): void {
     const c = this.ctx;

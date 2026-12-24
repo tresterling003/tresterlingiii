@@ -3,7 +3,7 @@ import { Rng } from '../sim/rng';
 import { PIER, nearRoad, type Road } from '../sim/town';
 import type { Entity } from '../sim/types';
 import type { World } from '../sim/world';
-import { Geo } from './geo';
+import { Geo, snowy } from './geo';
 
 const WALLS = ['#f1e4c8', '#e6c9a0', '#c9d3c0', '#e9b89a', '#b9cbd0', '#f3efe4', '#d8a98a', '#dcd2a6'];
 const ROOFS = ['#b4553c', '#8f4a3c', '#5f6b75', '#7a5b48', '#4f6d6a', '#a8663f'];
@@ -12,13 +12,17 @@ const TRIM = '#fbf6ea', STONE = '#a9a091', WOOD = '#8a6547', DARK = '#4a3b31';
 const GLASS_DAY = new THREE.Color('#5d7f8c'), GLASS_LIT = new THREE.Color('#ffc772');
 
 /** Two geometries per building: solid parts, and window panes that can light up. */
-interface Kit { g: Geo; panes: Geo; rng: Rng }
+interface Kit { g: Geo; panes: Geo; rng: Rng; openings: Opening[] }
+/** A window in a wall, in the building's own frame, so the room inside can be cut to match. */
+export interface Opening { x: number; y: number; z: number; ry: number; w: number; h: number }
 
 /** Window on a wall facing `ry` (0 = front). Origin is the middle of the pane. */
 function windowAt(k: Kit, x: number, y: number, z: number, ry: number, w: number, h: number, shutter?: string, flowers = false): void {
   const s = Math.sin(ry), c = Math.cos(ry), at = (dx: number, dy: number, dz: number) => ({ x: x + dx * c + dz * s, y: y + dy, z: z - dx * s + dz * c, ry });
   const box = (bw: number, bh: number, bd: number, col: string, dx: number, dy: number, dz: number) => k.g.add(new THREE.BoxGeometry(bw, bh, bd), col, at(dx, dy, dz));
-  k.panes.add(new THREE.BoxGeometry(w, h, 0.08), '#ffffff', at(0, 0, 0.03));
+  // One-sided glass: solid from the street, clear from indoors.
+  k.panes.add(new THREE.PlaneGeometry(w, h), '#ffffff', at(0, 0, 0.05));
+  k.openings.push({ x, y, z, ry, w, h });
   box(w + 0.24, 0.13, 0.16, TRIM, 0, h / 2 + 0.06, 0.05); box(w + 0.36, 0.13, 0.28, TRIM, 0, -h / 2 - 0.06, 0.1);
   box(0.12, h, 0.16, TRIM, -w / 2 - 0.06, 0, 0.05); box(0.12, h, 0.16, TRIM, w / 2 + 0.06, 0, 0.05);
   box(0.06, h, 0.1, TRIM, 0, 0, 0.06); box(w, 0.06, 0.1, TRIM, 0, h * 0.12, 0.06);
@@ -55,7 +59,7 @@ function awning(k: Kit, w: number, y: number, z: number, a: string, b: string): 
 function door(k: Kit, z: number, color: string, y = 0.35): void {
   const { g } = k;
   g.box(1.5, 2.45, 0.16, TRIM, 0, y + 1.2, z).box(1.12, 2.2, 0.2, color, 0, y + 1.1, z + 0.03).ball(0.07, '#e5bd5a', 0.4, y + 1.05, z + 0.18, 0);
-  k.panes.add(new THREE.BoxGeometry(0.7, 0.45, 0.06), '#ffffff', { y: y + 1.75, z: z + 0.13 });
+  k.panes.add(new THREE.PlaneGeometry(0.7, 0.45), '#ffffff', { y: y + 1.75, z: z + 0.16 });
   g.box(1.9, 0.2, 0.9, STONE, 0, y - 0.12, z + 0.45).box(1.5, 0.12, 0.8, STONE, 0, 0.06, z + 1.2);
 }
 
@@ -146,6 +150,61 @@ function lighthouse(k: Kit): void {
   g.add(new THREE.ConeGeometry(1.35, 1.2, 16), '#c24a3a', { y: 16.95 }).ball(0.16, '#e5bd5a', 0, 17.65, 0);
   door(k, 2.12, '#3f6f73', 0.6);
   for (const y of [5, 8.6, 12]) windowAt(k, 0, y, R(y - 0.6) - 0.02, 0, 0.5, 0.8);
+}
+
+function barn(k: Kit, w: number, d: number): void {
+  const { g } = k, red = '#9c3f34', bw = w - 0.8, bd = d - 1, f = bd / 2;
+  g.box(bw + 0.2, 1.3, bd + 0.2, STONE, 0, -0.35, 0).box(bw, 3.8, bd, red, 0, 2.2, 0, { shade: [0.84, 1.04] });
+  gable(k, bw, bd, 4.1, 3.1, '#6b5a4e', red, true);
+  for (const s of [-1, 1]) g.box(1.5, 2.9, 0.14, '#7d3028', s * 0.78, 1.75, f + 0.05).box(0.12, 3.3, 0.05, TRIM, s * 0.78, 1.75, f + 0.14, { rz: s * 0.47 }).box(1.5, 0.12, 0.05, TRIM, s * 0.78, 0.45, f + 0.14).box(1.5, 0.12, 0.05, TRIM, s * 0.78, 3.1, f + 0.14).box(0.12, 2.9, 0.05, TRIM, s * 1.5, 1.75, f + 0.14);
+  g.box(1.3, 1.2, 0.12, TRIM, 0, 5.0, f + 0.05).box(1.05, 0.95, 0.14, DARK, 0, 5.0, f + 0.07);
+  for (const s of [-1, 1]) { windowAt(k, s * bw * 0.36, 2.3, f, 0, 0.9, 0.9); windowAt(k, (s * bw) / 2, 2.3, 0, (s * Math.PI) / 2, 1.1, 0.9); }
+  g.post(1.15, 1.15, 6.4, '#cfc6b4', bw / 2 + 1.0, 0, -1.4, 16).ball(1.17, '#8f9aa0', bw / 2 + 1.0, 6.4, -1.4, 2, { sy: 0.7 });
+  for (let i = 0; i < 4; i++) g.post(0.5, 0.5, 0.9, '#d9b45a', -bw / 2 - 0.7, i === 3 ? 0.9 : 0, -1.6 + (i % 3) * 1.05 + (i === 3 ? 0.5 : 0), 12);
+}
+function windmill(k: Kit): void {
+  const { g } = k, R = (y: number) => 2.35 - y * 0.13;
+  g.post(2.7, 2.5, 1.4, STONE, 0, -0.9, 0, 14);
+  for (let i = 0; i < 4; i++) g.post(R(i * 2), R((i + 1) * 2), 2, i % 2 ? '#efe5cf' : '#f6efde', 0, 0.5 + i * 2, 0, 14);
+  g.add(new THREE.ConeGeometry(1.75, 1.7, 14), '#8f4a3c', { y: 9.3 }).post(0.16, 0.16, 1.1, DARK, 0, 7.4, 1.75, 8, { rx: Math.PI / 2 });
+  door(k, 2.3, '#3f6f73', 0.5);
+  for (const y of [4, 6.3]) windowAt(k, 0, y, R(y - 0.5) - 0.02, 0, 0.55, 0.7);
+  g.post(3.0, 3.0, 0.14, WOOD, 0, 2.85, 0, 16);
+}
+/** Turning part of the windmill, drawn apart from the walls. */
+function sails(): Geo {
+  const g = new Geo();
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2, c = Math.cos(a), s = Math.sin(a), at = (u: number, v: number) => ({ x: c * u - s * v, y: s * u + c * v, rz: a });
+    g.add(new THREE.BoxGeometry(4.2, 0.13, 0.1), DARK, at(2.1, 0)).add(new THREE.BoxGeometry(3.2, 0.78, 0.04), '#f7efdd', at(2.5, 0.43));
+    for (let j = 0; j < 5; j++) g.add(new THREE.BoxGeometry(0.06, 0.8, 0.07), WOOD, at(1.0 + j * 0.75, 0.43));
+  }
+  return g.ball(0.26, DARK, 0, 0, 0.05, 1);
+}
+function hall(k: Kit, w: number, d: number): void {
+  const { g } = k, bw = w - 0.8, bd = d - 1.6, z0 = -0.6, f = z0 + bd / 2, wall = '#e3c79f';
+  g.box(bw + 0.25, 1.4, bd + 0.25, STONE, 0, -0.35, z0).box(bw, 4.3, bd, wall, 0, 2.5, z0, { shade: [0.88, 1.03] });
+  for (const x of [-1, 1]) for (const z of [-1, 1]) g.box(0.24, 4.3, 0.24, TRIM, x * bw / 2, 2.5, z0 + z * bd / 2);
+  gable(k, bw, bd, 4.65, 2.7, '#4f6d6a', wall, false, 0, z0);
+  g.box(2.5, 7.4, 1.8, wall, 0, 4.05, f - 0.2, { shade: [0.9, 1.04] }).box(2.8, 0.2, 2.1, TRIM, 0, 7.7, f - 0.2).box(1.7, 1.3, 1.3, TRIM, 0, 8.4, f - 0.2).ball(0.4, '#c9983f', 0, 8.35, f - 0.2, 1);
+  g.add(new THREE.ConeGeometry(1.75, 1.9, 4).rotateY(Math.PI / 4), '#4f6d6a', { y: 10.0, z: f - 0.2 });
+  g.post(0.72, 0.72, 0.1, '#fffaf0', 0, 6.35, f + 0.72, 24, { rx: Math.PI / 2, y: 6.4 }).box(0.07, 0.5, 0.05, DARK, 0, 6.55, f + 0.82).box(0.36, 0.07, 0.05, DARK, 0.16, 6.4, f + 0.82);
+  door(k, f + 0.76, '#a34d3c');
+  for (const x of [-1, 1]) for (const i of [0.24, 0.4]) windowAt(k, x * bw * i, 2.5, f, 0, 1.15, 2.1);
+  for (const s of [-1, 1]) for (const z of [-0.22, 0.22]) windowAt(k, (s * bw) / 2, 2.5, z0 + z * bd, (s * Math.PI) / 2, 1.2, 2);
+}
+function flats(k: Kit, w: number, d: number): void {
+  const { g, rng } = k, bw = w - 1, bd = d - 1.8, z0 = -0.6, f = z0 + bd / 2, wall = rng.pick(['#c98564', '#d9bd92', '#a9b9b4']), H = 11.2;
+  g.box(bw + 0.25, 1.4, bd + 0.25, STONE, 0, -0.35, z0).box(bw, H, bd, wall, 0, 0.35 + H / 2, z0, { shade: [0.9, 1.04] });
+  for (let i = 1; i <= 4; i++) g.box(bw + 0.16, 0.16, bd + 0.16, TRIM, 0, 0.35 + i * 2.8, z0);
+  g.box(bw + 0.4, 0.5, bd + 0.4, TRIM, 0, H + 0.6, z0).box(bw - 0.2, 0.3, bd - 0.2, '#6c675f', 0, H + 0.75, z0).box(2.2, 1.6, 2.2, wall, -2.6, H + 1.6, z0 - 1).post(0.7, 0.7, 1.4, WOOD, 3, H + 0.8, z0 - 1, 12).add(new THREE.ConeGeometry(0.85, 0.7, 12), '#7a5b48', { x: 3, y: H + 2.5, z: z0 - 1 });
+  door(k, f + 0.05, '#2f6a69');
+  for (let r = 0; r < 4; r++) for (const x of [-0.38, -0.14, 0.14, 0.38]) {
+    if (!r && Math.abs(x) < 0.2) continue;
+    windowAt(k, x * bw, 1.95 + r * 2.8, f, 0, 1.1, 1.4, undefined, rng.chance(0.4));
+    if (r && Math.abs(x) > 0.2) { g.box(1.8, 0.12, 0.9, STONE, x * bw, 0.9 + r * 2.8, f + 0.45).box(1.8, 0.07, 0.07, DARK, x * bw, 1.75 + r * 2.8, f + 0.87); for (let j = 0; j < 7; j++) g.box(0.04, 0.8, 0.04, DARK, x * bw - 0.84 + j * 0.28, 1.35 + r * 2.8, f + 0.87); }
+  }
+  for (let r = 0; r < 4; r++) for (const s of [-1, 1]) windowAt(k, (s * bw) / 2, 1.95 + r * 2.8, z0, (s * Math.PI) / 2, 1.1, 1.4);
 }
 
 function prop(g: Geo, e: Entity): void {
@@ -239,19 +298,35 @@ export class VillageView {
   private pools!: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private boats: { mesh: THREE.Object3D; e: Entity }[] = [];
   private beam: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
-  private light: Entity | undefined;
+  private lights1: Entity[] = [];
+  private mills: { mesh: THREE.Mesh; e: Entity }[] = [];
+  /** Windows of each building, for cutting the rooms inside. */
+  readonly openings = new Map<string, Opening[]>();
 
   constructor(private world: World) {
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true }), solid = new Geo(), glass = new Geo(), base = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
+    const mat = snowy(new THREE.MeshLambertMaterial({ vertexColors: true }), 'village', 0.9), solid = new Geo(), glass = new Geo(), base = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
     const seat = (e: Entity, y = e.y) => base.compose(new THREE.Vector3(e.x, y, e.z), q.setFromAxisAngle(up, e.ry), one);
     for (const e of world.entities.ofKind('building')) {
-      const b = e.building!, k: Kit = { g: solid, panes: glass, rng: new Rng(b.style) }, from = glass.vertexCount;
+      const b = e.building!, k: Kit = { g: solid, panes: glass, rng: new Rng(b.style), openings: [] }, from = glass.vertexCount;
       solid.base = seat(e).clone(); glass.base = solid.base;
       if (b.type === 'house') house(k, b.w, b.d);
       else if (b.type === 'cafe') cafe(k, b.w, b.d);
       else if (b.type === 'grocery') grocery(k, b.w, b.d);
       else if (b.type === 'boathouse') boathouse(k, b.w, b.d);
-      else { lighthouse(k); this.light = e; }
+      else if (b.type === 'barn') barn(k, b.w, b.d);
+      else if (b.type === 'hall') hall(k, b.w, b.d);
+      else if (b.type === 'flats') flats(k, b.w, b.d);
+      else if (b.type === 'windmill') {
+        windmill(k);
+        const mesh = new THREE.Mesh(sails().build(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })), holder = new THREE.Group();
+        holder.applyMatrix4(solid.base);
+        mesh.position.set(0, 7.9, 2.35);
+        mesh.castShadow = true;
+        holder.add(mesh);
+        this.group.add(holder);
+        this.mills.push({ mesh, e });
+      } else { lighthouse(k); this.lights1.push(e); }
+      this.openings.set(e.id, k.openings);
       this.ranges.push({ id: e.id, from, to: glass.vertexCount });
     }
     const lamps: Entity[] = [];
@@ -274,6 +349,7 @@ export class VillageView {
     this.panes = new THREE.Mesh(glass.build(), new THREE.MeshBasicMaterial({ vertexColors: true }));
     const road = new THREE.Mesh(roads(world), new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
     road.receiveShadow = true;
+    snowy(road.material, 'road', 0.55);
     this.group.add(body, this.panes, road);
 
     this.bulbs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.17, 1), new THREE.MeshBasicMaterial(), lamps.length);
@@ -294,7 +370,6 @@ export class VillageView {
       vertexShader: 'varying float d; void main(){ d = position.x / 46.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: 'varying float d; uniform float power; void main(){ float a = pow(1.0 - clamp(d, 0.0, 1.0), 2.2) * power; gl_FragColor = vec4(vec3(1.0, 0.86, 0.6) * a, a); }',
     }));
-    if (this.light) this.beam.position.set(this.light.x, this.light.y + 15.5, this.light.z);
     this.beam.renderOrder = 4;
     this.group.add(this.beam);
     this.lights();
@@ -312,11 +387,14 @@ export class VillageView {
     (this.bulbs.material as THREE.MeshBasicMaterial).color.set(lit ? '#ffe0a0' : '#e9e2d0');
     this.pools.visible = lit;
   }
-  animate(seconds: number, night: number): void {
+  animate(seconds: number, night: number, wind = 1): void {
     // Unlit panes should darken with the sky rather than glow.
     this.dim(1 - night * 0.82);
     this.pools.material.opacity = 0.42 * night;
-    this.beam.visible = night > 0.05 && !!this.light?.building?.lightsOn;
+    const lamp = this.lights1[0];
+    if (lamp) this.beam.position.set(lamp.x, lamp.y + 15.5, lamp.z);
+    for (const m of this.mills) m.mesh.rotation.z = -seconds * 0.55 * wind;
+    this.beam.visible = night > 0.05 && !!lamp;
     this.beam.material.uniforms.power!.value = night * 0.34;
     this.beam.rotation.y = seconds * 0.35;
     this.boats.forEach(({ mesh, e }, i) => {

@@ -23,6 +23,7 @@ export const LOTS: Lot[] = [
   { type: 'house', name: '6 Harbour Road', x: 46, z: 10, ry: S, w: 8, d: 7.5, level: L },
   { type: 'house', name: '7 Harbour Road', x: 48, z: 30.5, ry: N, w: 9, d: 8, level: L },
   { type: 'house', name: '8 Harbour Road', x: -7, z: 30, ry: N, w: 9, d: 7.5, level: L },
+  { type: 'house', name: '9 Pier Street', x: 28.5, z: -7, ry: -E, w: 9, d: 7.5, level: L },
   { type: 'cafe', name: 'The Copper Kettle', x: 9, z: 31.5, ry: N, w: 10, d: 8, level: L },
   { type: 'grocery', name: 'Fern & Barrow Grocers', x: 32, z: 31.5, ry: N, w: 12, d: 9, level: L },
   { type: 'boathouse', name: 'The Boathouse', x: 29.5, z: 48, ry: -E, w: 6, d: 7, level: 1.9 },

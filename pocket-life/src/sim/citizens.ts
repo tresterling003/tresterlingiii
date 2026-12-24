@@ -33,6 +33,7 @@ export function tickCitizen(world: World, e: Entity, dt: number): void {
   const c = e.citizen!;
   c.needs.food = clamp(c.needs.food - dt / (16 * HOUR), 0, 1);
   c.needs.company = clamp(c.needs.company - (dt / (20 * HOUR)) * (0.5 + c.traits.outgoing), 0, 1);
+  if (c.heldUntil !== undefined) { if (world.time < c.heldUntil) return; delete c.heldUntil; }
   if (c.path.length) {
     let step = WALK * (0.85 + 0.3 * c.traits.active) * dt;
     while (step > 0 && c.path.length) {
@@ -115,13 +116,15 @@ export function decide(world: World, e: Entity): void {
     if (p) options.push({ score: score + r(), a: { type, label, placeId: p.id, until: free(hours) } });
   };
   offer(0.45 + (1 - c.traits.active) * 0.3 + (day ? 0 : 0.5), 'rest', 'Relaxing at home', home, world.rng.range(0.7, 2));
-  if (hourF >= 7 && hourF < 18) offer((1 - c.needs.food) * 0.9 + (1 - c.needs.company) * 0.4, 'cafe', 'At the café', place('cafe'), 0.8);
+  if (hourF >= 7 && hourF < 18) offer((1 - c.needs.food) * 0.9 + (1 - c.needs.company) * 0.4, 'cafe', 'At the café', place('cafe') ?? shop('cafe'), 0.8);
   if (hourF >= 8 && hourF < 19.5) offer((1 - c.needs.food) * 1.1, 'groceries', 'Buying groceries', shop('grocery'), 0.4);
+  // Nobody strolls about in bad weather.
+  const damp = world.weather.type === 'storm' ? 1.2 : world.weather.type === 'rain' || world.weather.type === 'snow' ? 0.7 : 0;
   if (day) {
-    offer(0.3 + (1 - c.needs.company) * 0.5, 'park', 'At Lantern Green', place('park'), 1);
-    offer(0.2 + c.traits.active * 0.35, 'beach', 'On Shell Beach', place('beach'), 1.2);
-    offer(0.1 + c.traits.active * 0.35, 'walk', 'Walking in the woods', place('woods'), 0.6);
-    offer(0.1 + c.traits.active * 0.2, 'walk', 'Out on the pier', place('pier'), 0.6);
+    offer(0.3 + (1 - c.needs.company) * 0.5 - damp, 'park', 'At Lantern Green', place('park'), 1);
+    offer(0.2 + c.traits.active * 0.35 - damp, 'beach', 'On Shell Beach', place('beach'), 1.2);
+    offer(0.1 + c.traits.active * 0.35 - damp, 'walk', 'Walking in the woods', place('woods'), 0.6);
+    offer(0.1 + c.traits.active * 0.2 - damp, 'walk', 'Out on the pier', place('pier'), 0.6);
   }
   if (hourF > 9 && hourF < 21) {
     let friend: Entity | undefined, best = FRIENDS - 0.05;
