@@ -7,7 +7,7 @@ html,body{margin:0;height:100%;background:#05070b;overflow:hidden;color:var(--pa
 #cross{left:50%;top:50%;width:5px;height:5px;margin:-2.5px;border-radius:50%;background:rgba(255,255,255,.55);opacity:0;transition:all .12s}
 .playing #cross{opacity:1}
 #cross.on{width:22px;height:22px;margin:-11px;background:none;border:1.5px solid var(--gold)}
-#prompt{left:0;right:0;top:calc(50% + 26px);text-align:center;font-size:.98rem;text-shadow:0 1px 4px #000,0 0 12px #000;opacity:0}
+#prompt{left:50%;transform:translateX(-50%);width:max-content;max-width:80vw;top:calc(50% + 24px);text-align:center;font-size:.98rem;text-shadow:0 1px 3px #000;opacity:0;padding:.2em .8em;border-radius:1em;background:rgba(6,8,10,.62)}#prompt:empty{visibility:hidden}
 .playing #prompt{opacity:1}
 #cap{left:50%;bottom:11vh;transform:translateX(-50%);width:max-content;max-width:min(46rem,88vw);padding:.6em 1.1em;background:rgba(6,8,10,.78);border-radius:6px;text-align:center;line-height:1.4;opacity:0;transition:opacity .25s}
 #cap.on{opacity:1}.nocap #cap{display:none}

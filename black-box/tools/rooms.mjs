@@ -13,7 +13,7 @@ const x = {
   did: async (a, what) => { const ok = await E(a => __game.engine.done.has(a), a); check(ok, what ?? a); return ok; },
   /** Pick a thing up, wherever it is now. */
   take: async (id, keep = true) => { await D.use(id); check(await E(i => __game.desktop.hand.held?.id === i || __game.ix.items.get(i).state === 'used', id), `took ${id}`); if (keep) await press('KeyQ'); },
-  hold: async id => { const s = await E(i => __game.ix.items.get(i).slot, id); if (s >= 0) await press('Digit' + (s + 1)); else await D.use(id); await D.step(0.4); check(await E(i => __game.desktop.hand.held?.id === i, id), `holding ${id}`); },
+  hold: async id => { if (await E(i => __game.desktop.hand.held?.id === i, id)) return; const s = await E(i => __game.ix.items.get(i).slot, id); if (s >= 0) await press('Digit' + (s + 1)); else await D.use(id); await D.step(0.4); check(await E(i => __game.desktop.hand.held?.id === i, id), `holding ${id}`); },
   stow: async () => { if (await E(() => !!__game.desktop.hand.held)) await press('KeyQ'); if (await E(() => !!__game.desktop.hand.held)) await press('KeyG'); },
   /** Walk along a line on the floor by holding a key. */
   walk: async (fx, fz, tx, tz, s = 2) => { check(await E(([a, b]) => walkable()(a, b), [fx, fz]), `can walk to ${fx}, ${fz}`); await E(([a, b, c, d]) => { const G = __game; G.desktop.pos.set(a, 0, b); G.desktop.yaw = Math.atan2(-(c - a), -(d - b)); G.desktop.pitch = 0; }, [fx, fz, tx, tz]); await page.keyboard.down('KeyW'); await D.step(s); await page.keyboard.up('KeyW'); await D.step(0.05); },

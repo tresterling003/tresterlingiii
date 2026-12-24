@@ -24,3 +24,19 @@ export const PLAYS = {
     },
   },
 };
+PLAYS.tech = {
+  async common(x) {
+    await x.use('locker'); await x.use('exit'); await x.take('red'); await x.take('yellow'); await x.use('labDrawer'); await x.step(1); await x.take('blue');
+    await x.hold('red'); await x.use('port1'); x.check(!(await x.has('in:red')), 'wrong port refuses'); for (const [c, p] of [['red', 3], ['yellow', 0], ['blue', 4]]) { await x.hold(c); await x.use('port' + p); await x.did('plug.' + c); } await x.did('power.on'); await x.step(6); await x.snap('power');
+    await x.use('tile0'); await x.use('confirm'); x.check(!(await x.has('open:locker')), 'a toaster is not human'); await x.step(0.5); for (const t of [1, 3, 5, 8]) await x.use('tile' + t); await x.snap('captcha'); await x.use('confirm'); await x.did('captcha.pass'); await x.step(1.5); await x.snap('locker');
+    await x.take('mirror', false); await x.use('stand2'); await x.did('mirror.place');
+    for (const [i, n] of [[0, 3], [1, 5], [2, 2]]) { await x.use('turn' + i, 8 - n); await x.step(1); if (i === 1) await x.snap('laser'); } await x.did('laser.align'); await x.step(2); await x.snap('core');
+  },
+  async dark(x) {
+    for (const i of [0, 1, 2]) { await x.use('core' + i); await x.did('core.' + i); await x.press('KeyG'); await x.step(3); } await x.did('shut.down'); await x.step(9); await x.snap('dark'); await x.walk(2.0, 2.3, 2.0, 4, 1.2);
+  },
+  async free(x) {
+    await x.egg('duck'); await x.egg('floppy'); await x.egg('pad');
+    await x.take('badge', false); await x.step(0.5); await x.snap('badge'); await x.use('uplink'); await x.did('badge.use'); await x.stow(); await x.use('waveHeight', 4); await x.use('waveSpeed', 4); await x.did('wave.match'); await x.step(1); await x.snap('wave'); await x.use('send'); await x.did('upload'); await x.step(9); await x.walk(2.0, 2.3, 2.0, 4, 1.2);
+  },
+};

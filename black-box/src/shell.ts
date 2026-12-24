@@ -211,7 +211,7 @@ export abstract class Shell {
     if (t instanceof Socket) return h.held ? `Use ${h.held.o.name.toLowerCase()}: ${low}` : n;
     return t instanceof Button ? n : n;
   }
-  protected heldTip(h: Hand) { return h.held && h.held.throws ? 'Click to throw' : ''; }
+  protected heldTip(h: Hand): string { return h.held && h.held.throws ? 'Click to throw' : ''; }
   update(dt: number) {
     if (this.placeXR > 0 && this.inXR && --this.placeXR === 0) { this.xr.placeAt(this.pos.x, this.pos.z, this.phase === 'title' ? this.startAt.yaw : this.desktop.yaw); this.hud.replace(); }
     if (this.inXR) this.xr.update(this.paused ? 0 : dt); else if (this.phase === 'title') { this.titleCam(performance.now() / 1000); } else this.desktop.update(this.paused ? 0 : dt);
