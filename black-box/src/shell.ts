@@ -234,6 +234,8 @@ export abstract class Shell {
     if (this.inXR && this.stage.solids.some(s => eye.x > s.min[0] && eye.x < s.max[0] && eye.y > s.min[1] && eye.y < s.max[1] && eye.z > s.min[2] && eye.z < s.max[2])) dark = 1; // head inside a wall
     this.app.dark(dark); if (this.dev) this.drawDev();
   }
+  /** Puts the player somewhere else, on a screen or in a headset. */
+  protected moveTo(x: number, z: number, yaw: number) { this.pos.set(x, 0, z); this.desktop.yaw = yaw; this.desktop.pitch = 0; if (this.inXR) this.placeXR = 1; }
   /** Cuts to black at once, for example when something catches you. */
   protected snapDark() { this.fadeNow = 1; }
   protected titleCam(t: number) { const s = this.startAt; this.cam.position.set(s.x, 1.6, s.z); this.cam.rotation.set(-0.06, s.yaw + Math.sin(t * 0.08) * 0.12, 0, 'YXZ'); }

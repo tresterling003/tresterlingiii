@@ -71,3 +71,22 @@ PLAYS.train = {
     await x.hold('wrench'); await x.use('rearBolt'); await x.did('rear.open'); await x.step(2.5); await x.snap('rear'); await x.stow(); await x.use('pin'); await x.step(0.5); x.check(!(await x.has('loose')), 'the pin holds while the air is on'); await x.use('valve', 3); await x.did('hose.shut'); await x.snap('deck'); await x.use('pin'); await x.step(1.5); await x.did('pin.pull'); await x.snap('loose'); await x.step(8); await x.walk(0, 0.1, 3, 0.1, 0.05); await x.snap('hollow'); await x.walk(0, 0.1, 3, 0.1, 1.6);
   },
 };
+PLAYS.ward = {
+  async common(x) {
+    const M = () => x.E(() => { const m = __game.matron; return { v: m.visible, x: m.position.x, z: m.position.z, c: __game.catches }; });
+    await x.use('wardDoor'); await x.use('coldDoor'); await x.use('liftButton'); await x.take('torch'); await x.step(7); const a = await M(); x.check(a.v, 'the night nurse appears');
+    // Watched, she stands still. Unwatched, she comes.
+    await x.E(() => { const d = __game.desktop, m = __game.matron.position; __game.grace = 0; d.pos.set(-1.2, 0, 0.9); d.yaw = Math.atan2(-(m.x + 1.2), -(m.z - 0.9)); d.pitch = 0; }); await x.step(3); const b = await M(); x.check(Math.hypot(b.x - a.x, b.z - a.z) < 0.02 || b.v, 'in place'); const b2 = await M(); await x.step(3); const b3 = await M(); x.check(Math.hypot(b3.x - b2.x, b3.z - b2.z) < 0.001, 'she never moves while you look at her'); await x.snap('nurse'); await x.E(() => { const g = __game, m = g.matron.position; g.far = [m.x, m.z]; m.set(-0.2, 0, 0.3); g.matron.rotation.y = Math.atan2(-1.2 + 0.2, 0.9 - 0.3); g.desktop.yaw = Math.atan2(-(m.x + 1.2), -(m.z - 0.9)); }); await x.step(0.3); await x.snap('close'); await x.E(() => { const g = __game; g.matron.position.set(g.far[0], 0, g.far[1]); });
+    await x.E(() => { __game.desktop.yaw += Math.PI; }); await x.step(1.2); const c = await M(); x.check(Math.hypot(c.x - b3.x, c.z - b3.z) > 0.5, 'she walks when you look away'); await x.E(() => { __game.desktop.yaw -= Math.PI; }); await x.step(0.2); await x.E(() => { const g = __game, d = g.desktop.pos, m = g.matron.position; g.desktop.yaw = Math.atan2(-(m.x - d.x), -(m.z - d.z)); }); await x.step(0.3); await x.snap('closer');
+    await x.E(() => { __game.desktop.yaw += Math.PI; }); await x.step(9); const d = await M(); x.check(d.c === 1, 'and in the end she catches you'); x.check(await x.E(() => __game.ix.items.get('torch').slot >= 0 && Math.abs(__game.pos.x + 1.45) < 0.1 && __game.phase === 'play'), 'back to bed, nothing lost'); await x.step(1); await x.snap('bed');
+    await x.E(() => { __game.grace = 1e9; });
+    await x.take('film1', false); await x.snap('film'); await x.use('clip'); await x.did('hang.film1'); await x.take('film2', false); await x.use('clip'); await x.did('xray.read'); await x.step(1); await x.snap('lightbox');
+  },
+  async lift(x) {
+    await x.E(() => { __game.grace = 1e9; }); for (const k of '111') await x.use('pad' + k); x.check(!(await x.has('open:morgue')), 'a wrong code is refused'); await x.step(1); for (const k of '358') await x.use('pad' + k); await x.did('morgue.open'); await x.step(2); await x.snap('cold'); await x.use('slab3'); await x.step(1.5); await x.did('slab.open'); await x.snap('slab'); await x.take('fuse', false); await x.use('fusebox'); await x.did('fuse.place'); await x.use('liftButton'); await x.did('lift.call'); await x.step(7); await x.snap('lift'); await x.walk(3.0, 0.8, 5, 0.8, 1.2);
+  },
+  async dawn(x) {
+    await x.E(() => { __game.grace = 1e9; }); await x.egg('watch'); await x.snap('statue'); await x.egg('getwell'); for (const k of '358') await x.use('pad' + k); await x.step(2); await x.egg('mask', async () => { await x.use('slab1'); await x.step(1.5); await x.snap('mask'); });
+    await x.use('med0'); x.check(await x.E(() => __game.taken.length === 0), 'wrong medicine is refused'); for (const i of [2, 0, 1, 3]) await x.use('med' + i); await x.did('meds.give'); await x.step(1.5); await x.take('card', false); await x.snap('card'); await x.use('punch'); await x.did('card.punch'); await x.step(2); await x.E(() => { const g = __game, d = g.desktop; d.pos.set(-1.3, 0, -0.9); const m = g.matron.position; d.yaw = Math.atan2(-(m.x + 1.3), -(m.z + 0.9)); d.pitch = 0; }); await x.step(0.1); await x.snap('rest'); await x.step(9); await x.use('wardDoor'); await x.step(3); await x.walk(0, 2.4, 0, 6, 0.05); await x.snap('morning'); await x.walk(0, 2.4, 0, 6, 2.2);
+  },
+};
