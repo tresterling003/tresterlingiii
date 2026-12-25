@@ -12,9 +12,8 @@ const out = await page.evaluate(() => {
   while (spots.length > 26) spots.splice(Math.floor(spots.length / 2 + Math.sin(spots.length) * spots.length / 2.1), 1);
   G.scene.background = new T.Color('#ff00ff'); G.scene.fog = null; const gl = G.r.getContext(), w = G.r.domElement.width, h = G.r.domElement.height, px = new Uint8Array(w * h * 4), cam = new T.PerspectiveCamera(80, w / h, 0.03, 200), res = []; G.r.toneMapping = T.NoToneMapping; G.scene.updateMatrixWorld();
   for (const [x, z] of spots) { G.desktop.pos.set(x, 0, z); G.pos.set(x, 0, z); G.update(1 / 60); G.scene.background = new T.Color('#ff00ff'); G.scene.updateMatrixWorld(); for (let a = 0; a < 6; a++) for (const pitch of a % 2 ? [-0.5] : [0.35]) { cam.position.set(x, 1.6, z); cam.rotation.set(pitch, a * 1.047, 0, 'YXZ'); cam.updateMatrixWorld(); __app.dark(0); G.r.render(G.scene, cam); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); let n = 0; for (let i = 0; i < px.length; i += 4) if (px[i] > 235 && px[i + 1] < 25 && px[i + 2] > 235) n++; const f = n / (w * h); if (f > 0.002) res.push({ f, x, z, a, pitch, pic: G.r.domElement.toDataURL('image/png') }); } }
-  return { last: G.r.domElement.toDataURL('image/png'), n: spots.length, res: res.sort((p, q) => q.f - p.f).slice(0, 4), count: res.length };
+  return { n: spots.length, res: res.sort((p, q) => q.f - p.f).slice(0, 4), count: res.length };
 });
-if (process.env.PIC) writeFileSync(process.env.PIC, Buffer.from(out.last.split(',')[1], 'base64'));
 if (dir) out.res.forEach((r, i) => writeFileSync(`${dir}/hole-${room}-${i}.png`, Buffer.from(r.pic.split(',')[1], 'base64')));
 check(!out.count, `${room}: nothing missing from ${out.n} spots, 6 ways each${out.count ? `: ${out.count} views with holes, worst ${(out.res[0].f * 100).toFixed(1)}% at ${out.res.map(r => [r.x, r.z, r.a].map(v => +v.toFixed(1))).join(' | ')}` : ''}`);
 await g.close(); finish();

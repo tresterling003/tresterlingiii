@@ -19,7 +19,7 @@ export class Hud {
     root.innerHTML = `<div id="cross"></div><div id="prompt"></div><div id="stat"></div><div id="cap" aria-live="polite"></div><div id="bag"></div><div id="dev"></div><div id="load"><h1>THE BLACK BOX</h1><p>Opening the arcade</p><i><b></b></i></div><div id="menu" hidden></div><div id="fade"></div>`;
     for (const k of ['cross', 'prompt', 'stat', 'cap', 'bag', 'dev', 'load', 'menu', 'fade']) this.el[k] = root.querySelector('#' + k)!;
     const mk = (w: number, h: number, sw: number) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(sw, sw * h / w), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false, toneMapped: false })); m.renderOrder = 900; m.visible = false; m.userData.keep = true; this.loose.push(m); return { c, g: c.getContext('2d')!, t, m }; };
-    this.capMesh = mk(1024, 256, 0.95); this.panelMesh = mk(1024, 1024, 0.95); this.tag = mk(512, 72, 0.24); this.wrist = mk(320, 200, 0.085); this.wrist.m.material.depthTest = true; this.wrist.m.renderOrder = 0;
+    this.capMesh = mk(1024, 256, 0.95); this.panelMesh = mk(1024, 1024, 0.95); this.tag = mk(512, 72, 0.24); this.wrist = mk(320, 200, 0.1); this.wrist.m.renderOrder = 880;
   }
   progress(f: number) { this.el.load.querySelector('b')!.style.width = `${Math.round(f * 100)}%`; }
   loaded() { this.el.load.hidden = true; }
@@ -39,7 +39,7 @@ export class Hud {
     g.clearRect(0, 0, c.width, c.height); g.fillStyle = '#0a0e10'; g.beginPath(); g.roundRect(4, 4, 312, 192, 34); g.fill(); g.lineWidth = 6; g.strokeStyle = '#8d7440'; g.stroke(); g.textAlign = 'center'; const h = 172 / lines.length;
     lines.forEach((l, i) => { const big = clock && !i; g.fillStyle = big ? (late ? '#ff6050' : '#ffc060') : '#f2ead8'; g.font = `${big ? 54 : 34}px Georgia`; g.fillText(l, 160, 14 + h * (i + 0.5) + (big ? 18 : 11), 290); }); t.needsUpdate = true;
   }
-  wear(h: Hand | null) { const m = this.wrist.m; m.visible = !!h?.active && !!this.wristText; if (!h || !m.visible) return; m.quaternion.copy(h.quat).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -1.15)); m.position.set(0, 0.034, 0.075).applyQuaternion(h.quat).add(h.pos); }
+  wear(h: Hand | null, eye?: THREE.Vector3) { const m = this.wrist.m; m.visible = !!h?.active && !!this.wristText; if (!h || !m.visible) return; m.quaternion.copy(h.quat).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -1.15)); m.position.set(0, 0.05, 0.1).applyQuaternion(h.quat).add(h.pos); if (eye) m.visible = new THREE.Vector3(0, 0, 1).applyQuaternion(m.quaternion).dot(eye.clone().sub(m.position).normalize()) > 0.35; }
   loading(text: string) { this.el.load.innerHTML = `<h1>THE BLACK BOX</h1><p>${esc(text)}</p><i><b></b></i>`; this.el.load.hidden = false; }
   play(on: boolean) { document.body.classList.toggle('playing', on); }
   dev(html: string) { this.el.dev.innerHTML = html; }

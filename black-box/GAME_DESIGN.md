@@ -34,7 +34,7 @@
 ## How a room should make you feel
 `src/show.ts` plays the part of the person who runs a real escape room from behind the glass.
 - **Pressure.** A tension level from 0 to 1 follows progress, the clock, or how close the nurse is. It drives the music, which gets louder and faster.
-- **Events.** Each room has five to eight things it can do by itself, once per visit, 20 to 60 seconds apart. It waits until nobody is talking and nothing was just solved.
+- **Events.** Each room has five to eight things it can do by itself, once per visit, about 20 to 50 seconds apart, closer together when tension is high. It waits for a short lull in talking, solving and handling things. Expect five to seven in a game of five minutes.
 - **Body.** Slams, shots, passing trains and brakes shake the picture on a screen and buzz the controllers in a headset. The view in a headset is never moved.
 - **Pay-off.** Applause and a title that teases you about how you played.
 
@@ -48,6 +48,8 @@
 | The Night Ward | Scared | A power cut, and she is there when the light returns. The lift takes ten seconds and she hurries |
 
 "Soften scares and sudden sounds" leaves out the scares and the shaking. "Tension music" can be switched off.
+
+**The nurse is fair.** The longer you look at her, the longer she waits after you look away, less so on hard. She says nothing about it; the game explains it once.
 
 **Failure is rarely the end.** If the train's clock runs out, noon strikes or the nurse reaches you, you lose moments, not progress. Free play stops the clock. "Soften scares and sudden sounds" is in the settings.
 

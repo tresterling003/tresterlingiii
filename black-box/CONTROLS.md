@@ -25,6 +25,7 @@
 | Teleport | Push a stick forward, aim, release |
 | Belt | X or Y. Let go of an item over a ring to store it |
 | Hint, menu | A, B |
+| Clock, hints left, secrets | Look at the watch on the other wrist |
 
 Left-handed mode swaps the turning, hint and menu hand.
 

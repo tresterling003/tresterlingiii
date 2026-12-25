@@ -51,5 +51,8 @@ Target: 72 frames per second on Quest 3S. **Not yet measured on a headset.** Wha
 | `hub` | Unlocking, dial, hint budgets, free play, the black box, visiting every room in one sitting |
 | `seen <room>` | Everything offered can be seen, with all doors shut and all open |
 | `playtest` | Room 614 with real page and input events, all three ways out. Only stands where the player could walk |
+| `xrrooms` | The five newer rooms solved in the emulated Quest 3 by touching, gripping, carrying and throwing |
+| `holes` | Missing walls, floors and ceilings, with every door open |
+| `nurse` | How often careful and careless players are caught |
 | `xrtest` | Emulated Quest 3: Room 614 with controllers, basics with tracked hands, and `--tour`: arcade to every room and back without leaving VR |
 | `smoke` | The release build from a sub-path: menus, settings, hint, pause, resume |

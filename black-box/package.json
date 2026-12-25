@@ -20,7 +20,10 @@
     "hub": "node tools/hub.mjs",
     "seen": "node tools/seen.mjs",
     "clues": "node tools/clues.mjs",
-    "show": "node tools/show.mjs"
+    "show": "node tools/show.mjs",
+    "holes": "node tools/holes.mjs",
+    "xrrooms": "node tools/xrrooms.mjs",
+    "nurse": "node tools/nurse.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

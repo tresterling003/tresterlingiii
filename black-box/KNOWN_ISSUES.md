@@ -1,7 +1,7 @@
 # Known issues
 
 ## Not verified
-- **Never run on a real headset.** In an emulated Quest 3, Room 614 has been played to the end; in the other five rooms only entering, taking an item, asking for a hint and leaving have been tried. Their puzzles have been solved with mouse and keyboard, through the same code. Frame rate, comfort, reach, grip angles, text size and haptics are unknown.
+- **Never run on a real headset.** All six rooms have been solved in an emulated Quest 3, by a script that knows the answers. Frame rate, comfort, reach, grip angles, text size and haptics are unknown.
 - **No performance numbers.** The test machine draws in software. 72 frames per second is a target, not a result.
 - **No human playtest.** Difficulty, hint wording, and whether the scares scare and the jokes are funny are judgement.
 - Tested in Chromium only, not Safari or Firefox. Sounds, music and voices have not been judged by ear.

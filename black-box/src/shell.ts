@@ -255,7 +255,7 @@ export abstract class Shell {
     this.glow.update(dt, over, eye);
     const h = this.desktop.hand; if (!this.inXR) this.hud.prompt(this.paused || h.drag ? '' : h.hover ? this.verb(h.hover, h) : this.heldTip(h));
     else { const vh = this.xr.hands.find(x => x.active && x.hover && !x.drag); this.hud.label(vh && !this.paused ? this.verb(vh.hover!, vh) : '', vh ? vh.hoverPoint : null, eye); }
-    this.frame(dt, eye); this.hud.wear(this.inXR ? this.xr.hands[this.xr.leftHanded ? 1 : 0] : null);
+    this.frame(dt, eye); this.hud.wear(this.inXR ? this.xr.hands[this.xr.leftHanded ? 1 : 0] : null, eye);
     this.fadeNow += THREE.MathUtils.clamp(this.fadeTo - this.fadeNow, -dt * 0.55, dt * 0.6); let dark = this.fadeNow;
     if (this.inXR && this.stage.solids.some(s => eye.x > s.min[0] && eye.x < s.max[0] && eye.y > s.min[1] && eye.y < s.max[1] && eye.z > s.min[2] && eye.z < s.max[2])) dark = 1; // head inside a wall
     this.app.dark(dark); if (this.dev) this.drawDev();
