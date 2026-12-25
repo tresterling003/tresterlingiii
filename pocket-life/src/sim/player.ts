@@ -4,6 +4,10 @@ import { ENTERABLE, fixturesOf } from './fixtures';
 import { FISH, cast, catchValue, finishDash, land, pickUp, tally } from './quests';
 import { clamp, hashString } from './rng';
 import { lotPoint } from './town';
+import { danced, eatCake, nextFete } from './fete';
+import { CROPS, gardenAct, type GardenAction } from './garden';
+import { finishRound } from './round';
+import { trade } from './trade';
 import type { Entity, EntityId, Look } from './types';
 import type { Result, World } from './world';
 
@@ -14,6 +18,7 @@ export const WARES: Record<string, Ware> = {
   carrots: { name: 'Carrots', cents: 120, food: 0.14, color: '#e8853a' }, cake: { name: 'Cake', cents: 450, food: 0.35, color: '#e9a3b2' },
   flowers: { name: 'Flowers', cents: 600, food: 0, color: '#c7669a' }, mug: { name: 'Mug', cents: 700, food: 0, color: '#3f7f8c' }, book: { name: 'Book', cents: 900, food: 0, color: '#6a4f8a' }, parcel: { name: 'Parcel', cents: 0, food: 0, color: '#b98b5a' },
   sardine: { name: 'Sardine', cents: 200, food: 0.2, color: '#9fb4c0' }, mackerel: { name: 'Mackerel', cents: 350, food: 0.28, color: '#4f8a9a' }, bream: { name: 'Sea bream', cents: 550, food: 0.3, color: '#d98a80' }, flounder: { name: 'Flounder', cents: 800, food: 0.32, color: '#a88a5a' }, moonfish: { name: 'Moonfish', cents: 1400, food: 0.35, color: '#8f8ad0' }, goldfin: { name: 'Goldfin', cents: 2500, food: 0.4, color: '#eab42e' },
+  radishes: { name: 'Radishes', cents: 400, food: 0.12, color: '#d9486a' }, tomatoes: { name: 'Tomatoes', cents: 850, food: 0.2, color: '#dc4a34' }, strawberries: { name: 'Strawberries', cents: 1300, food: 0.22, color: '#d8344a' }, sunflowers: { name: 'Sunflowers', cents: 1600, food: 0, color: '#f3bd34' }, pumpkin: { name: 'Pumpkin', cents: 2400, food: 0.4, color: '#e8812c' },
 };
 /** Sold by post, wherever you are. */
 export const CATALOGUE: Record<string, { name: string; cents: number; about: string }> = {
@@ -22,6 +27,7 @@ export const CATALOGUE: Record<string, { name: string; cents: number; about: str
 };
 export const PAPERS: { name: string; color: string }[] = [{ name: 'Sea glass', color: '#a9cdbf' }, { name: 'Butter', color: '#f0d98a' }, { name: 'Coral', color: '#e9a78f' }, { name: 'Dusk', color: '#9a9cc4' }];
 export const PAPER_COST = 1500;
+const LEDGER = 2000;
 export const BAG = 12, WAGE = 550, START = 4000;
 export const HOURS: Record<string, [number, number]> = { cafe: [7, 18], grocery: [8, 20] };
 export const money = (cents: number) => `$${(cents / 100).toFixed(2)}`;
@@ -39,6 +45,7 @@ export type PlayerAction =
   | { act: 'bye'; id: EntityId } | { act: 'style'; name: string; look: Look }
   | { act: 'pet'; id: EntityId } | { act: 'serve'; right: boolean; seconds: number } | { act: 'finishShift'; orders: number }
   | { act: 'moveHome'; id: EntityId } | { act: 'pickup'; id: EntityId } | { act: 'cast' } | { act: 'land'; caught: boolean } | { act: 'sell' }
+  | GardenAction | { act: 'trade'; id: EntityId } | { act: 'danced'; score: number } | { act: 'cake' } | { act: 'round'; drops: number; onTime: boolean }
   | { act: 'order'; what: string } | { act: 'dash'; seconds: number };
 
 const ok = (say?: string, id?: EntityId): Result => ({ ok: true, say, id }), no = (why: string): Result => ({ ok: false, why });
@@ -47,11 +54,18 @@ export const bagOf = (w: World) => w.itemsAt(w.player?.id ?? '', 'bag');
 /** The only way money moves. Never lets a known account go below zero. */
 export function pay(w: World, from: EntityId | 'outside', to: EntityId | 'outside', cents: number, what: string): boolean {
   if (!Number.isInteger(cents) || cents <= 0) return false;
-  const a = w.entities.get(from), b = w.entities.get(to), purse = (e: Entity | undefined) => e?.player ? e.player.money : e?.building?.till ?? 0;
+  const a = w.entities.get(from), b = w.entities.get(to), purse = (e: Entity | undefined) => e?.player ? e.player.money : e?.citizen ? e.citizen.money ?? 0 : e?.building?.till ?? 0;
   if (a && purse(a) < cents) return false;
-  const add = (e: Entity | undefined, v: number) => { if (e?.player) e.player.money += v; else if (e?.building) e.building.till = (e.building.till ?? 0) + v; };
+  const add = (e: Entity | undefined, v: number) => { if (e?.player) e.player.money += v; else if (e?.citizen) e.citizen.money = (e.citizen.money ?? 0) + v; else if (e?.building) e.building.till = (e.building.till ?? 0) + v; };
   add(a, -cents); add(b, cents);
+  // Only your own dealings are written down one by one. What others spend shows in purses and tills.
+  if (!a?.player && !b?.player) return true;
   w.ledger.push({ id: (w.ledger.at(-1)?.id ?? 0) + 1, t: w.time, from, to, cents, what });
+  if (w.ledger.length > LEDGER) {
+    // Fold the oldest half into one line that comes to the same amount.
+    const me = (a?.player ? a : b)!.id, old = w.ledger.splice(0, LEDGER / 2), sum = old.reduce((s, l) => s + (l.to === me ? l.cents : 0) - (l.from === me ? l.cents : 0), 0), last = old.at(-1)!;
+    if (sum) w.ledger.unshift({ id: last.id, t: last.t, from: sum > 0 ? 'outside' : me, to: sum > 0 ? me : 'outside', cents: Math.abs(sum), what: 'Earlier accounts' });
+  }
   return true;
 }
 export function isOpen(w: World, b: Entity): boolean {
@@ -112,6 +126,21 @@ function reply(w: World, c: Entity, topic: Topic, first: boolean): string {
   }
   const job = w.entities.get(z.workId);
   return job && z.shift ? `I'm at ${job.name} from ${formatTime(z.shift[0] * 3600)} to ${formatTime(z.shift[1] * 3600)}.` : `I'm ${/^[aeiou]/i.test(z.occupation) ? 'an' : 'a'} ${z.occupation.toLowerCase()}, so my hours are my own.`;
+}
+
+/** Something a person calls out as you pass. Drawn from what is really going on. */
+export function remark(w: World, c: Entity): string {
+  const z = c.citizen!, me = w.player!, name = me.name!.split(' ')[0]!, bond = z.relations[me.id] ?? 0, h = calendar(w.time).hour, hi = h < 12 ? 'Morning' : h < 18 ? 'Afternoon' : 'Evening', lines: string[] = [];
+  if (w.fete.on) lines.push('What a night!', 'Have you had some cake?', bond > 0.12 ? `Come and dance, ${name}!` : 'Come and dance!');
+  else if (/today/.test(nextFete(w))) lines.push(`See you at the ${nextFete(w).split(',')[0]} tonight?`);
+  if (w.quests.favours.some((f) => f.from === c.id && !f.taken)) return bond > 0.12 ? `${name}! Have you got a minute?` : 'Excuse me, could you help me?';
+  if (z.memories.some((m) => m.type === 'favour' && m.with.includes(me.id) && w.time - m.t < 3 * DAY)) lines.push(`Thanks again, ${name}!`);
+  const mine = w.entities.ofKind('building').find((b) => b.building!.yours);
+  if (mine) lines.push(`I hear ${mine.name} is yours now.`);
+  if (z.needs.food < 0.3) lines.push('I could eat a horse.');
+  const sky = w.weather.type;
+  lines.push(sky === 'rain' || sky === 'storm' ? 'Lovely weather for ducks.' : sky === 'snow' ? 'Look at all this snow!' : sky === 'fog' ? 'Can\'t see a thing today.' : 'Beautiful day.', bond >= 0.5 ? `${hi}, ${name}! Good to see you.` : bond > 0 ? `${hi}, ${name}.` : `${hi}!`);
+  return lines[(hashString(c.id) + Math.floor(w.time / 900)) % lines.length]!;
 }
 
 export function act(w: World, a: PlayerAction): Result {
@@ -300,14 +329,19 @@ export function act(w: World, a: PlayerAction): Result {
     case 'pickup': return here ? no('Too far away') : pickUp(w, a.id);
     case 'cast': return cast(w);
     case 'land': return land(w, a.caught);
+    case 'dig': case 'sow': case 'water': case 'harvest': case 'fill': return gardenAct(w, a);
+    case 'trade': return trade(w, a.id);
+    case 'danced': return danced(w, a.score);
+    case 'cake': return eatCake(w);
+    case 'round': return finishRound(w, a.drops, a.onTime);
     case 'dash': return finishDash(w, a.seconds);
     case 'sell': {
-      const due = catchValue(w), fish = bagOf(w).filter((i) => i.item!.type in FISH);
-      if (here?.building?.type !== 'grocery') return no('The grocer buys fish');
-      if (!due) return no('You have no fish to sell');
+      const due = catchValue(w), fish = bagOf(w).filter((i) => i.item!.type in FISH || i.item!.type in CROPS);
+      if (here?.building?.type !== 'grocery') return no('The grocer buys fish and garden produce');
+      if (!due) return no('You have nothing to sell');
       for (const f of fish) w.entities.remove(f.id);
-      pay(w, 'outside', e.id, due, `Sold ${fish.length} fish`);
-      return ok(`Sold ${fish.length} fish for ${money(due)}`);
+      pay(w, 'outside', e.id, due, 'Sold to the grocer');
+      return ok(`Sold ${fish.length} ${fish.length === 1 ? 'thing' : 'things'} for ${money(due)}`);
     }
     case 'order': {
       const home = w.entities.get(p.homeId)!.building!, paper = PAPERS.find((x) => x.name === a.what), thing = CATALOGUE[a.what], cents = paper ? PAPER_COST : thing?.cents;

@@ -1,4 +1,5 @@
 import { EntityStore } from './entities';
+import { freshFete, type Fete } from './fete';
 import { hashString } from './rng';
 import { MAX_H, MIN_H, N, RIM_H } from './terrain';
 import { freshQuests, seedQuests, type Quests } from './quests';
@@ -7,7 +8,7 @@ import { SURFACES, type Entity, type LedgerEntry, type Weather, type WorldEvent 
 import { World } from './world';
 import type { SpeedIndex } from './clock';
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 /** Where the player left the island, kept with the world so it reopens the same way. */
 export interface ViewState { desktop?: number[]; headset?: number[] }
@@ -17,7 +18,7 @@ export interface SaveFile {
   body: {
     id: string; name: string; seed: number; createdOn: string; savedOn: string;
     time: number; speed: SpeedIndex; rng: number; nextEntity: number; nextEvent: number;
-    heights: string; surface: string; roads: Road[]; entities: Entity[]; history: WorldEvent[]; weather: Weather; ledger: LedgerEntry[]; quests: Quests; view: ViewState;
+    heights: string; surface: string; roads: Road[]; entities: Entity[]; history: WorldEvent[]; weather: Weather; ledger: LedgerEntry[]; quests: Quests; fete: Fete; view: ViewState;
   };
 }
 
@@ -37,7 +38,7 @@ export function saveWorld(w: World, view: ViewState = {}): SaveFile {
     id: w.id, name: w.name, seed: w.seed, createdOn: w.createdOn, savedOn: new Date().toISOString(),
     time: w.time, speed: w.speed, rng: w.rng.state, nextEntity: w.entities.nextId, nextEvent: w.nextEventId,
     heights: toBase64(new Uint8Array(w.terrain.heights.buffer)), surface: toBase64(w.terrain.surface),
-    roads: w.roads, entities: [...w.entities.values()], history: w.history, weather: w.weather, ledger: w.ledger, quests: w.quests, view,
+    roads: w.roads, entities: [...w.entities.values()], history: w.history, weather: w.weather, ledger: w.ledger, quests: w.quests, fete: w.fete, view,
   };
   return structuredClone({ format: 'pocket-life' as const, version: SAVE_VERSION, checksum: hashString(JSON.stringify(body)), body });
 }
@@ -55,6 +56,8 @@ export const MIGRATIONS: Record<number, (body: any) => any> = {
   },
   // Version 3 added goals, favours and treasure. The shells are hidden once the island is standing again.
   2: (b) => ({ ...b, quests: freshQuests() }),
+  // Version 4 added gardens, parties, purses for residents and places you can own.
+  3: (b) => ({ ...b, fete: freshFete() }),
 };
 
 export function loadWorld(file: unknown, migrations = MIGRATIONS, target = SAVE_VERSION): { world: World; view: ViewState } {
@@ -74,7 +77,7 @@ export function loadWorld(file: unknown, migrations = MIGRATIONS, target = SAVE_
   w.terrain.heights.set(new Float32Array(heights.buffer));
   w.terrain.surface.set(surface);
   w.createdOn = b.createdOn; w.time = b.time; w.speed = b.speed; w.rng.state = b.rng;
-  w.roads = b.roads; w.history = b.history; w.weather = b.weather; w.ledger = b.ledger; w.quests = b.quests; w.nextEventId = b.nextEvent;
+  w.roads = b.roads; w.history = b.history; w.weather = b.weather; w.ledger = b.ledger; w.quests = b.quests; w.fete = b.fete; w.nextEventId = b.nextEvent;
   w.entities = new EntityStore(b.nextEntity);
   for (const e of b.entities) w.entities.add(e);
   const problems = checkWorld(w);
@@ -106,7 +109,10 @@ export function checkWorld(w: World): string[] {
       if (sum !== p.money || !Number.isInteger(p.money) || p.money < 0) bad.push('your money does not match the ledger');
     }
     if (e.item && !ids.get(e.item.at.in)) bad.push(`${e.id} is kept somewhere missing`);
+    if (e.bed && !(e.bed.grown >= 0 && e.bed.grown <= 1)) bad.push(`${e.id} grew wrong`);
+    if (e.building?.yours && !w.player) bad.push(`${e.id} is run by nobody`);
     const c = e.citizen;
+    if (c && !((c.money ?? 0) >= 0)) bad.push(`${e.id} has an impossible purse`);
     if (!c) continue;
     if (!ids.get(c.homeId)?.building) bad.push(`${e.id} has no home`);
     if (c.workId && !ids.get(c.workId)) bad.push(`${e.id} works nowhere known`);

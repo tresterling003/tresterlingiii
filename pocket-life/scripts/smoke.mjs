@@ -209,6 +209,56 @@ async function fun() {
   check('stars, medals and fish survive closing the game', now.stars === was.stars && now.medals.length === 1 && Object.keys(now.fish).length > 0 && now.done.length === was.done.length);
   check('no errors while playing', !errors.length, errors.join('; '));
 }
+/** The garden, a party, the courier round and owning a business, with real clicks and keys. */
+async function town() {
+  const ctx = await b.newContext({ viewport: { width: 800, height: 520 } }), page = await ctx.newPage(), errors = watch(page); page.setDefaultTimeout(8000);
+  await page.goto(`${url}?quality=low`); await ready(page);
+  const until = (f, a, t = 15000) => page.waitForFunction(f, a, { timeout: t }).then(() => true, () => false), say = async (t) => { await page.click(`.talk button:has-text("${t}")`); await page.waitForTimeout(150); };
+  await page.click('.live'); await page.fill('[aria-label="Your name"]', 'Robin Vale'); await page.click('.go'); await until(() => window.pocket.walker.mode === 'walk');
+  // Stand on open grass near home, then dig from the bag.
+  await page.evaluate(() => { const p = window.pocket, w = p.stage.world, L = p.life, me = w.player, h = w.entities.get(me.player.homeId).building; w.execute({ do: 'speed', speed: 0 }); L.passing = () => {}; for (const c of w.citizens()) { c.x = -40; c.z = -20; w.entities.index(c); }
+    for (let r = 5; r < 30; r++) for (let a = 0; a < 6.2; a += 0.4) { const x = h.doorX + Math.sin(a) * r, z = h.doorZ + Math.cos(a) * r, ry = a; if (w.nav.walkable(x, z) && [[2, 0]].every(([d]) => { const X = x + Math.sin(ry) * d, Z = z + Math.cos(ry) * d; return [-1.6, 0, 1.6].every((i) => [-1.6, 0, 1.6].every((j) => !w.nav.fixed[w.nav.cell(X + i, Z + j)])) && w.terrain.slopeAt(X, Z) < 0.3 && w.entities.near(X, Z, 3).filter((e) => e.kind !== 'player').length === 0 && w.terrain.heightAt(X, Z) > 1; })) { me.x = x; me.z = z; me.ry = ry; w.entities.index(me); L.turned = true; return; } } });
+  await page.waitForTimeout(300); await page.keyboard.press('b'); await say('Dig a garden bed');
+  const beds = () => page.evaluate(() => window.pocket.stage.world.entities.ofKind('bed').map((e) => ({ ...e.bed })));
+  check('you can dig a garden bed near home', (await beds()).length === 1);
+  const look = () => page.evaluate(() => { const p = window.pocket, w = p.stage.world, me = w.player, e = w.entities.ofKind('bed')[0]; me.ry = Math.atan2(e.x - me.x, e.z - me.z); p.walker.tilt(-0.6); p.life.turned = true; });
+  await look(); await page.waitForTimeout(300); await page.keyboard.press('e'); await say('Radishes');
+  await page.waitForTimeout(300); await page.keyboard.press('e');
+  check('you can plant and water it', await until(() => { const w = window.pocket.stage.world, b = w.entities.ofKind('bed')[0].bed; return b.crop === 'radishes' && b.wet > w.time; }, null, 3000));
+  await page.evaluate(() => { const w = window.pocket.stage.world; w.runUntil(w.time + 16 * 3600); }); await look(); await page.waitForTimeout(400);
+  await page.keyboard.press('e');
+  check('it ripens overnight and can be picked', await until(() => window.pocket.stage.world.quests.counts.harvest === 1, null, 3000));
+  // The party: tap every beat as its ring closes.
+  await page.evaluate(() => { const p = window.pocket, w = p.stage.world, L = p.life; w.runUntil(Math.floor(w.time / 86400) * 86400 + 86400 + 19 * 3600); if (!w.fete.on) w.execute({ do: 'party' }); w.runUntil(w.time + 1800); L.act({ act: 'walk', x: 4.6, z: 11, ry: 4 }); L.turned = true; });
+  check('a party brings people to the green', await page.evaluate(() => window.pocket.stage.world.citizens().filter((c) => c.citizen.activity.type === 'party').length >= 4));
+  await page.waitForTimeout(400); await page.evaluate(() => { const p = window.pocket, L = p.life; for (const c of p.stage.world.citizens()) if (Math.hypot(c.x - 4.6, c.z - 11) < 4) { c.x = -40; c.z = -20; p.stage.world.entities.index(c); } L.act({ act: 'walk', x: 4.6, z: 11, ry: Math.atan2(0.5 - 4.6, 6 - 11) }); L.turned = true; });
+  await page.waitForTimeout(500); if (shot) await page.screenshot({ path: `${shot}/party.png` });
+  const asked = await page.textContent('.prompt'); await page.keyboard.press('e');
+  check('you can join the dance', await until(() => window.pocket.life.dance, null, 3000), asked);
+  await page.evaluate(() => { const L = window.pocket.life, due = new Set(); window.tapper = setInterval(() => { const d = L.dance; if (!d) return; for (const x of d.beats) if (!x.hit && !due.has(x) && performance.now() / 1000 >= x.at - 0.03) { due.add(x); window.dispatchEvent(new KeyboardEvent('keydown', { key: 'e' })); window.dispatchEvent(new KeyboardEvent('keyup', { key: 'e' })); } }, 10); });
+  const danced = await until(() => window.pocket.stage.world.quests.counts.dance === 1, null, 40000); await page.evaluate(() => clearInterval(window.tapper));
+  check('tapping on the beat wins the dance', danced && await page.evaluate(() => window.pocket.stage.world.quests.counts.dance90 === 1));
+  // The courier round, run with the keyboard along real footpaths.
+  await page.evaluate(() => { const p = window.pocket, w = p.stage.world, L = p.life; w.fete.on = null; w.runUntil(Math.floor(w.time / 86400) * 86400 + 86400 + 10 * 3600); L.act({ act: 'walk', x: 20, z: 45, ry: 0 }); L.startRound(); let path = [], goal = null; window.steer = setInterval(() => { const r = L.round, me = L.me; if (!r) return; const s = r.stops[r.next]; if (goal !== s) { goal = s; path = [...(w.nav.path(me.x, me.z, s.x, s.z) ?? [])]; } while (path.length > 2 && Math.hypot(path[0] - me.x, path[1] - me.z) < 1.2) path.splice(0, 2); const x = path[0] ?? s.x, z = path[1] ?? s.z; me.ry = Math.atan2(x - me.x, z - me.z); L.turned = true; }, 60); });
+  const limit = await page.evaluate(() => window.pocket.life.round?.limit);
+  await page.keyboard.down('Shift'); await page.keyboard.down('W');
+  const done = await until(() => window.pocket.stage.world.quests.counts.round === 1, null, 100000);
+  await page.keyboard.up('W'); await page.keyboard.up('Shift'); await page.evaluate(() => clearInterval(window.steer));
+  check('a courier round can be run on foot, inside the time', done && await page.evaluate(() => window.pocket.stage.world.quests.counts.roundFast === 1), await page.evaluate((l) => JSON.stringify([l, window.pocket.life.round]), limit)); console.log(`     courier limit ${limit} s`);
+  // Buy the café from the miniature.
+  await page.evaluate(() => { const w = window.pocket.stage.world, p = w.player; w.ledger.push({ id: 1e6, t: w.time, from: 'outside', to: p.id, cents: 90000, what: 'test' }); p.player.money += 90000; });
+  await page.click('.side .chunky:last-child'); await until(() => window.pocket.walker.mode === 'off', null, 20000);
+  await page.evaluate(() => { const p = window.pocket; p.stage.world.execute({ do: 'speed', speed: 1 }); p.stage.selected = p.stage.world.entities.ofKind('building').find((x) => x.building.type === 'cafe').id; });
+  await page.click('.card button:has-text("Buy it")'); await page.click('.card button:has-text("Improve it")');
+  const cafe = () => page.evaluate(() => { const w = window.pocket.stage.world, c = w.entities.ofKind('building').find((x) => x.building.type === 'cafe'); return { ...c.building.yours, mine: c.ownerId === w.player.id }; }), own = await cafe();
+  check('you can buy and improve the café', own.mine && own.level === 2, JSON.stringify(own));
+  await page.evaluate(() => { const w = window.pocket.stage.world; w.runUntil((Math.floor(w.time / 86400) + 1) * 86400 + 6.5 * 3600); });
+  check('its takings arrive in the morning', (await cafe()).last > 0 && await page.evaluate(() => window.pocket.stage.world.quests.counts.takings > 0));
+  if (shot) await page.screenshot({ path: `${shot}/owner.png` });
+  await page.evaluate(() => window.pocket.save()); await page.reload(); await ready(page);
+  check('garden and business survive closing the game', (await cafe()).level === 2 && (await beds()).length === 1);
+  check('no errors in town', !errors.length, errors.join('; '));
+}
 async function touch() {
   const ctx = await b.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true }), page = await ctx.newPage(), errors = watch(page); page.setDefaultTimeout(8000);
   await page.goto(`${url}?quality=low`); await ready(page);
@@ -223,6 +273,6 @@ async function touch() {
   check('nothing overflows a phone screen', await page.evaluate(() => [...document.querySelectorAll('.plate, .corner, .options, .speeds button, .goals')].every((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })));
   check('no errors on a phone', !errors.length, errors.join('; '));
 }
-await Promise.all((process.argv[3] ? [{ shape, saves, touch, living, fun }[process.argv[3]]] : [shape, saves, touch, living, fun]).map((f) => f().catch((e) => check(`${f.name} ran to the end`, false, e.message.split('\n').slice(0, 6).join(' '))))).catch((e) => check("ran to the end", false, e.message.split("\n")[0]));
+await Promise.all((process.argv[3] ? [{ shape, saves, touch, living, fun, town }[process.argv[3]]] : [shape, saves, touch, living, fun, town]).map((f) => f().catch((e) => check(`${f.name} ran to the end`, false, e.message.split('\n').slice(0, 6).join(' '))))).catch((e) => check("ran to the end", false, e.message.split("\n")[0]));
 await b.close(); close();
 process.exit(failed ? 1 : 0);

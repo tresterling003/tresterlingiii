@@ -245,6 +245,45 @@ function wheel(): Geo {
   for (let i = 0; i < N2; i++) { const a = (i / N2) * Math.PI * 2; g.add(new THREE.CylinderGeometry(0.06, 0.06, 1.9, 6), DARK, { x: Math.sin(a) * WHEEL.r, y: Math.cos(a) * WHEEL.r, rx: Math.PI / 2 }); }
   return g;
 }
+const RIDE = { r: 3.4, horses: 8 };
+function carouselBase(k: Kit): void { k.g.post(5.1, 5.0, 0.24, STONE, 0, 0, 0, 40).box(2.2, 0.16, 1.0, STONE, 0, 0.06, 5.1); }
+/** Turning deck, poles and striped roof. */
+function carousel(): Geo {
+  const g = new Geo().post(4.6, 4.6, 0.16, '#c49a68', 0, 0.26, 0, 40).post(4.64, 4.64, 0.07, '#c8553d', 0, 0.27, 0, 40).post(1.05, 1.05, 3.6, '#fbf1de', 0, 0.4, 0, 16);
+  for (let i = 0; i < 8; i++) { const a = ((i + 0.5) / 8) * Math.PI * 2; g.box(0.5, 1.5, 0.05, i % 2 ? '#3f8f8b' : '#f2b84b', Math.sin(a) * 1.06, 2.2, Math.cos(a) * 1.06, { ry: a }); }
+  for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2, w = (Math.PI * 2) / 16; g.add(new THREE.ConeGeometry(4.95, 1.9, 2, 1, true, a, w), i % 2 ? '#c8553d' : '#fbf1de', { y: 5.2 }).add(new THREE.CylinderGeometry(4.95, 4.95, 0.55, 2, 1, true, a, w), i % 2 ? '#fbf1de' : '#3f8f8b', { y: 3.98 }).ball(0.12, '#ffe3a0', Math.sin(a) * 4.98, 3.72, Math.cos(a) * 4.98, 1); }
+  g.post(4.9, 4.9, 0.05, '#e9dcc0', 0, 4.2, 0, 32).ball(0.3, '#e5bd5a', 0, 6.25, 0, 2);
+  for (let i = 0; i < RIDE.horses; i++) { const a = (i / RIDE.horses) * Math.PI * 2; g.post(0.04, 0.04, 3.8, '#e5bd5a', Math.sin(a) * RIDE.r, 0.4, Math.cos(a) * RIDE.r, 8); }
+  return g;
+}
+function gallop(coat: string, saddle: string): Geo {
+  const g = new Geo().add(new THREE.CapsuleGeometry(0.25, 0.75, 4, 12), coat, { y: 0.95, rx: Math.PI / 2, shade: [0.85, 1.08] }).add(new THREE.CapsuleGeometry(0.14, 0.5, 4, 10), coat, { y: 1.35, z: 0.62, rx: 0.65 }).add(new THREE.CapsuleGeometry(0.11, 0.26, 4, 10), coat, { y: 1.62, z: 0.92, rx: 1.95 });
+  for (let i = 0; i < 6; i++) g.ball(0.09, '#5e3b22', 0, 1.72 - i * 0.12, 0.62 - i * 0.06, 1, { sx: 0.5 });
+  for (const s of [-1, 1]) g.add(new THREE.ConeGeometry(0.04, 0.12, 6), coat, { x: s * 0.06, y: 1.8, z: 0.77 }).ball(0.022, DARK, s * 0.1, 1.68, 0.9, 1).add(new THREE.CapsuleGeometry(0.055, 0.5, 3, 8), coat, { x: s * 0.13, y: 0.6, z: 0.55 + s * 0.08, rx: -0.8 }).add(new THREE.CapsuleGeometry(0.055, 0.5, 3, 8), coat, { x: s * 0.13, y: 0.58, z: -0.5 + s * 0.08, rx: 0.8 });
+  return g.add(blob(0.12, 1), '#5e3b22', { y: 0.95, z: -0.72, sy: 2, sx: 0.6 }).box(0.54, 0.08, 0.46, saddle, 0, 1.18, -0.05).box(0.56, 0.28, 0.36, saddle, 0, 1.02, -0.05).box(0.5, 0.08, 0.06, '#e5bd5a', 0, 1.14, 0.3);
+}
+function castle(k: Kit): void {
+  const { g } = k, wall = '#d8ccb4', dark = '#c4b69c', roof = '#4f6d8a', X = 8, Z = 5.6;
+  const crown = (len: number, x: number, y: number, z: number, turn: boolean) => { const n = Math.round(len / 1.1); for (let i = 0; i < n; i++) { const o = -len / 2 + (i + 0.5) * (len / n); g.box(turn ? 0.75 : 0.62, 0.6, turn ? 0.62 : 0.75, wall, x + (turn ? 0 : o), y, z + (turn ? o : 0)); } };
+  g.box(X * 2 + 1.6, 1.4, Z * 2 + 1.6, STONE, 0, -0.35, 0);
+  for (const s of [-1, 1]) { g.box(X * 2, 4.6, 0.8, wall, 0, 2.6, s * Z, { shade: [0.84, 1.03] }).box(0.8, 4.6, Z * 2, wall, s * X, 2.6, 0, { shade: [0.84, 1.03] }); crown(X * 2 - 3, 0, 5.2, s * Z, false); crown(Z * 2 - 3, s * X, 5.2, 0, true); }
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const x = sx * X, z = sz * Z, h = sz > 0 ? 7.4 : 8.8;
+    g.post(1.75, 1.6, h, wall, x, 0.2, z, 20, { shade: [0.82, 1.04] }).post(1.65, 1.95, 0.5, dark, x, h, z, 20).post(1.95, 1.95, 0.45, wall, x, h + 0.5, z, 20).add(new THREE.ConeGeometry(2.15, 3.2, 20), roof, { x, y: h + 2.5, z, shade: [0.8, 1.15] }).post(0.05, 0.04, 1.2, DARK, x, h + 4, z, 6).box(0.8, 0.42, 0.03, '#c8553d', x + 0.42, h + 4.95, z).ball(0.09, '#e5bd5a', x, h + 5.25, z, 1);
+    windowAt(k, x, h * 0.62, z + sz * 1.66, sz > 0 ? 0 : Math.PI, 0.55, 1.2);
+  }
+  // The keep.
+  g.box(6.4, 9, 5.2, dark, 0, 4.9, -1.6, { shade: [0.86, 1.05] }).box(6.9, 0.4, 5.7, wall, 0, 9.4, -1.6);
+  crown(6.6, 0, 9.9, 1.0, false); crown(6.6, 0, 9.9, -4.2, false); crown(4, -3.2, 9.9, -1.6, true); crown(4, 3.2, 9.9, -1.6, true);
+  g.post(1.35, 1.25, 4.6, wall, 1.4, 9.2, -2.4, 18).add(new THREE.ConeGeometry(1.75, 2.9, 18), roof, { x: 1.4, y: 15.2, z: -2.4, shade: [0.8, 1.15] }).ball(0.13, '#e5bd5a', 1.4, 16.7, -2.4, 1);
+  windowAt(k, 1.4, 12, -1.12, 0, 0.5, 1.1);
+  for (const x of [-1.9, 0, 1.9]) { windowAt(k, x, 7.3, 1.02, 0, 0.75, 1.6); g.box(0.95, 2.2, 0.06, x ? '#c8553d' : '#3f6f8a', x, 5.1, 1.05).box(0.95, 0.14, 0.09, '#e5bd5a', x, 6.2, 1.06).ball(0.17, '#e5bd5a', x, 5.2, 1.08, 1, { sz: 0.3 }); }
+  // Gatehouse.
+  for (const s of [-1, 1]) g.post(1.15, 1.05, 6, wall, s * 2.1, 0.2, Z + 0.5, 16, { shade: [0.84, 1.04] }).post(1.05, 1.3, 0.4, dark, s * 2.1, 6.2, Z + 0.5, 16).post(1.3, 1.3, 0.35, wall, s * 2.1, 6.6, Z + 0.5, 16).add(new THREE.ConeGeometry(1.4, 1.9, 16), roof, { x: s * 2.1, y: 7.85, z: Z + 0.5, shade: [0.8, 1.15] });
+  g.box(2.6, 5.4, 1, wall, 0, 3, Z + 0.35).box(2, 3, 0.16, '#6f4a30', 0, 1.8, Z + 0.86).add(new THREE.CylinderGeometry(1, 1, 0.16, 20, 1, false, 0, Math.PI), '#6f4a30', { y: 3.3, z: Z + 0.86, rx: Math.PI / 2, rz: 0, ry: 0, sz: -1 });
+  for (let i = 0; i < 4; i++) g.box(0.06, 3.4, 0.05, DARK, -0.75 + i * 0.5, 2, Z + 0.96); for (const y of [1, 2, 3]) g.box(1.95, 0.08, 0.05, DARK, 0, y, Z + 0.96);
+  g.box(2.4, 0.16, 2, WOOD, 0, 0.1, Z + 1.9);
+}
 /** Hangs from the rim; the bench is about 1.75 m below the axle. */
 function cabin(color: string): Geo {
   const g = new Geo().box(1.7, 0.08, 1.3, color, 0, -2.15, 0).box(1.8, 0.09, 1.4, color, 0, 0.12, 0).add(new THREE.ConeGeometry(1.15, 0.45, 4), color, { y: 0.38, ry: Math.PI / 4, sz: 0.8 });
@@ -358,13 +397,22 @@ export class VillageView {
   private moving(g: Geo): THREE.Mesh { const m = new THREE.Mesh(g.build(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); m.castShadow = true; return m; }
   private spin = 0;
   /** The cabin nearest the ground, to climb into. */
-  lowest(): number { let best = 0, low = 9; for (let i = 0; i < WHEEL.cabins; i++) { const y = Math.cos(this.spin + (i / WHEEL.cabins) * Math.PI * 2); if (y < low) { low = y; best = i; } } return best; }
+  /** How fast a ride turns you round, radians a second. */
+  turning(e: Entity): number { return e.building!.type === 'carousel' ? 0.42 : 0; }
+  lowest(e: Entity): number {
+    if (e.building!.type === 'carousel') return ((Math.round((-this.whirl / (Math.PI * 2)) * RIDE.horses) % RIDE.horses) + RIDE.horses) % RIDE.horses; let best = 0, low = 9; for (let i = 0; i < WHEEL.cabins; i++) { const y = Math.cos(this.spin + (i / WHEEL.cabins) * Math.PI * 2); if (y < low) { low = y; best = i; } } return best; }
   /** Where a rider sits, or null when the ride is over. */
   riderAt(e: Entity, r: { t: number; cabin: number }): { x: number; y: number; z: number; ry: number; stand: boolean } | null {
     if (e.building!.type === 'balloon') { const b = balloonAt(e, r.t); return b && { ...b, y: b.y + 0.35, stand: true }; }
+    if (e.building!.type === 'carousel') { if (r.t > 45) return null; const a = this.whirl + (r.cabin % RIDE.horses / RIDE.horses) * Math.PI * 2 + e.ry; const back = -0.5; return { x: e.x + Math.sin(a) * (RIDE.r + 0.22) + Math.cos(a) * back, y: e.y + 0.42 + this.leap(r.cabin % RIDE.horses) + 0.95, z: e.z + Math.cos(a) * (RIDE.r + 0.22) - Math.sin(a) * back, ry: a + Math.PI / 2, stand: false }; }
     const a = this.spin + (r.cabin / WHEEL.cabins) * Math.PI * 2, lx = Math.sin(a) * WHEEL.r, c = Math.cos(e.ry), s = Math.sin(e.ry), lz = -0.38;
     return { x: e.x + lx * c + lz * s, y: e.y + WHEEL.y + Math.cos(a) * WHEEL.r - 2.11, z: e.z - lx * s + lz * c, ry: e.ry, stand: false };
   }
+  private rounds: { deck: THREE.Mesh; horses: THREE.Mesh[]; e: Entity }[] = [];
+  private whirl = 0;
+  private seconds = 0;
+  /** How high a galloper is just now. */
+  private leap(i: number): number { return 0.18 + Math.sin(this.seconds * 1.9 + i * 2.1) * 0.24; }
   private mills: { mesh: THREE.Mesh; e: Entity }[] = [];
   /** Windows of each building, for cutting the rooms inside. */
   readonly openings = new Map<string, Opening[]>();
@@ -391,6 +439,13 @@ export class VillageView {
         for (let i = 0; i < WHEEL.cabins; i++) { const c = this.moving(cabin(['#c8553d', '#3f8f8b', '#f2b84b', '#7b68a8', '#7aa650'][i % 5]!)); cabins.push(c); holder.add(c); }
         this.group.add(holder);
         this.wheels.push({ rim, cabins, e });
+      } else if (b.type === 'castle') castle(k);
+      else if (b.type === 'carousel') {
+        carouselBase(k);
+        const holder = new THREE.Group(), deck = this.moving(carousel()), horses: THREE.Mesh[] = [];
+        holder.applyMatrix4(solid.base);
+        for (let i = 0; i < RIDE.horses; i++) { const h = this.moving(gallop(['#fbf6ea', '#b98a5a', '#5b4636', '#d9cfc2'][i % 4]!, ['#c8553d', '#3f8f8b', '#f2b84b', '#7b68a8'][i % 4]!)), a = (i / RIDE.horses) * Math.PI * 2; h.position.set(Math.sin(a) * RIDE.r, 0.4, Math.cos(a) * RIDE.r); h.rotation.y = a + Math.PI / 2; horses.push(h); deck.add(h); }
+        holder.add(deck); this.group.add(holder); this.rounds.push({ deck, horses, e });
       } else if (b.type === 'windmill') {
         windmill(k);
         const mesh = new THREE.Mesh(sails().build(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })), holder = new THREE.Group();
@@ -468,7 +523,8 @@ export class VillageView {
     this.pools.material.opacity = 0.42 * night;
     const lamp = this.lights1[0];
     if (lamp) this.beam.position.set(lamp.x, lamp.y + 15.5, lamp.z);
-    this.spin = seconds * 0.16;
+    this.spin = seconds * 0.16; this.seconds = seconds; this.whirl = seconds * 0.42;
+    for (const r of this.rounds) { r.deck.rotation.y = this.whirl; r.horses.forEach((h, i) => { h.position.y = 0.42 + this.leap(i); }); }
     for (const b of this.balloons) { const r = VillageView.ride, at = r?.id === b.e.id ? balloonAt(b.e, r.t) : null; b.mesh.position.set(at?.x ?? b.e.x, at?.y ?? b.e.y + 0.1 + Math.max(0, Math.sin(seconds * 0.6)) * 0.12, at?.z ?? b.e.z); b.mesh.rotation.y = b.e.ry; }
     for (const w of this.wheels) { w.rim.rotation.z = -this.spin; w.cabins.forEach((c, i) => { const a = this.spin + (i / WHEEL.cabins) * Math.PI * 2; c.position.set(Math.sin(a) * WHEEL.r, WHEEL.y + Math.cos(a) * WHEEL.r, 0); c.rotation.z = Math.sin(seconds * 0.9 + i) * 0.03; }); }
     for (const m of this.mills) m.mesh.rotation.z = -seconds * 0.55 * wind;

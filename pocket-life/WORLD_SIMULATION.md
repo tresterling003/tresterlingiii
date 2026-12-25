@@ -29,8 +29,15 @@ Food lasts about 15 hours and energy about 20. You sleep at home until 7 am, and
 - **Fish:** which one bites is decided by the simulation when you cast; the tug of war only decides whether you land it.
 - **Dash:** the course is found with the residents' own path finding. Impossible times are refused.
 
+## Money, businesses, garden and parties
+- **Purses:** a resident is paid on starting work and pays on reaching the cafe or grocer, never more than they have. Only your own dealings go in the ledger; theirs show in purses, tills and a building's `sold` count.
+- **Businesses** (`trade.ts`): the building keeps `yours` (step and last takings). Books close at 6 am. Income comes from real sales, tenants, animals nearby or the number of residents.
+- **Garden** (`garden.ts`): beds are entities. Crops grow each minute, at 0.4 speed when dry. Rain waters them. Beds hold the ground and block building.
+- **Parties** (`fete.ts`): `world.fete` is saved. While one is on, people with a free evening usually choose to go.
+- **Courier** (`round.ts`): doors and time limit come from the residents' own path finding.
+
 ## Lights
 Street lamps follow darkness. A building is lit when it is dark and someone inside is awake, you included. A light you switch by hand stays as you left it.
 
 ## Not simulated yet
-Residents' money, shop stock, resource gathering, ageing, families. Residents' needs affect choices only.
+Shop stock, resource gathering, ageing, families. Residents' needs affect choices only.

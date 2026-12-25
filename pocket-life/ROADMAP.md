@@ -27,14 +27,17 @@
 ## Milestone 4: work and money. Started
 - [x] Ledger-based money, grocer, cafe job with orders, tips and wages
 - [x] Eating, cooking, sleeping
-- [ ] **Next:** residents earn and spend from the same ledger; shops hold stock
+- [x] Residents with purses, wages and spending; places you can buy and improve
+- [x] Courier round, and a garden whose crops the grocer buys
+- [ ] **Next:** shops hold stock; staff and running costs for businesses
 - [ ] Smartphone
 
 ## Goals and rewards. First version done
-- [x] Five chapters of goals with unlocks, daily tasks, ranks and stars
+- [x] Seven chapters of goals with unlocks, daily tasks, ranks and stars
 - [x] Favours from residents, golden shells, fishing, the Lighthouse Dash
 - [x] Furniture and a bicycle to save up for; statue, balloon, Ferris wheel, fireworks, rainbow
-- [ ] More chapters, seasonal events, longer favours that involve several people
+- [x] Parties twice a week with a dance game, in four seasonal dressings; carousel and castle
+- [ ] Longer favours that involve several people
 
 ## Milestone 5: memory and time
 Relationships that initiate contact, offline progression, history timeline

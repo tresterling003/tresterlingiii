@@ -35,7 +35,7 @@ describe('goals', () => {
   it('every chapter can be finished, and each unlocks something', () => {
     const w = settled();
     for (const c of CHAPTERS) for (const g of c.goals) expect(g.have(w), g.id).toBeGreaterThanOrEqual(0);
-    expect(new Set(CHAPTERS.map((c) => c.unlocks)).size).toBe(5);
+    expect(new Set(CHAPTERS.map((c) => c.unlocks)).size).toBe(7);
     expect(w.execute({ do: 'fireworks' }).ok).toBe(false);
     w.quests.done.push('ch3', 'ch5');
     expect(w.execute({ do: 'fireworks' }).ok).toBe(true);

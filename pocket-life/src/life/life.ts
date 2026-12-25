@@ -1,11 +1,15 @@
 import * as THREE from 'three';
 import { DAY, HOUR } from '../sim/clock';
+import { GREEN, TABLE } from '../sim/fete';
+import { CROPS, digRefusal, ripe, thirsty } from '../sim/garden';
+import { DROPS, ON_TIME, planRound, postSpot, type Stop } from '../sim/round';
+import { DEEDS, TOP, dayIncome, upgradeCost } from '../sim/trade';
 import { fixturesOf, insideSpots, roomOf } from '../sim/fixtures';
 import { makeLook } from '../sim/people';
-import { BAG, CATALOGUE, PAPERS, PAPER_COST, WARES, bagOf, doorRefusal, isOpen, money, type PlayerAction, type Topic } from '../sim/player';
+import { BAG, CATALOGUE, PAPERS, PAPER_COST, WARES, bagOf, doorRefusal, isOpen, money, remark, type PlayerAction, type Topic } from '../sim/player';
 import { catchValue, dashCourse, dashStart, favourAsk, favourReady, favourText, favourTo, inPerson, medalTimes, FISH } from '../sim/quests';
 import { Rng, clamp } from '../sim/rng';
-import { lotPoint } from '../sim/town';
+import { PARK, lotPoint } from '../sim/town';
 import type { Entity, Look } from '../sim/types';
 import { stride } from '../sim/walk';
 import type { World } from '../sim/world';
@@ -24,9 +28,15 @@ interface Order { drink: 'coffee' | 'tea'; pastry: boolean; who: Posed; name: st
 
 /** A cast line: waiting, a bite, then the tug of war. */
 interface Line { x: number; z: number; stage: 'wait' | 'bite' | 'reel'; t: number; fish: number; aim: number; mark: number; speed: number; done: number; hard: number; age: number }
+/** One dance: moments to tap, in seconds of real time, and which were caught. */
+interface Dance { beats: { at: number; hit: boolean }[]; hits: number; strays: number; flash: number; good: boolean }
 interface Race { rings: [number, number][]; next: number; t: number; length: number; ticks: number }
 
 export const ORDERS = 5;
+/** A bar of the band's tune, and how near a tap must be to its beat. */
+const BAR = 2.4, CLOSE = 0.19, now = () => performance.now() / 1000;
+/** Which quarter-beats of each bar to tap: easy at first, then livelier. */
+const STEPS = [[0, 2], [0, 2], [0, 1, 2], [0, 2, 3], [0, 1, 2, 3], [0, 1, 2, 3]];
 export const PATCH = 0.3;
 const TOPICS: [Topic, string][] = [['day', 'How is your day?'], ['news', 'Anything happen lately?'], ['friends', 'Who are you close to?'], ['work', 'What do you do?']];
 const UP = new THREE.Vector3(0, 1, 0);
@@ -43,6 +53,12 @@ export class Life {
   seat: { x: number; z: number; ry: number; y?: number; stand?: boolean } | null = null;
   line: Line | null = null;
   race: Race | null = null;
+  dance: Dance | null = null;
+  round: { stops: Stop[]; next: number; t: number; limit: number; late: boolean } | null = null;
+  private bandAt = 0;
+  private hush = 6;
+  private greeted = new Map<string, number>();
+  private saying = 0;
   ride: { id: string; t: number; cabin: number } | null = null;
   riding = false;
   /** The goal you chose to follow, or null to be shown the next one. */
@@ -56,7 +72,7 @@ export class Life {
   fade = 0;
   readonly hand = new THREE.Group();
   onSay: (text: string) => void = () => {};
-  onSound: (name: 'door' | 'click' | 'coin' | 'pour' | 'eat' | 'pop' | 'chime' | 'step' | 'no' | 'splash' | 'bite' | 'reel' | 'ring' | 'count' | 'go' | 'bell' | 'burner' | 'piano' | 'gramophone') => void = () => {};
+  onSound: (name: 'door' | 'click' | 'coin' | 'pour' | 'eat' | 'pop' | 'chime' | 'step' | 'no' | 'splash' | 'bite' | 'reel' | 'ring' | 'count' | 'go' | 'bell' | 'burner' | 'piano' | 'gramophone' | 'band' | 'hello') => void = () => {};
   onChange: () => void = () => {};
   private interior: InteriorView | null = null;
   private pending: { run: () => void; t: number } | null = null;
@@ -93,7 +109,8 @@ export class Life {
     this.endJob();
     this.close();
     if (this.line) this.act({ act: 'land', caught: false }, true);
-    this.line = null; this.race = null; this.riding = false; this.endRide();
+    this.line = null; this.race = null; this.dance = null; this.round = null; this.riding = false; this.endRide();
+    this.stage.extras.show.dance = this.stage.extras.show.say = null;
     Object.assign(this.stage.delight.play, { race: null, line: null, bike: null });
     this.active = false;
     this.seat = null; this.held = null; this.target = null; this.fade = 0; this.pending = null;
@@ -120,7 +137,7 @@ export class Life {
   // ---- moving ----
 
   move(dx: number, dz: number): void {
-    if (!this.active || this.pending || this.panel || this.ride || (this.race && this.race.t < 0)) return;
+    if (!this.active || this.pending || this.panel || this.ride || this.dance || (this.race && this.race.t < 0)) return;
     const e = this.me, len = Math.hypot(dx, dz);
     if (len < 1e-5) return;
     if (this.seat) this.seat = null;
@@ -155,7 +172,6 @@ export class Life {
     const add = (at: THREE.Vector3, reach: number, first: Action, second?: Action) => { out.push({ at, reach, first, second }); };
     const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), first = (e: Entity) => e.name!.split(' ')[0]!;
     const held = w.entities.get(this.held);
-    if (this.ride) { const s = this.seat!; add(V(s.x, s.y! + 1, s.z), 99, { label: 'Get off', run: () => this.blink(() => this.endRide()) }); return out; }
     if (b) {
       const B = b.building!, room = roomOf(B), y = b.y + room.floor, home = b.id === p.homeId, at = (lx: number, h: number, lz: number) => { const [x, z] = lotPoint(b, lx, lz); return V(x, y + h, z); };
       add(at(0, 1.2, room.z1), 2, { label: 'Go outside', run: () => this.exit() });
@@ -178,7 +194,7 @@ export class Life {
         else if (f.type === 'piano') add(c, 2, { label: 'Play the piano', run: () => this.onSound('piano') });
         else if (f.type === 'aquarium') add(c, 2, { label: 'Tap on the glass', run: () => this.onSound('pop') });
         else if (f.type === 'trophies') add(c, 2, { label: 'Look at your trophies', run: () => { const q = w.quests, best = Object.entries(q.fish).sort((x, y) => y[1] - x[1])[0]; this.onSay(`${q.counts.shell ?? 0} golden shells, ${q.medals.length} medals${best ? `, and a ${FISH[best[0]]!.name.toLowerCase()} of ${best[1]} cm` : ''}`); } });
-        else if (f.type === 'checkout') { const v = catchValue(w); if (v) add(c, 2.4, { label: `Sell your fish, ${money(v)}`, run: () => { if (this.act({ act: 'sell' })) this.onSound('coin'); } }); }
+        else if (f.type === 'checkout') { const v = catchValue(w); if (v) add(c, 2.4, { label: `Sell what you caught and grew, ${money(v)}`, run: () => { if (this.act({ act: 'sell' })) this.onSound('coin'); } }); }
         else if (B.type === 'cafe') this.jobTargets(f.type, at(f.x, 1.15, f.z), add);
       }
       if (home) for (const f of fixturesOf(B)) if (f.holds && (!f.closes || B.open?.includes(f.id))) w.itemsAt(b.id, f.id).forEach((i, k) => {
@@ -190,16 +206,24 @@ export class Life {
     }
     for (const e of w.entities.near(me.x, me.z, 12)) {
       if (e.find) add(V(e.x, Math.max(0, e.y) + 0.25, e.z), 2.8, { label: `Pick up the ${e.find.name}`, run: () => this.collect(e.id) });
-      else if (e.building?.type === 'balloon' || e.building?.type === 'ferris') add(V(e.building.doorX, e.y + 1.4, e.building.doorZ), 3.4, { label: e.building.type === 'balloon' ? 'Fly in the balloon' : 'Ride the wheel', run: () => this.board(e) });
+      else if (e.bed) this.bedTargets(e, add);
+      else if (e.building?.type === 'balloon' || e.building?.type === 'ferris' || e.building?.type === 'carousel') add(V(e.building.doorX, e.y + 1.4, e.building.doorZ), 3.4, { label: e.building.type === 'balloon' ? 'Fly in the balloon' : e.building.type === 'ferris' ? 'Ride the wheel' : 'Ride the carousel', run: () => this.board(e) }, this.deal(e));
       else if (e.building?.type === 'statue') continue;
       else if (e.building) {
         const [x, z] = lotPoint(e, 0, e.building.d / 2 - 0.3), why = doorRefusal(w, e);
-        add(V(x, e.y + 1.35, z), 3, { label: why ? `${e.name}. ${why}` : `Go into ${e.name}`, run: () => (why ? (this.onSay(why), this.onSound('no')) : this.enter(e)) });
+        add(V(x, e.y + 1.35, z), 3, { label: why ? `${e.name}. ${why}` : `Go into ${e.name}`, run: () => (why ? (this.onSay(why), this.onSound('no')) : this.enter(e)) }, this.deal(e));
       } else if (e.citizen && !e.citizen.insideId) { const d = this.stage.folk.position(e); add(V(d.x, d.y + 1.4, d.z), 3.2, { label: `Talk to ${first(e)}`, run: () => this.talk(e) }); }
       else if (e.animal) { const d = this.stage.herd.position(e), big = e.animal.species === 'cow' || e.animal.species === 'horse' || e.animal.species === 'deer'; add(V(d.x, Math.max(0, e.y) + (big ? 1.2 : 0.4), d.z), big ? 2.8 : 2.4, { label: `Stroke the ${e.animal.species}`, run: () => this.act({ act: 'pet', id: e.id }) }); }
       else if (e.prop?.type === 'bench') add(V(e.x, e.y + 0.6, e.z), 2.4, { label: 'Sit down', run: () => { this.seat = { x: e.x, z: e.z, ry: e.ry }; } });
     }
-    const start = this.race ? null : dashStart(w);
+    if (w.fete.on && Math.hypot(me.x - PARK.x, me.z - PARK.z) < GREEN) {
+      const y = w.terrain.heightAt(PARK.x, PARK.z);
+      add(V(PARK.x, y + 1.6, PARK.z), 13, { label: w.fete.on.danced ? 'Dance again' : 'Join the dance', run: () => this.startDance() });
+      if (!w.fete.on.cake) add(V(TABLE.x, w.terrain.heightAt(TABLE.x, TABLE.z) + 1.1, TABLE.z), 3.2, { label: 'Have some cake', run: () => { if (this.act({ act: 'cake' })) this.onSound('eat'); } });
+    }
+    const box = this.race || this.round ? null : postSpot(w);
+    if (box && Math.hypot(box.x - me.x, box.z - me.z) < 5) add(V(box.x, w.terrain.heightAt(box.x, box.z) + 1.1, box.z), 3.2, { label: 'Start a courier round', run: () => this.startRound() });
+    const start = this.race || this.round ? null : dashStart(w);
     if (start) add(V(start.x, w.terrain.heightAt(start.x, start.z) + 1.7, start.z), 3.6, { label: 'Run the Lighthouse Dash', run: () => this.startRace() });
     return out;
   }
@@ -208,6 +232,8 @@ export class Life {
     this.target = null;
     if (this.panel || this.pending) return;
     if (this.line) { const l = this.line, at = new THREE.Vector3(l.x, 0.2, l.z), stop = { label: 'Stop fishing', run: () => this.reelIn(false) }; this.target = { at, reach: 99, first: l.stage === 'reel' ? { label: 'Pull! Tap to lift the green patch', run: () => { l.speed = Math.min(0.95, l.speed + 0.62); this.onSound('reel'); } } : l.stage === 'bite' ? { label: 'Strike now!', run: () => this.strike() } : { label: 'Wait for the float to dip…', run: () => { this.onSay('Too soon. Wait for the float to dip'); } }, second: l.stage === 'reel' ? undefined : stop }; return; }
+    if (this.ride) { this.target = { at: feetOf(this), reach: 99, first: { label: 'Get off', run: () => this.blink(() => this.endRide()) } }; return; }
+    if (this.dance) { this.target = { at: feetOf(this), reach: 99, first: { label: 'Tap as each ring closes', run: () => this.step() } }; return; }
     if (this.race) { this.target = { at: feetOf(this), reach: 99, first: { label: 'Give up the race', run: () => { this.race = null; this.onSay('Race over. The flag is by the green'); } } }; if (this.race.t >= 0 && this.race.t < 60) this.target = null; return; }
     let best = 1;
     const feet = new THREE.Vector3(this.me.x, this.floor + 1.2, this.me.z), to = new THREE.Vector3();
@@ -228,6 +254,99 @@ export class Life {
   use(second = false): void {
     const a = second ? this.target?.second : this.target?.first;
     if (a && !this.pending) { a.run(); this.onChange(); }
+  }
+
+  // ---- garden, business, parties, parcels ----
+
+  private bedTargets(e: Entity, add: (at: THREE.Vector3, reach: number, first: Action, second?: Action) => void): void {
+    const b = e.bed!, w = this.world, name = b.crop ? WARES[b.crop]!.name.toLowerCase() : '', at = new THREE.Vector3(e.x, e.y + 0.4, e.z);
+    const wet = { label: `Water the ${name}`, run: () => { if (this.act({ act: 'water', id: e.id })) { this.onSound('pour'); this.stage.delight.burst(e.x, e.y + 0.5, e.z, 0.6); } } };
+    if (!b.crop) add(at, 3, { label: 'Plant something', run: () => this.sowing(e) }, { label: 'Put the grass back', run: () => this.act({ act: 'fill', id: e.id }) });
+    else if (ripe(e)) add(at, 3, { label: `Pick the ${name}`, run: () => { if (this.act({ act: 'harvest', id: e.id })) { this.onSound('chime'); this.stage.delight.burst(e.x, e.y + 0.7, e.z, 1); } } });
+    else if (thirsty(w, e)) add(at, 3, wet);
+    else { const left = ((1 - b.grown) * CROPS[b.crop]!.days * 24); add(at, 3, { label: `${WARES[b.crop]!.name}, watered. Ripe in about ${left < 24 ? `${Math.max(1, Math.round(left))} hours` : `${Math.round(left / 24)} ${Math.round(left / 24) === 1 ? 'day' : 'days'}`}`, run: () => this.onSay('Growing nicely. Come back later') }); }
+  }
+  private sowing(e: Entity): void {
+    this.open({ title: 'What will you plant?', text: 'Water it once a day. Rain helps too.', choices: [...Object.entries(CROPS).map(([k, c]) => ({ label: WARES[k]!.name, hint: `Seed ${money(c.seed)}, sells for ${money(c.sells)}. ${c.days < 1 ? 'One night' : `About ${Math.round(c.days)} ${Math.round(c.days) === 1 ? 'day' : 'days'}`}`, run: () => { this.close(); if (this.act({ act: 'sow', id: e.id, crop: k })) this.onSound('pop'); } })), { label: 'Not now', run: () => this.close() }] });
+  }
+  private dig(): void {
+    const e = this.me;
+    this.close();
+    // Try straight ahead first, then a little to either side.
+    const spots = [[2, 0], [2.4, 0.5], [2.4, -0.5], [1.7, 0.9], [1.7, -0.9]].map(([r, a]) => [e.x + Math.sin(e.ry + a!) * r!, e.z + Math.cos(e.ry + a!) * r!] as const), s = spots.find(([x, z]) => !digRefusal(this.world, x, z)) ?? spots[0]!;
+    if (this.act({ act: 'dig', x: s[0], z: s[1], ry: e.ry })) this.onSound('step');
+  }
+  /** What the second button offers at a place you could run. */
+  private deal(e: Entity): Action | undefined {
+    const b = e.building!, deed = DEEDS[b.type];
+    if (!deed || (b.yours && b.yours.level >= TOP)) return undefined;
+    return { label: b.yours ? 'Improve your place' : `Buy this place, ${money(deed.cents)}`, run: () => this.dealing(e) };
+  }
+  private dealing(e: Entity): void {
+    const b = e.building!, deed = DEEDS[b.type]!, cost = b.yours ? upgradeCost(e) : deed.cents, day = dayIncome(this.world, e);
+    this.open({ title: e.name!, text: b.yours ? `Step ${b.yours.level} of ${TOP}. It took ${money(b.yours.last)} yesterday. Improving it earns half as much again.` : `${deed.about}. Today that comes to ${money(day)} so far. You have ${money(this.me.player!.money)}.`, choices: [
+      { label: b.yours ? 'Improve it' : 'Buy it', hint: money(cost), run: () => { this.close(); if (this.act({ act: 'trade', id: e.id })) { this.onSound('coin'); this.stage.delight.burst(b.doorX, e.y + 2, b.doorZ, 3); } } }, { label: 'Not now', run: () => this.close() }] });
+  }
+  /** The band plays bar by bar, so a dance can start on the beat. */
+  private band(): void {
+    const w = this.world, t = now(), near = !!w.fete.on && !this.here && Math.hypot(this.me.x - PARK.x, this.me.z - PARK.z) < 34;
+    if (!near && !this.dance) { this.bandAt = 0; return; }
+    if (t < this.bandAt) return;
+    this.bandAt = t - this.bandAt > 0.5 ? t + BAR : this.bandAt + BAR;
+    this.onSound('band');
+  }
+  private startDance(): void {
+    const from = (this.bandAt || now()) + BAR;
+    this.riding = false; this.seat = null;
+    this.dance = { beats: STEPS.flatMap((s, bar) => s.map((q) => ({ at: from + (bar + q / 4) * BAR, hit: false }))), hits: 0, strays: 0, flash: 0, good: true };
+    this.onSay('Tap when a white ring meets the gold one');
+  }
+  private step(): void {
+    const d = this.dance!, t = now(), b = d.beats.filter((x) => !x.hit).sort((p, q) => Math.abs(p.at - t) - Math.abs(q.at - t))[0];
+    if (b && Math.abs(b.at - t) < CLOSE) { b.hit = true; d.hits++; d.good = true; this.onSound('pop'); }
+    else if (t > d.beats[0]!.at - 1) { d.strays++; d.good = false; this.onSound('no'); }
+    d.flash = 1;
+  }
+  private dancing(dt: number): void {
+    const d = this.dance!, t = now();
+    d.flash = Math.max(0, d.flash - dt * 4);
+    if (t < d.beats.at(-1)!.at + 0.5) return;
+    this.dance = null;
+    this.act({ act: 'danced', score: clamp((d.hits - d.strays * 0.5) / d.beats.length, 0, 1) });
+  }
+  private startRound(): void {
+    const r = planRound(this.world);
+    if (!r) { this.onSay('No parcels to deliver just now'); return; }
+    this.round = { stops: r.stops, next: 0, t: 0, limit: r.seconds, late: false };
+    this.look = 0;
+    this.onSound('go');
+    this.onSay(`${r.stops.length} parcels. Be done in ${r.seconds} seconds for a ${money(ON_TIME)} bonus`);
+  }
+  private delivering(dt: number): void {
+    const r = this.round!, s = r.stops[r.next]!, me = this.me;
+    if (!this.panel) r.t += dt;
+    if (!r.late && r.t > r.limit) { r.late = true; this.onSound('no'); this.onSay('Out of time for the bonus. The parcels still pay'); }
+    if (this.here || Math.hypot(me.x - s.x, me.z - s.z) > 2.6) return;
+    this.stage.delight.burst(s.x, me.y + 1.2, s.z, 1.5);
+    this.onSound('ring');
+    this.look = 0;
+    if (++r.next < r.stops.length) return;
+    this.round = null;
+    this.act({ act: 'round', drops: Math.min(DROPS, r.stops.length), onTime: !r.late });
+  }
+  /** People you pass have something to say, now and then. */
+  private passing(dt: number): void {
+    const x = this.stage.extras.show, busy = this.panel || this.here || this.race || this.line || this.ride || this.dance || this.pending;
+    if (x.say && (busy || (this.saying -= dt) <= 0)) { x.say = null; this.stage.folk.greeting = null; }
+    if (busy || x.say || (this.hush -= dt) > 0) return;
+    this.hush = 0.5;
+    const t = now(), c = this.world.entities.near(this.me.x, this.me.z, 5.5).find((e) => e.citizen && !e.citizen.insideId && e.citizen.activity.type !== 'sleep' && t - (this.greeted.get(e.id) ?? -1e9) > 75);
+    if (!c) return;
+    this.greeted.set(c.id, t);
+    this.stage.folk.greeting = c.id;
+    x.say = { id: c.id, text: remark(this.world, c) };
+    this.saying = 4; this.hush = 7;
+    this.onSound('hello');
   }
 
   // ---- treasure, fishing, racing, rides ----
@@ -282,7 +401,7 @@ export class Life {
   private board(e: Entity): void {
     if (this.world.speed === 0) this.world.execute({ do: 'speed', speed: 1 });
     this.onSound('bell');
-    this.blink(() => { this.riding = false; this.ride = { id: e.id, t: 0, cabin: this.stage.village.lowest() }; this.me.ry = e.ry; this.turned = true; this.rideOn(0); });
+    this.blink(() => { this.riding = false; this.ride = { id: e.id, t: 0, cabin: this.stage.village.lowest(e) }; this.me.ry = e.ry; this.turned = true; this.rideOn(0); if (e.building!.type === 'carousel') this.me.ry = this.seat!.ry; });
   }
   private rideOn(dt: number): void {
     const r = this.ride!, e = this.world.entities.get(r.id), was = r.t;
@@ -295,6 +414,7 @@ export class Life {
   }
   private endRide(): void { if (this.ride) this.seat = null; this.ride = null; VillageView.ride = null; }
   bicycle(): void {
+    if (this.dance) return;
     if (!this.me.player!.bike) { this.onSay('Order a bicycle by post, from your bag'); return; }
     if (this.here || this.race || this.ride || this.line) { this.onSay(this.here ? 'Not indoors!' : 'Not just now'); return; }
     this.riding = !this.riding; this.seat = null;
@@ -303,7 +423,7 @@ export class Life {
 
   // ---- places ----
 
-  private enter(b: Entity): void { this.riding = false; this.race = null; this.onSound('door'); this.blink(() => { if (this.act({ act: 'enter', id: b.id })) { this.me.ry = b.ry + Math.PI; this.turned = true; } this.refit(); }); }
+  private enter(b: Entity): void { this.dance = null; this.riding = false; this.race = null; this.onSound('door'); this.blink(() => { if (this.act({ act: 'enter', id: b.id })) { this.me.ry = b.ry + Math.PI; this.turned = true; } this.refit(); }); }
   private exit(): void {
     const b = this.here!;
     this.endJob();
@@ -352,6 +472,8 @@ export class Life {
     };
     this.open({ title: 'Your bag', text: items.length ? `${items.length} of ${BAG} places used.` : 'Empty. The grocer sells food, flowers and books.', choices: [
       ...(this.me.player!.bike && !this.here ? [{ label: this.riding ? 'Get off the bicycle' : 'Ride your bicycle', run: () => { this.close(); this.bicycle(); } }] : []),
+      ...(!this.here ? [{ label: 'Dig a garden bed', hint: 'near your home', run: () => this.dig() }] : []),
+      ...(this.round ? [{ label: 'Hand back the parcels', run: () => { this.round = null; this.look = 0; this.close(); } }] : []),
       { label: 'Order by post', hint: 'furniture, bicycle', run: () => this.shop() },
       ...(this.held ? [{ label: 'Put away what I am holding', run: () => { this.held = null; this.close(); } }] : []),
       ...items.map((i) => ({ label: WARES[i.item!.type]!.name, hint: i.id === this.held ? 'in hand' : undefined, run: () => pick(i) })), { label: 'Close', run: () => this.close() }] });
@@ -433,11 +555,17 @@ export class Life {
     this.interior?.refresh();
     if (this.line) this.fishing(dt);
     if (this.race) this.racing(dt);
+    if (this.dance) this.dancing(dt);
+    if (this.round) this.delivering(dt);
+    this.band();
+    this.passing(dt);
     if (this.ride) this.rideOn(dt);
     if (b || this.panel) this.riding &&= !b;
     if (!b && !this.ride && !this.pending) for (const e of this.world.entities.near(this.me.x, this.me.z, 1.3)) if (e.find) this.collect(e.id);
     if (b?.building!.open?.includes('gramophone') && (this.tune -= dt) <= 0) { this.tune = 15; this.onSound('gramophone'); }
     this.follow(dt);
+    const dn = this.dance, far = dn && [Math.sin(this.me.ry) * 2.2, Math.cos(this.me.ry) * 2.2];
+    stage.extras.show.dance = dn && { x: this.me.x + far![0]!, y: this.floor + 1.5, z: this.me.z + far![1]!, ry: this.me.ry, beats: dn.beats.filter((b) => !b.hit).map((b) => b.at - now()), flash: dn.flash, good: dn.good };
     const play = stage.delight.play, l = this.line;
     play.race = this.race && { rings: this.race.rings, next: this.race.next };
     play.line = l && { x: l.x, z: l.z, y0: this.floor, bite: l.stage === 'bite', reel: l.stage === 'reel' ? { fish: l.fish, mark: l.mark, size: PATCH, done: l.done } : null };
@@ -454,6 +582,11 @@ export class Life {
   /** Keep the arrow and the goal line pointing at the right thing. */
   private follow(dt: number): void {
     if ((this.look -= dt) <= 0) { this.look = 0.4; this.tracked = current(this.world, this.chosen, true); this.spot = this.tracked ? place(this.world, this.tracked) : { at: null, near: null }; }
+    if (this.round) {
+      const s = this.round.stops[this.round.next]!;
+      this.tracked = { key: 'round', kind: 'goal', title: `Parcel for ${s.name}`, how: 'Take it to the front door.', have: 0, need: 1 };
+      this.spot = { at: s, near: null };
+    }
     const at = this.spot.at, e = this.world.entities.get(at?.id), d = e?.citizen && !e.citizen.insideId ? this.stage.folk.position(e) : null, near = at && Math.hypot(at.x - this.me.x, at.z - this.me.z) < (e?.citizen ? 7 : 3);
     this.stage.delight.play.guide = at && !this.here && !near && !this.ride && !this.line ? { x: d?.x ?? at.x, y: d ? d.y + (e!.id && this.world.quests.favours.some((f) => f.from === e!.id || f.to === e!.id) ? 2.7 : 2.1) : this.world.standingHeight(at.x, at.z) + 2.9, z: d?.z ?? at.z } : null;
   }
@@ -471,6 +604,8 @@ export class Life {
     const r = this.race, l = this.line;
     if (r) return r.t < 0 ? `Ready… ${Math.ceil(-r.t)}` : `${r.t.toFixed(1)} s   Ring ${r.next} of ${r.rings.length}`;
     if (l) return l.stage === 'wait' ? 'Line in the water' : l.stage === 'bite' ? 'A bite! Strike now!' : 'Tap to keep the green patch on the fish';
+    if (this.dance) return `${this.dance.hits} on the beat`;
+    if (this.round) return `Parcel ${this.round.next + 1} of ${this.round.stops.length}. ${this.round.late ? 'No bonus now' : `${Math.ceil(this.round.limit - this.round.t)} s left`}`;
     return this.orderText;
   }
   /** What you are holding, drawn in front of you or on the controller. */

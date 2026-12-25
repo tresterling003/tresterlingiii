@@ -1,6 +1,9 @@
 import { remember } from './citizens';
 import { DAY, HOUR, calendar } from './clock';
 import { WARES, bagOf, money, pay, warm } from './player';
+import { CROPS, bedsOf, ripe, thirsty } from './garden';
+import { postSpot } from './round';
+import { DEEDS } from './trade';
 import { Rng, clamp } from './rng';
 import { PARK, PIER } from './town';
 import type { AnimalSpecies, BuildingType, Entity, EntityId } from './types';
@@ -23,11 +26,11 @@ export interface Quests {
 }
 export const freshQuests = (): Quests => ({ stars: 0, owed: 0, counts: {}, done: [], favours: [], nextFavour: 0, nextId: 1, daily: { day: -1, tasks: [], bonus: false }, fish: {}, line: null, dash: null, medals: [], rainbow: false, seeded: false });
 
-export interface Notice { kind: 'goal' | 'chapter' | 'favour' | 'daily' | 'shell' | 'rank' | 'medal' | 'fish'; title: string; text: string }
+export interface Notice { kind: 'goal' | 'chapter' | 'favour' | 'daily' | 'shell' | 'rank' | 'medal' | 'fish' | 'crop' | 'takings' | 'deed' | 'party' | 'round'; title: string; text: string }
 
 // ---- goals ----
 
-export interface Goal { id: string; text: string; how: string; need: number; cents: number; have: (w: World) => number; /** Tool on the miniature that does it, or none when you do it in person. */ tool?: string; pick?: BuildingType; aim?: 'cafe' | 'grocery' | 'home' | 'pier' | 'dash' | 'people' | 'shell' | 'favour' }
+export interface Goal { id: string; text: string; how: string; need: number; cents: number; have: (w: World) => number; /** Tool on the miniature that does it, or none when you do it in person. */ tool?: string; pick?: BuildingType; aim?: 'cafe' | 'grocery' | 'home' | 'pier' | 'dash' | 'people' | 'shell' | 'favour' | 'garden' | 'post' | 'party' | 'deal' }
 export interface Chapter { id: string; name: string; prize: string; unlocks: string; goals: Goal[] }
 const n = (key: string) => (w: World) => w.quests.counts[key] ?? 0;
 const friends = (w: World) => (w.player ? w.citizens().filter((c) => (c.citizen!.relations[w.player!.id] ?? 0) >= 0.5).length : 0);
@@ -45,6 +48,11 @@ export const CHAPTERS: Chapter[] = [
     { id: 'meet', text: 'Meet 4 neighbours', how: 'Walk up to people and say hello.', need: 4, cents: 1000, have: met, aim: 'people' },
     { id: 'favour1', text: 'Do someone a favour', how: 'Look for people with a yellow mark over their head.', need: 1, cents: 1000, have: n('favour'), aim: 'favour' },
     { id: 'shift', text: 'Work a shift at the café', how: 'Go in between 7 am and 6 pm and use the till.', need: 1, cents: 1000, have: (w) => w.player?.player!.shifts ?? 0, aim: 'cafe' }] },
+  { id: 'roots', name: 'Put down roots', prize: 'Carousel you can ride', unlocks: 'carousel', goals: [
+    { id: 'dig', text: 'Dig 2 garden beds', how: 'Stand on open grass near your home, open your bag and choose Dig a garden bed.', need: 2, cents: 1000, have: n('dig'), aim: 'home' },
+    { id: 'harvest', text: 'Harvest 3 crops', how: 'Plant seed, water it each day, and pick it when it is ripe. Radishes take one night.', need: 3, cents: 1500, have: n('harvest'), aim: 'garden' },
+    { id: 'round', text: 'Finish a courier round', how: 'Start at the red post box by the pier.', need: 1, cents: 1000, have: n('round'), aim: 'post' },
+    { id: 'dance', text: 'Dance at a party', how: 'Every Wednesday and Saturday from 6 pm on the green. Or throw one yourself: Weather, then Party.', need: 1, cents: 1500, have: n('dance'), aim: 'party' }] },
   { id: 'ch3', name: 'Island life', prize: 'Fireworks', unlocks: 'fireworks', goals: [
     { id: 'fish3', text: 'Catch 3 fish', how: 'Face the water from the pier or the shore and cast.', need: 3, cents: 1000, have: n('fish'), aim: 'pier' },
     { id: 'shell4', text: 'Find 4 golden shells', how: 'Twelve are hidden on the island. The counter tells you how near one is.', need: 4, cents: 1500, have: n('shell'), aim: 'shell' },
@@ -57,6 +65,13 @@ export const CHAPTERS: Chapter[] = [
     { id: 'roads', text: 'Lay 2 roads', how: 'Build, then Road. Drag along the ground.', need: 2, cents: 1500, have: n('road'), tool: 'road' },
     { id: 'favour5', text: 'Do 5 favours', how: 'Someone always needs a hand.', need: 5, cents: 2000, have: n('favour'), aim: 'favour' },
     { id: 'homey', text: 'Buy something for your home', how: 'Open your bag and order by post.', need: 1, cents: 1500, have: n('order'), aim: 'home' }] },
+  { id: 'biz', name: 'Open for business', prize: 'Castle', unlocks: 'castle', goals: [
+    { id: 'deed', text: 'Buy a place of your own to run', how: 'At a door, choose the second option. Or pick a building on the miniature.', need: 1, cents: 4000, have: n('deed'), aim: 'deal' },
+    { id: 'takings', text: 'Take $60 from your businesses', how: 'Money arrives at 6 each morning. More residents and animals mean more of it.', need: 60, cents: 4000, have: (w) => Math.floor(n('takings')(w) / 100) },
+    { id: 'improve', text: 'Improve one of your places', how: 'Go back to its door. Each step earns half as much again.', need: 1, cents: 4000, have: n('improve') },
+    { id: 'fast', text: 'Finish a courier round on time', how: 'Run, or better, ride a bicycle.', need: 1, cents: 2000, have: n('roundFast'), aim: 'post' },
+    { id: 'pumpkin', text: 'Grow a pumpkin', how: 'Three days with water. Much longer without.', need: 1, cents: 2000, have: n('pumpkin'), aim: 'garden' },
+    { id: 'dance90', text: 'Hit 9 beats in 10 at a party', how: 'Tap as each ring closes on the gold one.', need: 1, cents: 2500, have: n('dance90'), aim: 'party' }] },
   { id: 'ch5', name: 'Island legend', prize: 'Rainbow, whenever you like', unlocks: 'rainbow', goals: [
     { id: 'shells', text: 'Find all 12 golden shells', how: 'Try the woods, the hills and the far beaches.', need: SHELLS, cents: 5000, have: n('shell'), aim: 'shell' },
     { id: 'kinds', text: 'Catch all 6 kinds of fish', how: 'One only bites at night.', need: 6, cents: 5000, have: (w) => Object.keys(w.quests.fish).length, aim: 'pier' },
@@ -74,7 +89,7 @@ export const chapterNow = (w: World) => CHAPTERS.find((c) => !w.quests.done.incl
 const TASKS: Record<string, { text: (n: number) => string; need: number; god?: boolean; aim?: Goal['aim']; tool?: string }> = {
   tree: { text: (k) => `Plant ${k} trees`, need: 8, god: true, tool: 'plant' }, animal: { text: (k) => `Add ${k} animals`, need: 3, god: true, tool: 'animal' }, stone: { text: (k) => `Place ${k} stones`, need: 5, god: true, tool: 'stone' },
   talk: { text: (k) => `Chat with ${k} people`, need: 4, aim: 'people' }, pet: { text: (k) => `Stroke ${k} animals`, need: 3 }, fish: { text: (k) => `Catch ${k} fish`, need: 2, aim: 'pier' }, served: { text: (k) => `Serve ${k} right orders at the café`, need: 5, aim: 'cafe' },
-  walk: { text: (k) => `Walk ${k} metres`, need: 500 }, cook: { text: () => 'Cook a meal at home', need: 1, aim: 'home' }, favour: { text: () => 'Do a favour', need: 1, aim: 'favour' }, shop: { text: (k) => `Buy ${k} things at the grocer`, need: 2, aim: 'grocery' },
+  round: { text: () => 'Finish a courier round', need: 1, aim: 'post' }, walk: { text: (k) => `Walk ${k} metres`, need: 500 }, cook: { text: () => 'Cook a meal at home', need: 1, aim: 'home' }, favour: { text: () => 'Do a favour', need: 1, aim: 'favour' }, shop: { text: (k) => `Buy ${k} things at the grocer`, need: 2, aim: 'grocery' },
 };
 export const taskInfo = (key: string) => TASKS[key]!;
 
@@ -279,7 +294,7 @@ export function land(w: World, caught: boolean): Result {
   tally(w, 'fish');
   return { ok: true };
 }
-export const catchValue = (w: World) => bagOf(w).reduce((s, i) => s + (FISH[i.item!.type]?.cents ?? 0), 0);
+export const catchValue = (w: World) => bagOf(w).reduce((s, i) => s + (FISH[i.item!.type]?.cents ?? CROPS[i.item!.type]?.sells ?? 0), 0);
 
 // ---- the dash ----
 
@@ -349,6 +364,10 @@ export function whereTo(w: World, aim: Goal['aim']): { x: number; z: number; id?
     case 'home': { const b = w.entities.get(me.player!.homeId)!.building!; return { x: b.doorX, z: b.doorZ, id: me.player!.homeId }; }
     case 'pier': { const p = w.entities.ofKind('prop').find((x) => x.prop!.type === 'pier'); return p ? { x: PIER.x, z: PIER.z1 - 3 } : null; }
     case 'dash': return dashStart(w);
+    case 'party': return w.fete.on ? { x: PARK.x + 3.5, z: PARK.z + 3.5 } : null;
+    case 'post': return postSpot(w);
+    case 'garden': { const b = bedsOf(w), e = b.find(ripe) ?? b.find((x) => thirsty(w, x)) ?? b.find((x) => !x.bed!.crop) ?? b[0]; return e ? { x: e.x, z: e.z, id: e.id } : null; }
+    case 'deal': { const b = w.entities.ofKind('building').filter((x) => DEEDS[x.building!.type] && !x.building!.yours).sort((p, q) => DEEDS[p.building!.type]!.cents - DEEDS[q.building!.type]!.cents)[0]; return b ? { x: b.building!.doorX, z: b.building!.doorZ, id: b.id } : null; }
     case 'people': return nearest(w.citizens().filter((c) => (c.citizen!.relations[me.id] ?? 0) < 0.5 && me.player!.talked[c.id] !== Math.floor(w.time / DAY)));
     case 'favour': return nearest(w.quests.favours.filter((f) => !f.taken).map((f) => w.entities.get(f.from)!).filter(Boolean));
     default: return null;

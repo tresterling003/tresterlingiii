@@ -6,6 +6,7 @@ import type { Entity, Rect } from '../sim/types';
 import type { Notice } from '../sim/quests';
 import type { World } from '../sim/world';
 import { Delight } from './delight';
+import { Extras } from './extras';
 import { FolkView } from './folk';
 import { SNOW } from './geo';
 import { HerdView } from './herd';
@@ -21,7 +22,7 @@ export interface Placement { x: number; y: number; z: number; yaw: number; scale
 export const MIN_SCALE = 1 / 420, MAX_SCALE = 1 / 9;
 
 /** Height of each building, for picking and markers. */
-export const TALL: Record<string, number> = { house: 8, cafe: 8, grocery: 8, lighthouse: 17, boathouse: 7, barn: 8, windmill: 11, hall: 11, flats: 13, statue: 7, balloon: 14, ferris: 19 };
+export const TALL: Record<string, number> = { house: 8, cafe: 8, grocery: 8, lighthouse: 17, boathouse: 7, barn: 8, windmill: 11, hall: 11, flats: 13, statue: 7, balloon: 14, ferris: 19, carousel: 8, castle: 17 };
 const v = new THREE.Vector3(), inv = new THREE.Matrix4(), ray = new THREE.Ray();
 
 /** The one scene shared by desktop, VR and mixed reality. Everything island-shaped hangs under `root`. */
@@ -38,6 +39,7 @@ export class Stage {
   herd!: HerdView;
   readonly weather = new WeatherView();
   readonly delight = new Delight();
+  readonly extras = new Extras();
   onNotice: (n: Notice) => void = () => {};
   /** The ceiling light of whichever room you are in. */
   readonly lamp = new THREE.PointLight('#ffd9a0', 0, 16, 1.4);
@@ -86,7 +88,7 @@ export class Stage {
     this.track = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(240 * 3), 3)), new THREE.LineBasicMaterial({ color: '#fff6df', depthTest: false }));
     this.track.renderOrder = 20;
     this.track.frustumCulled = this.track.visible = false;
-    this.root.add(this.ring, this.marker, this.plan, this.track, this.weather.group, this.lamp, this.delight.group);
+    this.root.add(this.ring, this.marker, this.plan, this.track, this.weather.group, this.lamp, this.delight.group, this.extras.group);
     this.lamp.visible = false;
     this.scene.fog = this.fog;
     this.weather.onThunder = () => { this.sky.flash = 1; this.onThunder(); };
@@ -253,7 +255,9 @@ export class Stage {
     this.land.fog(this.fog);
     this.land.animate(this.seconds, this.sky.dir, this.sky.sunColor, this.sky.horizon, this.sky.daylight);
     this.village.animate(this.seconds, this.sky.night, type === 'storm' ? 3 : type === 'clear' ? 1 : 1.5);
-    this.delight.update(dt, this.seconds, this.world, (id) => { const e = this.world.entities.get(id), pose = this.folk.posed.find((o) => o.id === id); return pose ?? (e && !e.citizen?.insideId ? this.folk.position(e) : null); }, this.folk.exaggerate, this.place.scale, this.sky.daylight, this.toWorld(eye.x, eye.y, eye.z).clone());
+    const head = (id: string) => { const e = this.world.entities.get(id), pose = this.folk.posed.find((o) => o.id === id); return pose ?? (e && !e.citizen?.insideId ? this.folk.position(e) : null); };
+    this.extras.update(dt, this.seconds, this.world, head, this.place.scale, this.sky.night, this.toWorld(eye.x, eye.y, eye.z).clone());
+    this.delight.update(dt, this.seconds, this.world, head, this.folk.exaggerate, this.place.scale, this.sky.daylight, this.toWorld(eye.x, eye.y, eye.z).clone());
     this.nature.detail(this.place.scale > 1 / 95);
 
     const sel = this.world.entities.get(this.selected);

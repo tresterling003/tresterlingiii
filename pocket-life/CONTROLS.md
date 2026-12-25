@@ -41,6 +41,14 @@ Press **Step inside and live here**. The house button at the top right takes you
 
 **Lighthouse Dash:** start at the chequered flag by the green and run through every ring.
 
+**Garden:** stand on open grass near home, open your bag, choose **Dig a garden bed**. Point at the bed to plant, water and pick. Sell crops at the grocer's till.
+
+**Party:** Wednesday and Saturday from 6 pm on the green, or Weather, then Party, on the miniature. Face the fountain to dance, and tap as each white ring closes on the gold one.
+
+**Courier round:** the red post box by the pier. Follow the arrow to each door. A bicycle helps.
+
+**Business:** at a door, the second choice buys or improves the place. Or pick the building on the miniature. Takings come at 6 am.
+
 **Cafe shift:** go in between 7 am and 6 pm, walk round the counter, use the till. Take a cup, pour what was ordered, add a pastry if asked, serve at the till. Five orders make a shift.
 
 ## Headset controllers

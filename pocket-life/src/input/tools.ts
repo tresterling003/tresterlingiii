@@ -37,14 +37,14 @@ export const TOOL_INFO: Record<Tool, { name: string; hint: string; label: string
 export const BUILDS: { id: BuildingType; name: string }[] = [
   { id: 'house', name: 'House' }, { id: 'flats', name: 'Flats' }, { id: 'cafe', name: 'Café' }, { id: 'grocery', name: 'Grocer' }, { id: 'hall', name: 'School' },
   { id: 'barn', name: 'Barn' }, { id: 'windmill', name: 'Windmill' }, { id: 'lighthouse', name: 'Lighthouse' }, { id: 'boathouse', name: 'Boathouse' },
-  { id: 'statue', name: 'Statue' }, { id: 'balloon', name: 'Balloon' }, { id: 'ferris', name: 'Ferris wheel' },
+  { id: 'statue', name: 'Statue' }, { id: 'balloon', name: 'Balloon' }, { id: 'ferris', name: 'Ferris wheel' }, { id: 'carousel', name: 'Carousel' }, { id: 'castle', name: 'Castle' },
 ];
 export const BEASTS: { id: AnimalSpecies; name: string }[] = [
   { id: 'sheep', name: 'Sheep' }, { id: 'cow', name: 'Cow' }, { id: 'horse', name: 'Horse' }, { id: 'deer', name: 'Deer' }, { id: 'dog', name: 'Dog' }, { id: 'rabbit', name: 'Rabbit' }, { id: 'chicken', name: 'Chicken' }, { id: 'duck', name: 'Duck' },
 ];
 export const SKIES: { id: WeatherType; name: string }[] = [{ id: 'clear', name: 'Clear' }, { id: 'cloudy', name: 'Cloudy' }, { id: 'rain', name: 'Rain' }, { id: 'storm', name: 'Storm' }, { id: 'snow', name: 'Snow' }, { id: 'fog', name: 'Fog' }];
 /** Rewards you can set off whenever you like. */
-export const TREATS = [{ id: 'fireworks', name: 'Fireworks' }, { id: 'rainbow', name: 'Rainbow' }] as const;
+export const TREATS = [{ id: 'party', name: 'Party' }, { id: 'fireworks', name: 'Fireworks' }, { id: 'rainbow', name: 'Rainbow' }] as const;
 export const PAINTS: { id: Surface; name: string; color: string }[] = [
   { id: 'grass', name: 'Grass', color: '#7aa446' }, { id: 'meadow', name: 'Meadow', color: '#aab54f' }, { id: 'sand', name: 'Sand', color: '#ecd9a6' },
   { id: 'soil', name: 'Soil', color: '#8c6544' }, { id: 'rock', name: 'Rock', color: '#8b8177' }, { id: 'snow', name: 'Snow', color: '#f1f4f5' }, { id: 'natural', name: 'As it was', color: 'linear-gradient(135deg,#7aa446 50%,#ecd9a6 50%)' },
@@ -92,7 +92,7 @@ export class Toolbox {
   /** Open a group on whichever of its tools was used last. */
   open(group: string): void { const g = GROUPS.find((x) => x.id === group)!; this.set({ tool: this.last.get(g.id) ?? g.tools[0] }); }
   sky(type: WeatherType): void { this.stage.world.execute({ do: 'weather', type }); this.onUsed('weather'); this.onChange(); }
-  treat(id: 'fireworks' | 'rainbow'): void { const r = this.stage.world.execute({ do: id }); if (!r.ok) this.onRefused(r.why); this.onChange(); }
+  treat(id: (typeof TREATS)[number]['id']): void { const r = this.stage.world.execute({ do: id }); if (!r.ok) this.onRefused(r.why); this.onChange(); }
   /** Buildings face the nearest road unless turned by hand. */
   private facing(x: number, z: number): number {
     let best = 26, ry = this.stage.place.yaw * -1;

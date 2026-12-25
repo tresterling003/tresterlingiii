@@ -1,5 +1,6 @@
 import { DAY, SPEED_NAMES, formatDate, formatTime, type SpeedIndex } from '../sim/clock';
 import { money } from '../sim/player';
+import { DEEDS, TOP, dayIncome, upgradeCost } from '../sim/trade';
 import type { Entity } from '../sim/types';
 import type { World } from '../sim/world';
 import type { Slot } from '../storage/store';
@@ -19,7 +20,7 @@ export interface Actions {
   exportFile(): void; importFile(f: File): Promise<void>; restore(): Promise<void>;
   enter(kind: 'vr' | 'mr'): Promise<void>; follow(id: string | null): void; select(id: string | null): void;
   /** Go and live in the world, as this person if you have not moved in yet. */
-  live(name?: string, look?: Look): void; remove(id: string): void; makeHome(id: string): void; restyle(name: string, look: Look): void; freshLook(): Look;
+  live(name?: string, look?: Look): void; trade(id: string): void; remove(id: string): void; makeHome(id: string): void; restyle(name: string, look: Look): void; freshLook(): Look;
   /** Follow a goal, or open the tool that does it. */
   track(t: Tracked): void; accept(id: string): boolean; drop(id: string): void; followed(): string | null; living(): boolean;
 }
@@ -100,7 +101,7 @@ export class Ui {
     this.undoBtn.disabled = !this.stage.world?.canUndo;
   }
 
-  private shut(id: string): boolean { return !!this.stage.world && ['statue', 'balloon', 'ferris', 'fireworks', 'rainbow'].includes(id) && !unlocked(this.stage.world, id); }
+  private shut(id: string): boolean { return !!this.stage.world && ['statue', 'balloon', 'ferris', 'carousel', 'castle', 'fireworks', 'rainbow'].includes(id) && !unlocked(this.stage.world, id); }
   showJournal(): void {
     const again = () => this.showJournal(), top = this.sheet.open ? this.sheet.scrollTop : 0;
     this.open('Your journal', ...journal(this.stage.world, this.act.living(), this.act.followed(), {
@@ -132,7 +133,7 @@ export class Ui {
     this.card.hidden = !e;
     if (!e) { this.lastCard = ''; return; }
     const c = e.citizen, me = e.player, beast = e.animal, following = this.stage.followed === e.id, rows: Child[] = [];
-    const key = JSON.stringify([e.id, e.name, following, w.quests.favours.find((f) => f.from === e.id && !f.taken)?.id, c && [c.activity.label, c.path.length > 0, c.insideId, c.memories.length, Object.values(c.relations).map((v) => Math.round(v * 20)), Math.round(c.needs.food * 20), Math.round(c.needs.company * 20)], e.building?.lightsOn, w.historyOf(e.id).length, me && [me.homeId, me.money, me.look, me.insideId], w.player?.player!.homeId, Math.floor(w.time / DAY), !c && this.inside(w, e).map((p) => p.id)]);
+    const key = JSON.stringify([e.id, e.name, following, w.quests.favours.find((f) => f.from === e.id && !f.taken)?.id, c && [c.activity.label, c.path.length > 0, c.insideId, c.memories.length, Object.values(c.relations).map((v) => Math.round(v * 20)), Math.round(c.needs.food * 20), Math.round(c.needs.company * 20)], e.building?.lightsOn, e.building?.yours, c && Math.floor((c.money ?? 0) / 100), w.historyOf(e.id).length, me && [me.homeId, me.money, me.look, me.insideId], w.player?.player!.homeId, Math.floor(w.time / DAY), !c && this.inside(w, e).map((p) => p.id)]);
     if (key === this.lastCard) return;
     this.lastCard = key;
     const link = (o: Entity | undefined) => o && h('button', { class: 'link', onclick: () => this.act.select(o.id) }, o.name ?? 'Someone');
@@ -146,6 +147,7 @@ export class Ui {
       const bar = (label: string, v: number) => h('div', { class: 'bar' }, h('span', {}, label), h('meter', { min: 0, max: 1, low: 0.3, value: v.toFixed(2), 'aria-label': label }));
       rows.push(bar('Well fed', c.needs.food), bar('Company', c.needs.company));
       rows.push(h('dl', {}, h('dt', {}, 'Home'), h('dd', {}, link(w.entities.get(c.homeId))), c.workId && h('dt', {}, 'Work'), c.workId && h('dd', {}, w.entities.get(c.workId)?.building ? link(w.entities.get(c.workId)) : w.entities.get(c.workId)?.name)));
+      rows.push(h('dl', {}, h('dt', {}, 'Purse'), h('dd', {}, money(c.money ?? 0))));
       const known = Object.entries(c.relations).sort((a, b) => b[1] - a[1]).slice(0, 5);
       if (known.length) rows.push(h('h3', {}, 'Closest to'), h('ul', { class: 'people' }, ...known.map(([id, v]) => h('li', {}, link(w.entities.get(id)), h('small', {}, w.entities.get(id)?.citizen?.homeId === c.homeId ? 'family' : v >= 0.5 ? 'friend' : 'acquaintance')))));
       const mem = c.memories.slice(-5).reverse();
@@ -159,6 +161,11 @@ export class Ui {
     const ask = c && w.quests.favours.find((f) => f.from === e.id && !f.taken);
     if (ask) rows.splice(1, 0, h('p', { class: 'owed' }, favourAsk(w, ask)), inPerson(ask) ? h('p', { class: 'quiet' }, 'Step inside and talk to them to say yes.') : h('button', { class: 'follow yes', onclick: () => { this.act.accept(ask.id); this.update(true); } }, 'Say yes'));
     if (e.building?.type === 'house' && w.player && w.player.player!.homeId !== e.id) rows.push(h('button', { class: 'follow', onclick: () => this.act.makeHome(e.id) }, 'Make this my home'));
+    const deed = e.building && DEEDS[e.building.type], mine = e.building?.yours;
+    if (deed && w.player) {
+      rows.push(h('h3', {}, mine ? 'Your business' : 'For sale'), h('p', { class: 'quiet' }, mine ? `Step ${mine.level} of ${TOP}. ${money(mine.last)} yesterday, about ${money(dayIncome(w, e))} so far today.` : `${deed.about}.`));
+      if (!mine || mine.level < TOP) rows.push(h('button', { class: 'follow', onclick: () => this.act.trade(e.id) }, mine ? `Improve it, ${money(upgradeCost(e))}` : `Buy it, ${money(deed.cents)}`));
+    }
     if (!me) rows.push(h('button', { class: 'follow away', onclick: () => this.act.remove(e.id) }, e.building ? 'Take down' : 'Send away'));
     const past = w.historyOf(e.id).slice(-4).reverse();
     if (past.length) rows.push(h('h3', {}, 'History'), h('ul', {}, ...past.map((p) => h('li', {}, p.text, h('small', {}, this.ago(p.t))))));

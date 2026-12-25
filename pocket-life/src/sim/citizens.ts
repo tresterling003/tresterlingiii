@@ -1,5 +1,7 @@
 import { DAY, HOUR, MINUTE, calendar } from './clock';
 import { clamp, hashString } from './rng';
+import { feteSpots } from './fete';
+import { spend, wage } from './trade';
 import type { Activity, Entity, Memory } from './types';
 import type { World } from './world';
 
@@ -61,6 +63,12 @@ function arrive(world: World, e: Entity): void {
   } else e.ry = goal.ry;
   const type = c.activity.type;
   if (type === 'cafe' || type === 'groceries' || type === 'rest') c.needs.food = clamp(c.needs.food + 0.6, 0, 1);
+  // Somewhere to spend it: the terrace belongs to the nearest café.
+  if (type === 'cafe' || type === 'groceries') {
+    const kind = type === 'cafe' ? 'cafe' : 'grocery', shop = world.entities.ofKind('building').filter((b) => b.building!.type === kind).sort((a, b) => Math.hypot(a.x - e.x, a.z - e.z) - Math.hypot(b.x - e.x, b.z - e.z))[0];
+    spend(world, e, shop, kind === 'cafe' ? 400 + world.rng.int(6) * 50 : 700 + world.rng.int(9) * 100, kind === 'cafe' ? 'Coffee' : 'Groceries');
+  }
+  if (type === 'work') wage(world, e);
   if (type !== 'sleep') mingle(world, e);
 }
 
@@ -92,6 +100,12 @@ function mingle(world: World, e: Entity): void {
 /** Choose what to do now from the clock, the job and the person's needs. */
 export function decide(world: World, e: Entity): void {
   const c = e.citizen!, t = world.time, { hourF, weekday } = calendar(t), home = world.entities.get(c.homeId);
+  const party = world.fete.on;
+  // Nobody already up goes to bed in the middle of a party, and few with a free evening stay away.
+  if (party && party.until - t > 15 * MINUTE && c.activity.type !== 'sleep' && !(c.shift && c.workdays.includes(weekday) && hourF >= c.shift[0] - 0.5 && hourF < c.shift[1]) && world.rng.next() < 0.6 + c.traits.outgoing * 0.35) {
+    const green = world.entities.ofKind('place').find((p) => p.place!.type === 'park');
+    if (green && go(world, e, { type: 'party', label: `At the ${party.name}`, placeId: green.id, until: Math.min(party.until, t + world.rng.range(0.7, 1.6) * HOUR) })) return;
+  }
   if (home && within(hourF, c.sleep)) {
     // Everyone wakes a little earlier or later each day.
     const drift = ((hashString(`${e.id}:${Math.floor(t / DAY)}`) % 40) - 20) * MINUTE;
@@ -151,7 +165,7 @@ function go(world: World, e: Entity, a: Activity): boolean {
   let x: number, z: number, ry = 0, inside: string | null = null;
   if (p.building) { x = p.building.doorX; z = p.building.doorZ; inside = p.id; }
   else {
-    const s = p.place!.spots, n = s.length / 3;
+    const s = a.type === 'party' ? feteSpots(world) : p.place!.spots, n = s.length / 3;
     if (!n) return false;
     let k = world.rng.int(n);
     const taken = (i: number) => world.entities.near(s[i * 3]!, s[i * 3 + 1]!, 0.6).some((o) => o.citizen && o !== e);

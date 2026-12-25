@@ -32,7 +32,7 @@ describe('persistence', () => {
   });
   it('upgrades old saves step by step', () => {
     const s = saveWorld(make());
-    const { world } = loadWorld(s, { 3: (b) => ({ ...b, name: `${b.name}!` }), 4: (b) => ({ ...b, name: `${b.name}?` }) }, 5);
+    const { world } = loadWorld(s, { 4: (b) => ({ ...b, name: `${b.name}!` }), 5: (b) => ({ ...b, name: `${b.name}?` }) }, 6);
     expect(world.name).toBe('Test Isle!?');
   });
   it('opens an island saved by the first release, hill and all', () => {

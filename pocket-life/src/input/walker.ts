@@ -164,7 +164,9 @@ export class Walker {
       if (len > 1) { f /= len; s /= len; }
       const speed = life.riding ? (k.has('shift') || (stick && len > 0.97) ? 8.6 : 5.5) : k.has('shift') || (stick && len > 0.97) ? RUN : WALK, h = this.heading, m = speed * dt;
       if (len > 0.05 && !life.panel) { life.move((Math.sin(h) * f - Math.cos(h) * s) * m, (Math.cos(h) * f + Math.sin(h) * s) * m); this.bob += life.riding ? 0 : dt * speed * 4; }
-      life.face(h);
+      const ride = life.ride && this.stage.world.entities.get(life.ride.id);
+      if (ride) this.heading += this.stage.village.turning(ride) * dt;
+      life.face(this.heading);
       life.update(dt);
       if (life.panel && document.pointerLockElement) document.exitPointerLock();
       this.eye += (life.eye - this.eye) * (1 - Math.exp(-dt * 9));

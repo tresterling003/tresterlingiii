@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { WALK } from '../sim/citizens';
 import { SPEEDS, TICK } from '../sim/clock';
-import { clamp } from '../sim/rng';
+import { clamp, hashString as hash } from '../sim/rng';
 import type { Entity, Look } from '../sim/types';
 import type { World } from '../sim/world';
 import { Geo, blob } from './geo';
@@ -42,6 +42,8 @@ interface Drawn { x: number; y: number; z: number; ry: number; phase: number; st
 
 /** Draws whoever is outdoors. Motion between ticks is worked out here; positions belong to the simulation. */
 export class FolkView {
+  /** Whoever is calling out to you turns to look. */
+  greeting: string | null = null;
   readonly group = new THREE.Group();
   /** People are drawn a little larger when the island is table-sized so they stay readable. */
   exaggerate = 1;
@@ -77,6 +79,8 @@ export class FolkView {
       const z = e.citizen!;
       if (z.insideId) { this.drawn.delete(e.id); continue; }
       let tx = e.x, tz = e.z, ry = e.ry;
+      const me = e.id === this.greeting && !e.citizen!.path.length ? this.world.player : null;
+      if (me) ry = Math.atan2(me.x - e.x, me.z - e.z);
       const walking = z.path.length > 0;
       if (walking) {
         const dx = z.path[0]! - e.x, dz = z.path[1]! - e.z, d = Math.hypot(dx, dz), go = Math.min(d, WALK * TICK * this.world.partial);
@@ -93,17 +97,19 @@ export class FolkView {
       d.phase += Math.min(Math.hypot(d.x - ox, d.z - oz) * 4.2, dt * 13);
       d.stride += ((walking && speed ? 1 : 0) - d.stride) * (1 - Math.exp(-dt * 7));
       const L = z.look, size = (L.height / 1.72) * this.exaggerate, swing = Math.sin(d.phase) * 0.62 * d.stride, breath = Math.sin(seconds * 1.7 + e.x) * 0.006;
-      const bob = Math.abs(Math.cos(d.phase)) * 0.035 * d.stride;
-      root.compose(p.set(d.x, d.y + bob * size, d.z), q.setFromEuler(e3.set(0, d.ry, 0)), s.set(size * L.build, size, size * L.build));
+      // At a party people hop from foot to foot, each a little differently.
+      const jig = z.activity.type === 'party' && !walking && z.heldUntil === undefined && this.world.fete.on ? 1 : 0, beat = seconds * 5.7 + (hash(e.id) % 3) * 1.05, raise = jig * (hash(e.id) % 2 ? 2.3 : 1.1), kick = jig * Math.sin(beat);
+      const bob = Math.abs(Math.cos(d.phase)) * 0.035 * d.stride + jig * Math.abs(Math.sin(beat)) * 0.09;
+      root.compose(p.set(d.x, d.y + bob * size, d.z), q.setFromEuler(e3.set(0, d.ry + jig * Math.sin(beat / 4) * 0.7, jig * Math.sin(beat) * 0.06)), s.set(size * L.build, size, size * L.build));
       put('head', L.skin, 0, breath, 0);
       put(`hair${L.hairStyle}`, L.hair, 0, breath, 0);
       if (L.hat) put('hat', '#ffffff', 0, breath, 0);
       put('torso', L.top, 0, 0, 0);
       for (const side of [-1, 1]) {
-        put('sleeve', L.top, side * 0.205, 1.26 + breath, 0, side * swing * 0.8);
-        put('forearm', L.skin, side * 0.205, 1.26 + breath, 0, side * swing * 0.8 - 0.05);
-        put('leg', L.bottom, side * 0.085, 0.86, 0, -side * swing);
-        put('shoe', L.shoes, side * 0.085, 0.86, 0, -side * swing);
+        put('sleeve', L.top, side * 0.205, 1.26 + breath, 0, side * swing * 0.8 - raise + side * kick * 0.35);
+        put('forearm', L.skin, side * 0.205, 1.26 + breath, 0, side * swing * 0.8 - 0.05 - raise + side * kick * 0.35);
+        put('leg', L.bottom, side * 0.085, 0.86, 0, -side * swing - Math.max(0, side * kick) * 0.7);
+        put('shoe', L.shoes, side * 0.085, 0.86, 0, -side * swing - Math.max(0, side * kick) * 0.7);
       }
     }
     for (const o of this.posed) {

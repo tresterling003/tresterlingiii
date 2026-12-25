@@ -1,5 +1,7 @@
 import { formatDate } from '../sim/clock';
 import { money } from '../sim/player';
+import { nextFete } from '../sim/fete';
+import { dayIncome, owned } from '../sim/trade';
 import { CHAPTERS, FISH, SHELLS, favourAsk, inPerson, nextRank, rank, taskInfo, type Notice } from '../sim/quests';
 import type { World } from '../sim/world';
 import { chapterFor, entries, favourEntry, type Tracked } from '../life/guide';
@@ -48,9 +50,11 @@ export function journal(w: World, living: boolean, chosen: string | null, act: {
     h('h3', {}, 'Favours'), favours.length ? h('ul', { class: 'todo' }, ...favours) : h('p', { class: 'quiet' }, 'Nobody needs anything just now. Someone soon will.'),
     h('h3', {}, `Today, ${formatDate(w.time).split(',')[0]}`), h('p', { class: 'quiet' }, 'New tasks every morning. Finish all three for a star.'),
     h('ul', { class: 'todo' }, ...q.daily.tasks.map((t) => { const e = all.find((x) => x.key === `daily-${t.key}`); return e ? row(e) : h('li', { class: 'done' }, icon('check'), h('div', {}, h('b', {}, taskInfo(t.key).text(t.need)))); })),
+    h('h3', {}, 'Coming up'), h('ul', { class: 'log' }, h('li', {}, nextFete(w), h('small', {}, 'On the green, every Wednesday and Saturday'))),
+    h('h3', {}, 'Your businesses'), owned(w).length ? h('ul', { class: 'log' }, ...owned(w).map((b) => h('li', {}, b.name!, h('small', {}, `Step ${b.building!.yours!.level}. ${money(b.building!.yours!.last)} yesterday, about ${money(dayIncome(w, b))} so far today`)))) : h('p', { class: 'quiet' }, 'None yet. Buy one at its door, or pick a building on the miniature.'),
     h('h3', {}, 'Collections'),
     h('ul', { class: 'shelf' },
-      h('li', {}, h('b', {}, `${q.counts.shell ?? 0}/${SHELLS}`), h('small', {}, 'golden shells')), h('li', {}, h('b', {}, q.dash === null ? 'None yet' : `${q.dash.toFixed(1)} s`), h('small', {}, q.medals.length ? `dash best, ${q.medals[q.medals.length - 1]}` : 'dash best')), h('li', {}, h('b', {}, String(q.counts.favour ?? 0)), h('small', {}, 'favours done')),
+      h('li', {}, h('b', {}, `${q.counts.shell ?? 0}/${SHELLS}`), h('small', {}, 'golden shells')), h('li', {}, h('b', {}, q.dash === null ? 'None yet' : `${q.dash.toFixed(1)} s`), h('small', {}, q.medals.length ? `dash best, ${q.medals[q.medals.length - 1]}` : 'dash best')), h('li', {}, h('b', {}, String(q.counts.favour ?? 0)), h('small', {}, 'favours done')), h('li', {}, h('b', {}, String(q.counts.harvest ?? 0)), h('small', {}, 'crops picked')), h('li', {}, h('b', {}, String(q.counts.round ?? 0)), h('small', {}, 'courier rounds')), h('li', {}, h('b', {}, String(q.counts.dance ?? 0)), h('small', {}, 'dances')),
       ...Object.entries(FISH).map(([k, f]) => h('li', { class: q.fish[k] === undefined ? 'dim' : '' }, h('b', {}, q.fish[k] === undefined ? '?' : `${q.fish[k]} cm`), h('small', {}, q.fish[k] === undefined && f.night ? 'bites at night' : q.fish[k] === undefined ? 'not caught yet' : f.name)))),
     h('h3', {}, 'Chapters'), h('ul', { class: 'log' }, ...CHAPTERS.map((c, i) => h('li', {}, `${i + 1}. ${c.name}`, h('small', {}, `${q.done.includes(c.id) ? 'Finished. Unlocked' : `${c.goals.filter((g) => q.done.includes(g.id)).length} of ${c.goals.length} goals. Unlocks`}: ${c.prize}`)))),
   ];

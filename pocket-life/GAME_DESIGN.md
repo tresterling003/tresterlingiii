@@ -23,7 +23,9 @@ Stylised realism: a crafted diorama. Rounded forms, layered roofs, trim and plan
 God mode and life mode exist now, with sandbox rules. Realistic, career, generation, observation, survival and creative modes come later on the same simulation.
 
 ## Goals
-Chapters alternate between the two views, so each gives a reason to use the other. Rewards are things you can see or use, not only numbers: a statue, a balloon ride, fireworks, a Ferris wheel. Nothing is lost by ignoring goals, and there are no streaks or penalties.
+Chapters alternate between the two views, so each gives a reason to use the other. Rewards are things you can see or use, not only numbers: a statue, a balloon ride, fireworks, a Ferris wheel, a carousel, a castle. Nothing is lost by ignoring goals, and there are no streaks or penalties.
+
+The two layers feed each other: people and animals added from above raise what your businesses earn below, and the money earned below buys places you can see from above.
 
 ## Starting village
 Thirteen residents in eight homes, a cafe (The Copper Kettle), a grocer (Fern & Barrow), a boathouse, a lighthouse, a village green, a pier, a beach and woods. A ninth house stands empty for you.

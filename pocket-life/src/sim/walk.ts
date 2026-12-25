@@ -1,5 +1,6 @@
 import { fixturesOf, roomOf } from './fixtures';
-import { nearLot, lotPoint } from './town';
+import { TABLE } from './fete';
+import { PARK, nearLot, lotPoint } from './town';
 import type { Entity } from './types';
 import type { World } from './world';
 
@@ -18,6 +19,7 @@ export function blocked(w: World, x: number, z: number, inside: Entity | null): 
     return fixturesOf(b).some((f) => !f.flat && nearLot(f, lx, lz) < BODY * 0.8);
   }
   if (w.nav.fixed[w.nav.cell(x, z)] === 4) return false;
+  if (w.fete.on && nearLot({ x: TABLE.x, z: TABLE.z, ry: Math.atan2(PARK.x - TABLE.x, PARK.z - TABLE.z), w: 2.6, d: 0.95 }, x, z) < BODY) return true;
   // Wade in to the knees, no further.
   if (w.terrain.heightAt(x, z) < -0.55) return true;
   for (const e of w.entities.near(x, z, 11)) {

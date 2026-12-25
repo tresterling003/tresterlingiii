@@ -54,7 +54,7 @@ export class Sound {
     else this.grit(180 + Math.random() * 120, 0.2, 0.3);
   }
   /** Everyday noises while living in the world. */
-  play(name: 'door' | 'click' | 'coin' | 'pour' | 'eat' | 'pop' | 'chime' | 'step' | 'no' | 'thunder' | 'splash' | 'bite' | 'reel' | 'ring' | 'count' | 'go' | 'bell' | 'burner' | 'piano' | 'gramophone' | 'win' | 'fanfare' | 'bang'): void {
+  play(name: 'door' | 'click' | 'coin' | 'pour' | 'eat' | 'pop' | 'chime' | 'step' | 'no' | 'thunder' | 'splash' | 'bite' | 'reel' | 'ring' | 'count' | 'go' | 'bell' | 'burner' | 'piano' | 'gramophone' | 'band' | 'hello' | 'win' | 'fanfare' | 'bang'): void {
     if (!this.ctx) return;
     switch (name) {
       case 'door': this.tone(160, 90, 0.16, 0.16, 0, 'triangle'); this.grit(500, 0.12, 0.12); this.tone(220, 180, 0.06, 0.1, 0.2, 'triangle'); break;
@@ -82,11 +82,20 @@ export class Sound {
         tune.slice(from, from + all).forEach((m, i) => { if (m) this.tone(hz(m), hz(m), old ? 0.5 : 0.7, old ? 0.045 : 0.11, i * beat, 'triangle'); if (i % 3 === 0) this.tone(hz([48, 53, 55, 48][(i / 3) % 4]!), hz([48, 53, 55, 48][(i / 3) % 4]!), 0.9, old ? 0.035 : 0.08, i * beat, 'triangle'); });
         break;
       }
+      // An original jig, one bar at a time: tune, oom-pah bass and a brush drum.
+      case 'band': {
+        const hz = (m: number) => 440 * Math.pow(2, (m - 69) / 12), bars = [[74, 71, 67, 71, 74, 79, 78, 76], [76, 72, 69, 72, 76, 74, 72, 71], [74, 71, 67, 71, 74, 76, 78, 79], [78, 74, 69, 74, 67, 0, 67, 0], [79, 83, 79, 76, 79, 76, 74, 71], [72, 76, 72, 69, 72, 71, 69, 67], [71, 74, 79, 74, 76, 72, 69, 72], [71, 67, 66, 69, 67, 0, 74, 0]], roots = [43, 45, 43, 50, 40, 45, 48, 43], b = this.bar++ % 8, q = 0.6;
+        bars[b]!.forEach((m, i) => { if (m) { this.tone(hz(m), hz(m), 0.3, 0.05, i * q * 0.5, 'triangle'); this.tone(hz(m) * 1.004, hz(m) * 1.004, 0.24, 0.012, i * q * 0.5, 'sawtooth'); } });
+        for (let i = 0; i < 4; i++) { this.tone(hz(roots[b]! + (i % 2 ? 7 : 0)), hz(roots[b]! + (i % 2 ? 7 : 0)), 0.3, 0.1, i * q, 'triangle'); this.tone(i % 2 ? 190 : 110, i % 2 ? 120 : 50, 0.1, 0.12, i * q); }
+        break;
+      }
+      case 'hello': { const f = 240 + Math.random() * 140; this.tone(f, f * 1.25, 0.09, 0.05, 0, 'triangle'); this.tone(f * 1.15, f * 0.95, 0.13, 0.05, 0.11, 'triangle'); break; }
       case 'no': this.tone(190, 150, 0.14, 0.12, 0, 'triangle'); break;
       case 'thunder': { const d = 0.3 + Math.random() * 1.2; setTimeout(() => { this.grit(90, 2.4, 0.9); this.tone(62, 34, 1.8, 0.35); }, d * 1000); }
     }
   }
   private part = 0;
+  private bar = 0;
   private rainGain: GainNode | null = null;
   /** 0 dry to 1 downpour. Softer with a roof over you. */
   rain(amount: number): void {

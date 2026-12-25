@@ -20,7 +20,7 @@ describe('adding to the world', () => {
   it('builds every kind of building on it, level and reachable, and undoes them exactly', () => {
     for (const type of BUILDING_TYPES) {
       const w = make();
-      w.quests.done.push('ch1', 'ch2', 'ch4');
+      w.quests.done.push('ch1', 'ch2', 'ch4', 'roots', 'biz');
       const { x, z } = newLand(w), n = w.entities.size, land = w.terrain.heights.slice(), r = w.execute({ do: 'build', type, x, z, ry: 0.7 });
       expect(r, type).toMatchObject({ ok: true });
       const b = w.entities.get((r as { id: string }).id)!;

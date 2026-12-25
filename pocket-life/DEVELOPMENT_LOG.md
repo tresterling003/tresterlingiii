@@ -1,5 +1,16 @@
 # Development log
 
+## Session 4, 25 December 2026
+**Asked for:** keep going and make it better.
+
+**Built:** residents with purses; nine kinds of place to buy and improve; a garden with five crops; a courier round; parties on the green with a band, cake, lanterns, dancing residents and a rhythm game; remarks as you pass; two chapters, with a carousel to ride and a castle.
+
+**Saves:** version 4. Older islands upgrade on opening, tested from version 1.
+
+**Checked:** 55 unit tests; browser checks for shaping, saving, touch, living, goals and the new town suite (garden, dance, courier round on foot, buying the cafe); the emulated headset. No physical headset.
+
+**Next:** richer graphics from free sources.
+
 ## Session 3, 24 December 2026
 **Asked for:** objectives, missions and rewards, because it was not much fun yet.
 

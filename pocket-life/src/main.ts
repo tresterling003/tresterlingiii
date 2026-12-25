@@ -106,6 +106,7 @@ const ui: Ui = new Ui(document.getElementById('ui')!, stage, tools, {
     ui.update(true);
   },
   freshLook: () => makeLook(new Rng(Math.floor(Math.random() * 1e9)), Math.floor(Math.random() * 6), 30),
+  trade: (id) => { const r = stage.world.execute({ do: 'live', action: { act: 'trade', id } }); if (r.ok) sound.play('coin'); settle(r, 'It is yours'); },
   remove: (id) => { const name = stage.world.entities.get(id)?.name; settle(stage.world.execute({ do: 'remove', id }), `${name ?? 'The animal'} is gone. Undo brings ${name ? 'them' : 'it'} back`); if (!stage.world.entities.get(id)) stage.selected = stage.followed = null; ui.update(true); },
   makeHome: (id) => settle(stage.world.execute({ do: 'live', action: { act: 'moveHome', id } })),
   restyle: (name, look) => settle(stage.world.execute({ do: 'live', action: { act: 'style', name, look } })),

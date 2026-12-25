@@ -116,7 +116,7 @@ export class Palette {
     else if (tools.tool === 'plant') chips(SPECIES, tools.species, (species) => tools.set({ species }));
     else if (tools.tool === 'build') chips([...BUILDS, { id: 'turn', name: 'Turn' }], tools.building, (id) => (id === 'turn' ? tools.set({ turn: tools.turn + Math.PI / 8 }) : tools.set({ building: id })));
     else if (tools.tool === 'animal') chips(BEASTS, tools.animal, (animal) => tools.set({ animal }));
-    else if (tools.tool === 'weather') chips([...SKIES, ...TREATS], w.weather.type, (sky) => (sky === 'fireworks' || sky === 'rainbow' ? tools.treat(sky) : tools.sky(sky)));
+    else if (tools.tool === 'weather') chips([...SKIES, ...TREATS], w.weather.type, (sky) => (sky === 'fireworks' || sky === 'rainbow' || sky === 'party' ? tools.treat(sky) : tools.sky(sky)));
     else {
       const sel = w.entities.get(stage.selected);
       g.textAlign = 'left'; g.fillStyle = INK; font(28, 700); g.fillText(sel?.name ?? TOOL_INFO[tools.tool].name, 28, y + 34, 710);

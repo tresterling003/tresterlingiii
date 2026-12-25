@@ -1,6 +1,9 @@
 import { animalHeight, resettle, suits, tickAnimal } from './animals';
 import { decide, groundMoved, remember, tickCitizen } from './citizens';
 import { DAY, HOUR, SPEEDS, TICK, calendar, isDark, type SpeedIndex } from './clock';
+import { freshFete, tickFete, throwParty, type Fete } from './fete';
+import { tickGarden } from './garden';
+import { booksDue, closeBooks } from './trade';
 import { EntityStore } from './entities';
 import { generate } from './generate';
 import { NavGrid } from './nav';
@@ -21,7 +24,7 @@ export type Command =
   | { do: 'clear'; x: number; z: number; radius: number }
   | { do: 'build'; type: BuildingType; x: number; z: number; ry: number }
   | { do: 'road'; points: [number, number][] }
-  | { do: 'quest'; action: QuestAction } | { do: 'fireworks' } | { do: 'rainbow' }
+  | { do: 'quest'; action: QuestAction } | { do: 'fireworks' } | { do: 'rainbow' } | { do: 'party' }
   | { do: 'person'; x: number; z: number }
   | { do: 'animal'; species: AnimalSpecies; x: number; z: number }
   | { do: 'remove'; id: EntityId }
@@ -37,10 +40,10 @@ export interface WorldListener { terrain?(r: Rect): void; entities?(kinds: Set<E
 interface Stroke { label: string; land?: boolean; heights: Map<number, number>; surface: Map<number, number>; added: EntityId[]; removed: Entity[]; x: number; z: number; roads?: Road[]; people: Map<EntityId, Citizen>; owners: Map<EntityId, EntityId | null | undefined> }
 
 /** Footprint of each kind of building, in metres. */
-export const PLOTS: Record<BuildingType, [number, number]> = { house: [9, 7.5], cafe: [10, 8], grocery: [12, 9], lighthouse: [6, 6], boathouse: [6, 7], barn: [10, 8], windmill: [6, 6], hall: [12, 9], flats: [12, 9], statue: [4, 4], balloon: [8, 8], ferris: [18, 7] };
+export const PLOTS: Record<BuildingType, [number, number]> = { house: [9, 7.5], cafe: [10, 8], grocery: [12, 9], lighthouse: [6, 6], boathouse: [6, 7], barn: [10, 8], windmill: [6, 6], hall: [12, 9], flats: [12, 9], statue: [4, 4], balloon: [8, 8], ferris: [18, 7], carousel: [11, 11], castle: [20, 16] };
 const NAMES: Record<BuildingType, string[]> = {
   house: ['Juniper Cottage', 'Rowan House', 'Plum Cottage', 'Hazel House', 'Thimble Cottage', 'Larkspur House', 'Willow Cottage', 'Primrose House'], cafe: ['The Corner Cup', 'Biscuit & Bean', 'The Blue Saucer'], grocery: ['Harvest Stores', 'The Little Larder', 'Barley & Co'],
-  lighthouse: ['Tern Rock Light', 'Seal Point Light'], boathouse: ['The Slipway', 'Old Boathouse'], barn: ['Meadow Farm', 'Clover Farm', 'Hillside Farm'], windmill: ['Sail Mill', 'Windy Mill'], hall: ['Village School', 'Island Hall'], flats: ['Harbour Court', 'Garden Court'], statue: ['The Golden Gull', 'The Lucky Gull'], balloon: ['The Drifting Pear', 'Cloudhopper'], ferris: ['The Big Wheel', 'Starlight Wheel'],
+  lighthouse: ['Tern Rock Light', 'Seal Point Light'], boathouse: ['The Slipway', 'Old Boathouse'], barn: ['Meadow Farm', 'Clover Farm', 'Hillside Farm'], windmill: ['Sail Mill', 'Windy Mill'], hall: ['Village School', 'Island Hall'], flats: ['Harbour Court', 'Garden Court'], statue: ['The Golden Gull', 'The Lucky Gull'], balloon: ['The Drifting Pear', 'Cloudhopper'], ferris: ['The Big Wheel', 'Starlight Wheel'], carousel: ['The Gallopers', 'The Merry Dance'], castle: ['Heron Castle', 'Castle Marlow'],
 };
 
 /** Years from seedling to full size are compressed so a player can watch a grove grow. */
@@ -58,6 +61,7 @@ export class World {
   weather: Weather = { type: 'clear', until: 0, snow: 0 };
   ledger: LedgerEntry[] = [];
   quests: Quests = freshQuests();
+  fete: Fete = freshFete();
   nextEventId = 1;
   time = 4 * 28 * DAY + 7 * HOUR + 1800;
   speed: SpeedIndex = 1;
@@ -126,8 +130,16 @@ export class World {
       nav.fixed[iz * CELLS + ix] = f;
     }
     nav.trees.fill(0);
-    for (const e of this.entities.values()) this.markTree(e, 1);
+    for (const e of this.entities.values()) { this.markTree(e, 1); if (e.bed) this.markBed(e); }
     nav.rebuild(terrain);
+  }
+  /** Keep grass, trees, feet and digging off a garden bed. */
+  markBed(e: Entity): void {
+    for (const t of [-0.9, -0.45, 0, 0.45, 0.9]) for (const u of [-0.5, 0, 0.5]) {
+      const x = e.x + Math.cos(e.ry) * t + Math.sin(e.ry) * u, z = e.z - Math.sin(e.ry) * t + Math.cos(e.ry) * u, c = this.nav.cell(x, z);
+      if (c >= 0 && !this.nav.fixed[c]) this.nav.fixed[c] = 3;
+    }
+    for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) { const ix = Math.round(e.x) + dx + HALF, iz = Math.round(e.z) + dz + HALF; if (ix >= 0 && iz >= 0 && ix < N && iz < N) this.terrain.hold[iz * N + ix] = 1; }
   }
   private markTree(e: Entity, on: 0 | 1): void {
     if (e.kind !== 'tree' && !(e.rock && e.rock.size > 0.8)) return;
@@ -151,7 +163,7 @@ export class World {
     this.time += TICK;
     for (const e of this.citizens()) tickCitizen(this, e, TICK);
     for (const e of this.animals()) tickAnimal(this, e, TICK);
-    if (this.time % 60 === 0) { this.updateLights(); this.tickWeather(); tickQuests(this); }
+    if (this.time % 60 === 0) { this.updateLights(); this.tickWeather(); tickQuests(this); tickGarden(this); tickFete(this); if (booksDue(this.time)) closeBooks(this); }
     if (this.time % HOUR === 0) this.growTrees();
   }
   private cachedCitizens: Entity[] | null = null;
@@ -298,6 +310,7 @@ export class World {
         this.record('player', cmd.type === 'clear' ? 'The sky was cleared.' : `The weather was turned to ${cmd.type}.`);
         return { ok: true };
       case 'quest': return questAct(this, cmd.action);
+      case 'party': return throwParty(this);
       case 'fireworks': case 'rainbow':
         if (!unlocked(this, cmd.do)) return { ok: false, why: lockedWhy(cmd.do) };
         if (cmd.do === 'rainbow') this.quests.rainbow = !this.quests.rainbow;
@@ -422,6 +435,7 @@ export class World {
     for (const b of this.entities.ofKind('building')) if (corners.some(([cx, cz]) => nearLot({ x: b.x, z: b.z, ry: b.ry, w: b.building!.w, d: b.building!.d }, cx, cz) < 1)) return 'Too close to another building';
     for (const r of this.roads) if (nearLot(lot, x, z) < 0 || corners.some(([cx, cz]) => nearRoad(r.points, cx, cz).d < r.width / 2 + 0.6)) return 'A road runs through here';
     for (const p of this.entities.ofKind('prop')) if (p.prop!.type !== 'boat' && nearLot(lot, p.x, p.z) < 1) return 'Something is in the way';
+    if (this.entities.near(x, z, Math.hypot(w, d) / 2 + 2).some((e) => e.bed && nearLot(lot, e.x, e.z) < 1.6)) return 'A garden bed is in the way';
     return null;
   }
   /** Level a plot and put a building on it, clearing whatever grew there. */
@@ -469,6 +483,7 @@ export class World {
     for (const b of this.entities.ofKind('building')) for (let i = 0; i + 1 < line.length; i++) for (let t = 0; t <= 1; t += 0.2) {
       if (nearLot({ x: b.x, z: b.z, ry: b.ry, w: b.building!.w, d: b.building!.d }, line[i]![0] + (line[i + 1]![0] - line[i]![0]) * t, line[i]![1] + (line[i + 1]![1] - line[i]![1]) * t) < 2.6) return { ok: false, why: `${b.name} is in the way` };
     }
+    if (this.entities.ofKind('bed').some((e) => nearRoad(line, e.x, e.z).d < 3.4)) return { ok: false, why: 'A garden bed is in the way' };
     this.beginStroke('Laid a road', pts[0]![0], pts[0]![1]);
     const s = this.stroke!, H = this.terrain.heights, by = boundsAround(pts, 9), r: Rect = { x0: HALF, z0: HALF, x1: -HALF, z1: -HALF };
     s.roads = this.roads;

@@ -5,7 +5,7 @@
 - **Where:** the browser's IndexedDB. Each write is one transaction. Autosave every 45 seconds and when the page is hidden; at most every 5 minutes the previous save becomes a backup (latest five kept).
 - **Files:** export and import from the menu. Use this to move between a computer and a headset, and before clearing browser data.
 - **Checks on load:** format, version, checksum, then `checkWorld` (positions, homes, owners, relationships). A damaged save is skipped in favour of a backup and the player is told.
-- **Versions:** `SAVE_VERSION` is 3. Version 3 added goals, favours and treasure. Version 2 widened the land grid and added weather, animals, belongings, you and the money ledger. `MIGRATIONS[n]` upgrades version n to n+1.
+- **Versions:** `SAVE_VERSION` is 4. Version 4 added purses, businesses, garden beds and parties. Version 3 added goals, favours and treasure. Version 2 widened the land grid and added weather, animals, belongings, you and the money ledger. `MIGRATIONS[n]` upgrades version n to n+1.
 - **Separate worlds** never overwrite one another. This is the groundwork for alternate timelines.
 - **Inspecting:** press F2 and type an id or name to see a raw record and its history.
 
