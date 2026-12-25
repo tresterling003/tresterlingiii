@@ -7,7 +7,7 @@
 
 **Checked:** 55 unit tests; browser checks for shaping, saving, touch, living, goals and town; 34 checks in an emulated Quest 3 at low quality, plus a look at the full materials there; opening from disk with no network. About 25 screenshots reviewed. No physical headset, phone or graphics card.
 
-**Cost:** the file grew from about 0.8 MB to 3.3 MB. With no graphics card, drawing a frame takes roughly five to nine times longer than before, so speed on real devices is an open question.
+**Cost:** the file grew from about 1.0 MB to 3.4 MB. With no graphics card, drawing a frame takes roughly five to nine times longer than before, so speed on real devices is an open question.
 
 **Next:** try it on real machines and a Quest, then set the quality levels from what is measured.
 
