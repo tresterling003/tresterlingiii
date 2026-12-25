@@ -49,7 +49,7 @@
 
 "Soften scares and sudden sounds" leaves out the scares and the shaking. "Tension music" can be switched off.
 
-**The nurse is fair.** The longer you look at her, the longer she waits after you look away, less so on hard. She says nothing about it; the game explains it once.
+**The nurse is fair.** The longer you look at her, the longer she waits after you look away, less so on hard. The game explains this once.
 
 **Failure is rarely the end.** If the train's clock runs out, noon strikes or the nurse reaches you, you lose moments, not progress. Free play stops the clock. "Soften scares and sudden sounds" is in the settings.
 

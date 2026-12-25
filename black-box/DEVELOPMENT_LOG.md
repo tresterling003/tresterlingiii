@@ -1,5 +1,19 @@
 # Development log
 
+## 2026-12-25 (later): test each room and improve it
+Asked for by the owner. New tests looked for what the old ones could not see.
+
+**Found and fixed**
+- *Surprises almost never happened.* Every solved step restarted the wait, so a normal game had none to two, not the five to eight intended. In five simulated games of 4 to 7 minutes there are now five to seven.
+- *Missing walls.* With doors open, parts of The Laughing Floor (the fake exit, the mouth, the slide), the exit of Hello World, some doorways in The Night Ward and Room 614 seen from its bathroom showed nothing at all.
+- *The nurse was unfair.* A careful player was caught about as often as a careless one. Looking at her for longer now buys more time.
+- *VR hands.* The organ's touch areas overlapped, so a finger could sound two pipes. An item lifted off the laugh scale could snap straight back. A fingertip resting on a button stopped that hand gripping. The revolver sat tilted in the hand, so it did not shoot where the hand pointed. Used items could go into a place across the room.
+- *VR had no clock.* Time, hints left and secrets are now on a wristwatch, shown when you turn it towards you. On the desktop they have a dark backing.
+
+**New tests**: `xrrooms`, `holes`, `nurse`, and `rooms --slow`.
+
+**Verified** (automated, 52 runs, all passed): every way out of every room on the desktop; both ways out of the five newer rooms and Room 614's main route in an emulated Quest 3; every event; no missing walls in any room; the arcade; 29 rule tests. Not verified: a real headset, frame rate, sound by ear, or a person playing.
+
 ## 2026-12-25: make them feel like real escape rooms
 Asked for by the owner: real, fun, stressful, scary and funny. The rooms waited politely for the player. Now each has an unseen host (`src/show.ts`).
 
