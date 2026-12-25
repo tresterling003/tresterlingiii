@@ -24,6 +24,7 @@ An arcade of VR escape rooms. TypeScript + Three.js (WebXR) + Rapier + Vite. Roo
 | `npm run hub -- new`, `rules`, `end` | The arcade, unlocking, hint budgets, finale (~1 min each) |
 | `npm run seen -- <room>` | Nothing hidden is ever offered (~1 min) |
 | `npm run clues -- <room> <dir>` | Every sign and label can really be seen; saves the views (~1 min) |
+| `npm run show -- <room>` or `sounds` | Sets off every scare, joke and event a room can do by itself, and the noon clock (~1 min) |
 | `npm run xrtest -- [--hands or --tour 0-5] [--shots dir]` | Emulated Quest 3: Room 614, tracked hands, or every cabinet and back |
 | `npm run build:live && npm run smoke` | Release build into `play/`, then checks it |
 | `npm run bake -- <room>` | Re-bake lighting (~1-2 min, needs gcc). Add `--quick` for a rough one |
@@ -33,6 +34,8 @@ An arcade of VR escape rooms. TypeScript + Three.js (WebXR) + Rapier + Vite. Roo
 Puzzle in `src/core/cases/<id>.ts`, entry in `src/core/rooms.ts` (order is unlocking order), voices in `src/core/lines.ts`, room in `src/rooms/<id>.ts` (copy the shape of `train.ts`), add to `src/rooms/load.ts`, `tools/views.mjs` and `tools/plays.mjs`, a cabinet screen and prizes in `src/rooms/arcade.ts`, then bake, play every way out, and run `seen`.
 
 ## Traps
+- `after(t, fn)` runs only while the game is not paused. `busy` counts pending timers, so a timer that never ends would silence the room's own events.
+- Never move the camera in the headset. `show.shake` buzzes the controllers there instead.
 - An action needs `at`, or its hint cannot point anywhere. Three hints each: subtle, directional, full answer.
 - Three or four browser tests at once is the limit on four cores.
 - Items that rest on models: check with `seen` and a picture that they are not sunk into them.

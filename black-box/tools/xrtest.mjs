@@ -5,7 +5,8 @@
 import { resolve } from 'node:path';
 import { check, finish, open } from './lib.mjs';
 const args = process.argv.slice(2), hands = args.includes('--hands'), tour = args.includes('--tour'), sa = args.indexOf('--shots'), shots = sa >= 0 ? args[sa + 1] : null;
-const g = await open(tour ? 5332 : hands ? 5331 : 5330, { query: tour ? '' : '&room=room614', size: shots ? [1100, 620] : [240, 140], init: async page => {
+const g = await open(tour ? 5332 + (parseInt(args[args.indexOf('--tour') + 1]) || 0) : // so that parts can run side by side
+   hands ? 5331 : 5330, { query: tour ? '' : '&room=room614', size: shots ? [1100, 620] : [240, 140], init: async page => {
   await page.addInitScript({ path: resolve(import.meta.dirname, '../node_modules/iwer/build/iwer.min.js') });
   await page.addInitScript(() => { const d = new IWER.XRDevice(IWER.metaQuest3); d.stereoEnabled = false; d.installRuntime({ forceInstall: true }); d.position.set(0, 1.62, 0); window.__xr = d; });
   if (tour) await page.addInitScript(() => { if (!localStorage.getItem('blackbox.profile')) localStorage.setItem('blackbox.profile', JSON.stringify({ eggs: {}, records: ['room614', 'western', 'tech', 'funhouse', 'train', 'ward'].map(room => ({ when: '', seconds: 700, hints: 1, ending: 'x', seed: null, room, difficulty: 'medium', free: false })) })); });

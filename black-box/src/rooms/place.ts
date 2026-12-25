@@ -13,7 +13,7 @@ export class Place {
   /** Follows sudden changes at once when true, for flicker made by a room itself. */
   snap = false; reduceFlash = false;
   /** 1 is normal. 0 is a power cut. Rooms set lightsOut and it fades there quickly. */
-  lightsOut = 0; private power = 1;
+  lightsOut = 0; power = 1;
   private glows: { m: THREE.MeshBasicMaterial | THREE.SpriteMaterial; base: THREE.Color; group: number }[] = []; private dip = { g: -1, t: 0, dur: 0 }; private halo: THREE.Texture | null = null;
   constructor(readonly mats: Materials, readonly o: PlaceOptions) {
     this.stage = new Stage(mats, o.zones ?? ['main'], o.density); this.stage.probes = o.probes;

@@ -18,6 +18,7 @@ src/engine    geometry, materials, stage, physics, hands, audio, desktop input, 
 src/room614   the room: architecture, furniture, documents, interactive props, window
 src/ui        captions, belt, menus (HTML on desktop, a floating panel in VR)
 src/shell.ts  what every room shares: menus, hints, saving, endings, captions, the frame
+src/show.ts   the unseen host: tension, music, and when a room does something by itself
 src/game.ts   Room 614's own rules
 src/app.ts    one renderer, one headset session, one pair of hands; swaps rooms without leaving VR
 ```

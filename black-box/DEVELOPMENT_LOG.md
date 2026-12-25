@@ -1,5 +1,16 @@
 # Development log
 
+## 2026-12-25: make them feel like real escape rooms
+Asked for by the owner: real, fun, stressful, scary and funny. The rooms waited politely for the player. Now each has an unseen host (`src/show.ts`).
+
+**Built**: tension music that follows how you are doing; 37 events, five to eight per room; 32 new voice lines; ten new generated sounds; shaking and controller buzz; power cuts; a real countdown to noon in High Noon; a ten-second lift and a faster nurse in The Night Ward; applause and a teasing title at the end. A setting switches the music off, and "soften scares" leaves out the frights.
+
+**Bug found and fixed**: a delayed event started from inside another delayed event was silently lost, in every room.
+
+**New test**: `tools/show.mjs` sets off every event and checks that it is seen or heard and that the lights come back.
+
+**Verified** (automated): every event in every room; all ten ways out of the five newer rooms (41 to 62 checks each); Room 614's three ways out and a random variation (75 to 78); the arcade (30, 14, 44); the release build (17); 29 rule tests; in an emulated Quest 3, Room 614 start to finish (38), tracked hands (8), and in and out of every room. Recordings were checked with speech recognition. No person has played this, nobody has heard the music, and it has not run on a real headset.
+
 ## 2026-12-24 (evening): can a stranger solve it?
 Asked for by the owner: make sure the rooms can be solved and are fun. The route tests know the answers, so they could not tell whether a player can. Every clue was looked at from where a player stands, in the room's own light, and every step was checked for a reason, inside the room, to try it.
 

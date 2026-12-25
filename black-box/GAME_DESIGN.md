@@ -31,7 +31,25 @@
 | Ten Minutes | A runaway train and a real ten-minute clock | Fit the brake handle and stop; or uncouple the car and step off at a station that is not on the map | Gerald the rat, a token, a letter never posted |
 | The Night Ward | The nurse only moves unwatched | Find the fuse and run for the lift; or give the last medicine and punch her out, so she can go home | Stopped watch, get-well card, gas mask |
 
-**Failure is never the end.** If the train's clock runs out or the nurse reaches you, you lose moments, not progress. Free play stops the clock. "Soften scares and sudden sounds" is in the settings.
+## How a room should make you feel
+`src/show.ts` plays the part of the person who runs a real escape room from behind the glass.
+- **Pressure.** A tension level from 0 to 1 follows progress, the clock, or how close the nurse is. It drives the music, which gets louder and faster.
+- **Events.** Each room has five to eight things it can do by itself, once per visit, 20 to 60 seconds apart. It waits until nobody is talking and nothing was just solved.
+- **Body.** Slams, shots, passing trains and brakes shake the picture on a screen and buzz the controllers in a headset. The view in a headset is never moved.
+- **Pay-off.** Applause and a title that teases you about how you played.
+
+| | Mostly | Examples |
+|---|---|---|
+| Room 614 | Uneasy | A knock, somebody trying the handle, steps on the floor above the top floor |
+| High Noon | Pressed, and funny | A real clock to noon: 20 minutes on easy, 15 on medium, 11 on hard. They forget the rope, except on hard. Hammering outside |
+| Hello, World | Watched | MIRA turns the lights off to see what you do |
+| The Laughing Floor | Silly, then not | Jokes with a drum, a surprise party, the lights go out and the gnome is in front of you |
+| Ten Minutes | Stressed | The eastbound passes too close, the conductor asks for tickets, alarms in the last minute |
+| The Night Ward | Scared | A power cut, and she is there when the light returns. The lift takes ten seconds and she hurries |
+
+"Soften scares and sudden sounds" leaves out the scares and the shaking. "Tension music" can be switched off.
+
+**Failure is rarely the end.** If the train's clock runs out, noon strikes or the nurse reaches you, you lose moments, not progress. Free play stops the clock. "Soften scares and sudden sounds" is in the settings.
 
 ## Room 614: The Vale Hotel
 The player has been here before and left the clues for themselves.
