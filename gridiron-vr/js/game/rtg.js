@@ -4,6 +4,7 @@
 // depth chart by earning the coach's trust. Every game you only play your own snaps. Good games
 // earn XP; levels give upgrade points to spend on your attributes.
 import { TEAMS, HS_TEAMS, HS_GAMES, defaultProfile, teamById } from './data.js';
+import { gameBucket, filmScore } from './grade.js';
 
 export const RTG_POS = [
   { id: 'QB', label: 'Quarterback', role: 'QB', blurb: 'Every snap goes through you. Read it and rip it.', attrs: ['power', 'accuracy', 'speed', 'agility', 'strength', 'stamina'] },
@@ -134,7 +135,11 @@ export function recordGame(rtg, s, won, tie, oppId, score, goals = null) {
     T.games++; if (won) T.w++; else if (!tie) T.l++;
     for (const k of RTG_STAT_KEYS) T[k] = Math.round((T[k] || 0) + (s[k] || 0));
   }
-  const xp = gameXP(s, won) + gstars * 50;
+  // the film grade: every snap you played, ball or no ball (grade.js). With enough snaps it's the
+  // game grade, and a good one is worth XP on top of the stat line.
+  const snapAvg = (s.snaps || 0) >= 6 ? filmScore(s.gradeSum, s.snaps) : null;
+  const filmXP = snapAvg === null ? 0 : Math.round(Math.max(-40, Math.min(120, (snapAvg - 77) * 6)));
+  const xp = Math.max(50, gameXP(s, won) + gstars * 50 + filmXP);
   rtg.xp += xp;
   if (rtg.stage !== 'college' && goals) {
     rtg.recruit = rtg.recruit || { stars: 0, max: 0 };
@@ -144,7 +149,7 @@ export function recordGame(rtg, s, won, tie, oppId, score, goals = null) {
   while (rtg.xp >= xpToNext(rtg.level)) { rtg.xp -= xpToNext(rtg.level); rtg.level++; rtg.points += 3; levels++; }
   // a backup is graded on the snaps they got: a strong 4th quarter counts like a strong game
   const share = (5 - enterQuarter(rtg)) / 4;
-  const gr = grade(Math.round(gameXP(s, won) / share - (share < 1 ? 120 * (1 / share - 1) : 0)));
+  const gr = snapAvg !== null ? gameBucket(snapAvg) : grade(Math.round(gameXP(s, won) / share - (share < 1 ? 120 * (1 / share - 1) : 0)));
   let trust = 0, promoted = null;
   if (rtg.stage === 'college') {
     trust = TRUST_GAIN[gr] + (won ? 40 : 0) + gstars * 70;
@@ -152,7 +157,7 @@ export function recordGame(rtg, s, won, tie, oppId, score, goals = null) {
     while (rtg.trust >= TRUST_MAX && rtg.depth < DEPTH.length - 1) { rtg.trust -= TRUST_MAX; rtg.depth++; promoted = depthInfo(rtg).label; }
     if (rtg.depth >= DEPTH.length - 1) rtg.trust = Math.min(rtg.trust, TRUST_MAX);
   }
-  rtg.last = { opp: oppId, score, won, tie, stats: { ...s }, xp, levels, grade: gr, trust, promoted, share, goals: met, gstars,
+  rtg.last = { opp: oppId, score, won, tie, stats: { ...s }, xp, levels, grade: gr, film: snapAvg, filmXP, snaps: s.snaps || 0, trust, promoted, share, goals: met, gstars,
     recruit: rtg.stage !== 'college' && goals ? recruitStars(rtg) : null };
   rtg.history.push({ season: rtg.season, week: rtg.week, opp: oppId, us: score.user, them: score.opp, xp, hs: rtg.stage === 'hs' });
   if (rtg.history.length > 40) rtg.history.shift();
@@ -186,12 +191,14 @@ const GOALS = {
     { stat: 'recYds', text: 'Get {n} receiving yards', n: [35, 50, 70] },
     { stat: 'recTD', text: 'Catch {n} touchdown passes', n: [1, 1, 1], one: 'Catch a touchdown pass' },
     { stat: 'long', text: 'Make a catch of {n}+ yards', n: [15, 20, 25] },
+    { final: 'film', text: 'Grade out at B or better on film', n: [80, 82, 84] },
   ],
   DEF: [
     { stat: 'tkl', text: 'Make {n} tackles', n: [3, 4, 6] },
     { stat: 'stops', text: 'Make {n} plays on the ball (INT, PD or sack)', n: [1, 1, 2], one: 'Make a play on the ball (INT, PD or sack)' },
     { stat: 'defInt', text: 'Intercept a pass', n: [1, 1, 1] },
     { final: 'hold', text: 'Hold them to {n} points or fewer', n: [21, 17, 14] },
+    { final: 'film', text: 'Grade out at B or better on film', n: [80, 82, 84] },
   ],
   team: [
     { final: 'win', text: 'Win the game' },
@@ -233,6 +240,7 @@ export function goalMet(goal, s, score, final) {
     case 'pct': return (s.att || 0) >= 6 && (s.comp || 0) / s.att * 100 >= goal.n;
     case 'ypc': return (s.car || 0) >= 5 && (s.rushYds || 0) / s.car >= goal.n;
     case 'hold': return score.opp <= goal.n;
+    case 'film': return (s.snaps || 0) >= 6 && filmScore(s.gradeSum, s.snaps) >= goal.n;
     default: return false;
   }
 }

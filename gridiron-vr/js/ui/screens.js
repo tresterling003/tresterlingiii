@@ -858,7 +858,8 @@ export class Screens {
           const L = d.rtg;
           // grade box, XP and level, then the stat line
           plate(g, 40, 290, 240, 240, { light: true });
-          p.text('GAME GRADE', 160, 322, 22, '#3a3f49', 'center', '700');
+          p.text(L.film != null ? 'FILM GRADE' : 'GAME GRADE', 160, 322, 22, '#3a3f49', 'center', '700');
+          if (L.film != null) p.text(`${L.snaps} snaps graded`, 160, 505, 18, '#3a3f49', 'center', '600');
           p.text(L.grade, 160, 430, 130, L.grade.startsWith('A') ? '#13894f' : L.grade === 'B' ? '#a07800' : '#c2410c', 'center', '800');
           plate(g, 300, 290, 940, 110, { color: THEME.team, fade: true });
           p.text(`+${L.xp} XP`, 330, 345, 60, '#fff', 'left', '800');
@@ -892,6 +893,7 @@ export class Screens {
           return;
         }
         statBlock(p, d.stats, 40, 290);
+        if (d.grade) p.text(`GAME GRADE  ${d.grade.letter}  ·  ${d.grade.n} snaps`, 1240, 308, 24, '#ffd400', 'right', '800');
         if (d.seasonNote) p.text(d.seasonNote, 40, 655, 28, COLORS.accent2, 'left', '700');
         p.button('cont', 840, 618, 400, 80, d.season ? 'SEASON' : 'MAIN MENU', { selected: true, display: true, size: 40, onClick: () => d.onContinue() });
         if (!d.season) p.button('again', 420, 618, 400, 80, 'REMATCH', { onClick: () => d.onRematch() });

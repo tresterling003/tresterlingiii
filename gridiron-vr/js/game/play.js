@@ -57,6 +57,8 @@ export class Play {
     this.ustats = { rec: 0, recYds: 0, recTD: 0, car: 0, rushYds: 0, rushTD: 0, tkl: 0, sacks: 0, ints: 0, pbu: 0, ff: 0, fr: 0, targets: 0 };
     this.userTackleCD = 0;
     this.hold = null; // you've wrapped someone up (startHold)
+    // what you did this snap, for the play grade (grade.js) and the other team's scouting (scout.js)
+    this.g = { missed: 0, wrapShook: false, evades: 0, shed: false, crossed: false, early: false, pressure: false, thrown: false, sepAtThrow: null, manSep: null, bd: 99, arrSep: null, userNearest: false, carrierMin: 99, startZ: null };
     // difficulty always favours your side: when you're on defense, the opponent is the offense
     const D = ctx.diff;
     this.foeSide = this.userDef ? 0 : 1;
@@ -73,6 +75,12 @@ export class Play {
     // close calls the replay booth may want to see again
     if (type === 'drop') this.closeDrop = data.user ? 'you' : 'them';
     else if (type === 'pbu') this.closePbu = true;
+    const g = this.g;
+    if (g) {
+      if (type === 'brokenTackle' && data.onUser) { g.missed++; if (data.shook) g.wrapShook = true; }
+      else if (type === 'evade' || type === 'brokeSack') g.evades++;
+      else if (type === 'shed') g.shed = true;
+    }
     this.events.push({ type, ...data });
   }
   get user() { return this.ctx.user; }
@@ -144,6 +152,12 @@ export class Play {
   qbPos() { return this.userQB || !this.qb ? this.user.body : this.qb.pos; }
   qbTarget() { return this.userQB || !this.qb ? 'user' : this.qb; }
   foesOfUser() { return this.userDef ? this.offense : this.defense; }
+  // You're on defense and coming after the quarterback: past the line before the ball is out.
+  // Blockers treat you like any other rusher from then on (whatever your assignment said).
+  userComing() {
+    if (!this.userDef || !this.userAth || this.kind !== 'scrimmage' || this.passThrown || this.crossedLOS || this.handedOff || this.phase !== 'live') return false;
+    return this.userPos().z > this.losZ + 0.4; // the offense's backfield is behind the line, at +z
+  }
 
   dispose() {
     for (const a of this.athletes) this.ctx.renderer.free(a.slotIdx);
@@ -182,6 +196,25 @@ export class Play {
     this.firstDownZ = zOfYard(c.fdYard);
     this.setupDefense();
     if (!this.userQB) this.setupUserRole();
+    this.applyScouting();
+  }
+
+  // The other team's scouting report on you (scout.js) changes how they line up against you.
+  applyScouting() {
+    const c = this.ctx, A = this.userAth;
+    if (!A || this.userDef) return;
+    if (c.rollTo && (A.role === 'WR' || A.role === 'TE')) {
+      // the safety on your side rolls over the top of you, and the man on you gets up in your face
+      const s = this.defense.filter((d) => d.slot === 'FS' || d.slot === 'SS').sort((p, q) => Math.abs(p.pos.x - A.pos.x) - Math.abs(q.pos.x - A.pos.x))[0];
+      if (s) { s.job = { type: 'man', target: A, over: true }; s.place(A.pos.x + Math.sign(this.ballX - A.pos.x) * 1.5, this.losZ - 11 * YD, 0); s.mode = 'stance'; }
+      const cb = this.defense.find((d) => d !== s && d.job && d.job.type === 'man' && d.job.target === A);
+      if (cb && cb.role === 'CB') cb.pos.z = this.losZ - 1.4 * YD;
+    }
+    if (c.stackBox && A.role === 'RB') {
+      // a safety walks down into the box
+      const s = this.defense.find((d) => d.slot === 'SS') || this.defense.find((d) => d.slot === 'FS');
+      if (s) { s.job = { type: 'rush' }; s.place(clamp(s.pos.x * 0.4 + this.ballX * 0.6, -FIELD.halfWidth + 2, FIELD.halfWidth - 2), this.losZ - 4 * YD, 0); s.mode = 'stance'; s.shedTime = this.shedBase * (85 / s.strength); }
+    }
   }
 
   // Road to Glory: you take one player's spot, a computer QB takes the snap.
@@ -490,6 +523,7 @@ export class Play {
     } else if (this.phase === 'live') {
       this.liveT += dt;
       this.liveAI(dt);
+      this.trackGrade();
       this.checkUser(dt);
       this.updateBall(dt);
       if (this.loose && this.phase === 'live') this.updateLoose(dt);
@@ -648,7 +682,8 @@ export class Play {
     // pass set
     let t = a.blockTarget;
     if (t && (t.down || (t.engaged && t.engaged !== a))) t = null;
-    if (!t && a.beaten <= 0) t = this.nearestFree(a, this.defense.filter((d) => d.job && d.job.type === 'rush'), 4.5, true);
+    const coming = this.userComing();
+    if (!t && a.beaten <= 0) t = this.nearestFree(a, this.defense.filter((d) => (d.job && d.job.type === 'rush') || (coming && d.isUser)), 4.5, true);
     if (t && a.beaten <= 0) { this.approachBlock(a, t, dt, up); return; }
     // hold the pocket spot
     const setZ = this.losZ + 1.6 * YD;
@@ -665,7 +700,7 @@ export class Play {
     a.steer(tx, tz, 1, dt, false);
     a.mode = 'block';
     a.face(t.pos.x, t.pos.z);
-    if (a.pos.distanceTo(t.pos) < 1.1 && !t.engaged && !t.rushMove && this.liveT > (t.freeUntil || 0) && a.beaten <= 0) this.engage(a, t);
+    if (a.pos.distanceTo(t.pos) < 1.1 && !t.engaged && !(t.isUser && this.hold) && !t.rushMove && this.liveT > (t.freeUntil || 0) && a.beaten <= 0) this.engage(a, t);
   }
 
   engage(blocker, def) {
@@ -674,6 +709,7 @@ export class Play {
     if (!def.shedTime || !def.job || def.job.type !== 'rush') def.shedTime = rand(1.2, 2.6) * (85 / def.strength) * (this.shedBase / 3.7);
     if (blocker.role !== 'OL') def.shedTime *= 0.6; // receivers and backs can't hold blocks as long
     blocker.blockTarget = def;
+    if (def.isUser) this.emit('userBlocked', { by: blocker });
   }
 
   engagedRusher(d, dt) {
@@ -767,6 +803,16 @@ export class Play {
   }
 
   routeAI(a, dt, qbMoved, ballAir) {
+    // a back with a check-release (or one told to watch for you) stays in and picks up your blitz
+    if (a.role === 'RB' && !a.pickedUp && this.liveT < 1.8 && this.userComing() && a.routeName !== 'runpath' && !this.play.screen) {
+      const up = this.userPos();
+      const alert = a.alert ?? (a.alert = Math.random() < (a.routeName === 'check' ? 0.8 : 0.3) + (this.ctx.blitzWatch ? 0.5 : 0));
+      if (alert && Math.hypot(up.x - a.pos.x, up.z - a.pos.z) < 8) {
+        a.pickedUp = true; a.blocker = true; a.route = null; a.blockTarget = this.userAth;
+        this.emit('pickup', { by: a });
+        return this.backBlock(a, dt, false);
+      }
+    }
     // Ball in the air and I can get there: go get it
     if (ballAir && this.ballTarget && a.canReach) {
       // stay in bounds (toe-tap at the sideline), eyes on the ball all the way in
@@ -864,7 +910,7 @@ export class Play {
     // and underneath anyone settling or coming back to the ball.
     const depth = this.losZ - t.pos.z;
     const vertical = t.vel.z < -2;
-    const overTop = vertical ? (depth > 10 ? -1.3 : -0.8) : 0.5;
+    const overTop = d.job.over && !this.passThrown ? -4 * YD : vertical ? (depth > 10 ? -1.3 : -0.8) : 0.5;
     const inSh = Math.sign(this.ballX - t.pos.x) * 0.5;
     const tx = v1.x + t.vel.x * 0.45 + inSh;
     const tz = v1.z + t.vel.z * 0.45 + overTop;
@@ -1150,6 +1196,85 @@ export class Play {
     return false;
   }
 
+  // ---------- what you did, for the play grade and the scouting report ----------
+  trackGrade() {
+    const g = this.g, A = this.userAth;
+    if (!A || this.kind !== 'scrimmage') return;
+    const up = this.userPos();
+    if (this.userDef) {
+      if (g.startZ === null) g.startZ = up.z;
+      if (this.userComing()) g.crossed = true;
+      // came downhill hard right away (crashing the line, biting on the run fake)
+      if (this.liveT < 1.2 && up.z - g.startZ > 3 * YD) g.early = true;
+      const c = this.carrier;
+      if (c && c !== 'user' && c.side === 0 && this.handedOff) g.carrierMin = Math.min(g.carrierMin, Math.hypot(c.pos.x - up.x, c.pos.z - up.z));
+      // a pass on its way: who's covering the man it's going to when it gets there
+      const r = this.intended;
+      if (this.ball.state === 'air' && r && !r.isUser) {
+        const bd = Math.hypot(this.ball.pos.x - r.pos.x, this.ball.pos.z - r.pos.z);
+        if (bd < g.bd) {
+          g.bd = bd; g.arrSep = Math.hypot(up.x - r.pos.x, up.z - r.pos.z);
+          let near = true;
+          for (const d of this.defense) if (!d.isUser && !d.down && Math.hypot(d.pos.x - r.pos.x, d.pos.z - r.pos.z) < g.arrSep) { near = false; break; }
+          g.userNearest = near;
+        }
+      }
+    }
+  }
+
+  // the computer QB let it go: how open you were (offense), or how tight on your man you were and
+  // whether you were in his face (defense)
+  noteThrow(q, r) {
+    const g = this.g, A = this.userAth;
+    g.thrown = true;
+    if (!A) return;
+    const up = this.userPos();
+    if (this.userDef) {
+      g.pressure = Math.hypot(up.x - q.pos.x, up.z - q.pos.z) < 3;
+      const j = A.job;
+      if (j && j.type === 'man' && j.target) g.manSep = Math.hypot(up.x - j.target.pos.x, up.z - j.target.pos.z);
+    } else g.sepAtThrow = this.receiverLook(q, A).sep;
+  }
+
+  // The facts for this snap's grade (grade.js gradeSnap) and the other team's scouting (scout.js).
+  gradeFacts(r) {
+    const u = this.ustats, g = this.g, A = this.userAth;
+    const f = {
+      role: this.userDef ? 'DEF' : this.userQB ? 'QB' : this.role, def: this.userDef, type: r.type, gained: r.gained || 0,
+      tkl: u.tkl, sacks: u.sacks, ints: u.ints, pbu: u.pbu, ff: u.ff || 0, fr: u.fr || 0,
+      missed: g.missed, wrapShook: g.wrapShook, evades: g.evades, shed: g.shed, pressure: g.pressure, thrown: g.thrown || this.passThrown,
+      manSep: g.manSep, blitz: g.crossed, early: g.early, pass: this.play.type === 'pass' || this.play.type === 'pa',
+      runPlay: this.play.type === 'run' || this.play.type === 'option' || this.play.type === 'qbrun',
+    };
+    if (this.userDef) {
+      const it = this.intended;
+      if (this.passThrown && it && !it.isUser && A) {
+        const j = A.job;
+        const man = j && j.type === 'man' && j.target === it;
+        if (man || (g.userNearest && g.arrSep != null && g.arrSep < 5)) {
+          const caught = this.lastCatcher === it && r.type !== 'incomplete' && r.type !== 'int' && r.type !== 'pick6';
+          f.cover = { caught, sep: g.arrSep ?? 9, td: caught && r.type === 'td', zone: !man, blitzed: man && g.crossed };
+        } else if (j && j.type === 'zone' && g.crossed && this.lastCatcher === it && g.catchZ !== undefined && Math.hypot(g.catchX - j.x, g.catchZ - j.z) < (j.r || 8) + 2) {
+          // you left your zone to go after the quarterback and they threw it right where you should have been
+          f.cover = { caught: true, sep: 9, td: r.type === 'td', zone: true, blitzed: true };
+        }
+      }
+      f.runPast = this.handedOff && !u.tkl && !g.missed && g.carrierMin < 1.8 && (r.gained || 0) > 5;
+    } else if (this.userQB) {
+      f.att = this.stats.att; f.comp = this.stats.comp; f.ints = this.stats.ints;
+      f.carried = !this.passThrown && this.carrier === 'user';
+    } else {
+      f.targeted = !!(A && this.intended === A);
+      f.caught = !!this.userCaught;
+      f.drop = this.closeDrop === 'you';
+      f.int = f.targeted && (r.type === 'int' || r.type === 'pick6');
+      f.carried = !!(this.userRushing && !this.userCaught);
+      f.sepAtThrow = g.sepAtThrow;
+    }
+    f.fumbleLost = !!(r.fumble && r.type === 'int' && (f.carried || f.caught || (this.userQB && this.carrier === 'user')));
+    return f;
+  }
+
   // ---------- wrap-ups: you grabbed the ball carrier (or the quarterback) ----------
   // He's locked up with you: barely moving, twisting and fighting to get loose. Hold on (keep a grip
   // in VR), run your feet into him or yank him down, and he goes down when the struggle ends; a
@@ -1326,8 +1451,12 @@ export class Play {
         this.emit('callCovered');
       } else this.callT = null;
     }
-    if (t > read || (press < 2.6 && t > 0.75)) {
-      const late = t > read + 1.2 || press < 2.0;
+    // you're coming free off the edge: a QB who saw it coming (or reads it) gets it out hot
+    const up = this.userPos();
+    if (this.qbHot === undefined) this.qbHot = Math.random() < (this.ctx.blitzWatch ? 0.85 : 0.45);
+    const hot = this.qbHot && t > 0.6 && this.userComing() && Math.hypot(up.x - q.pos.x, up.z - q.pos.z) < 6.5 && !(this.userAth && this.userAth.engaged);
+    if (t > read || (press < 2.6 && t > 0.75) || hot) {
+      const late = t > read + 1.2 || press < 2.0 || hot;
       const tgt = this.qbPickTarget(q, late);
       if (tgt) return this.startThrow(q, tgt, press < 2.2);
       if (press < 1.6 || t > read + 2.4) return chance(0.55) ? this.qbRun(q) : this.startThrow(q, null, true);
@@ -1470,6 +1599,7 @@ export class Play {
     this.stats.att++;
     this.intended = r;
     if (r.isUser) this.ustats.targets++;
+    this.noteThrow(q, r);
     this.computeBallTargets();
     this.emit('throw', { speed, ai: true, toUser: !!r.isUser, jumpBall: jb && this.userDef });
   }
@@ -2049,6 +2179,7 @@ export class Play {
     this.carrier = a; this.carrierT = this.liveT;
     this.lastCatcher = a;
     this.catchZ = a.pos.z;
+    if (this.g) { this.g.catchX = a.pos.x; this.g.catchZ = a.pos.z; }
     a.mode = 'catch'; a.catchT = 0.32;
     // a catch on the sideline: drag the toes to stay in
     a.toeTap = Math.abs(a.pos.x) > FIELD.halfWidth - 1.4 ? 0.5 : 0;
@@ -2164,6 +2295,7 @@ export class Play {
     if (this.fumbled) r.fumbleYard = this.fumbleYard;
     r.ustats = this.ustats;
     r.userRole = this.role;
+    if (!isReturn) r.facts = this.gradeFacts(r);
     this.result = r;
     // celebrations
     for (const a of this.athletes) {

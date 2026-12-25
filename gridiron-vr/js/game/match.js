@@ -5,6 +5,8 @@ import { Play } from './play.js';
 import { AssignmentView } from './assign.js';
 import { simDrive, simPunt, fgChance } from './sim.js';
 import { goalMet } from './rtg.js';
+import { gradeSnap, filmScore, letter as gradeLetter } from './grade.js';
+import { Scout } from './scout.js';
 import { DIFFICULTY, COVERAGES, COVERAGE_LABEL, PLAYS, WEATHER_LABEL, DEF_SLOTS, teamName } from './data.js';
 import { YD, FIELD, zOfYard, clamp, rand, chance, downText, spotText } from '../core/util.js';
 
@@ -27,6 +29,8 @@ export class Match {
     this.timers = [];
     this.play = null;
     this.paused = false;
+    this.scout = new Scout(); // the other team watching your habits
+    this.grades = [];         // every snap's grade (grade.js)
     this.gstats = { att: 0, comp: 0, passYds: 0, passTD: 0, ints: 0, rushYds: 0, rushTD: 0, sacks: 0, longPass: 0, longRun: 0, jukes: 0, spins: 0, trucks: 0, stiffArms: 0, brokenSacks: 0 };
     this.twoPoint = false;
     this.assign = new AssignmentView(app.scene);
@@ -322,7 +326,9 @@ export class Match {
       this.disposePlay();
       this.app.ball.hide();
       const coverage = this.pickCoverage();
-      this.play = new Play(this.playCtx({ kind: 'scrimmage', play, losYard: this.los, ballX: this.ballX, fdYard: this.fd, coverage, flip }));
+      const read = this.role === 'QB' ? {} : this.scout.defenseRead();
+      this.play = new Play(this.playCtx({ kind: 'scrimmage', play, losYard: this.los, ballX: this.ballX, fdYard: this.fd, coverage, flip, rollTo: read.rollTo, stackBox: read.stackBox }));
+      this.scoutNote(read);
       this.app.ball.onGround = () => this.play && this.play.ballGrounded();
       const q = this.play.userSpot || this.play.qbSpot;
       this.user.placeAt(q.x, q.z, q.yaw || 0);
@@ -560,6 +566,13 @@ export class Match {
         if (this.onDefense) { c.cheer(-0.3, null, 1.5); break; }
         c.cheer(0.75, null, 2.5); a.cheer(0.6, 2);
         if (ev.user) { hud.toast('CAUGHT IT!', 'Now run!', '#38d996', 1.2); input.pulseBoth(0.8, 120); }
+        break;
+      case 'userBlocked':
+        // the first few times a game: how to get off a block
+        if ((this.blockTips = (this.blockTips || 0) + 1) <= 3) {
+          hud.hint('PICKED UP!', input.xr ? 'A: swim  ·  B: spin  ·  stick: bull rush' : input.touchMode ? 'SWIM, SPIN or BULL to beat the block' : 'Q: swim  ·  E: spin  ·  F: bull rush');
+          this.after(1.6, () => { if (hud.hintText === 'PICKED UP!') hud.clearHint(); });
+        }
         break;
       case 'shed': hud.toast({ swim: 'SWIM MOVE!', spin: 'SPIN MOVE!', bull: 'BULL RUSH!' }[ev.move] || 'SHED!', 'Off the block', '#38d996', 1.1); a.moveSound(ev.move === 'swim' ? 'juke' : ev.move === 'bull' ? 'truck' : 'spin'); input.pulseBoth(0.6, 80); break;
       case 'swatMiss': a.whoosh(); break;
@@ -826,12 +839,39 @@ export class Match {
     this.after(2.8, () => { if (app.match === this && !this.finished) { this.handling = false; this.handleResult(r); } });
   }
 
+  // a short scouting note before the snap when the other team has adjusted to you
+  scoutNote(read) {
+    if (this.benched() || this.practice) return;
+    const n = this.scout.noteFor(read);
+    if (n) this.after(0.35, () => { if (this.state === 'presnap') this.hud.toast(n.title, n.sub, '#3d8bff', 2.4); });
+  }
+
+  // grade the snap you just played (grade.js) and let the other team's scouts write it down
+  gradePlay(r) {
+    if (r.graded || !r.facts || r.kind !== 'scrimmage' || this.twoPoint || this.benched()) return;
+    r.graded = true;
+    const G = gradeSnap(r.facts);
+    this.grades.push(G.score);
+    this.scout.note(r.facts);
+    if (this.rstats) { this.rstats.snaps = (this.rstats.snaps || 0) + 1; this.rstats.gradeSum = (this.rstats.gradeSum || 0) + G.score; }
+    if (this.app.settings.playGrades !== false) this.after(0.6, () => this.hud.grade(G));
+  }
+
+  // the game so far: { avg, letter, n } (null before any graded snaps)
+  gameGrade() {
+    const n = this.grades.length;
+    if (!n) return null;
+    const avg = filmScore(this.grades.reduce((s, x) => s + x, 0), n);
+    return { avg, letter: gradeLetter(avg), n };
+  }
+
   handleResult(r) {
     const rv = this.reviewCase(r);
     if (rv) return this.boothReview(r, rv);
     if (this.handling) return;
     this.handling = true;
     this.after(0.01, () => { this.handling = false; });
+    this.gradePlay(r);
     const play = this.play;
     const hl = !this.twoPoint && !r.reviewed && this.highlight(r);
     if (hl) this.app.replay.queue(hl, 1.5);
@@ -1082,9 +1122,14 @@ export class Match {
   }
 
   // The offense calls a play from the situation.
-  pickOppPlay() {
+  pickOppPlay(read = {}) {
     const toGo = this.fd - this.los;
     const pool = PLAYS.filter((p) => p.type !== 'punt' && p.type !== 'fg' && p.id !== 'hail' && p.id !== 'sneak' && p.id !== 'draw');
+    const any = (L) => L[Math.floor(Math.random() * L.length)];
+    // they've scouted you: beat the blitz with quick throws and screens, punish a defender who
+    // flies downhill with play action over his head
+    if (read.blitzWatch && chance(0.5)) return any(pool.filter((p) => p.cat === 'Quick'));
+    if (read.attackAggressive && toGo < 15 && chance(0.4)) return any(pool.filter((p) => p.type === 'pa' || (p.cat === 'Deep' && p.id !== 'everts')));
     let pRun = toGo <= 2 ? 0.6 : toGo >= 8 ? 0.2 : 0.45;
     if (this.los > 95) pRun = 0.55;
     const runs = pool.filter((p) => p.type === 'run' || p.type === 'option');
@@ -1107,9 +1152,11 @@ export class Match {
     this.transition(() => {
       this.disposePlay();
       this.app.ball.hide();
-      const play = this.pickOppPlay();
+      const read = this.scout.offenseRead();
+      const play = this.pickOppPlay(read);
       this.defPlayName = play.name;
-      this.play = new Play(this.playCtx({ kind: 'scrimmage', play, losYard: this.los, ballX: this.ballX, fdYard: this.fd, coverage: cov, flip: chance(0.5), offTeam: this.oppTeam, defTeam: this.userTeam, userRole: 'DEF', userSlot: this.rtg ? this.rtg.slot : this.defSlot || 'MLB', qbAccuracy: clamp(this.oppTeam.off + 2 + this.diff.sim * 0.6, 68, 95) }));
+      this.scoutNote(read);
+      this.play = new Play(this.playCtx({ kind: 'scrimmage', play, losYard: this.los, ballX: this.ballX, fdYard: this.fd, coverage: cov, blitzWatch: read.blitzWatch, flip: chance(0.5), offTeam: this.oppTeam, defTeam: this.userTeam, userRole: 'DEF', userSlot: this.rtg ? this.rtg.slot : this.defSlot || 'MLB', qbAccuracy: clamp(this.oppTeam.off + 2 + this.diff.sim * 0.6, 68, 95) }));
       this.app.ball.onGround = () => this.play && this.play.ballGrounded();
       const q = this.play.userSpot || { x: this.ballX, z: zOfYard(this.los) - 5 * YD, yaw: Math.PI };
       this.user.placeAt(q.x, q.z, q.yaw);

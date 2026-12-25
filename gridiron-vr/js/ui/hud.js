@@ -44,8 +44,12 @@ export class HUD {
     // the slow-motion toe-tap prompt (a button to hit before the ring runs out)
     this.qteC = canvasPlane(640, 400, 0.62, 0.3875, 19);
     this.qteC.mesh.position.set(0, -0.04, 0.05);
-    this.follow.add(this.toastC.mesh, this.hintC.mesh, this.qteC.mesh);
-    this.toastC.mesh.visible = false; this.hintC.mesh.visible = false; this.qteC.mesh.visible = false;
+    // the play grade card, under the result banner after each snap
+    this.gradeC = canvasPlane(640, 150, 0.92, 0.216, 18);
+    this.gradeC.mesh.position.set(0, 0.06, 0);
+    this.follow.add(this.toastC.mesh, this.hintC.mesh, this.qteC.mesh, this.gradeC.mesh);
+    this.toastC.mesh.visible = false; this.hintC.mesh.visible = false; this.qteC.mesh.visible = false; this.gradeC.mesh.visible = false;
+    this.gradeT = 0;
     this.toastT = 0; this.toastDur = 0;
     this.hintText = ''; this.hintSub = '';
     // Wrist scoreboard (VR) and a TV-style scorebug across the top of a flat screen
@@ -137,6 +141,28 @@ export class HUD {
     mesh.material.opacity = 1;
     this.toastT = dur; this.toastDur = dur;
     this.snapFollow();
+  }
+
+  // The play grade: { letter, why, color } (grade.js), a letter tile and the reason beside it.
+  grade(G, dur = 3) {
+    const { g, cv, tex, mesh } = this.gradeC;
+    g.clearRect(0, 0, cv.width, cv.height);
+    g.fillStyle = 'rgba(10,12,16,0.88)'; g.fillRect(0, 10, cv.width, cv.height - 20);
+    g.fillStyle = G.color; g.fillRect(0, 10, 150, cv.height - 20);
+    g.fillStyle = 'rgba(255,255,255,0.18)'; g.fillRect(0, 10, 150, 4);
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = disp(G.letter.length > 1 ? 92 : 104, 800); g.fillStyle = '#101216';
+    g.fillText(G.letter, 75, cv.height / 2 + 6);
+    g.textAlign = 'left';
+    g.font = `700 24px ${FONT}`; g.fillStyle = 'rgba(255,255,255,0.6)';
+    g.fillText('PLAY GRADE', 176, 46);
+    let size = 48;
+    g.font = disp(size, 700);
+    while (g.measureText(G.why.toUpperCase()).width > cv.width - 196 && size > 24) { size -= 2; g.font = disp(size, 700); }
+    g.fillStyle = '#fff'; g.fillText(G.why.toUpperCase(), 176, 100);
+    tex.needsUpdate = true;
+    mesh.visible = true; mesh.material.opacity = 1;
+    this.gradeT = dur;
   }
 
   // Toe-tap prompt: label = the button to press, left = 0..1 of the time window remaining.
@@ -324,6 +350,11 @@ export class HUD {
       const k = Math.min(1, dt * (away > 1.2 ? 6 : 2.2));
       cur.lerp(target, k);
       this.follow.lookAt(p.x, cur.y, p.z);
+    }
+    if (this.gradeT > 0) {
+      this.gradeT -= dt;
+      this.gradeC.mesh.material.opacity = Math.min(1, this.gradeT / 0.4);
+      if (this.gradeT <= 0) this.gradeC.mesh.visible = false;
     }
     if (this.toastT > 0) {
       this.toastT -= dt;

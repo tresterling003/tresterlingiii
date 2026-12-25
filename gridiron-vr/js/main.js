@@ -616,7 +616,7 @@ class App {
     if (season && this.save.season) note = this.recordSeasonResult(match.score.user, match.score.opp);
     this.persist();
     this.screens.open('gameover', {
-      won, tie, score: match.score, user: match.userTeam, opp: match.oppTeam, stats: g, season, seasonNote: note,
+      won, tie, score: match.score, user: match.userTeam, opp: match.oppTeam, stats: g, season, seasonNote: note, grade: match.gameGrade(),
       onContinue: () => this.toTitle(true, season ? 'season' : 'title'),
       onRematch: () => this.startGame(this.lastCfg),
     }, { dist: 1.6 });
