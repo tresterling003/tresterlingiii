@@ -22,6 +22,13 @@ Clear, cloudy, rain, storm, snow or fog, changing by itself every few hours; sno
 ## You
 Food lasts about 15 hours and energy about 20. You sleep at home until 7 am, and every minute of the night is simulated. Money is whole cents and moves only between accounts in a ledger. People remember meeting you, gifts and shifts together; friendship grows at most once a day by talking, faster with gifts.
 
+## Goals, favours and prizes
+`src/sim/quests.ts` holds all of it, and `world.quests` is saved. Commands and actions call `tally(world, key)`; `judge` then compares counts with the goals and pays through the ledger. Prizes earned before you move in are kept as `owed`. Every notice goes to `listener.notice`, which the page and headset celebrate in their own way.
+- **Favours:** up to three at once, from people who are awake: fetch, parcel, lost thing, trees by the door, an animal by the door. An offer lasts a day and a half, an accepted one four days. Finishing one is remembered and brings friendship.
+- **Shells:** twelve, hidden from the island's seed on ground you can walk to. One that is flooded or built over moves.
+- **Fish:** which one bites is decided by the simulation when you cast; the tug of war only decides whether you land it.
+- **Dash:** the course is found with the residents' own path finding. Impossible times are refused.
+
 ## Lights
 Street lamps follow darkness. A building is lit when it is dark and someone inside is awake, you included. A light you switch by hand stays as you left it.
 

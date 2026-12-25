@@ -250,7 +250,7 @@ export class HeadsetInput {
       const ax = h.source?.gamepad?.axes;
       if (!ax || ax.length < 4) continue;
       const x = Math.abs(ax[2]!) > 0.15 ? ax[2]! : 0, y = Math.abs(ax[3]!) > 0.15 ? ax[3]! : 0;
-      if (h.source!.handedness === 'left') { const v = 2.1 * dt; mx += (-Math.sin(facing) * y - Math.cos(facing) * x) * v; mz += (-Math.cos(facing) * y + Math.sin(facing) * x) * v; }
+      if (h.source!.handedness === 'left') { const v = (life.riding ? 6.5 : life.race && Math.hypot(x, y) > 0.9 ? 4.4 : 2.1) * dt; mx += (-Math.sin(facing) * y - Math.cos(facing) * x) * v; mz += (-Math.cos(facing) * y + Math.sin(facing) * x) * v; }
       else if (Math.abs(x) > 0.7 && this.snapped) { this.snapped = false; p.yaw += (Math.sign(x) * Math.PI) / 6; }
       else if (Math.abs(x) < 0.3) this.snapped = true;
     }

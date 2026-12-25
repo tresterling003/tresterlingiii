@@ -12,6 +12,7 @@ export class Walker {
   mode: 'off' | 'dive' | 'walk' | 'rise' = 'off';
   onArrive: () => void = () => {};
   onLeft: () => void = () => {};
+  onGoals: () => void = () => {};
   /** Left thumb on a touch screen, for drawing the stick. */
   stick: { x: number; y: number; dx: number; dy: number } | null = null;
   locked = false;
@@ -27,7 +28,7 @@ export class Walker {
 
   constructor(private stage: Stage, private camera: THREE.PerspectiveCamera, private el: HTMLCanvasElement, private life: Life) {
     addEventListener('keydown', (e) => {
-      if (this.mode !== 'walk' || e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey) return;
+      if (this.mode !== 'walk' || e.target instanceof HTMLInputElement || document.querySelector('dialog[open]') || e.metaKey || e.ctrlKey) return;
       const k = e.key.toLowerCase();
       this.keys.add(k);
       if (e.repeat) return;
@@ -39,6 +40,8 @@ export class Walker {
       } else if (k === 'e') life.use();
       else if (k === 'f') life.use(true);
       else if (k === 'b') life.bag();
+      else if (k === 'r') life.bicycle();
+      else if (k === 'g') { this.release(); this.onGoals(); }
     });
     addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()));
     addEventListener('blur', () => this.keys.clear());
@@ -159,8 +162,8 @@ export class Walker {
       if (!life.panel) this.yaw += (+down('arrowleft', 'q') - +down('arrowright')) * dt * 2.1;
       const len = Math.hypot(f, s);
       if (len > 1) { f /= len; s /= len; }
-      const speed = k.has('shift') || (stick && len > 0.97) ? RUN : WALK, h = this.heading, m = speed * dt;
-      if (len > 0.05 && !life.panel) { life.move((Math.sin(h) * f - Math.cos(h) * s) * m, (Math.cos(h) * f + Math.sin(h) * s) * m); this.bob += dt * speed * 4; }
+      const speed = life.riding ? (k.has('shift') || (stick && len > 0.97) ? 8.6 : 5.5) : k.has('shift') || (stick && len > 0.97) ? RUN : WALK, h = this.heading, m = speed * dt;
+      if (len > 0.05 && !life.panel) { life.move((Math.sin(h) * f - Math.cos(h) * s) * m, (Math.cos(h) * f + Math.sin(h) * s) * m); this.bob += life.riding ? 0 : dt * speed * 4; }
       life.face(h);
       life.update(dt);
       if (life.panel && document.pointerLockElement) document.exitPointerLock();

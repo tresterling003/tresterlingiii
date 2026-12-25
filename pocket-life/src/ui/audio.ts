@@ -54,7 +54,7 @@ export class Sound {
     else this.grit(180 + Math.random() * 120, 0.2, 0.3);
   }
   /** Everyday noises while living in the world. */
-  play(name: 'door' | 'click' | 'coin' | 'pour' | 'eat' | 'pop' | 'chime' | 'step' | 'no' | 'thunder'): void {
+  play(name: 'door' | 'click' | 'coin' | 'pour' | 'eat' | 'pop' | 'chime' | 'step' | 'no' | 'thunder' | 'splash' | 'bite' | 'reel' | 'ring' | 'count' | 'go' | 'bell' | 'burner' | 'piano' | 'gramophone' | 'win' | 'fanfare' | 'bang'): void {
     if (!this.ctx) return;
     switch (name) {
       case 'door': this.tone(160, 90, 0.16, 0.16, 0, 'triangle'); this.grit(500, 0.12, 0.12); this.tone(220, 180, 0.06, 0.1, 0.2, 'triangle'); break;
@@ -65,10 +65,28 @@ export class Sound {
       case 'pop': this.tone(380, 720, 0.08, 0.12); break;
       case 'chime': this.tone(660, 662, 0.3, 0.07); this.tone(880, 882, 0.4, 0.07, 0.12); break;
       case 'step': this.grit(260 + Math.random() * 120, 0.08, 0.13); break;
+      case 'splash': this.grit(900, 0.35, 0.3); this.tone(420, 160, 0.18, 0.1); break;
+      case 'bite': this.tone(520, 980, 0.09, 0.2); this.tone(520, 980, 0.09, 0.2, 0.15); this.grit(1300, 0.2, 0.2); break;
+      case 'reel': for (let i = 0; i < 4; i++) this.tone(1500, 1100, 0.016, 0.06, i * 0.028, 'square'); break;
+      case 'ring': this.tone(880, 890, 0.16, 0.12); this.tone(1320, 1330, 0.22, 0.1, 0.06); break;
+      case 'count': this.tone(440, 442, 0.16, 0.15, 0, 'triangle'); break;
+      case 'go': this.tone(880, 884, 0.45, 0.17, 0, 'triangle'); break;
+      case 'bell': this.tone(2100, 2110, 0.2, 0.08); this.tone(2100, 2110, 0.3, 0.08, 0.14); break;
+      case 'burner': this.grit(240, 1.1, 0.35); break;
+      case 'bang': this.tone(95, 38, 0.5, 0.3); this.grit(700, 0.9, 0.16); break;
+      case 'win': [523, 659, 784].forEach((f, i) => this.tone(f, f, 0.3, 0.1, i * 0.09, 'triangle')); break;
+      case 'fanfare': [523, 523, 523, 698, 880, 784, 880, 1047].forEach((f, i) => { const at = [0, 0.13, 0.26, 0.39, 0.62, 0.85, 1.0, 1.15][i]!; this.tone(f, f, i === 7 ? 0.9 : 0.22, 0.11, at, 'triangle'); this.tone(f / 2, f / 2, i === 7 ? 0.9 : 0.22, 0.06, at); }); break;
+      // An original little waltz: melody, then a bass note under each bar.
+      case 'piano': case 'gramophone': {
+        const old = name === 'gramophone', beat = 0.36, tune = [67, 72, 76, 74, 72, 69, 67, 0, 64, 65, 69, 72, 71, 67, 69, 0, 67, 72, 76, 79, 77, 74, 72, 0, 76, 74, 71, 74, 72, 0, 72], all = old ? tune.length : 16, hz = (m: number) => 440 * Math.pow(2, (m - 69) / 12), from = old ? 0 : this.part++ % 2 ? 15 : 0;
+        tune.slice(from, from + all).forEach((m, i) => { if (m) this.tone(hz(m), hz(m), old ? 0.5 : 0.7, old ? 0.045 : 0.11, i * beat, 'triangle'); if (i % 3 === 0) this.tone(hz([48, 53, 55, 48][(i / 3) % 4]!), hz([48, 53, 55, 48][(i / 3) % 4]!), 0.9, old ? 0.035 : 0.08, i * beat, 'triangle'); });
+        break;
+      }
       case 'no': this.tone(190, 150, 0.14, 0.12, 0, 'triangle'); break;
       case 'thunder': { const d = 0.3 + Math.random() * 1.2; setTimeout(() => { this.grit(90, 2.4, 0.9); this.tone(62, 34, 1.8, 0.35); }, d * 1000); }
     }
   }
+  private part = 0;
   private rainGain: GainNode | null = null;
   /** 0 dry to 1 downpour. Softer with a roof over you. */
   rain(amount: number): void {

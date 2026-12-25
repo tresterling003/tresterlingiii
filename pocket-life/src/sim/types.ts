@@ -6,7 +6,7 @@ export type TreeSpecies = (typeof TREE_SPECIES)[number];
 export const SURFACES = ['natural', 'grass', 'sand', 'rock', 'soil', 'meadow', 'snow'] as const;
 export type Surface = (typeof SURFACES)[number];
 
-export const BUILDING_TYPES = ['house', 'cafe', 'grocery', 'lighthouse', 'boathouse', 'barn', 'windmill', 'hall', 'flats'] as const;
+export const BUILDING_TYPES = ['house', 'cafe', 'grocery', 'lighthouse', 'boathouse', 'barn', 'windmill', 'hall', 'flats', 'statue', 'balloon', 'ferris'] as const;
 export type BuildingType = (typeof BUILDING_TYPES)[number];
 export const ANIMALS = ['sheep', 'cow', 'horse', 'deer', 'dog', 'rabbit', 'chicken', 'duck'] as const;
 export type AnimalSpecies = (typeof ANIMALS)[number];
@@ -20,6 +20,8 @@ export interface Player {
   food: number; energy: number;
   /** Day each person was last chatted to, so friendship grows by days and not by clicks. */
   talked: Record<EntityId, number>;
+  /** Owns a bicycle. */
+  bike?: boolean;
   shifts: number; served: number; perfect: number;
 }
 /** `in` is a building with a fixture id as `spot`, or the player with `spot` 'bag'. */
@@ -60,14 +62,14 @@ export interface Citizen {
 /** One record per persistent thing. Only plain JSON: this is exactly what gets saved. */
 export interface Entity {
   id: EntityId;
-  kind: 'tree' | 'rock' | 'building' | 'prop' | 'place' | 'citizen' | 'animal' | 'player' | 'item';
+  kind: 'tree' | 'rock' | 'building' | 'prop' | 'place' | 'citizen' | 'animal' | 'player' | 'item' | 'find';
   name?: string;
   x: number; y: number; z: number; ry: number;
   createdAt: number;
   ownerId?: EntityId | null;
   tree?: { species: TreeSpecies; size: number; plantedAt: number; mature: boolean };
   rock?: { size: number; shape: number };
-  building?: { type: BuildingType; w: number; d: number; style: number; doorX: number; doorZ: number; lightsOn: boolean; /** Set by hand; overrides the usual habits. */ lights?: 'on' | 'off'; /** Open doors and drawers inside. */ open?: string[]; till?: number };
+  building?: { type: BuildingType; w: number; d: number; style: number; doorX: number; doorZ: number; lightsOn: boolean; /** Set by hand; overrides the usual habits. */ lights?: 'on' | 'off'; /** Open doors and drawers inside. */ open?: string[]; till?: number; /** Furniture bought by post, and wall colour. */ extras?: string[]; paper?: string };
   prop?: { type: PropType; on?: boolean };
   /** Somewhere people go. Spots are flat x,z,ry triples in world metres. */
   place?: { type: 'cafe' | 'park' | 'beach' | 'pier' | 'woods'; spots: number[] };
@@ -75,6 +77,8 @@ export interface Entity {
   animal?: { species: AnimalSpecies; homeX: number; homeZ: number; tx: number; tz: number; rest: number };
   player?: Player;
   item?: Item;
+  /** Something hidden outdoors for you to find. */
+  find?: { type: 'shell' | 'lost'; name: string };
 }
 
 export interface WorldEvent {

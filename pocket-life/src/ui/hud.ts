@@ -2,6 +2,7 @@ import { formatTime } from '../sim/clock';
 import type { Life, Panel } from '../life/life';
 import type { Walker } from '../input/walker';
 import { h } from './dom';
+import { svg } from './icons';
 
 /** What you see on the page while living in the world. */
 export class Hud {
@@ -17,16 +18,23 @@ export class Hud {
   private dot = h('i', { class: 'dot' });
   private veil = h('div', { class: 'veil' });
   private stick = h('div', { class: 'stick', hidden: true }, h('i'));
+  private goal = h('button', { class: 'track', title: 'Journal (G)', onclick: () => this.walker.onGoals() });
+  private needle = h('i', { class: 'needle' });
+  private goalText = h('b');
+  private goalWay = h('small');
+  private bikeBtn = h('button', { class: 'chunky', icon: 'step', onclick: () => this.life.bicycle() }, h('span', {}, 'Bicycle'));
   private shown: Panel | null = null;
   private promptKey = '';
   private bagBtn: HTMLButtonElement;
 
   constructor(private life: Life, private walker: Walker, private touch: boolean) {
     this.bagBtn = h('button', { class: 'chunky', icon: 'bag', onclick: () => life.bag() }, h('span', {}, 'Bag'));
+    this.needle.innerHTML = svg('arrow');
+    this.goal.append(this.needle, h('span', {}, this.goalText, this.goalWay));
     this.root.append(this.veil, this.dot, this.stick,
       h('header', { class: 'me' },
-        h('div', { class: 'plate' }, h('div', { class: 'when' }, h('p', {}, this.time, this.money), this.place), h('div', { class: 'needs' }, h('label', {}, 'Food', this.food), h('label', {}, 'Energy', this.energy))),
-        h('div', { class: 'side' }, this.bagBtn, h('button', { class: 'chunky', icon: 'home', onclick: () => walker.rise() }, h('span', {}, 'Back to the miniature')))),
+        h('div', { class: 'left' }, h('div', { class: 'plate' }, h('div', { class: 'when' }, h('p', {}, this.time, this.money), this.place), h('div', { class: 'needs' }, h('label', {}, 'Food', this.food), h('label', {}, 'Energy', this.energy))), this.goal),
+        h('div', { class: 'side' }, this.bikeBtn, this.bagBtn, h('button', { class: 'chunky', icon: 'home', onclick: () => walker.rise() }, h('span', {}, 'Back to the miniature')))),
       h('div', { class: 'low' }, this.order, this.panel, this.prompt));
   }
   update(): void {
@@ -38,8 +46,11 @@ export class Hud {
     this.food.value = s.food; this.energy.value = s.energy;
     this.veil.style.opacity = String(life.fade);
     this.dot.hidden = !!life.panel;
-    this.order.hidden = !life.job;
-    if (life.job) set(this.order, life.orderText);
+    this.order.hidden = !life.doing || !!life.panel;
+    set(this.order, life.doing);
+    this.bikeBtn.hidden = !life.me.player!.bike || !!life.here;
+    this.goal.hidden = !life.tracked || !!life.race || !!life.line;
+    if (life.tracked) { const t = life.tracked, way = life.way(); set(this.goalText, `${t.title}${t.need > 1 ? ` ${t.have}/${t.need}` : ''}`); set(this.goalWay, way.text); this.needle.style.opacity = way.turn === null ? '0.35' : '1'; this.needle.style.transform = `rotate(${way.turn === null ? 0 : -way.turn}rad)`; }
     const st = walker.stick;
     this.stick.hidden = !st;
     if (st) { this.stick.style.transform = `translate(${st.x}px, ${st.y}px)`; (this.stick.firstChild as HTMLElement).style.transform = `translate(${st.dx * 44}px, ${st.dy * 44}px)`; }

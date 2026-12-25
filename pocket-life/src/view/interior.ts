@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { fixturesOf, roomOf, type Fixture } from '../sim/fixtures';
 import { WARES } from '../sim/player';
+import { FISH } from '../sim/quests';
 import { Rng } from '../sim/rng';
 import type { Entity } from '../sim/types';
 import type { World } from '../sim/world';
@@ -21,6 +22,11 @@ export function ware(type: string): THREE.BufferGeometry {
     case 'cake': g.post(0.1, 0.1, 0.07, c, 0, 0.006, 0, 18).post(0.102, 0.102, 0.018, '#fff4ea', 0, 0.07, 0, 18).post(0.13, 0.13, 0.006, CREAM, 0, 0, 0, 18); for (let i = 0; i < 6; i++) g.ball(0.013, '#c23b44', Math.cos(i * 1.05) * 0.07, 0.096, Math.sin(i * 1.05) * 0.07, 1); break;
     case 'flowers': g.post(0.03, 0.045, 0.13, '#8fb7b6', 0, 0, 0, 12); for (let i = 0; i < 7; i++) { const a = i * 2.4, r = 0.02 + i * 0.008; g.post(0.003, 0.003, 0.14, '#5f8f42', Math.cos(a) * r, 0.1, Math.sin(a) * r, 4).add(blob(0.026, 1), ['#c7669a', '#f2b84b', '#fff4d6', '#d9584b'][i % 4]!, { x: Math.cos(a) * r * 1.3, y: 0.25 - r * 0.4, z: Math.sin(a) * r * 1.3, sy: 0.75 }); } break;
     case 'mug': g.post(0.036, 0.04, 0.085, c, 0, 0, 0, 14).post(0.034, 0.034, 0.002, '#4a2e1e', 0, 0.0845, 0, 14).add(new THREE.TorusGeometry(0.024, 0.007, 6, 12), c, { x: 0.05, y: 0.044 }); break;
+    case 'parcel': g.box(0.26, 0.18, 0.2, c, 0, 0.09, 0).box(0.262, 0.182, 0.025, '#f1e4c8', 0, 0.09, 0).box(0.025, 0.182, 0.202, '#f1e4c8', 0, 0.09, 0).add(new THREE.TorusGeometry(0.03, 0.009, 5, 10), '#c8553d', { x: 0.03, y: 0.19, rx: 1.2 }).add(new THREE.TorusGeometry(0.03, 0.009, 5, 10), '#c8553d', { x: -0.03, y: 0.19, rx: 1.2 }); break;
+    case 'sardine': case 'mackerel': case 'bream': case 'flounder': case 'moonfish': case 'goldfin': {
+      const L = { sardine: 0.7, mackerel: 0.95, bream: 1, flounder: 1.05, moonfish: 1.1, goldfin: 1.2 }[type], H = { sardine: 0.4, mackerel: 0.45, bream: 0.75, flounder: 0.95, moonfish: 1, goldfin: 0.7 }[type];
+      g.add(blob(0.09, 2), c, { y: 0.03, sx: 1.7 * L, sy: 0.32, sz: H, shade: [0.65, 1.15] }).add(new THREE.ConeGeometry(0.055, 0.09, 3), c, { x: -0.18 * L, y: 0.03, rz: -Math.PI / 2, sz: 1.2, sy: 1, rx: 0 }).add(new THREE.ConeGeometry(0.04, 0.07, 3), c, { y: 0.03, z: -0.085 * H, rx: -Math.PI / 2, sx: 1.6 }).ball(0.01, DARK, 0.11 * L, 0.052, 0.02, 1).ball(0.01, DARK, 0.11 * L, 0.052, -0.02, 1); break;
+    }
     default: g.box(0.13, 0.032, 0.18, c, 0, 0.018, 0).box(0.124, 0.024, 0.176, '#f7f0df', 0.004, 0.018, 0).box(0.07, 0.002, 0.03, '#e8cf9a', 0, 0.035, -0.03);
   }
   return g.build();
@@ -43,6 +49,11 @@ function furniture(g: Geo, f: Fixture, b: Entity): void {
     case 'rug': g.box(w, 0.012, d, '#b65c4a', 0, 0.006, 0).box(w - 0.18, 0.014, d - 0.18, '#ecd8ae', 0, 0.007, 0).box(w - 0.34, 0.016, d - 0.34, '#3f7f7c', 0, 0.008, 0); break;
     case 'plant': g.post(0.12, 0.17, 0.32, '#c0714f', 0, 0, 0, 14); for (let i = 0; i < 9; i++) { const a = i * 2.4; g.add(blob(0.1, 1), i % 2 ? '#5f8f42' : '#7aa650', { x: Math.cos(a) * 0.13, y: 0.5 + (i % 4) * 0.13, z: Math.sin(a) * 0.13, sx: 0.6, sy: 1.6, rx: Math.sin(a) * 0.6, rz: -Math.cos(a) * 0.6 }); } break;
     case 'tv': break;
+    case 'fireplace': { const s = '#b9a891'; for (const q of [-1, 1]) g.box(0.24, f.h - 0.1, d, s, q * (w / 2 - 0.12), (f.h - 0.1) / 2, 0); g.box(w, 0.32, d, s, 0, f.h - 0.26, 0).box(w + 0.16, 0.08, d + 0.1, WOOD, 0, f.h - 0.05, 0.03).box(w - 0.4, f.h - 0.4, 0.04, '#2b2420', 0, 0.4, -d / 2 + 0.03).box(w, 0.05, d + 0.24, '#8f8372', 0, 0.025, 0.1); for (let i = 0; i < 3; i++) g.add(new THREE.CylinderGeometry(0.05, 0.05, 0.5, 8), DARKWOOD, { x: 0, y: 0.1 + (i === 2 ? 0.08 : 0), z: i === 2 ? 0 : (i - 0.5) * 0.13, rz: Math.PI / 2, ry: 0 }); g.post(0.06, 0.08, 0.16, '#5f86a0', -0.4, f.h - 0.01, 0, 12).box(0.18, 0.24, 0.02, '#e5bd5a', 0.3, f.h + 0.11, -0.06, { rx: -0.12 }).box(0.13, 0.19, 0.022, '#9cc3b5', 0.3, f.h + 0.11, -0.055, { rx: -0.12 }); break; }
+    case 'piano': { const c = '#4b2f24'; g.box(w, f.h, 0.3, c, 0, f.h / 2, -d / 2 + 0.15, { shade: [0.85, 1.2] }).box(w + 0.05, 0.04, 0.36, '#5d3b2d', 0, f.h, -d / 2 + 0.17).box(w, 0.12, 0.34, c, 0, 0.7, 0.12).box(w - 0.12, 0.02, 0.17, '#fffaf0', 0, 0.77, 0.18).box(0.34, 0.24, 0.015, '#fffaf0', 0, 0.98, -d / 2 + 0.33, { rx: -0.18 }); for (let i = 0; i < 22; i++) if (i % 7 !== 2 && i % 7 !== 6) g.box(0.022, 0.018, 0.1, DARK, -w / 2 + 0.13 + i * ((w - 0.2) / 22), 0.785, 0.14); for (const q of [-1, 1]) g.box(0.08, 0.66, 0.08, c, q * (w / 2 - 0.05), 0.33, 0.24); break; }
+    case 'aquarium': { g.box(w, 0.52, d, WOOD, 0, 0.26, 0).box(w - 0.04, 0.03, d - 0.04, '#e6d3a2', 0, 0.55, 0); for (const x of [-1, 1]) for (const z of [-1, 1]) g.box(0.03, 0.6, 0.03, DARK, x * (w / 2 - 0.02), 0.82, z * (d / 2 - 0.02)); g.box(w, 0.05, d, DARK, 0, 1.13, 0).box(w - 0.02, 0.52, 0.01, '#6fb7c4', 0, 0.82, -d / 2 + 0.03); for (let i = 0; i < 5; i++) g.add(blob(0.05, 1), i % 2 ? '#5f9a62' : '#d9775f', { x: -0.4 + i * 0.2, y: 0.62 + (i % 2) * 0.06, z: -0.06 + (i % 3) * 0.05, sy: i % 2 ? 2.4 : 0.8 }); ['#f0913f', '#f4cf4d', '#e2705f', '#7a68b0'].forEach((c, i) => g.add(blob(0.04, 1), c, { x: -0.32 + i * 0.22, y: 0.78 + ((i * 7) % 4) * 0.07, z: 0.05 - (i % 2) * 0.09, sx: 1.7, sz: 0.5 }).add(new THREE.ConeGeometry(0.03, 0.05, 4), c, { x: -0.4 + i * 0.22, y: 0.78 + ((i * 7) % 4) * 0.07, z: 0.05 - (i % 2) * 0.09, rz: -Math.PI / 2, sz: 0.4 })); break; }
+    case 'gramophone': g.box(w, 0.66, d, WOOD, 0, 0.33, 0).box(0.4, 0.14, 0.4, DARKWOOD, 0, 0.73, 0).post(0.16, 0.16, 0.015, '#231d1a', 0, 0.8, 0, 24).post(0.05, 0.05, 0.018, '#c8553d', 0, 0.8, 0, 16).add(new THREE.CylinderGeometry(0.24, 0.03, 0.36, 18, 1, true), '#e5bd5a', { x: -0.05, y: 1.05, z: -0.06, rx: 0.75, shade: [0.7, 1.15] }).add(new THREE.CylinderGeometry(0.03, 0.24, 0.36, 18, 1, true).scale(1, -1, 1), '#a9812c', { x: -0.05, y: 1.05, z: -0.055, rx: 0.75 }); break;
+    case 'trophies': g.box(w, f.h, 0.04, DARKWOOD, 0, f.h / 2, -d / 2 + 0.02); for (const q of [-1, 1]) g.box(0.05, f.h, d, DARKWOOD, q * (w / 2 - 0.025), f.h / 2, 0); for (const y of [0.05, 0.42, 0.8, 1.18, 1.57]) g.box(w, 0.04, d, WOOD, 0, y, 0); break;
     case 'bar': g.box(w, 0.96, d - 0.1, '#2f6a69', 0, 0.48, 0).box(w + 0.1, 0.07, d + 0.06, WOOD, 0, 0.985, 0); for (let i = 0; i < 9; i++) g.box(0.03, 0.8, 0.02, '#27585a', -w / 2 + 0.35 + i * ((w - 0.7) / 8), 0.48, d / 2 - 0.04); break;
     case 'register': g.box(0.36, 0.12, 0.34, DARK, 0, 1.08, 0).box(0.32, 0.24, 0.04, DARK, 0, 1.28, -0.04, { rx: -0.35 }).box(0.27, 0.18, 0.045, '#8fc2b4', 0, 1.285, -0.035, { rx: -0.35 }); break;
     case 'cups': case 'machine': case 'urn': case 'pastries':
@@ -88,12 +99,16 @@ export class InteriorView {
   readonly group = new THREE.Group();
   private loose = new THREE.Group();
   private mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  private fire = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
   private shapes = new Map<string, THREE.BufferGeometry>();
   private key = '';
 
+  readonly stamp: string;
+  static stamp(b: Entity): string { return `${b.building!.extras?.join() ?? ''}|${b.building!.paper ?? ''}`; }
   constructor(private world: World, readonly building: Entity, openings: Opening[]) {
+    this.stamp = InteriorView.stamp(building);
     const b = building.building!, r = roomOf(b), g = new Geo(), rng = new Rng(b.style + 7), home = b.type === 'house';
-    const paper = home ? rng.pick(['#eadfc6', '#cfdcd2', '#e8cfbf', '#c9d6de', '#ece2b8']) : b.type === 'cafe' ? '#efdfc4' : '#e6ead8', len = { x: r.x1 - r.x0, z: r.z1 - r.z0 }, cz = (r.z0 + r.z1) / 2;
+    const paper = home ? b.paper ?? rng.pick(['#eadfc6', '#cfdcd2', '#e8cfbf', '#c9d6de', '#ece2b8']) : b.type === 'cafe' ? '#efdfc4' : '#e6ead8', len = { x: r.x1 - r.x0, z: r.z1 - r.z0 }, cz = (r.z0 + r.z1) / 2;
     for (let i = 0, n = Math.round(len.x / 0.42); i < n; i++) g.add(new THREE.PlaneGeometry(len.x / n - 0.008, len.z).rotateX(-Math.PI / 2), ['#b98a5c', '#ad7e52', '#c19464', '#b38558'][(i * 7) % 4]!, { x: r.x0 + (i + 0.5) * (len.x / n), y: r.floor, z: cz });
     g.add(new THREE.PlaneGeometry(len.x, len.z).rotateX(-Math.PI / 2), '#6f4f35', { y: r.floor - 0.006, z: cz });
     g.add(new THREE.PlaneGeometry(len.x, len.z).rotateX(Math.PI / 2), '#f7f1e2', { y: r.top, z: cz });
@@ -130,7 +145,7 @@ export class InteriorView {
   }
   refresh(): void {
     const b = this.building.building!, floor = roomOf(b).floor, open = b.open ?? [], fixtures = fixturesOf(b).filter((f) => f.holds);
-    const stock = fixtures.map((f) => this.world.itemsAt(this.building.id, f.id)), key = JSON.stringify([open, b.lightsOn, stock.map((l) => l.map((i) => i.id))]);
+    const stock = fixtures.map((f) => this.world.itemsAt(this.building.id, f.id)), q = this.world.quests, prizes = b.extras?.includes('trophies') ? [q.counts.shell ?? 0, q.medals.length, Object.keys(q.fish).length] : [], key = JSON.stringify([open, b.lightsOn, prizes, stock.map((l) => l.map((i) => i.id))]);
     if (key === this.key) return;
     this.key = key;
     for (const o of [...this.loose.children]) { this.loose.remove(o); if (o.userData.own) (o as THREE.Mesh).geometry.dispose(); }
@@ -146,6 +161,15 @@ export class InteriorView {
       }
       if (!f.closes || isOpen) stock[n]!.forEach((i, k) => { const m = new THREE.Mesh(this.shape(i.item!.type), this.mat); m.position.copy(InteriorView.seat(f, k, floor)); m.rotation.y = f.ry + (k % 2) * 0.4; this.loose.add(m); });
     });
+    const own = (g: Geo, f: Fixture, glow = false) => { const m = new THREE.Mesh(g.build(), glow ? this.fire : this.mat); m.position.set(f.x, floor, f.z); m.rotation.y = f.ry; m.userData.own = true; this.loose.add(m); }, all = fixturesOf(b), hearth = all.find((f) => f.type === 'fireplace'), show = all.find((f) => f.type === 'trophies');
+    if (hearth && open.includes('fireplace')) { const g = new Geo(); for (let i = 0; i < 7; i++) g.add(new THREE.ConeGeometry(0.07 - (i % 3) * 0.012, 0.26 + (i % 3) * 0.09, 7), ['#ff9a3d', '#ffc65a', '#ff7a2e'][i % 3]!, { x: -0.18 + i * 0.06, y: 0.3 + (i % 3) * 0.03, z: 0.02 + (i % 2) * 0.05 }); own(g, hearth, true); }
+    if (show) {
+      const g = new Geo(), step = (show.w - 0.2) / 5, [shells, , kinds] = prizes as [number, number, number];
+      for (let i = 0; i < Math.min(12, shells); i++) g.add(blob(0.035, 1), '#f4c04a', { x: -show.w / 2 + 0.1 + (i % 6) * step, y: 1.25, z: i < 6 ? 0.07 : -0.05, sz: 0.5 });
+      ['bronze', 'silver', 'gold'].forEach((m, i) => { if (q.medals.includes(m)) { const c = { bronze: '#b9774a', silver: '#c9ced0', gold: '#f4c04a' }[m]!, x = (i - 1) * 0.24; g.post(0.05, 0.05, 0.02, DARK, x, 0.82, 0, 12).post(0.015, 0.015, 0.07, c, x, 0.84, 0, 8).post(0.03, 0.065, 0.1, c, x, 0.91, 0, 14); } });
+      Object.keys(FISH).filter((k) => q.fish[k] !== undefined).slice(0, kinds).forEach((k, i) => g.add(this.shape(k), null, { x: ((i % 3) - 1) * 0.24, y: i < 3 ? 0.46 : 0.09, z: 0, sx: 0.62, sy: 0.62, sz: 0.62, ry: 0.3 }));
+      own(g, show);
+    }
     const bulb = this.group.getObjectByName('bulb') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
     bulb.material.color.set(b.lightsOn ? '#fff0c8' : '#9a9385');
   }

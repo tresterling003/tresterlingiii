@@ -1,6 +1,6 @@
 # Pocket Life
 
-A miniature living island you can hold, turn, resize and reshape, on a normal screen or in a VR/mixed-reality headset. Then step inside and live on it, in the same world, at full size.
+A miniature living island you can hold, turn, resize and reshape, on a normal screen or in a VR/mixed-reality headset. Then step inside and live on it, in the same world, at full size. Goals, favours, treasure and a race give you things to do, and unlock more to build and ride.
 
 **This build covers first versions of Milestones 1 to 4.** See [ROADMAP.md](ROADMAP.md).
 

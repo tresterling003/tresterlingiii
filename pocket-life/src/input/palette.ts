@@ -3,7 +3,8 @@ import { SPEED_NAMES, formatDate, formatTime, type SpeedIndex } from '../sim/clo
 import type { Stage } from '../view/stage';
 import { ICONS, svg } from '../ui/icons';
 import type { Life } from '../life/life';
-import { BEASTS, BUILDS, GROUPS, PAINTS, SKIES, SPECIES, TOOL_INFO, groupOf, type Toolbox } from './tools';
+import { chapterNow, rank } from '../sim/quests';
+import { TREATS, BEASTS, BUILDS, GROUPS, PAINTS, SKIES, SPECIES, TOOL_INFO, groupOf, type Toolbox } from './tools';
 
 const W = 768, H = 640, WIDE = 0.27, TALL = (WIDE * H) / W;
 interface Button { id: string; x: number; y: number; w: number; h: number; run: () => void }
@@ -24,6 +25,9 @@ export class Palette {
   onLive: () => void = () => {};
   private lifeKey = '';
   onLeave: () => void = () => {};
+  onGoals: () => void = () => {};
+  private page = 0;
+  private paged: unknown = null;
   onRecentre: () => void = () => {};
 
   constructor(private stage: Stage, private tools: Toolbox, private life: Life) {
@@ -77,7 +81,7 @@ export class Palette {
 
   update(): void {
     const { life } = this;
-    if (life.active) { const s = life.status(), key = JSON.stringify([life.target?.first.label, life.target?.second?.label, life.panel?.title, life.panel?.text, life.orderText, s.money, s.place]); if (key !== this.lifeKey) { this.lifeKey = key; this.stale = true; } }
+    if (life.active) { const s = life.status(), key = JSON.stringify([life.target?.first.label, life.target?.second?.label, life.panel?.title, life.panel?.text, life.doing, life.tracked?.title, life.tracked?.have, life.way().text, s.money, s.place]); if (key !== this.lifeKey) { this.lifeKey = key; this.stale = true; } }
     const min = Math.floor(this.stage.world.time / 60);
     if (min !== this.minute && (this.stage.world.speed < 2 || min % 15 === 0)) { this.minute = min; this.stale = true; }
     if (!this.stale || !this.board.visible) return;
@@ -112,13 +116,14 @@ export class Palette {
     else if (tools.tool === 'plant') chips(SPECIES, tools.species, (species) => tools.set({ species }));
     else if (tools.tool === 'build') chips([...BUILDS, { id: 'turn', name: 'Turn' }], tools.building, (id) => (id === 'turn' ? tools.set({ turn: tools.turn + Math.PI / 8 }) : tools.set({ building: id })));
     else if (tools.tool === 'animal') chips(BEASTS, tools.animal, (animal) => tools.set({ animal }));
-    else if (tools.tool === 'weather') chips(SKIES, w.weather.type, (sky) => tools.sky(sky));
+    else if (tools.tool === 'weather') chips([...SKIES, ...TREATS], w.weather.type, (sky) => (sky === 'fireworks' || sky === 'rainbow' ? tools.treat(sky) : tools.sky(sky)));
     else {
       const sel = w.entities.get(stage.selected);
       g.textAlign = 'left'; g.fillStyle = INK; font(28, 700); g.fillText(sel?.name ?? TOOL_INFO[tools.tool].name, 28, y + 34, 710);
       g.fillStyle = '#6a5f50'; font(24, 500);
       g.fillText(sel?.citizen ? `${sel.citizen.occupation}, ${sel.citizen.age}. ${sel.citizen.activity.label}` : sel ? 'On your island' : TOOL_INFO[tools.tool].hint, 28, y + 72, 710);
     }
+    { const c = chapterNow(w); g.textAlign = 'left'; g.fillStyle = '#a4432e'; font(21, 650); if (tools.tool === 'look') g.fillText(`${rank(w.quests.stars)[1]}, ${w.quests.stars} stars. ${c ? `${c.name}: ${c.goals.filter((x) => w.quests.done.includes(x.id)).length} of ${c.goals.length} goals` : 'Every chapter finished'}`, 28, 440, 710); }
     button(24, 472, 92, 80, false, () => tools.set({ radius: tools.radius / 1.3 }), undefined, 'Less');
     g.textAlign = 'center'; g.fillStyle = INK; font(24); g.fillText(`Brush ${Math.round(tools.radius)} m`, 196, 513);
     button(276, 472, 92, 80, false, () => tools.set({ radius: tools.radius * 1.3 }), undefined, 'More');
@@ -145,16 +150,21 @@ export class Palette {
     const p = life.panel;
     if (p) {
       text(p.title, 28, 184, 27, 700, INK, 710); text(p.text, 28, 222, 24, 500, SOFT, 710, 3);
-      p.choices.slice(0, 9).forEach((c, i) => button(24 + (i % 3) * 242, 316 + Math.floor(i / 3) * 78, 232, 70, false, () => { c.run(); this.stale = true; }, undefined, c.label));
+      if (this.paged !== p.title) { this.paged = p.title; this.page = 0; }
+      const n = p.choices.length, per = n > 9 ? 8 : 9, shown: { label: string; hint?: string; run: () => void }[] = p.choices.slice(this.page * per, (this.page + 1) * per);
+      if (n > 9) shown.push({ label: 'More', run: () => { this.page = (this.page + 1) % Math.ceil(n / per); } });
+      shown.forEach((c, i) => button(24 + (i % 3) * 242, 316 + Math.floor(i / 3) * 78, 232, 70, false, () => { c.run(); this.stale = true; }, undefined, c.label));
     } else {
       text(s.place, 28, 184, 27, 700, INK, 710);
-      if (life.job) text(life.orderText, 28, 226, 25, 600, '#a4432e', 710, 3);
+      if (!life.doing && life.tracked) text(`${life.tracked.title}. ${life.way().text}`, 28, 226, 24, 600, '#a4432e', 710, 3);
+      if (life.doing) text(life.doing, 28, 226, 25, 600, '#a4432e', 710, 3);
       const t = life.target;
       if (t) { button(24, 330, 720, 84, true, () => life.use(), undefined, t.first.label); if (t.second) button(24, 424, 720, 74, false, () => life.use(true), undefined, t.second.label); }
       else text('Point at a door, a person or an object', 28, 366, 25, 500, SOFT, 710);
       text(this.message, 28, 530, 23, 500, SOFT, 710);
     }
     button(24, 562, 200, 64, false, () => life.bag(), undefined, p ? 'Close' : 'Bag');
+    if (!p) button(234, 562, 180, 64, false, () => this.onGoals(), undefined, 'Goals');
     button(424, 562, 320, 64, false, () => this.onLive(), undefined, 'Back to the miniature');
   }
 }

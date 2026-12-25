@@ -13,6 +13,8 @@ const at = (w: World, hour: number) => w.runUntil(Math.floor(w.time / DAY) * DAY
 const find = (w: World, type: string) => w.entities.ofKind('building').find((b) => b.building!.type === type)!;
 function settled() {
   const w = make();
+  // Prize money has its own tests; here only the thing being tested should move money.
+  w.quests.done.push('arrive', 'meet', 'shift', 'cook', 'friend');
   expect(go(w, { act: 'arrive', name: 'Sam Reed', look: w.citizens()[0]!.citizen!.look }).ok).toBe(true);
   return { w, me: w.player!, p: w.player!.player! };
 }

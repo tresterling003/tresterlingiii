@@ -11,6 +11,13 @@ const SCENES = {
   snow: { hour: 11, run: `w.execute({do:'weather',type:'snow'});w.weather.snow=1;`, wait: 3500 }, storm: { hour: 14, run: `w.execute({do:'weather',type:'storm'});`, wait: 3500 }, fog: { hour: 9, run: `w.execute({do:'weather',type:'fog'});`, wait: 3500 },
   ui: { hour: 10, run: `document.querySelector('[data-group=build]').click()` }, who: { hour: 10, run: `document.querySelector('.live').click()` },
   home: { hour: 10, live: true, wait: 5000, in: 'home' }, homelit: { hour: 21, live: true, in: 'home' }, cafein: { hour: 10, live: true, in: 'cafe' }, shopin: { hour: 11, live: true, in: 'grocery' },
+  goals: { hour: 10 }, journal: { hour: 10, run: `document.querySelector('.rank').click()` }, prizes: { hour: 10, focus: [0, -96, 1 / 36], pitch: 0.35, run: `w.quests.done.push('ch1','ch2','ch3','ch4','ch5');for(let i=0;i<16;i++)for(const dx of [-24,-8,8,24])w.execute({do:'sculpt',mode:'land',x:dx,z:-98,radius:17,amount:.5});['statue','balloon','ferris'].forEach((t,i)=>console.log(t,JSON.stringify(w.execute({do:'build',type:t,x:-16+i*16,z:-98,ry:0}))));w.execute({do:'rainbow'})`, wait: 6000 },
+  fireworks: { hour: 21, run: `w.quests.done.push('ch3');w.execute({do:'fireworks'})`, wait: 5200 },
+  fishing: { hour: 10, live: true, at: [20, 72, 0], then: `L.cast(20,78);L.line.t=0;L.fishing(.01);L.strike();L.fishing=()=>{}` }, race: { hour: 10, live: true, at: [10, 14, 0], then: `L.startRace();L.race.t=5` }, bike: { hour: 10, live: true, at: [6, 14, 0.4], then: `w.player.player.bike=true;L.riding=true;p.walker.tilt(-.45)` },
+  ride: { hour: 10, live: true, at: [6, 14, 0.4], then: `w.quests.done.push('ch2');for(let i=0;i<16;i++)for(const dx of [-8,8])w.execute({do:'sculpt',mode:'land',x:dx,z:-98,radius:17,amount:.5});const r=w.execute({do:'build',type:'balloon',x:0,z:-98,ry:0});L.ride={id:r.id,t:26,cabin:0};L.me.ry=1;L.turned=true;p.walker.tilt(-.4)`, wait: 4000 },
+  favour: { hour: 11, live: true, at: [6, 14, 0.4], then: `const f=w.quests.favours[0],c=w.entities.get(f.from);c.citizen.insideId=null;c.citizen.path=[];c.x=7;c.z=17;w.entities.index(c);L.act({act:'walk',x:6.5,z:14.6,ry:.2});L.turned=true;w.speed=0` },
+  furnished: { hour: 20, live: true, in: 'home', then: `const b=w.entities.get(w.player.player.homeId).building;b.extras=['fireplace','piano','aquarium','gramophone','trophies'];b.open=['fireplace'];w.quests.counts.shell=9;w.quests.medals=['bronze','gold'];w.quests.fish={sardine:20,bream:40,goldfin:90}` },
+  rainbow: { hour: 10, run: `w.quests.rainbow=true;`, wait: 7000 },
   walk: { hour: 10, live: true, at: [18, 14, 0.2] }, village: { hour: 16.5, live: true, at: [4, 20, 1.6] }, phonelive: { hour: 12, live: true, at: [6, 14, 0.4], phone: true },
 };
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -24,6 +31,7 @@ await Promise.all((want.length ? want : Object.keys(SCENES)).map(async (name) =>
     const live = (a) => w.execute({ do: 'live', action: a });
     if (where) { const b = where === 'home' ? w.entities.get(w.player.player.homeId) : w.entities.ofKind('building').find((b) => b.building.type === where); const r = live({ act: 'enter', id: b.id }); if (!r.ok) console.log(r.why); w.player.ry = b.ry + Math.PI; }
     else live({ act: 'walk', x: at[0], z: at[1], ry: at[2] }); L.turned = true; }, [s.in, s.at]);
+  if (s.then) await page.evaluate(`{const p=window.pocket,w=p.stage.world,L=p.life;${s.then}}`);
   await page.waitForTimeout(s.wait ?? 2500);
   await page.screenshot({ path: `${out}/${name}.png`, timeout: 60000 });
   await page.close();

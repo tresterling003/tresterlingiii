@@ -1,9 +1,11 @@
 import type { BuildingType, Entity } from './types';
 
+/** Furniture you can order. Each has its own place in the house. */
+export type Piece = 'fireplace' | 'piano' | 'aquarium' | 'gramophone' | 'trophies';
 /** Furniture that belongs to a building. Positions are in the building's own frame, front at +z. */
 export interface Fixture {
   id: string; type: 'bed' | 'table' | 'chair' | 'sofa' | 'fridge' | 'drawers' | 'counter' | 'sink' | 'stove' | 'dresser' | 'switch' | 'plant' | 'rug' | 'tv'
-    | 'bar' | 'register' | 'cups' | 'machine' | 'urn' | 'pastries' | 'shelf' | 'checkout';
+    | 'bar' | 'register' | 'cups' | 'machine' | 'urn' | 'pastries' | 'shelf' | 'checkout' | Piece;
   name: string; x: number; z: number; ry: number; w: number; d: number; h: number;
   /** How many things fit in or on it. */
   holds?: number;
@@ -24,7 +26,7 @@ export function roomOf(b: NonNullable<Entity['building']>): Room {
 }
 const cache = new Map<string, Fixture[]>();
 export function fixturesOf(b: NonNullable<Entity['building']>): Fixture[] {
-  const key = `${b.type}:${b.w}:${b.d}`;
+  const key = `${b.type}:${b.w}:${b.d}:${b.extras?.join() ?? ''}`;
   let list = cache.get(key);
   if (!list) cache.set(key, (list = layout(b)));
   return list;
@@ -47,6 +49,13 @@ function layout(b: NonNullable<Entity['building']>): Fixture[] {
     { id: 'rug', type: 'rug', name: 'Rug', x: 0.9, z: mid + 0.2, ry: 0, w: 1.9, d: 1.5, h: 0, flat: true },
     { id: 'plant', type: 'plant', name: 'House plant', x: x0 + 0.35, z: z1 - 0.35, ry: 0, w: 0.4, d: 0.4, h: 1.1 },
     light,
+    ...([
+      { id: 'fireplace', type: 'fireplace', name: 'Fireplace', x: 0.35, z: z0 + 0.25, ry: 0, w: 1.2, d: 0.46, h: 1.2 },
+      { id: 'gramophone', type: 'gramophone', name: 'Gramophone', x: 1.45, z: z0 + 0.3, ry: 0, w: 0.5, d: 0.5, h: 1.1 },
+      { id: 'piano', type: 'piano', name: 'Piano', x: x0 + 0.34, z: mid - 1.05, ry: P / 2, w: 1.35, d: 0.6, h: 1.15 },
+      { id: 'aquarium', type: 'aquarium', name: 'Fish tank', x: -1.75, z: z1 - 0.28, ry: P, w: 1.1, d: 0.45, h: 1.15 },
+      { id: 'trophies', type: 'trophies', name: 'Trophy cabinet', x: x1 - 0.22, z: mid + 1.45, ry: -P / 2, w: 0.8, d: 0.36, h: 1.6 },
+    ] as Fixture[]).filter((f) => b.extras?.includes(f.id)),
   ];
   if (b.type === 'cafe') {
     const c = mid - 0.7;

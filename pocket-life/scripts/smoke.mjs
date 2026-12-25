@@ -101,6 +101,9 @@ async function living() {
   await page.click('.go');
   await page.waitForFunction("window.pocket.walker.mode === 'walk'", null, { timeout: 20000 });
   check('stepping inside puts you on the same island at full size', await page.evaluate(() => { const p = window.pocket; return p.stage.place.scale === 1 && p.stage.world.player.name === 'Sam Reed' && document.querySelector('.hud').offsetParent !== undefined; }));
+  // Prize money is checked in its own run; here only wages and shopping should move the balance.
+  await page.evaluate(() => { const q = window.pocket.stage.world.quests; q.daily.tasks = []; q.done.push('arrive', 'meet', 'shift', 'cook', 'friend'); });
+  const m = await page.evaluate(() => window.pocket.stage.world.player.player.money);
   const me = () => page.evaluate(() => { const e = window.pocket.stage.world.player; return { x: e.x, z: e.z, ...e.player }; });
   const m0 = await me(); await page.keyboard.down('w'); await page.waitForFunction(([x, z]) => { const e = window.pocket.stage.world.player; return Math.hypot(e.x - x, e.z - z) > 0.6; }, [m0.x, m0.z], { timeout: 6000 }).catch(() => {}); await page.keyboard.up('w'); const m1 = await me();
   check('the keyboard walks you about', Math.hypot(m1.x - m0.x, m1.z - m0.z) > 0.4, JSON.stringify([m0.x, m0.z, m1.x, m1.z]));
@@ -126,7 +129,7 @@ async function living() {
   await go('Go outside'); await key('e', 1200);
   await time(10); await toDoor('grocery'); await page.waitForTimeout(400); await key('e', 1200);
   await go('Buy: bread'); await key('e');
-  check('shopping costs money and fills the bag', (await me()).money === 4000 - 240, String((await me()).money));
+  check('shopping costs money and fills the bag', (await me()).money === m - 240, String((await me()).money));
   await go('Go outside'); await key('e', 1200); await toDoor('cafe'); await page.waitForTimeout(400); await key('e', 1200);
   await go('Start a shift'); await key('e', 2600);
   const paid = (await me()).money;
@@ -144,13 +147,67 @@ async function living() {
   check('they answer', (await page.textContent('.talk header p')).length > 8);
   if (shot) await page.screenshot({ path: `${shot}/talk.png` });
   await key('2'); await key('Escape');
-  await page.click('.side .chunky:nth-child(2)'); await page.waitForFunction("window.pocket.walker.mode === 'off'", null, { timeout: 20000 });
+  await page.click('.side .chunky:last-child'); await page.waitForFunction("window.pocket.walker.mode === 'off'", null, { timeout: 20000 });
   check('leaving returns to the same miniature', await page.evaluate(() => window.pocket.stage.place.scale < 0.05 && window.pocket.desktop.enabled));
   await page.evaluate(() => window.pocket.save());
   await page.reload(); await ready(page);
   const back = await me();
   check('your life survives closing the game', back.money === after.money && await page.evaluate(() => { const w = window.pocket.stage.world; return w.itemsAt(w.player.player.homeId, 'drawers').length === 1 && w.citizens().some((c) => c.citizen.memories.some((m) => m.with.includes(w.player.id))); }));
   check('no errors while living', !errors.length, errors.join('; '));
+}
+/** Goals, a favour, treasure, fishing, the race and the catalogue, played with real clicks and keys. */
+async function fun() {
+  const ctx = await b.newContext({ viewport: { width: 800, height: 520 } }), page = await ctx.newPage(), errors = watch(page); page.setDefaultTimeout(8000);
+  await page.goto(`${url}?quality=low`); await ready(page);
+  const q = () => page.evaluate(() => structuredClone(window.pocket.stage.world.quests)), until = (f, a, t = 15000) => page.waitForFunction(f, a, { timeout: t }).then(() => true, () => false);
+  await page.click('.goal:has-text("Plant 15 trees")');
+  check('clicking a goal opens the right tool', await page.evaluate(() => window.pocket.tools.tool === 'plant'));
+  const [px, py] = await page.evaluate(() => { const p = window.pocket, w = p.stage.world, cam = p.stage.scene.children.find((c) => c.isCamera), v = p.stage.toRoom(-34, w.terrain.heightAt(-34, 14), 14).project(cam); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; });
+  await page.mouse.move(px, py); await page.mouse.down(); const grown = await until(() => window.pocket.stage.world.quests.done.includes('trees')); await page.mouse.up();
+  check('planting finishes the goal, with a star and a cheer', grown && (await q()).stars === 1 && (await until(() => document.querySelector('.win')?.textContent.includes('Plant 15 trees'))));
+  if (shot) await page.screenshot({ path: `${shot}/goal.png` });
+  // Two requests of a known kind, from known people.
+  const names = await page.evaluate(() => { const w = window.pocket.stage.world, [a, c, d] = w.citizens(), f = { taken: false, since: w.time, until: w.time + 5e5, cents: 900 }; w.quests.favours = [{ ...f, id: 'favour-a', from: a.id, kind: 'trees', need: 4 }, { ...f, id: 'favour-b', from: c.id, kind: 'parcel', to: d.id }]; return [c.name, d.name]; });
+  await page.click('[data-group=look]'); await page.click('.ask'); await page.click('dialog button:has-text("Say yes")'); await page.click('dialog [aria-label=Close]');
+  await page.evaluate(() => { const w = window.pocket.stage.world, h = w.entities.get(w.entities.get(w.quests.favours[0].from).citizen.homeId).building; for (let r = 4; r < 15; r++) for (let a = 0; a < 6; a++) w.execute({ do: 'plant', species: 'bush', x: h.doorX + Math.sin(a) * r, z: h.doorZ + Math.cos(a) * r }); });
+  check('a wish for trees can be granted from above', (await q()).counts.favour === 1);
+  await page.click('.live'); await page.fill('[aria-label="Your name"]', 'Robin Vale'); await page.click('.go'); await until(() => window.pocket.walker.mode === 'walk');
+  const face = (id) => page.evaluate((id) => { const p = window.pocket, w = p.stage.world, L = p.life, c = w.entities.get(id); w.execute({ do: 'speed', speed: 0 }); c.citizen.insideId = null; c.citizen.path = []; c.x = 7; c.z = 17; w.entities.index(c); L.act({ act: 'walk', x: 6.6, z: 15, ry: 0.15 }); L.turned = true; p.walker.tilt(-0.05); }, id);
+  const who = await page.evaluate(() => { const f = window.pocket.stage.world.quests.favours.find((x) => x.id === 'favour-b'); return [f.from, f.to]; });
+  const say = async (t) => { await page.click(`.talk button:has-text("${t}")`); await page.waitForTimeout(150); };
+  await face(who[0]); await page.waitForTimeout(2500); await page.keyboard.press('e'); await page.waitForTimeout(300);
+  await say('Is there anything you need?'); if (shot) await page.screenshot({ path: `${shot}/ask.png` }); await say('Leave it to me'); await say('Goodbye');
+  check('saying yes puts the parcel in your bag', await page.evaluate(() => window.pocket.stage.world.entities.ofKind('item').some((i) => i.item.type === 'parcel')), names[0]);
+  check('the goal line now leads to the right person', await until((n) => document.querySelector('.track b').textContent.includes(n), names[1].split(' ')[0]));
+  await page.evaluate((id) => { const c = window.pocket.stage.world.entities.get(id); c.x = -30; c.z = 30; window.pocket.stage.world.entities.index(c); }, who[0]);
+  await face(who[1]); await page.waitForTimeout(2500); await page.keyboard.press('e'); await page.waitForTimeout(300); await say('Hand over'); await say('Goodbye');
+  check('handing it over finishes the favour', (await q()).counts.favour === 2);
+  await page.evaluate(() => { const p = window.pocket, w = p.stage.world, s = w.entities.ofKind('find')[0]; w.execute({ do: 'speed', speed: 1 }); p.life.act({ act: 'walk', x: s.x, z: s.z, ry: 0 }); });
+  check('walking over a golden shell collects it', await until(() => window.pocket.stage.world.quests.counts.shell === 1));
+  // Fish the way a person would: wait for the dip, then tap whenever the patch drops below the fish.
+  await page.evaluate(() => { const p = window.pocket; p.life.act({ act: 'walk', x: 20, z: 72.5, ry: 0 }); p.life.turned = true; });
+  await page.waitForTimeout(400); await page.keyboard.press('e');
+  check('you can cast from the pier', await until(() => window.pocket.life.line, null, 3000));
+  await page.evaluate(() => { const L = window.pocket.life, tap = () => { for (const t of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(t, { key: 'e' })); }; let last = 0; window.tapper = setInterval(() => { const l = L.line; if (!l) return; if (l.stage === 'bite' || (l.stage === 'reel' && l.mark + l.speed * 0.2 < l.fish && performance.now() - last > 170)) { last = performance.now(); tap(); } }, 30); });
+  let caught = false; for (let i = 0; i < 4 && !caught; i++) { caught = await until(() => !window.pocket.life.line, null, 30000) && ((await q()).counts.fish ?? 0) > 0; if (!caught) { await page.waitForTimeout(300); await page.keyboard.press('e'); await page.waitForTimeout(200); } }
+  await page.evaluate(() => clearInterval(window.tapper));
+  check('steady tapping lands a fish', caught);
+  const s0 = (await q()).stars;
+  await page.evaluate(() => { const p = window.pocket, L = p.life; L.startRace(); L.race.t = 0; });
+  // Run it with the keyboard: hold W and Shift, and keep looking at the next ring.
+  await page.evaluate(() => { const p = window.pocket, L = p.life; window.steer = setInterval(() => { const r = L.race; if (!r) return; const [x, z] = r.rings[r.next]; L.me.ry = Math.atan2(x - L.me.x, z - L.me.z); L.turned = true; }, 60); });
+  await page.keyboard.down('Shift'); await page.keyboard.down('W');
+  const ran = await until(() => window.pocket.stage.world.quests.dash !== null, null, 60000);
+  await page.keyboard.up('W'); await page.keyboard.up('Shift'); const best = await q();
+  check('the race can be run on foot and wins a medal', ran && best.medals.length === 1 && best.stars > s0, JSON.stringify([best.dash, best.medals])); console.log(`     dash ${best.dash} s, ${best.medals}`);
+  await page.evaluate(() => { clearInterval(window.steer); const w = window.pocket.stage.world; w.quests.owed = 0; const p = w.player; w.ledger.push({ t: w.time, from: 'outside', to: p.id, cents: 9000, what: 'test' }); p.player.money += 9000; });
+  await page.keyboard.press('b'); await say('Order by post'); if (shot) await page.screenshot({ path: `${shot}/post.png` }); await say('Fireplace'); await say('Close');
+  check('furniture ordered by post is in your home', await page.evaluate(() => { const w = window.pocket.stage.world; return w.entities.get(w.player.player.homeId).building.extras?.includes('fireplace'); }));
+  await page.keyboard.press('g'); check('G opens the journal', await until(() => document.querySelector('dialog[open] .standing'), null, 3000)); await page.click('dialog [aria-label=Close]');
+  await page.evaluate(() => window.pocket.save()); const was = await q(); await page.reload(); await ready(page);
+  const now = await q();
+  check('stars, medals and fish survive closing the game', now.stars === was.stars && now.medals.length === 1 && Object.keys(now.fish).length > 0 && now.done.length === was.done.length);
+  check('no errors while playing', !errors.length, errors.join('; '));
 }
 async function touch() {
   const ctx = await b.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true }), page = await ctx.newPage(), errors = watch(page); page.setDefaultTimeout(8000);
@@ -163,9 +220,9 @@ async function touch() {
   const c = await place();
   check('two fingers resize the island on a phone', c.scale > a.scale * 1.4, `${a.scale} -> ${c.scale}`);
   check('two fingers turn the island on a phone', Math.abs(c.yaw - a.yaw) > 0.2, `${a.yaw} -> ${c.yaw}`);
-  check('nothing overflows a phone screen', await page.evaluate(() => [...document.querySelectorAll('.plate, .corner, .options, .speeds button')].every((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })));
+  check('nothing overflows a phone screen', await page.evaluate(() => [...document.querySelectorAll('.plate, .corner, .options, .speeds button, .goals')].every((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })));
   check('no errors on a phone', !errors.length, errors.join('; '));
 }
-await Promise.all((process.argv[3] ? [{ shape, saves, touch, living }[process.argv[3]]] : [shape, saves, touch, living]).map((f) => f().catch((e) => check(`${f.name} ran to the end`, false, e.message.split('\n')[0])))).catch((e) => check("ran to the end", false, e.message.split("\n")[0]));
+await Promise.all((process.argv[3] ? [{ shape, saves, touch, living, fun }[process.argv[3]]] : [shape, saves, touch, living, fun]).map((f) => f().catch((e) => check(`${f.name} ran to the end`, false, e.message.split('\n').slice(0, 6).join(' '))))).catch((e) => check("ran to the end", false, e.message.split("\n")[0]));
 await b.close(); close();
 process.exit(failed ? 1 : 0);

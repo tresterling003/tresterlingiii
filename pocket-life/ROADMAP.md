@@ -30,6 +30,12 @@
 - [ ] **Next:** residents earn and spend from the same ledger; shops hold stock
 - [ ] Smartphone
 
+## Goals and rewards. First version done
+- [x] Five chapters of goals with unlocks, daily tasks, ranks and stars
+- [x] Favours from residents, golden shells, fishing, the Lighthouse Dash
+- [x] Furniture and a bicycle to save up for; statue, balloon, Ferris wheel, fireworks, rainbow
+- [ ] More chapters, seasonal events, longer favours that involve several people
+
 ## Milestone 5: memory and time
 Relationships that initiate contact, offline progression, history timeline
 

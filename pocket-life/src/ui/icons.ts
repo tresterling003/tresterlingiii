@@ -3,7 +3,7 @@ import type { Tool } from '../input/tools';
 const p = (d: string, extra = '') => `<path d="${d}" ${extra}/>`;
 const FILL = 'fill="currentColor" stroke="none"';
 /** Original line icons on a 24 grid, shared by the page and the in-headset palette. */
-export const ICONS: Record<Tool | 'bag' | 'step' | 'coin' | 'pause' | 'play' | 'fast' | 'faster' | 'undo' | 'morning' | 'people' | 'menu' | 'home' | 'close' | 'sound' | 'mute' | 'headset' | 'room' | 'save' | 'plus' | 'help', string> = {
+export const ICONS: Record<Tool | 'star' | 'check' | 'lock' | 'arrow' | 'gift' | 'bag' | 'step' | 'coin' | 'pause' | 'play' | 'fast' | 'faster' | 'undo' | 'morning' | 'people' | 'menu' | 'home' | 'close' | 'sound' | 'mute' | 'headset' | 'room' | 'save' | 'plus' | 'help', string> = {
   look: p('M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12Z') + '<circle cx="12" cy="12" r="2.8"/>',
   pull: p('M12 13V3M8.6 6.2 12 2.8l3.4 3.4M2.5 20.5c4 0 5-7 9.5-7s5.5 7 9.5 7'),
   raise: p('M2.5 19.5 9 8l4 6.5 2.5-3.5 6 8.5Z') + p('M17.5 3v5M15 5.5h5'),
@@ -21,6 +21,11 @@ export const ICONS: Record<Tool | 'bag' | 'step' | 'coin' | 'pause' | 'play' | '
   person: '<circle cx="12" cy="6.500" r="3.500"/>' + p('M5 21c0-5 3-7.500 7-7.500s7 2.500 7 7.500'),
   animal: p('M4 9.500c-.5-3 .5-5 1.500-5.500l2.500 3h5l2.500-3c1 .5 2 2.500 1.500 5.500 0 5-2.500 8.500-6.500 8.500S4 14.500 4 9.500ZM8 11v.1M13 11v.1M9.300 14.300l1.200.9 1.200-.9M17.500 13c2.500.5 3.500 2.500 3 5'),
   weather: p('M7 18.500a4 4 0 0 1-.3-8 5.500 5.500 0 0 1 10.600-.5 4.300 4.300 0 0 1-.3 8.500ZM17 5.500l1.500-1.500M13 3.500V2M20 9h1.500'),
+  star: p('m12 3 2.700 5.700 6.300.8-4.600 4.300 1.200 6.200-5.600-3.100L6.400 20l1.200-6.200L3 9.500l6.300-.8Z', FILL),
+  check: p('m5 12.500 4.500 4.500L19 7.500'),
+  lock: p('M6 11h12v9H6ZM8.500 11V8a3.500 3.500 0 0 1 7 0v3'),
+  arrow: p('M12 20V5M6 10.500 12 4.500l6 6'),
+  gift: p('M4 10h16v10H4ZM3 7h18v3H3ZM12 7v13M12 7C9 7 7 6 7.500 4.300 8 2.800 11 3.500 12 7c1-3.500 4-4.200 4.500-2.700C17 6 15 7 12 7Z'),
   bag: p('M5 8.500h14l1 12H4ZM8.500 8.500V7a3.500 3.500 0 0 1 7 0v1.500'),
   step: p('M13 3h6v18h-6M3 12h11M10 8l4 4-4 4'),
   coin: '<circle cx="12" cy="12" r="8.500"/>' + p('M12 7v10M14.500 9.200c-1-1-5-1.200-5 .8s5 1.500 5 3.700-4 2-5 .8'),

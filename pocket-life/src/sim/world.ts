@@ -6,6 +6,7 @@ import { generate } from './generate';
 import { NavGrid } from './nav';
 import { JOBS, PASTIMES, makeCitizen, makeLook, newcomer } from './people';
 import { act, type PlayerAction } from './player';
+import { forgetFavours, freshQuests, lockedWhy, questAct, seedQuests, tally, tickQuests, unlocked, type Notice, type QuestAction, type Quests } from './quests';
 import { Rng, clamp, hashString, smoothstep } from './rng';
 import { CELLS, EDIT_R, HALF, N, Terrain, type SculptMode } from './terrain';
 import { PIER, boundsAround, lotPoint, nearLot, nearRoad, type Road } from './town';
@@ -20,6 +21,7 @@ export type Command =
   | { do: 'clear'; x: number; z: number; radius: number }
   | { do: 'build'; type: BuildingType; x: number; z: number; ry: number }
   | { do: 'road'; points: [number, number][] }
+  | { do: 'quest'; action: QuestAction } | { do: 'fireworks' } | { do: 'rainbow' }
   | { do: 'person'; x: number; z: number }
   | { do: 'animal'; species: AnimalSpecies; x: number; z: number }
   | { do: 'remove'; id: EntityId }
@@ -30,15 +32,15 @@ export type Command =
 export type Result = { ok: true; id?: EntityId; count?: number; say?: string } | { ok: false; why: string };
 
 /** What the view listens to. The view never changes the world; it only hears about it. */
-export interface WorldListener { terrain?(r: Rect): void; entities?(kinds: Set<Entity['kind']>): void; /** Buildings or roads came or went. */ structures?(): void }
+export interface WorldListener { terrain?(r: Rect): void; entities?(kinds: Set<Entity['kind']>): void; /** Buildings or roads came or went. */ structures?(): void; /** Something worth celebrating. */ notice?(n: Notice): void; fireworks?(): void }
 
-interface Stroke { label: string; heights: Map<number, number>; surface: Map<number, number>; added: EntityId[]; removed: Entity[]; x: number; z: number; roads?: Road[]; people: Map<EntityId, Citizen>; owners: Map<EntityId, EntityId | null | undefined> }
+interface Stroke { label: string; land?: boolean; heights: Map<number, number>; surface: Map<number, number>; added: EntityId[]; removed: Entity[]; x: number; z: number; roads?: Road[]; people: Map<EntityId, Citizen>; owners: Map<EntityId, EntityId | null | undefined> }
 
 /** Footprint of each kind of building, in metres. */
-export const PLOTS: Record<BuildingType, [number, number]> = { house: [9, 7.5], cafe: [10, 8], grocery: [12, 9], lighthouse: [6, 6], boathouse: [6, 7], barn: [10, 8], windmill: [6, 6], hall: [12, 9], flats: [12, 9] };
+export const PLOTS: Record<BuildingType, [number, number]> = { house: [9, 7.5], cafe: [10, 8], grocery: [12, 9], lighthouse: [6, 6], boathouse: [6, 7], barn: [10, 8], windmill: [6, 6], hall: [12, 9], flats: [12, 9], statue: [4, 4], balloon: [8, 8], ferris: [18, 7] };
 const NAMES: Record<BuildingType, string[]> = {
   house: ['Juniper Cottage', 'Rowan House', 'Plum Cottage', 'Hazel House', 'Thimble Cottage', 'Larkspur House', 'Willow Cottage', 'Primrose House'], cafe: ['The Corner Cup', 'Biscuit & Bean', 'The Blue Saucer'], grocery: ['Harvest Stores', 'The Little Larder', 'Barley & Co'],
-  lighthouse: ['Tern Rock Light', 'Seal Point Light'], boathouse: ['The Slipway', 'Old Boathouse'], barn: ['Meadow Farm', 'Clover Farm', 'Hillside Farm'], windmill: ['Sail Mill', 'Windy Mill'], hall: ['Village School', 'Island Hall'], flats: ['Harbour Court', 'Garden Court'],
+  lighthouse: ['Tern Rock Light', 'Seal Point Light'], boathouse: ['The Slipway', 'Old Boathouse'], barn: ['Meadow Farm', 'Clover Farm', 'Hillside Farm'], windmill: ['Sail Mill', 'Windy Mill'], hall: ['Village School', 'Island Hall'], flats: ['Harbour Court', 'Garden Court'], statue: ['The Golden Gull', 'The Lucky Gull'], balloon: ['The Drifting Pear', 'Cloudhopper'], ferris: ['The Big Wheel', 'Starlight Wheel'],
 };
 
 /** Years from seedling to full size are compressed so a player can watch a grove grow. */
@@ -55,6 +57,7 @@ export class World {
   history: WorldEvent[] = [];
   weather: Weather = { type: 'clear', until: 0, snow: 0 };
   ledger: LedgerEntry[] = [];
+  quests: Quests = freshQuests();
   nextEventId = 1;
   time = 4 * 28 * DAY + 7 * HOUR + 1800;
   speed: SpeedIndex = 1;
@@ -71,6 +74,8 @@ export class World {
   static create(name: string, seedText: string, id = `world-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`): World {
     const w = new World(id, name, hashString(seedText) % 1_000_000);
     generate(w);
+    seedQuests(w);
+    tickQuests(w);
     return w;
   }
 
@@ -146,7 +151,7 @@ export class World {
     this.time += TICK;
     for (const e of this.citizens()) tickCitizen(this, e, TICK);
     for (const e of this.animals()) tickAnimal(this, e, TICK);
-    if (this.time % 60 === 0) { this.updateLights(); this.tickWeather(); }
+    if (this.time % 60 === 0) { this.updateLights(); this.tickWeather(); tickQuests(this); }
     if (this.time % HOUR === 0) this.growTrees();
   }
   private cachedCitizens: Entity[] | null = null;
@@ -210,6 +215,7 @@ export class World {
   }
   private changed(...kinds: Entity['kind'][]): void { this.listener.entities?.(new Set(kinds)); }
 
+  announce(n: Notice): void { this.listener.notice?.(n); }
   touch(...kinds: Entity['kind'][]): void { this.changed(...kinds); }
 
   // ---- player actions ----
@@ -228,6 +234,7 @@ export class World {
     const last = this.history[this.history.length - 1], text = `${s.label} near ${this.describe(s.x, s.z)}.`;
     if (last?.type === 'player' && last.text === text && this.time - last.t < 6 * HOUR) last.t = this.time;
     else this.record('player', text, [...s.added, ...s.removed.map((e) => e.id)]);
+    if (s.land) tally(this, 'land');
     // People close by notice. One such memory per person per day is enough.
     if (s.heights.size) for (const e of this.entities.near(s.x, s.z, 28)) {
       const c = e.citizen;
@@ -290,6 +297,12 @@ export class World {
         this.weather.until = this.time + 8 * HOUR;
         this.record('player', cmd.type === 'clear' ? 'The sky was cleared.' : `The weather was turned to ${cmd.type}.`);
         return { ok: true };
+      case 'quest': return questAct(this, cmd.action);
+      case 'fireworks': case 'rainbow':
+        if (!unlocked(this, cmd.do)) return { ok: false, why: lockedWhy(cmd.do) };
+        if (cmd.do === 'rainbow') this.quests.rainbow = !this.quests.rainbow;
+        else { this.listener.fireworks?.(); this.record('player', 'Fireworks lit up the sky.'); }
+        return { ok: true };
       case 'build': return this.build(cmd.type, cmd.x, cmd.z, cmd.ry);
       case 'road': return this.layRoad(cmd.points);
       case 'person': {
@@ -308,6 +321,7 @@ export class World {
         e.citizen!.activity = { type: 'walk', label: 'Just arrived, looking around', placeId: null, until: this.time + 600 };
         this.cachedCitizens = null;
         this.stroke!.added.push(e.id);
+        tally(this, 'person');
         this.record('arrival', `${e.name} came to live at ${home.name}.`, [e.id, home.id]);
         return close({ ok: true, id: e.id });
       }
@@ -319,6 +333,7 @@ export class World {
         const e = this.spawn('animal', x, z, this.rng.range(0, 6.28), { animal: { species, homeX: x, homeZ: z, tx: x, tz: z, rest: this.time + this.rng.range(0, 400) } });
         e.y = animalHeight(this, e);
         this.cachedAnimals = null;
+        tally(this, 'animal');
         this.stroke!.added.push(e.id);
         return close({ ok: true, id: e.id });
       }
@@ -347,6 +362,7 @@ export class World {
         const radius = clamp(cmd.radius, 1.5, 40), amount = clamp(cmd.amount, -20, 20);
         open('Reshaped the land');
         const s = this.stroke!;
+        if (cmd.mode === 'land') s.land = true;
         const r = this.terrain.sculpt(cmd.mode, cmd.x, cmd.z, radius, amount, cmd.level ?? 0, (i) => { if (!s.heights.has(i)) s.heights.set(i, this.terrain.heights[i]!); });
         this.landChanged(r, true);
         return close({ ok: true });
@@ -375,6 +391,7 @@ export class World {
         this.markTree(e, 1);
         this.nav.rebuild(this.terrain, { x0: Math.floor(x), z0: Math.floor(z), x1: Math.ceil(x), z1: Math.ceil(z) });
         this.changed(e.kind);
+        tally(this, plant ? 'tree' : 'stone');
         return close({ ok: true, id: e.id });
       }
       case 'clear': {
@@ -397,6 +414,7 @@ export class World {
   /** Why a building cannot stand here, or null when it can. */
   buildRefusal(type: BuildingType, x: number, z: number, ry: number): string | null {
     const [w, d] = PLOTS[type], lot = { x, z, ry, w, d }, level = this.terrain.heightAt(x, z);
+    if (!unlocked(this, type)) return lockedWhy(type);
     if (!Number.isFinite(ry)) return 'That is not a direction';
     if (level < 0.5) return 'Buildings need dry land. Add land here first';
     if (Math.hypot(x, z) > EDIT_R - 8) return 'Too close to the edge of the world';
@@ -426,6 +444,7 @@ export class World {
     s.added.push(e.id);
     this.finishStructure({ x0: Math.floor(x) - R, z0: Math.floor(z) - R, x1: Math.ceil(x) + R, z1: Math.ceil(z) + R });
     this.endStroke();
+    tally(this, 'build');
     return { ok: true, id: e.id };
   }
 
@@ -466,6 +485,7 @@ export class World {
     this.roads = [...this.roads, { id: `road-${this.nextEventId}`, name: 'New road', width: 3.2, points: line }];
     this.finishStructure(r);
     this.endStroke();
+    tally(this, 'road');
     return { ok: true };
   }
   private finishStructure(r: Rect): void {
@@ -502,6 +522,7 @@ export class World {
     for (const i of this.entities.ofKind('item')) if (i.item!.at.in === b.id) { if (me) i.item!.at = { in: me.id, spot: 'bag' }; else this.entities.remove(i.id); }
   }
   private forgetPerson(gone: Entity): void {
+    forgetFavours(this, gone.id);
     for (const e of this.citizens()) if (gone.id in e.citizen!.relations) { this.snapshotPerson(e); delete e.citizen!.relations[gone.id]; }
     if (this.player) delete this.player.player!.talked[gone.id];
     for (const b of this.entities.values()) if (b.ownerId === gone.id) { this.stroke?.owners.set(b.id, b.ownerId); b.ownerId = null; }

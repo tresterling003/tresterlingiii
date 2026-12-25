@@ -1,5 +1,14 @@
 # Development log
 
+## Session 3, 24 December 2026
+**Asked for:** objectives, missions and rewards, because it was not much fun yet.
+
+**Built:** five chapters of goals with unlocks; ranks and stars; three daily tasks; favours from residents; golden shells; fishing; the Lighthouse Dash; a balloon and Ferris wheel to ride; statue, fireworks and rainbow; furniture, wallpaper and a bicycle by post; a goal list, journal, guide arrow and celebrations. Save version 3.
+
+**Checked:** 47 unit tests; browser checks including a full run through goal, favour, shell, fish, race and catalogue with real input; emulated headset. No physical headset.
+
+**Next:** more chapters and events, residents who earn and spend.
+
 ## Session 2, 24 December 2026
 **Asked for:** adding land, people, buildings, animals and weather, and entering the world to live in it.
 

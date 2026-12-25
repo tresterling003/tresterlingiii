@@ -34,6 +34,12 @@ Press **Step inside and live here**. The house button at the top right takes you
 | Second choice | F | Its button | Right grip |
 | Bag | B | Bag button | Bag on the board |
 | Pick an answer | 1 to 9 | Tap | Point at the board |
+| Journal | G, or click the goal line | Tap the goal line | Goals on the board |
+| Bicycle, once you own one | R | Its button | In your bag |
+
+**Fishing:** face the water and cast. When the float dips, use again to strike. Then tap to keep the green patch over the fish until the yellow bar is full.
+
+**Lighthouse Dash:** start at the chequered flag by the green and run through every ring.
 
 **Cafe shift:** go in between 7 am and 6 pm, walk round the counter, use the till. Take a cup, pour what was ordered, add a pastry if asked, serve at the till. Five orders make a shift.
 

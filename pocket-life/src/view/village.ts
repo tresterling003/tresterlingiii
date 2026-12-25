@@ -3,7 +3,7 @@ import { Rng } from '../sim/rng';
 import { PIER, nearRoad, type Road } from '../sim/town';
 import type { Entity } from '../sim/types';
 import type { World } from '../sim/world';
-import { Geo, snowy } from './geo';
+import { Geo, blob, snowy } from './geo';
 
 const WALLS = ['#f1e4c8', '#e6c9a0', '#c9d3c0', '#e9b89a', '#b9cbd0', '#f3efe4', '#d8a98a', '#dcd2a6'];
 const ROOFS = ['#b4553c', '#8f4a3c', '#5f6b75', '#7a5b48', '#4f6d6a', '#a8663f'];
@@ -207,6 +207,58 @@ function flats(k: Kit, w: number, d: number): void {
   for (let r = 0; r < 4; r++) for (const s of [-1, 1]) windowAt(k, (s * bw) / 2, 1.95 + r * 2.8, z0, (s * Math.PI) / 2, 1.1, 1.4);
 }
 
+function statue(k: Kit): void {
+  const { g } = k, gold = '#e8b33a', lit = '#ffd569';
+  g.post(1.7, 1.6, 0.35, STONE, 0, 0, 0, 24).post(1.35, 1.25, 0.3, '#bdb4a3', 0, 0.35, 0, 24).box(1.5, 1.9, 1.5, '#c9c0ae', 0, 1.6, 0, { shade: [0.85, 1.05] }).box(1.75, 0.22, 1.75, '#ddd5c4', 0, 2.62, 0).box(0.8, 0.45, 0.05, gold, 0, 1.6, 0.76);
+  g.add(blob(0.55, 3), gold, { y: 3.55, sx: 0.8, sy: 0.75, sz: 1.35, rx: -0.35, shade: [0.75, 1.15] }).ball(0.34, lit, 0, 4.15, 0.62, 3).add(new THREE.ConeGeometry(0.12, 0.42, 10), '#d98b2b', { y: 4.1, z: 1.05, rx: Math.PI / 2 + 0.15 }).ball(0.05, DARK, 0.24, 4.24, 0.82, 1).ball(0.05, DARK, -0.24, 4.24, 0.82, 1);
+  for (const s of [-1, 1]) { g.post(0.05, 0.05, 0.5, '#d98b2b', s * 0.2, 2.7, 0, 6); for (let i = 0; i < 5; i++) g.add(new THREE.CapsuleGeometry(0.15, 1.1 - i * 0.13, 3, 8), i % 2 ? gold : lit, { x: s * (0.75 + i * 0.1), y: 4.25 - i * 0.2, z: -0.05 - i * 0.14, rz: s * -0.85 - s * i * 0.12, sz: 0.4 }); }
+  g.add(new THREE.ConeGeometry(0.4, 0.8, 8), gold, { y: 3.2, z: -0.85, rx: -1.75, sz: 0.35 });
+}
+function balloonPad(k: Kit): void {
+  const { g } = k;
+  g.post(2.9, 2.9, 0.18, STONE, 0, 0, 0, 32).post(2.5, 2.5, 0.05, '#e9dcc0', 0, 0.18, 0, 32);
+  for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + 0.52; g.post(0.08, 0.06, 0.8, DARK, Math.sin(a) * 2.7, 0.1, Math.cos(a) * 2.7, 6).ball(0.1, '#e5bd5a', Math.sin(a) * 2.7, 0.95, Math.cos(a) * 2.7); }
+  g.box(1.2, 1.1, 0.12, WOOD, 2.5, 0.9, 2.6, { ry: -0.4 }).box(0.1, 1.2, 0.1, DARK, 2.5, 0.5, 2.5);
+}
+function balloon(rng: Rng): Geo {
+  const g = new Geo(), [a, b, c] = rng.pick([['#d9584b', '#fbf1de', '#f2b84b'], ['#3f8f8b', '#fbf1de', '#f0913f'], ['#5f6fb0', '#f2b84b', '#fbf1de']]) as [string, string, string], N1 = 16, prof: [number, number][] = [[0.75, 3.4], [1.5, 4.3], [2.7, 5.9], [3.35, 7.7], [3.2, 9.5], [2.3, 11.1], [1.0, 12], [0.01, 12.25]];
+  for (let i = 0; i < N1; i++) g.add(new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 2, (i / N1) * Math.PI * 2, (Math.PI * 2) / N1), i % 4 === 0 ? a : i % 4 === 2 ? c : b, { shade: [0.72, 1.08] });
+  g.box(1.5, 0.1, 1.5, WOOD, 0, 0.3, 0);
+  for (let j = 0; j < 4; j++) for (const s of [-1, 1]) g.box(1.56, 0.2, 0.09, j % 2 ? '#b98a55' : '#a67746', 0, 0.45 + j * 0.2, s * 0.75).box(0.09, 0.2, 1.56, j % 2 ? '#a67746' : '#b98a55', s * 0.75, 0.45 + j * 0.2, 0);
+  for (const s of [-1, 1]) { g.box(1.66, 0.1, 0.16, '#6f4a30', 0, 1.22, s * 0.75).box(0.16, 0.1, 1.66, '#6f4a30', s * 0.75, 1.22, 0); for (const t of [-1, 1]) g.post(0.025, 0.025, 2.3, DARK, s * 0.72, 1.2, t * 0.72, 5); }
+  return g.post(0.2, 0.14, 0.35, '#c9ced0', 0, 2.9, 0, 10).add(new THREE.ConeGeometry(0.14, 0.5, 8), '#ffb84d', { y: 3.5 });
+}
+const WHEEL = { y: 10, r: 7.4, cabins: 10 };
+function ferrisFrame(k: Kit): void {
+  const { g } = k;
+  g.box(16.5, 0.25, 5.6, '#b58a5f', 0, 0.12, 0).box(16.7, 0.12, 5.8, WOOD, 0, 0.04, 0);
+  for (const z of [-1.7, 1.7]) { for (const s of [-1, 1]) g.box(0.32, 11, 0.32, TRIM, s * 2.3, 5.1, z, { rz: s * 0.43 }); g.box(3.2, 0.2, 0.2, TRIM, 0, 5.6, z); }
+  g.add(new THREE.CylinderGeometry(0.4, 0.4, 4.1, 16), '#c8553d', { y: WHEEL.y, rx: Math.PI / 2 }).box(1.6, 2, 1.2, '#c8553d', 5.8, 1.2, 1.9).box(1.9, 0.16, 1.5, TRIM, 5.8, 2.3, 1.9).box(0.9, 0.7, 0.05, '#fbf1de', 5.8, 1.5, 2.52);
+}
+function wheel(): Geo {
+  const g = new Geo(), N2 = WHEEL.cabins;
+  for (const z of [-0.95, 0.95]) {
+    g.add(new THREE.TorusGeometry(WHEEL.r, 0.11, 8, 60), TRIM, { z }).add(new THREE.TorusGeometry(WHEEL.r * 0.62, 0.07, 6, 48), '#e5bd5a', { z });
+    for (let i = 0; i < N2; i++) { const a = (i / N2) * Math.PI * 2; g.box(0.12, WHEEL.r, 0.1, i % 2 ? '#c8553d' : TRIM, (Math.sin(a) * WHEEL.r) / 2, (Math.cos(a) * WHEEL.r) / 2, z, { rz: -a }); }
+    for (let i = 0; i < 40; i++) { const a = (i / 40) * Math.PI * 2; g.ball(0.11, '#ffe3a0', Math.sin(a) * (WHEEL.r + 0.08), Math.cos(a) * (WHEEL.r + 0.08), z * 1.13, 0); }
+  }
+  for (let i = 0; i < N2; i++) { const a = (i / N2) * Math.PI * 2; g.add(new THREE.CylinderGeometry(0.06, 0.06, 1.9, 6), DARK, { x: Math.sin(a) * WHEEL.r, y: Math.cos(a) * WHEEL.r, rx: Math.PI / 2 }); }
+  return g;
+}
+/** Hangs from the rim; the bench is about 1.75 m below the axle. */
+function cabin(color: string): Geo {
+  const g = new Geo().box(1.7, 0.08, 1.3, color, 0, -2.15, 0).box(1.8, 0.09, 1.4, color, 0, 0.12, 0).add(new THREE.ConeGeometry(1.15, 0.45, 4), color, { y: 0.38, ry: Math.PI / 4, sz: 0.8 });
+  for (const s of [-1, 1]) { g.box(0.08, 0.62, 1.3, color, s * 0.82, -1.82, 0).box(1.7, 0.62, 0.07, color, 0, -1.82, s * 0.63).box(1.72, 0.07, 0.1, TRIM, 0, -1.49, s * 0.63); for (const t of [-1, 1]) g.box(0.05, 1.6, 0.05, TRIM, s * 0.8, -0.7, t * 0.6); }
+  return g.box(1.5, 0.07, 0.42, WOOD, 0, -1.72, -0.38);
+}
+/** Where the balloon hangs t seconds into a flight, or null once it is back down. */
+export const FLIGHT = 78;
+export function balloonAt(e: Entity, t: number): { x: number; y: number; z: number; ry: number } | null {
+  if (t >= FLIGHT) return null;
+  const k = t / FLIGHT, ease = (v: number) => { const c = Math.min(1, Math.max(0, v)); return c * c * (3 - 2 * c); }, up = Math.min(ease(k / 0.24), ease((1 - k) / 0.22)), out = Math.min(ease((k - 0.06) / 0.2), ease((0.94 - k) / 0.2)), a0 = Math.atan2(e.x, e.z), a = a0 + ease((k - 0.12) / 0.76) * Math.PI * 2, R = 62;
+  return { x: e.x + (Math.sin(a) * R - e.x) * out, y: e.y + 0.1 + up * 36, z: e.z + (Math.cos(a) * R - e.z) * out, ry: e.ry };
+}
+
 function prop(g: Geo, e: Entity): void {
   switch (e.prop!.type) {
     case 'lamp':
@@ -299,6 +351,20 @@ export class VillageView {
   private boats: { mesh: THREE.Object3D; e: Entity }[] = [];
   private beam: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private lights1: Entity[] = [];
+  private balloons: { mesh: THREE.Mesh; e: Entity }[] = [];
+  private wheels: { rim: THREE.Mesh; cabins: THREE.Mesh[]; e: Entity }[] = [];
+  /** The ride somebody is on, and how long they have been on it. */
+  static ride: { id: string; t: number; cabin: number } | null = null;
+  private moving(g: Geo): THREE.Mesh { const m = new THREE.Mesh(g.build(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); m.castShadow = true; return m; }
+  private spin = 0;
+  /** The cabin nearest the ground, to climb into. */
+  lowest(): number { let best = 0, low = 9; for (let i = 0; i < WHEEL.cabins; i++) { const y = Math.cos(this.spin + (i / WHEEL.cabins) * Math.PI * 2); if (y < low) { low = y; best = i; } } return best; }
+  /** Where a rider sits, or null when the ride is over. */
+  riderAt(e: Entity, r: { t: number; cabin: number }): { x: number; y: number; z: number; ry: number; stand: boolean } | null {
+    if (e.building!.type === 'balloon') { const b = balloonAt(e, r.t); return b && { ...b, y: b.y + 0.35, stand: true }; }
+    const a = this.spin + (r.cabin / WHEEL.cabins) * Math.PI * 2, lx = Math.sin(a) * WHEEL.r, c = Math.cos(e.ry), s = Math.sin(e.ry), lz = -0.38;
+    return { x: e.x + lx * c + lz * s, y: e.y + WHEEL.y + Math.cos(a) * WHEEL.r - 2.11, z: e.z - lx * s + lz * c, ry: e.ry, stand: false };
+  }
   private mills: { mesh: THREE.Mesh; e: Entity }[] = [];
   /** Windows of each building, for cutting the rooms inside. */
   readonly openings = new Map<string, Opening[]>();
@@ -316,7 +382,16 @@ export class VillageView {
       else if (b.type === 'barn') barn(k, b.w, b.d);
       else if (b.type === 'hall') hall(k, b.w, b.d);
       else if (b.type === 'flats') flats(k, b.w, b.d);
-      else if (b.type === 'windmill') {
+      else if (b.type === 'statue') statue(k);
+      else if (b.type === 'balloon') { balloonPad(k); const mesh = this.moving(balloon(new Rng(b.style))); this.group.add(mesh); this.balloons.push({ mesh, e }); }
+      else if (b.type === 'ferris') {
+        ferrisFrame(k);
+        const holder = new THREE.Group(), rim = this.moving(wheel()), cabins: THREE.Mesh[] = [];
+        holder.applyMatrix4(solid.base); rim.position.y = WHEEL.y; holder.add(rim);
+        for (let i = 0; i < WHEEL.cabins; i++) { const c = this.moving(cabin(['#c8553d', '#3f8f8b', '#f2b84b', '#7b68a8', '#7aa650'][i % 5]!)); cabins.push(c); holder.add(c); }
+        this.group.add(holder);
+        this.wheels.push({ rim, cabins, e });
+      } else if (b.type === 'windmill') {
         windmill(k);
         const mesh = new THREE.Mesh(sails().build(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })), holder = new THREE.Group();
         holder.applyMatrix4(solid.base);
@@ -393,6 +468,9 @@ export class VillageView {
     this.pools.material.opacity = 0.42 * night;
     const lamp = this.lights1[0];
     if (lamp) this.beam.position.set(lamp.x, lamp.y + 15.5, lamp.z);
+    this.spin = seconds * 0.16;
+    for (const b of this.balloons) { const r = VillageView.ride, at = r?.id === b.e.id ? balloonAt(b.e, r.t) : null; b.mesh.position.set(at?.x ?? b.e.x, at?.y ?? b.e.y + 0.1 + Math.max(0, Math.sin(seconds * 0.6)) * 0.12, at?.z ?? b.e.z); b.mesh.rotation.y = b.e.ry; }
+    for (const w of this.wheels) { w.rim.rotation.z = -this.spin; w.cabins.forEach((c, i) => { const a = this.spin + (i / WHEEL.cabins) * Math.PI * 2; c.position.set(Math.sin(a) * WHEEL.r, WHEEL.y + Math.cos(a) * WHEEL.r, 0); c.rotation.z = Math.sin(seconds * 0.9 + i) * 0.03; }); }
     for (const m of this.mills) m.mesh.rotation.z = -seconds * 0.55 * wind;
     this.beam.visible = night > 0.05 && !!lamp;
     this.beam.material.uniforms.power!.value = night * 0.34;

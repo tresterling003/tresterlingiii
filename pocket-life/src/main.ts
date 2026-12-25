@@ -7,6 +7,7 @@ import { GROUPS, Toolbox } from './input/tools';
 import { Walker } from './input/walker';
 import { Life } from './life/life';
 import { makeLook } from './sim/people';
+import { current, entries, place } from './life/guide';
 import { Rng } from './sim/rng';
 import { loadWorld, saveWorld, type SaveFile, type ViewState } from './sim/save';
 import { stride } from './sim/walk';
@@ -108,6 +109,16 @@ const ui: Ui = new Ui(document.getElementById('ui')!, stage, tools, {
   remove: (id) => { const name = stage.world.entities.get(id)?.name; settle(stage.world.execute({ do: 'remove', id }), `${name ?? 'The animal'} is gone. Undo brings ${name ? 'them' : 'it'} back`); if (!stage.world.entities.get(id)) stage.selected = stage.followed = null; ui.update(true); },
   makeHome: (id) => settle(stage.world.execute({ do: 'live', action: { act: 'moveHome', id } })),
   restyle: (name, look) => settle(stage.world.execute({ do: 'live', action: { act: 'style', name, look } })),
+  track: (t) => {
+    life.chosen = t.key;
+    if (walker.mode !== 'off') { if (t.tool) ui.toast('Go back to the miniature for this one'); return; }
+    if (t.tool) { tools.set({ tool: t.tool as never }); if (t.pick) tools.set({ building: t.pick as never }); ui.toast(t.how); const at = place(stage.world, t).at; if (at) desktop.focus(at.x, at.z); }
+    else ui.toast(stage.world.player ? 'Step inside to do this one' : 'Step inside and move in to do this one');
+  },
+  accept: (id) => { const r = stage.world.execute({ do: 'quest', action: { act: 'accept', id } }); if (r.ok) life.chosen = id; settle(r); return r.ok; },
+  drop: (id) => { stage.world.execute({ do: 'quest', action: { act: 'drop', id } }); if (life.chosen === id) life.chosen = null; },
+  followed: () => life.chosen,
+  living: () => walker.mode !== 'off',
   enter: async (kind) => { walker.abort(); away = { ...stage.place }; sound.wake(); await headset.start(kind); },
   follow: (id) => { stage.selected = id ?? stage.selected; stage.followed = id; const e = stage.world.entities.get(id); if (e) desktop.focus(e.x, e.z, Math.max(stage.place.scale, 1 / 26)); ui.update(true); },
   select: (id) => { stage.selected = id; const e = stage.world.entities.get(id); stage.followed = null; if (e) desktop.focus(e.x, e.z); ui.update(true); },
@@ -119,6 +130,10 @@ walker.onArrive = () => { ui.toast(matchMedia('(pointer: coarse)').matches ? 'Le
 walker.onLeft = () => { desktop.enabled = headset.mode === 'none'; document.body.classList.remove('living'); ui.update(true); autosave(); };
 life.onSay = (t) => { ui.toast(t); headset.palette.message = t; headset.palette.refresh(); };
 life.onSound = (n) => sound.play(n);
+walker.onGoals = () => ui.showJournal();
+headset.palette.onGoals = () => life.goals(entries(stage.world, true));
+stage.onNotice = (n) => { ui.fanfare.add(n); sound.play(n.kind === 'chapter' || n.kind === 'rank' ? 'fanfare' : 'win'); headset.palette.message = `${n.title}. ${n.text}`; headset.palette.refresh(); if (n.kind === 'chapter') stage.delight.fireworks(8); ui.syncTools(); };
+stage.delight.onBang = () => sound.play('bang');
 stage.onThunder = () => sound.play('thunder');
 tools.onChange = () => { ui.syncTools(); headset.palette.refresh(); };
 tools.onRefused = (why) => { ui.toast(why); headset.palette.message = why; headset.palette.refresh(); };
@@ -186,7 +201,7 @@ addEventListener('pagehide', autosave);
 setInterval(autosave, AUTOSAVE);
 void HeadsetInput.support().then((s) => ui.offerXr(s));
 
-let last = performance.now();
+let last = performance.now(), seek = 0;
 const eye = new THREE.Vector3();
 renderer.setAnimationLoop((now) => {
   // After a hidden tab the world resumes; it does not race to catch up.
@@ -196,6 +211,12 @@ renderer.setAnimationLoop((now) => {
   const simMs = performance.now() - t0;
   if (headset.mode === 'none') { if (walker.mode === 'off') desktop.update(dt); else walker.update(dt); eye.copy(camera.position); }
   else { headset.update(dt, camera); eye.setFromMatrixPosition(camera.matrixWorld); }
+  if (!life.active && (seek -= dt) <= 0) {
+    // On the miniature the arrow only appears for a goal you picked that has a place.
+    seek = 0.5;
+    const t = life.chosen ? current(stage.world, life.chosen, false) : null, at = t?.key === life.chosen && t?.favour ? place(stage.world, t).at : null;
+    stage.delight.play.guide = at && { x: at.x, y: stage.world.terrain.heightAt(at.x, at.z) + 4 * stage.folk.exaggerate, z: at.z };
+  }
   stage.update(dt, eye);
   ui.update();
   hud.update();

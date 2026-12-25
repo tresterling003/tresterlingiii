@@ -40,8 +40,10 @@ export function stride(w: World, x: number, z: number, dx: number, dz: number, i
   }
   const climb = (ax: number, az: number, bx: number, bz: number) => !inside && w.standingHeight(bx, bz) - w.standingHeight(ax, az) > Math.hypot(bx - ax, bz - az) * 1.5 + 0.12;
   for (let i = 0; i < n; i++) {
-    for (const [sx, sz] of [[dx / n, dz / n], [dx / n, 0], [0, dz / n]] as const) {
-      if ((!sx && !sz) || blocked(w, x + sx, z + sz, inside) || climb(x, z, x + sx, z + sz)) continue;
+    const ux = dx / n, uz = dz / n, veer = (a: number) => [ux * Math.cos(a) - uz * Math.sin(a), ux * Math.sin(a) + uz * Math.cos(a)] as const;
+    // Straight on, then slipping round posts and trunks, then along walls.
+    for (const [sx, sz] of [[ux, uz], veer(0.7), veer(-0.7), veer(1.2), veer(-1.2), [ux, 0], [0, uz]] as const) {
+      if (Math.hypot(sx, sz) < 1e-6 || blocked(w, x + sx, z + sz, inside) || climb(x, z, x + sx, z + sz)) continue;
       x += sx; z += sz;
       break;
     }
