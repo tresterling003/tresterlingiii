@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { matter } from '../view/look';
 import { clamp } from '../sim/rng';
 import { WORLD_R } from '../sim/terrain';
 import { MAX_SCALE, MIN_SCALE, type Placement, type Spot, type Stage } from '../view/stage';
@@ -308,7 +309,7 @@ export class HeadsetInput {
 }
 
 function wand(): THREE.Group {
-  const g = new THREE.Group(), wood = new THREE.MeshLambertMaterial({ color: '#8a6040' }), brass = new THREE.MeshLambertMaterial({ color: '#d9ab55' });
+  const g = new THREE.Group(), wood = matter({ color: '#8a6040' }, true), brass = matter({ color: '#d9ab55' }, true);
   const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.013, 0.085, 4, 12), wood), collar = new THREE.Mesh(new THREE.CylinderGeometry(0.0145, 0.0145, 0.012, 14), brass), tip = new THREE.Mesh(new THREE.ConeGeometry(0.008, 0.035, 12), brass);
   for (const m of [body, collar, tip]) m.rotation.x = -Math.PI / 2;
   collar.position.z = -0.05; tip.position.z = -0.078;
@@ -317,13 +318,13 @@ function wand(): THREE.Group {
 }
 /** A small round timber platform, so there is a floor to stand on in the sky. */
 function deck(): THREE.Group {
-  const g = new THREE.Group(), R = 1.7, tones = ['#a47c56', '#977150', '#ad8760', '#8e694a'].map((c) => new THREE.MeshLambertMaterial({ color: c }));
+  const g = new THREE.Group(), R = 1.7, tones = ['#a47c56', '#977150', '#ad8760', '#8e694a'].map((c) => matter({ color: c }, true));
   for (let i = 0; i < 17; i++) {
     const x = -R + (i + 0.5) * ((2 * R) / 17), len = 2 * Math.sqrt(Math.max(0.02, R * R - x * x)), m = new THREE.Mesh(new THREE.BoxGeometry((2 * R) / 17 - 0.008, 0.05, len), tones[i % 4]);
     m.position.set(x, -0.026, 0);
     g.add(m);
   }
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(R + 0.02, 0.045, 8, 48).rotateX(Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#6f5039' }));
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(R + 0.02, 0.045, 8, 48).rotateX(Math.PI / 2), matter({ color: '#6f5039' }, true));
   rim.position.y = -0.03;
   g.add(rim);
   return g;

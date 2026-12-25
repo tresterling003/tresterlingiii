@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { matter } from './look';
 import { dashStart, favourReady, favourTo } from '../sim/quests';
 import { PIER } from '../sim/town';
 import type { World } from '../sim/world';
@@ -46,7 +47,7 @@ export class Delight {
   readonly group = new THREE.Group();
   readonly play: Play = { guide: null, race: null, line: null, bike: null };
   onBang: () => void = () => {};
-  private mat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#332200' });
+  private mat = matter({ vertexColors: true, emissive: '#332200' }, true);
   private bright = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
   private finds: Record<'shell' | 'lost', THREE.InstancedMesh>;
   private marks: Record<'ask' | 'done', THREE.InstancedMesh>;

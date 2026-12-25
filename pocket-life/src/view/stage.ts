@@ -253,7 +253,11 @@ export class Stage {
     this.folk.update(dt, this.seconds);
     this.herd.update(dt, this.seconds, this.folk.exaggerate);
     this.land.fog(this.fog);
-    this.land.animate(this.seconds, this.sky.dir, this.sky.sunColor, this.sky.horizon, this.sky.daylight);
+    this.land.animate(this.seconds, this.sky.dir, this.sky.sunColor, this.sky.horizon, this.sky.daylight, this.sky.top, this.sky.low);
+    this.sky.reflect(this.scene, this.renderer, hour);
+    this.nature.sunThrough.value = 0.2 * this.sky.daylight * (1 - 0.7 * this.sky.gloom);
+    const feet = this.depth > 0.5 && !P?.indoors ? this.toWorld(eye.x, eye.y, eye.z) : null;
+    this.nature.carpet(feet && eye.y - this.place.y < 60 ? { x: feet.x, z: feet.z } : null);
     this.village.animate(this.seconds, this.sky.night, type === 'storm' ? 3 : type === 'clear' ? 1 : 1.5);
     const head = (id: string) => { const e = this.world.entities.get(id), pose = this.folk.posed.find((o) => o.id === id); return pose ?? (e && !e.citizen?.insideId ? this.folk.position(e) : null); };
     this.extras.update(dt, this.seconds, this.world, head, this.place.scale, this.sky.night, this.toWorld(eye.x, eye.y, eye.z).clone());

@@ -1,5 +1,16 @@
 # Development log
 
+## Session 5, 25 December 2026
+**Asked for:** free graphics that make the game look and feel closer to a console game.
+
+**Built:** real surface materials on ground, streets, walls, roofs, timber, floors and clothes, with bumps and shine; sky reflections in glass, metal and sea; trees made of real leaves and bark; a lawn that grows round you as you walk; remodelled people; rounded boulders; new sea ripples. On computers, camera effects: contact shadows, glow, a miniature lens blur, gentle colour grading and sharper sun shadows. A quality governor that eases effects off when frames are slow.
+
+**Checked:** 55 unit tests; browser checks for shaping, saving, touch, living, goals and town; 34 checks in an emulated Quest 3 at low quality, plus a look at the full materials there; opening from disk with no network. About 25 screenshots reviewed. No physical headset, phone or graphics card.
+
+**Cost:** the file grew from about 0.8 MB to 3.3 MB. With no graphics card, drawing a frame takes roughly five to nine times longer than before, so speed on real devices is an open question.
+
+**Next:** try it on real machines and a Quest, then set the quality levels from what is measured.
+
 ## Session 4, 25 December 2026
 **Asked for:** keep going and make it better.
 

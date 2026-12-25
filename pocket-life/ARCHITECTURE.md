@@ -25,6 +25,9 @@ ui/ (page)  and  input/palette (board in the headset)            |
 
 ## Choices
 - **Heightfield, 257 x 257 at 1 m**, drawn in 64 chunks; flat seabed chunks use two triangles. Cheap to edit, query and save. No overhangs or caves; those will need separate meshes.
+- **Materials** live in `src/view/look.ts`. One sheet of 14 pictures serves every surface; `Geo` stores which picture and where on it per corner, so a whole village is still one draw. `SKIN` names them, colours pick a default, `wear()` overrides.
+- **Sky light** is baked from the sky itself about five times a game hour (`SkyView.reflect`).
+- **Camera effects** are in `src/view/post.ts`, used on computers only and never in a headset. `Governor` drops the dearest first when frames are slow.
 - **Water** samples the live height texture, so shorelines and foam follow edits at once.
 - **Instancing** for trees, rocks, grass and people; the village is a single merged mesh.
 - **Fixed 5-second ticks.** Same results at any frame rate, speed or after a reload.

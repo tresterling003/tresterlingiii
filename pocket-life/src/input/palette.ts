@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { matter } from '../view/look';
 import { SPEED_NAMES, formatDate, formatTime, type SpeedIndex } from '../sim/clock';
 import type { Stage } from '../view/stage';
 import { ICONS, svg } from '../ui/icons';
@@ -37,7 +38,7 @@ export class Palette {
     this.tex.anisotropy = 4;
     const r = 0.018, s = new THREE.Shape(), w = WIDE / 2 + 0.012, h = TALL / 2 + 0.012;
     s.moveTo(-w + r, -h); s.lineTo(w - r, -h); s.quadraticCurveTo(w, -h, w, -h + r); s.lineTo(w, h - r); s.quadraticCurveTo(w, h, w - r, h); s.lineTo(-w + r, h); s.quadraticCurveTo(-w, h, -w, h - r); s.lineTo(-w, -h + r); s.quadraticCurveTo(-w, -h, -w + r, -h);
-    const wood = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: 0.008, bevelSize: 0.002, bevelThickness: 0.002, bevelSegments: 2 }), new THREE.MeshLambertMaterial({ color: '#8a6040' }));
+    const wood = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: 0.008, bevelSize: 0.002, bevelThickness: 0.002, bevelSegments: 2 }), matter({ color: '#8a6040' }, true));
     wood.position.z = -0.0115;
     this.face = new THREE.Mesh(new THREE.PlaneGeometry(WIDE, TALL), new THREE.MeshBasicMaterial({ map: this.tex, toneMapped: false }));
     this.dot = new THREE.Mesh(new THREE.CircleGeometry(0.0035, 16), new THREE.MeshBasicMaterial({ color: '#c8553d', toneMapped: false }));

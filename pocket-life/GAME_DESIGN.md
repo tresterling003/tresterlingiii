@@ -10,7 +10,7 @@ Three experiences on one world: **Pocket World** (shape a miniature civilisation
 4. **Calm to play.** No punishment for looking away; time can always be paused.
 
 ## Look
-Stylised realism: a crafted diorama. Rounded forms, layered roofs, trim and planting on every building, warm paper-and-wood interface, natural colour, strong light through the day. No holograms, no bare cubes.
+Real materials on crafted shapes: cobbles, brick, boards, tiles, bark and leaves you can recognise up close, still reading as a handmade miniature from above. Stylised realism: a crafted diorama. Rounded forms, layered roofs, trim and planting on every building, warm paper-and-wood interface, natural colour, strong light through the day. No holograms, no bare cubes.
 
 ## Settled decisions
 - **Compressed time.** A normal day lasts 48 real minutes, and walking is scaled so crossing the village takes about half an hour of village time.

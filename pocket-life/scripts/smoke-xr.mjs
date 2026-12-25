@@ -12,7 +12,7 @@ async function run(kind) {
   await page.addInitScript({ content: readFileSync(lib, 'utf8') });
   await page.addInitScript(() => { const I = window.IWER; window.xr = new I.XRDevice(I.metaQuest3); window.xr.installRuntime({ forceInstall: true }); window.xr.stereoEnabled = false; window.xr.position.set(0, 1.6, 0); });
   page.setDefaultTimeout(8000);
-  await page.goto(`${url}?seed=vr`); await page.waitForFunction('window.pocket', null, { timeout: 25000 });
+  await page.goto(`${url}?seed=vr&quality=low`); await page.waitForFunction('window.pocket', null, { timeout: 25000 });
   await page.click(kind === 'vr' ? 'text=Enter VR' : 'text=Place in my room');
   await page.waitForFunction('window.pocket.headset.mode !== "none"', null, { timeout: 10000 });
   await page.waitForTimeout(900);

@@ -1,7 +1,9 @@
 import * as THREE from 'three';
+import { matter } from './look';
 import { clamp, smoothstep } from '../sim/rng';
 import { WORLD_R } from '../sim/terrain';
 import { NOISE_GLSL, blob } from './geo';
+import { LOOK } from './look';
 
 interface Key { h: number; sun: string; power: number; fill: number; top: string; mid: string; low: string; ground: string }
 /** Hand-picked light through the day. */
@@ -29,10 +31,12 @@ export class SkyView {
   readonly dir = new THREE.Vector3();
   readonly sunColor = new THREE.Color();
   readonly horizon = new THREE.Color();
+  get top(): THREE.Color { return this.mat.uniforms.top!.value; }
+  get low(): THREE.Color { return this.mat.uniforms.low!.value; }
   daylight = 1;
   night = 0;
   private mat: THREE.ShaderMaterial;
-  private cloudMat = new THREE.MeshLambertMaterial({ color: '#ffffff', emissive: '#ffffff', emissiveIntensity: 0.2 });
+  private cloudMat = matter({ color: '#ffffff', emissive: '#ffffff', emissiveIntensity: 0.2 }, true);
 
   constructor() {
     this.mat = new THREE.ShaderMaterial({
@@ -78,6 +82,35 @@ export class SkyView {
     }
   }
 
+  private pmrem: THREE.PMREMGenerator | null = null;
+  private around: { scene: THREE.Scene; target: THREE.WebGLRenderTarget | null; stamp: string } | null = null;
+  /** Bake the sky and ground into the light every surface reflects. Redone as the light changes, not every frame. */
+  reflect(scene: THREE.Scene, renderer: THREE.WebGLRenderer, hour: number): void {
+    if (!LOOK.rich) return;
+    const stamp = `${Math.floor(hour * 5)}|${Math.round(this.gloom * 6)}|${this.indoors}|${Math.round(this.heading * 4)}`;
+    scene.environmentIntensity = (this.indoors ? 0.55 : 0.78 + this.night * 1.5 + 0.55 * Math.max(0, 1 - Math.abs(hour - 18.6) / 1.4)) * (1 + this.flash * 2);
+    if (this.around?.stamp === stamp) return;
+    if (!this.around) {
+      const u = this.mat.uniforms, mat = new THREE.ShaderMaterial({
+        side: THREE.BackSide, depthWrite: false, uniforms: { top: u.top!, mid: u.mid!, low: u.low!, sunC: u.sunC!, sun: u.sun!, night: u.night!, ground: { value: new THREE.Color() }, inside: { value: 0 } },
+        vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: `varying vec3 d; uniform vec3 top, mid, low, sunC, sun, ground; uniform float night, inside;
+          void main(){ vec3 v = normalize(d); float h = v.y; vec3 c = mix(low, mid, smoothstep(-0.02, 0.28, h)); c = mix(c, top, smoothstep(0.2, 0.85, h));
+            c += sunC * pow(max(dot(v, sun), 0.0), 12.0) * 0.5 * (1.0 - night);
+            c = mix(c, ground, smoothstep(0.06, -0.12, h)); c = mix(c, ground * (0.9 + 0.5 * h), inside); gl_FragColor = vec4(c, 1.0); }`,
+      });
+      const s = new THREE.Scene(); s.add(new THREE.Mesh(new THREE.SphereGeometry(5, 32, 20), mat));
+      this.around = { scene: s, target: null, stamp }; this.pmrem = new THREE.PMREMGenerator(renderer);
+    }
+    const mat = (this.around.scene.children[0] as THREE.Mesh).material as THREE.ShaderMaterial;
+    mat.uniforms.ground!.value.copy(this.fill.groundColor).multiplyScalar(this.indoors ? 1 : 0.55 + 0.1 * this.daylight); mat.uniforms.inside!.value = this.indoors;
+    const was = this.around.target;
+    this.around.target = this.pmrem!.fromScene(this.around.scene, 0.02, 0.1, 20, { size: 64 });
+    this.around.stamp = stamp;
+    scene.environment = this.around.target.texture;
+    was?.dispose();
+  }
+
   /** 0 in clear weather, 1 under a full storm. Eases so weather rolls in. */
   gloom = 0;
   flash = 0;
@@ -112,6 +145,7 @@ export class SkyView {
     this.fill.groundColor.set(a.ground).lerp(c2.set(b.ground), t);
     this.fill.intensity = a.fill + (b.fill - a.fill) * t + this.gloom * 0.25 + this.flash * 5;
     if (this.indoors) { this.fill.groundColor.lerp(c1.set('#d8c3a0'), 0.85 * this.daylight).multiplyScalar(1 - 0.3 * this.night); this.fill.color.lerp(c1.set('#fff1dc'), 0.5 * this.daylight); this.fill.intensity *= 1.5; }
+    if (LOOK.rich) this.fill.intensity *= this.indoors ? 0.42 : 0.42 + this.night * 0.5;
     u.sunC!.value.copy(this.sunColor).multiplyScalar(1 - this.gloom); u.sun!.value.copy(this.dir); u.night!.value = this.night; u.time!.value = seconds;
     this.cloudMat.emissive.copy(u.mid!.value).lerp(c1.set('#ffffff'), 0.4);
     this.cloudMat.emissiveIntensity = 0.42 * (1 - this.gloom * 0.5);

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SKIN, matter } from './look';
 import { TABLE } from '../sim/fete';
 import { CROPS } from '../sim/garden';
 import { postSpot } from '../sim/round';
@@ -15,7 +16,7 @@ export interface Extra {
 const SOIL = '#6b4a33', RIM = '#a67a50', DARK = '#4a3b31', MANY = 12;
 
 function bed(): THREE.BufferGeometry {
-  const g = new Geo().box(1.9, 0.18, 1.2, SOIL, 0, 0.1, 0);
+  const g = new Geo().wear(SOIL, SKIN.soil).box(1.9, 0.18, 1.2, SOIL, 0, 0.1, 0);
   for (const s of [-1, 1]) g.box(2.06, 0.26, 0.09, RIM, 0, 0.12, s * 0.62).box(0.09, 0.26, 1.2, RIM, s * 0.99, 0.12, 0);
   for (let i = 0; i < 3; i++) g.add(new THREE.CapsuleGeometry(0.1, 1.6, 3, 8), '#7d583d', { y: 0.17, z: (i - 1) * 0.38, rz: Math.PI / 2, sx: 0.7 });
   return g.build();
@@ -51,7 +52,7 @@ const POLES = 8, RING = 10.6, SKY = 34;
 export class Extras {
   readonly group = new THREE.Group();
   readonly show: Extra = { dance: null, say: null };
-  private mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  private mat = matter({ vertexColors: true, side: THREE.DoubleSide });
   private glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
   private beds: THREE.InstancedMesh;
   private crops = new Map<string, [THREE.InstancedMesh, THREE.InstancedMesh]>();
@@ -75,7 +76,7 @@ export class Extras {
     for (const k of Object.keys(CROPS)) this.crops.set(k, [many(crop(k, false), this.mat, MANY), many(crop(k, true), this.mat, MANY)]);
     this.post = new THREE.Mesh(postBox(), this.mat); this.post.castShadow = true;
     this.flags = many(pennant(), this.mat, 40);
-    this.balls = many(new THREE.IcosahedronGeometry(0.13, 2), new THREE.MeshLambertMaterial({ color: '#f0bf45', emissive: '#4a3000' }), 120);
+    this.balls = many(new THREE.IcosahedronGeometry(0.13, 2), matter({ color: '#f0bf45', emissive: '#4a3000' }), 120);
     // Paper lanterns drifting up into the night.
     this.lanterns = many(new Geo().post(0.24, 0.33, 0.62, '#ffb562', 0, 0, 0, 10, { shade: [1.5, 0.75] }).post(0.33, 0.2, 0.1, '#e8904a', 0, 0.62, 0, 10).build(), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, transparent: true, opacity: 0 }), SKY);
     const disc = new THREE.CircleGeometry(15, 40).rotateX(-Math.PI / 2), n = disc.getAttribute('position').count, k = new Float32Array(n * 3);

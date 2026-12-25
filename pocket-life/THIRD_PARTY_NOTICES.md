@@ -130,3 +130,6 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
+
+## ambientCG surface pictures
+By Lennart Demes, https://ambientcg.com, CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/). No conditions apply; this credit is given as thanks. The full list is in `ASSET_MANIFEST.md`.

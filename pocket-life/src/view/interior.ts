@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SKIN, matter } from './look';
 import { fixturesOf, roomOf, type Fixture } from '../sim/fixtures';
 import { WARES } from '../sim/player';
 import { FISH } from '../sim/quests';
@@ -103,7 +104,7 @@ function wall(g: Geo, len: number, y0: number, y1: number, holes: { x: number; y
 export class InteriorView {
   readonly group = new THREE.Group();
   private loose = new THREE.Group();
-  private mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  private mat = matter({ vertexColors: true });
   private fire = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
   private shapes = new Map<string, THREE.BufferGeometry>();
   private key = '';
@@ -114,6 +115,7 @@ export class InteriorView {
     this.stamp = InteriorView.stamp(building);
     const b = building.building!, r = roomOf(b), g = new Geo(), rng = new Rng(b.style + 7), home = b.type === 'house';
     const paper = home ? b.paper ?? rng.pick(['#eadfc6', '#cfdcd2', '#e8cfbf', '#c9d6de', '#ece2b8']) : b.type === 'cafe' ? '#efdfc4' : '#e6ead8', len = { x: r.x1 - r.x0, z: r.z1 - r.z0 }, cz = (r.z0 + r.z1) / 2;
+    g.wear(paper, SKIN.plaster).wear('#f7f1e2', SKIN.plaster);
     for (let i = 0, n = Math.round(len.x / 0.42); i < n; i++) g.add(new THREE.PlaneGeometry(len.x / n - 0.008, len.z).rotateX(-Math.PI / 2), ['#b98a5c', '#ad7e52', '#c19464', '#b38558'][(i * 7) % 4]!, { x: r.x0 + (i + 0.5) * (len.x / n), y: r.floor, z: cz });
     g.add(new THREE.PlaneGeometry(len.x, len.z).rotateX(-Math.PI / 2), '#6f4f35', { y: r.floor - 0.006, z: cz });
     g.add(new THREE.PlaneGeometry(len.x, len.z).rotateX(Math.PI / 2), '#f7f1e2', { y: r.top, z: cz });

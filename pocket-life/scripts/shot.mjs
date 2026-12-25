@@ -26,13 +26,15 @@ const SCENES = {
   deal: { hour: 11, live: true, at: [6, 14, 0.4], phone: true, then: `const c=w.entities.ofKind('building').find(b=>b.building.type==='cafe');L.dealing(c)` },
   hello: { hour: 11, live: true, at: [6, 14, 0.4], then: `const c=w.citizens()[1];c.citizen.insideId=null;c.citizen.path=[];c.citizen.activity={type:'walk',label:'Out for a walk',placeId:null,until:w.time+9e4};c.x=7.6;c.z=18.4;w.entities.index(c);L.hush=0` },
   rainbow: { hour: 10, run: `w.quests.rainbow=true;`, wait: 7000 },
+  forest: { hour: 9, live: true, at: [-34, -10, 2.6] }, beach: { hour: 17.8, live: true, at: [30, 58, 0.6] }, face: { hour: 10, live: true, at: [6, 14, 0.4], then: `const c=w.citizens()[1];c.citizen.insideId=null;c.citizen.path=[];c.x=6.7;c.z=15.8;c.ry=3.5;w.entities.index(c)` }, mountain: { hour: 11, focus: [-12, -46, 1 / 40], pitch: 0.35 },
   walk: { hour: 10, live: true, at: [18, 14, 0.2] }, village: { hour: 16.5, live: true, at: [4, 20, 1.6] }, phonelive: { hour: 12, live: true, at: [6, 14, 0.4], phone: true },
 };
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-await Promise.all((want.length ? want : Object.keys(SCENES)).map(async (name) => {
+const queue = want.length ? want : Object.keys(SCENES);
+const shoot = async (name) => {
   const s = SCENES[name], page = await b.newPage(s.phone ? { viewport: { width: 390, height: 844 }, hasTouch: true } : { viewport: { width: 1280, height: 720 } });
   page.on('pageerror', (e) => { console.log(name, 'ERROR', e.message); process.exit(1); }); page.on('console', (m) => { if (m.type() === 'error' || m.text().includes('{')) console.log(name, m.text()); });
-  await page.goto(`${url}?seed=heron%20rock`); await page.waitForFunction('window.pocket', null, { timeout: 60000 });
+  await page.goto(`${url}?seed=heron%20rock&quality=${s.phone ? 'medium' : process.env.QUALITY ?? 'high'}`); await page.waitForFunction('window.pocket', null, { timeout: 60000 });
   await page.evaluate(`{const p=window.pocket,w=p.stage.world;${at(s.hour)}w.speed=0;p.desktop.pitch=${s.pitch ?? 0.6};${s.yaw !== undefined ? `p.stage.place.yaw=${s.yaw};` : ''}${s.focus ? `p.desktop.focus(${s.focus});for(let i=0;i<80;i++)p.desktop.update(0.1)` : ''}}`);
   if (s.run) await page.evaluate(`{const p=window.pocket,w=p.stage.world;${s.run}}`);
   if (s.live) await page.evaluate(([where, at]) => { const p = window.pocket, w = p.stage.world, L = p.life; L.arrive('Sam Reed', { ...w.citizens()[2].citizen.look }); document.body.classList.add('living'); p.desktop.enabled = false; p.walker.dive(); for (let i = 0; i < 40; i++) p.walker.update(0.1);
@@ -41,7 +43,9 @@ await Promise.all((want.length ? want : Object.keys(SCENES)).map(async (name) =>
     else live({ act: 'walk', x: at[0], z: at[1], ry: at[2] }); L.turned = true; }, [s.in, s.at]);
   if (s.then) await page.evaluate(`{const p=window.pocket,w=p.stage.world,L=p.life;${s.then}}`);
   await page.waitForTimeout(s.wait ?? 2500);
-  await page.screenshot({ path: `${out}/${name}.png`, timeout: 60000 });
+  await page.screenshot({ path: `${out}/${name}.png`, timeout: 120000 });
   await page.close();
-}));
+};
+// A few at a time: drawing here is done without a graphics card.
+await Promise.all([0, 1, 2].map(async () => { for (let n; (n = queue.shift());) await shoot(n); }));
 await b.close(); close();

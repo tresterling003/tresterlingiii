@@ -52,3 +52,7 @@ Eras, technology, generations, larger cities, transport
 Careers, entertainment, businesses, alternate timelines, customisation
 
 (Passthrough, weather, memories and conversations built from them already exist ahead of schedule.)
+
+## Look
+- [x] Real surface materials, leaves, sky reflections, camera effects
+- [ ] **Next:** measure on real devices and a Quest, tune quality levels, smoother walking animation

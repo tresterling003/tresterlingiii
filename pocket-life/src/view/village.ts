@@ -1,6 +1,7 @@
 import * as THREE from 'three';
+import { SKIN, TILE, glassMaterial, matter } from './look';
 import { Rng } from '../sim/rng';
-import { PIER, nearRoad, type Road } from '../sim/town';
+import { PIER, type Road } from '../sim/town';
 import type { Entity } from '../sim/types';
 import type { World } from '../sim/world';
 import { Geo, blob, snowy } from './geo';
@@ -43,7 +44,7 @@ function gable(k: Kit, w: number, d: number, y: number, rise: number, roof: stri
   const c = new THREE.Color(roof), rows = 5;
   for (const side of [-1, 1]) for (let i = 0; i < rows; i++) {
     const t = (i + 0.5) / rows, px = side * Math.cos(pitch) * slope * t, py = rise - Math.sin(pitch) * slope * t;
-    k.g.add(new THREE.BoxGeometry(len + 0.7, 0.13, slope / rows + 0.13), c.clone().multiplyScalar(0.9 + ((i * 3 + (side > 0 ? 1 : 0)) % 4) * 0.06), { y: py + 0.12, z: px, rx: side * pitch + side * 0.045 });
+    k.g.add(new THREE.BoxGeometry(len + 0.7, 0.13, slope / rows + 0.13), c.clone().multiplyScalar(0.9 + ((i * 3 + (side > 0 ? 1 : 0)) % 4) * 0.06), { y: py + 0.12, z: px, rx: side * pitch + side * 0.045, skin: SKIN.roof });
   }
   k.g.box(len + 0.74, 0.16, 0.26, c.clone().multiplyScalar(0.75), 0, rise + 0.2, 0);
   k.g.base = base;
@@ -64,7 +65,8 @@ function door(k: Kit, z: number, color: string, y = 0.35): void {
 }
 
 function house(k: Kit, w: number, d: number): void {
-  const { g, rng } = k, wall = rng.pick(WALLS), roof = rng.pick(ROOFS), dc = rng.pick(DOORS), bw = w - 1, bd = d - 1.4, z0 = -0.4, tall = rng.chance(0.55), H = tall ? 5.3 : 3.1, front = z0 + bd / 2;
+  const { g, rng } = k, wall = rng.pick(WALLS), roof = rng.pick(ROOFS), made = [SKIN.siding, SKIN.plaster, SKIN.brick, SKIN.siding, SKIN.plaster][(roof.charCodeAt(2) + wall.charCodeAt(4) + Math.round(w * 10)) % 5]!, dc = rng.pick(DOORS), bw = w - 1, bd = d - 1.4, z0 = -0.4, tall = rng.chance(0.55), H = tall ? 5.3 : 3.1, front = z0 + bd / 2;
+  g.wear(wall, made).wear(roof, SKIN.roof);
   g.box(bw + 0.25, 1.4, bd + 0.25, STONE, 0, -0.35, z0).box(bw, H, bd, wall, 0, 0.35 + H / 2, z0, { shade: [0.88, 1.03] });
   for (const x of [-1, 1]) for (const z of [-1, 1]) g.box(0.2, H, 0.2, TRIM, x * bw / 2, 0.35 + H / 2, z0 + z * bd / 2);
   const turn = rng.chance(0.4);
@@ -95,6 +97,7 @@ function house(k: Kit, w: number, d: number): void {
 
 function cafe(k: Kit, w: number, d: number): void {
   const { g } = k, bw = w - 0.8, bd = d - 1.2, z0 = -0.5, H = 3.5, f = z0 + bd / 2, wall = '#efdcc0', teal = '#2f6a69';
+  g.wear(wall, SKIN.plaster);
   g.box(bw + 0.25, 1.4, bd + 0.25, STONE, 0, -0.35, z0).box(bw, H, bd, wall, 0, 0.35 + H / 2, z0, { shade: [0.9, 1.03] });
   g.box(bw + 0.06, 0.9, 0.12, teal, 0, 0.8, f + 0.03).box(bw + 0.3, 0.5, 0.24, teal, 0, 3.55, f + 0.06);
   gable(k, bw, bd, 0.35 + H, 2.3, '#a34e3a', wall, false, 0, z0);
@@ -110,6 +113,7 @@ function cafe(k: Kit, w: number, d: number): void {
 }
 function grocery(k: Kit, w: number, d: number): void {
   const { g, rng } = k, bw = w - 0.8, bd = d - 1.6, z0 = -0.6, H = 4.1, f = z0 + bd / 2, wall = '#c98564', green = '#4d7a4a';
+  g.wear(wall, SKIN.brick);
   g.box(bw + 0.25, 1.4, bd + 0.25, STONE, 0, -0.35, z0).box(bw, H, bd, wall, 0, 0.35 + H / 2, z0, { shade: [0.88, 1.04] });
   g.box(bw + 0.4, 0.3, bd + 0.4, TRIM, 0, H + 0.45, z0).box(bw - 0.4, 0.2, bd - 0.4, '#6c675f', 0, H + 0.6, z0);
   g.box(bw * 0.62, 1.5, 0.34, green, 0, H + 1.1, f - 0.05).box(bw * 0.62 + 0.3, 0.18, 0.5, TRIM, 0, H + 1.9, f - 0.05);
@@ -128,6 +132,7 @@ function grocery(k: Kit, w: number, d: number): void {
 }
 function boathouse(k: Kit, w: number, d: number): void {
   const { g } = k, red = '#a34d3c', f = d / 2 - 0.4;
+  g.wear(red, SKIN.siding);
   g.box(w - 0.4, 1.2, d - 0.6, STONE, 0, -0.35, 0).box(w - 0.7, 3.2, d - 0.9, red, 0, 1.85, 0, { shade: [0.86, 1.04] });
   for (let i = 0; i < 9; i++) for (const s of [-1, 1]) g.box(0.05, 3.2, d - 0.86, '#8f4133', s * (w / 2 - 0.34), 1.85, 0).box(0.05, 3.2, 0.05, '#8f4133', -w / 2 + 0.7 + i * ((w - 1.4) / 8), 1.85, s * (d / 2 - 0.44));
   gable(k, w - 0.7, d - 0.9, 3.45, 1.9, '#5f6b75', red, true);
@@ -141,7 +146,7 @@ function lighthouse(k: Kit): void {
   const { g, panes } = k;
   g.post(3, 2.8, 1.6, STONE, 0, -1, 0, 16);
   const R = (y: number) => 2.1 - y * 0.068;
-  for (let i = 0; i < 6; i++) g.post(R(i * 2.3), R((i + 1) * 2.3), 2.3, i % 2 ? '#c24a3a' : '#f7f1e4', 0, 0.6 + i * 2.3, 0, 18);
+  for (let i = 0; i < 6; i++) g.post(R(i * 2.3), R((i + 1) * 2.3), 2.3, i % 2 ? '#c24a3a' : '#f7f1e4', 0, 0.6 + i * 2.3, 0, 18, { skin: SKIN.brick });
   g.post(1.85, 1.85, 0.25, DARK, 0, 14.4, 0, 16);
   for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; g.box(0.07, 0.9, 0.07, DARK, Math.cos(a) * 1.72, 15.1, Math.sin(a) * 1.72); }
   g.add(new THREE.TorusGeometry(1.72, 0.05, 5, 24), DARK, { y: 15.55, rx: Math.PI / 2 });
@@ -154,6 +159,7 @@ function lighthouse(k: Kit): void {
 
 function barn(k: Kit, w: number, d: number): void {
   const { g } = k, red = '#9c3f34', bw = w - 0.8, bd = d - 1, f = bd / 2;
+  g.wear(red, SKIN.siding);
   g.box(bw + 0.2, 1.3, bd + 0.2, STONE, 0, -0.35, 0).box(bw, 3.8, bd, red, 0, 2.2, 0, { shade: [0.84, 1.04] });
   gable(k, bw, bd, 4.1, 3.1, '#6b5a4e', red, true);
   for (const s of [-1, 1]) g.box(1.5, 2.9, 0.14, '#7d3028', s * 0.78, 1.75, f + 0.05).box(0.12, 3.3, 0.05, TRIM, s * 0.78, 1.75, f + 0.14, { rz: s * 0.47 }).box(1.5, 0.12, 0.05, TRIM, s * 0.78, 0.45, f + 0.14).box(1.5, 0.12, 0.05, TRIM, s * 0.78, 3.1, f + 0.14).box(0.12, 2.9, 0.05, TRIM, s * 1.5, 1.75, f + 0.14);
@@ -165,8 +171,8 @@ function barn(k: Kit, w: number, d: number): void {
 function windmill(k: Kit): void {
   const { g } = k, R = (y: number) => 2.35 - y * 0.13;
   g.post(2.7, 2.5, 1.4, STONE, 0, -0.9, 0, 14);
-  for (let i = 0; i < 4; i++) g.post(R(i * 2), R((i + 1) * 2), 2, i % 2 ? '#efe5cf' : '#f6efde', 0, 0.5 + i * 2, 0, 14);
-  g.add(new THREE.ConeGeometry(1.75, 1.7, 14), '#8f4a3c', { y: 9.3 }).post(0.16, 0.16, 1.1, DARK, 0, 7.4, 1.75, 8, { rx: Math.PI / 2 });
+  for (let i = 0; i < 4; i++) g.post(R(i * 2), R((i + 1) * 2), 2, i % 2 ? '#efe5cf' : '#f6efde', 0, 0.5 + i * 2, 0, 14, { skin: SKIN.plaster });
+  g.add(new THREE.ConeGeometry(1.75, 1.7, 14), '#8f4a3c', { y: 9.3, skin: SKIN.roof }).post(0.16, 0.16, 1.1, DARK, 0, 7.4, 1.75, 8, { rx: Math.PI / 2 });
   door(k, 2.3, '#3f6f73', 0.5);
   for (const y of [4, 6.3]) windowAt(k, 0, y, R(y - 0.5) - 0.02, 0, 0.55, 0.7);
   g.post(3.0, 3.0, 0.14, WOOD, 0, 2.85, 0, 16);
@@ -183,6 +189,7 @@ function sails(): Geo {
 }
 function hall(k: Kit, w: number, d: number): void {
   const { g } = k, bw = w - 0.8, bd = d - 1.6, z0 = -0.6, f = z0 + bd / 2, wall = '#e3c79f';
+  g.wear(wall, SKIN.brick).wear('#4f6d6a', SKIN.roof);
   g.box(bw + 0.25, 1.4, bd + 0.25, STONE, 0, -0.35, z0).box(bw, 4.3, bd, wall, 0, 2.5, z0, { shade: [0.88, 1.03] });
   for (const x of [-1, 1]) for (const z of [-1, 1]) g.box(0.24, 4.3, 0.24, TRIM, x * bw / 2, 2.5, z0 + z * bd / 2);
   gable(k, bw, bd, 4.65, 2.7, '#4f6d6a', wall, false, 0, z0);
@@ -195,6 +202,7 @@ function hall(k: Kit, w: number, d: number): void {
 }
 function flats(k: Kit, w: number, d: number): void {
   const { g, rng } = k, bw = w - 1, bd = d - 1.8, z0 = -0.6, f = z0 + bd / 2, wall = rng.pick(['#c98564', '#d9bd92', '#a9b9b4']), H = 11.2;
+  g.wear(wall, SKIN.brick);
   g.box(bw + 0.25, 1.4, bd + 0.25, STONE, 0, -0.35, z0).box(bw, H, bd, wall, 0, 0.35 + H / 2, z0, { shade: [0.9, 1.04] });
   for (let i = 1; i <= 4; i++) g.box(bw + 0.16, 0.16, bd + 0.16, TRIM, 0, 0.35 + i * 2.8, z0);
   g.box(bw + 0.4, 0.5, bd + 0.4, TRIM, 0, H + 0.6, z0).box(bw - 0.2, 0.3, bd - 0.2, '#6c675f', 0, H + 0.75, z0).box(2.2, 1.6, 2.2, wall, -2.6, H + 1.6, z0 - 1).post(0.7, 0.7, 1.4, WOOD, 3, H + 0.8, z0 - 1, 12).add(new THREE.ConeGeometry(0.85, 0.7, 12), '#7a5b48', { x: 3, y: H + 2.5, z: z0 - 1 });
@@ -264,6 +272,7 @@ function gallop(coat: string, saddle: string): Geo {
 }
 function castle(k: Kit): void {
   const { g } = k, wall = '#d8ccb4', dark = '#c4b69c', roof = '#4f6d8a', X = 8, Z = 5.6;
+  g.wear(wall, SKIN.slab).wear(dark, SKIN.slab).wear(roof, SKIN.roof);
   const crown = (len: number, x: number, y: number, z: number, turn: boolean) => { const n = Math.round(len / 1.1); for (let i = 0; i < n; i++) { const o = -len / 2 + (i + 0.5) * (len / n); g.box(turn ? 0.75 : 0.62, 0.6, turn ? 0.62 : 0.75, wall, x + (turn ? 0 : o), y, z + (turn ? o : 0)); } };
   g.box(X * 2 + 1.6, 1.4, Z * 2 + 1.6, STONE, 0, -0.35, 0);
   for (const s of [-1, 1]) { g.box(X * 2, 4.6, 0.8, wall, 0, 2.6, s * Z, { shade: [0.84, 1.03] }).box(0.8, 4.6, Z * 2, wall, s * X, 2.6, 0, { shade: [0.84, 1.03] }); crown(X * 2 - 3, 0, 5.2, s * Z, false); crown(Z * 2 - 3, s * X, 5.2, 0, true); }
@@ -339,8 +348,11 @@ function prop(g: Geo, e: Entity): void {
 
 /** Flat strips laid just over the ground: pavement, then road, then centre dashes. */
 function roads(world: World): THREE.BufferGeometry {
-  const P: number[] = [], K: number[] = [], h = (x: number, z: number) => world.terrain.heightAt(x, z), c = new THREE.Color();
+  const P: number[] = [], K: number[] = [], S: number[] = [], h = (x: number, z: number) => world.terrain.heightAt(x, z), c = new THREE.Color();
+  let kind: number = SKIN.cobble;
   const quad = (a: number[], b: number[], d: number[], e: number[]) => { for (const v of [a, d, b, b, d, e]) { P.push(v[0]!, v[1]!, v[2]!); K.push(c.r, c.g, c.b); } };
+  /** Note what everything laid since the last call is made of. */
+  const lay = () => { for (let i = S.length; i < P.length; i += 3) S.push(P[i]! / TILE[kind]!, -P[i + 2]! / TILE[kind]!, kind); };
   const samples = (r: Road) => {
     const out: [number, number][] = [];
     for (let i = 0; i + 1 < r.points.length; i++) {
@@ -364,26 +376,24 @@ function roads(world: World): THREE.BufferGeometry {
       for (const v of [[x, h(x, z) + lift, z], q(k + 1), q(k)]) { P.push(v[0]!, v[1]!, v[2]!); K.push(c.r, c.g, c.b); }
     }
   };
-  for (const r of world.roads) strip(r, r.width / 2 + 1.25, 0.07, '#dccfb4');
-  for (const r of world.roads) strip(r, r.width / 2 + 0.12, 0.11, '#b8a98d');
-  for (const r of world.roads) strip(r, r.width / 2, 0.13, '#8d8579');
-  c.set('#efe5cd');
-  for (const r of world.roads) samples(r).forEach(([x, z], i, all) => {
-    const n = all[i + 1];
-    if (!n || i % 3 || world.roads.some((o) => o !== r && nearRoad(o.points, x, z).d < 4)) return;
-    const l = Math.hypot(n[0] - x, n[1] - z), nx = (-(n[1] - z) / l) * 0.09, nz = ((n[0] - x) / l) * 0.09, y = h(x, z) + 0.16;
-    quad([x + nx, y, z + nz], [x - nx, y, z - nz], [n[0] + nx, y, n[1] + nz], [n[0] - nx, y, n[1] - nz]);
-  });
+  kind = SKIN.slab;
+  for (const r of world.roads) strip(r, r.width / 2 + 1.25, 0.07, '#d3c6ac');
+  lay(); kind = SKIN.slab;
+  for (const r of world.roads) strip(r, r.width / 2 + 0.16, 0.11, '#b5a78e');
+  lay(); kind = SKIN.cobble;
+  for (const r of world.roads) strip(r, r.width / 2, 0.13, '#9a8f80');
+  lay();
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(K, 3));
+  g.setAttribute('skin', new THREE.Float32BufferAttribute(S, 3));
   g.computeVertexNormals();
   return g;
 }
 
 export class VillageView {
   readonly group = new THREE.Group();
-  private panes!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  private panes!: THREE.Mesh;
   private ranges: { id: string; from: number; to: number }[] = [];
   private bulbs!: THREE.InstancedMesh;
   private pools!: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
@@ -394,7 +404,7 @@ export class VillageView {
   private wheels: { rim: THREE.Mesh; cabins: THREE.Mesh[]; e: Entity }[] = [];
   /** The ride somebody is on, and how long they have been on it. */
   static ride: { id: string; t: number; cabin: number } | null = null;
-  private moving(g: Geo): THREE.Mesh { const m = new THREE.Mesh(g.build(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); m.castShadow = true; return m; }
+  private moving(g: Geo): THREE.Mesh { const m = new THREE.Mesh(g.build(), matter({ vertexColors: true, side: THREE.DoubleSide })); m.castShadow = true; return m; }
   private spin = 0;
   /** The cabin nearest the ground, to climb into. */
   /** How fast a ride turns you round, radians a second. */
@@ -418,11 +428,11 @@ export class VillageView {
   readonly openings = new Map<string, Opening[]>();
 
   constructor(private world: World) {
-    const mat = snowy(new THREE.MeshLambertMaterial({ vertexColors: true }), 'village', 0.9), solid = new Geo(), glass = new Geo(), base = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
+    const mat = snowy(matter({ vertexColors: true }), 'village', 0.9), solid = new Geo(), glass = new Geo(), base = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
     const seat = (e: Entity, y = e.y) => base.compose(new THREE.Vector3(e.x, y, e.z), q.setFromAxisAngle(up, e.ry), one);
     for (const e of world.entities.ofKind('building')) {
       const b = e.building!, k: Kit = { g: solid, panes: glass, rng: new Rng(b.style), openings: [] }, from = glass.vertexCount;
-      solid.base = seat(e).clone(); glass.base = solid.base;
+      solid.plain(); solid.base = seat(e).clone(); glass.base = solid.base;
       if (b.type === 'house') house(k, b.w, b.d);
       else if (b.type === 'cafe') cafe(k, b.w, b.d);
       else if (b.type === 'grocery') grocery(k, b.w, b.d);
@@ -448,7 +458,7 @@ export class VillageView {
         holder.add(deck); this.group.add(holder); this.rounds.push({ deck, horses, e });
       } else if (b.type === 'windmill') {
         windmill(k);
-        const mesh = new THREE.Mesh(sails().build(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })), holder = new THREE.Group();
+        const mesh = new THREE.Mesh(sails().build(), matter({ vertexColors: true, side: THREE.DoubleSide })), holder = new THREE.Group();
         holder.applyMatrix4(solid.base);
         mesh.position.set(0, 7.9, 2.35);
         mesh.castShadow = true;
@@ -464,7 +474,7 @@ export class VillageView {
       if (e.prop!.type === 'boat') {
         const g = new Geo();
         prop(g, e);
-        const m = new THREE.Mesh(g.build(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+        const m = new THREE.Mesh(g.build(), matter({ vertexColors: true, side: THREE.DoubleSide }));
         m.castShadow = true;
         this.boats.push({ mesh: m, e });
         this.group.add(m);
@@ -476,8 +486,8 @@ export class VillageView {
     }
     const body = new THREE.Mesh(solid.build(), mat);
     body.castShadow = body.receiveShadow = true;
-    this.panes = new THREE.Mesh(glass.build(), new THREE.MeshBasicMaterial({ vertexColors: true }));
-    const road = new THREE.Mesh(roads(world), new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+    this.panes = new THREE.Mesh(glass.build(), glassMaterial());
+    const road = new THREE.Mesh(roads(world), matter({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
     road.receiveShadow = true;
     snowy(road.material, 'road', 0.55);
     this.group.add(body, this.panes, road);

@@ -10,7 +10,7 @@ A miniature living island you can hold, turn, resize and reshape, on a normal sc
 - **Quest by cable:** run `npx http-server play -c-1` here, then `adb reverse tcp:8080 tcp:8080`, and open `http://localhost:8080` on the headset.
 - **PC VR:** the same address in Chrome with your headset's OpenXR runtime active.
 
-Add `?seed=anything` for a particular island, or `?quality=low` on a weak machine. Controls are in [CONTROLS.md](CONTROLS.md).
+Add `?seed=anything` for a particular island, or `?quality=low` on a weak machine (`medium` drops only the camera effects, `high` never eases off). Controls are in [CONTROLS.md](CONTROLS.md).
 
 ## Develop
 Node 22. `npm install`, `npm run dev`. Tests: `npm test`. Browser checks: `npm run build:live`, `npm run smoke`, `npm run smoke:xr` (these need Playwright installed globally).

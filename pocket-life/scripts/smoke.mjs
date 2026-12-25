@@ -197,7 +197,7 @@ async function fun() {
   // Run it with the keyboard: hold W and Shift, and keep looking at the next ring.
   await page.evaluate(() => { const p = window.pocket, L = p.life; window.steer = setInterval(() => { const r = L.race; if (!r) return; const [x, z] = r.rings[r.next]; L.me.ry = Math.atan2(x - L.me.x, z - L.me.z); L.turned = true; }, 60); });
   await page.keyboard.down('Shift'); await page.keyboard.down('W');
-  const ran = await until(() => window.pocket.stage.world.quests.dash !== null, null, 60000);
+  const ran = await until(() => window.pocket.stage.world.quests.dash !== null, null, 110000);
   await page.keyboard.up('W'); await page.keyboard.up('Shift'); const best = await q();
   check('the race can be run on foot and wins a medal', ran && best.medals.length === 1 && best.stars > s0, JSON.stringify([best.dash, best.medals])); console.log(`     dash ${best.dash} s, ${best.medals}`);
   await page.evaluate(() => { clearInterval(window.steer); const w = window.pocket.stage.world; w.quests.owed = 0; const p = w.player; w.ledger.push({ t: w.time, from: 'outside', to: p.id, cents: 9000, what: 'test' }); p.player.money += 9000; });

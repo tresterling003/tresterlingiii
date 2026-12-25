@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { matter } from '../view/look';
 import { DAY, HOUR } from '../sim/clock';
 import { GREEN, TABLE } from '../sim/fete';
 import { CROPS, digRefusal, ripe, thirsty } from '../sim/garden';
@@ -78,7 +79,7 @@ export class Life {
   private pending: { run: () => void; t: number } | null = null;
   private inHand = '';
   private steps = 0;
-  private handMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  private handMat = matter({ vertexColors: true }, true);
 
   constructor(readonly stage: Stage) { stage.root.add(this.group); }
   private group = new THREE.Group();
@@ -614,7 +615,7 @@ export class Life {
     if (key === this.inHand) return;
     this.inHand = key;
     for (const o of [...this.hand.children]) { this.hand.remove(o); (o as THREE.Mesh).geometry.dispose(); }
-    const put = (g: THREE.BufferGeometry, x: number, color?: string) => { const m = new THREE.Mesh(g, color ? new THREE.MeshLambertMaterial({ color }) : this.handMat); m.position.x = x; this.hand.add(m); return m; };
+    const put = (g: THREE.BufferGeometry, x: number, color?: string) => { const m = new THREE.Mesh(g, color ? matter({ color }, true) : this.handMat); m.position.x = x; this.hand.add(m); return m; };
     if (j) {
       put(new THREE.CylinderGeometry(0.15, 0.14, 0.012, 28), 0, '#8a5f40');
       if (j.cup !== 'none') { put(new THREE.CylinderGeometry(0.036, 0.028, 0.075, 18), -0.05, '#fbf6ea').position.y = 0.045; if (j.cup !== 'empty') put(new THREE.CylinderGeometry(0.032, 0.032, 0.002, 18), -0.05, j.cup === 'coffee' ? '#4a2a18' : '#c98a3a').position.y = 0.083; }

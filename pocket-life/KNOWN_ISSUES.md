@@ -35,3 +35,5 @@
 ## Saves
 - History has no upper size limit yet. Your ledger folds its oldest entries into one line past 2,000.
 - Saves belong to one browser on one device. Export to move them.
+- The new graphics have never run on a real graphics card, phone or headset. Slow machines ease off by themselves outside a headset; inside one nothing eases off yet. `?quality=low` turns the new materials off, `?quality=medium` turns off only the camera effects.
+- Far trees can show a dark edge, and wide open sea shows a faint repeating pattern.

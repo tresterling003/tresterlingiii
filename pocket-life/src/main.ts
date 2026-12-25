@@ -17,14 +17,17 @@ import { Sound } from './ui/audio';
 import { DevPanel } from './ui/dev';
 import { Hud } from './ui/hud';
 import { Ui } from './ui/ui';
+import { LOOK, loadLook } from './view/look';
+import { Governor, Lens } from './view/post';
 import { Stage, type Placement } from './view/stage';
 
 const AUTOSAVE = 45_000, params = new URLSearchParams(location.search);
 const canvas = document.getElementById('view') as HTMLCanvasElement;
-/** ?quality=low drops shadows, smoothing and resolution for weak machines. */
-const low = params.get('quality') === 'low';
+/** ?quality=low drops pictures, shadows, smoothing and resolution for weak machines; medium drops the camera effects; high never eases off. */
+const wanted = params.get('quality'), low = wanted === 'low', handheld = /OculusBrowser|Quest|Android|iPhone|iPad|Mobile/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent));
+LOOK.rich = !low; LOOK.lite = handheld; LOOK.fixed = wanted === 'high'; LOOK.post = !low && wanted !== 'medium' && (LOOK.fixed || !handheld);
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, alpha: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(low ? 0.6 : Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(low ? 0.6 : Math.min(devicePixelRatio, handheld ? 1.75 : 2));
 renderer.xr.enabled = true;
 const camera = new THREE.PerspectiveCamera(38, 1, 0.02, 90);
 const stage = new Stage(renderer), tools = new Toolbox(stage), life = new Life(stage), sound = new Sound();
@@ -194,6 +197,7 @@ async function begin(): Promise<void> {
   show(World.create('Heron Rock', seed ?? 'heron rock'));
   if (!store.works) ui.toast('This browser is not letting the game save. Use Export to keep your island.');
 }
+await loadLook(renderer);
 await begin();
 const dev = new DevPanel(stage, renderer);
 
@@ -202,11 +206,17 @@ addEventListener('pagehide', autosave);
 setInterval(autosave, AUTOSAVE);
 void HeadsetInput.support().then((s) => ui.offerXr(s));
 
+const lens = LOOK.post ? new Lens(renderer) : null;
+if (lens) stage.sky.sun.shadow.mapSize.set(4096, 4096);
+/** What to give up, dearest first, when a machine cannot keep up. */
+const density = (d: number) => () => { if (renderer.getPixelRatio() > d) { renderer.setPixelRatio(d); resize(); } };
+let effects = true;
+const governor = new Governor([density(1.5), () => { if (lens) lens.contact = false; }, density(1), () => { effects = false; stage.sky.sun.shadow.mapSize.set(2048, 2048); stage.sky.sun.shadow.map?.dispose(); stage.sky.sun.shadow.map = null; }, () => { stage.shadowEvery = 3; }, density(0.75), () => { stage.sky.sun.castShadow = false; density(0.6)(); }]);
 let last = performance.now(), seek = 0;
-const eye = new THREE.Vector3();
+const eye = new THREE.Vector3(), aim = new THREE.Vector3();
 renderer.setAnimationLoop((now) => {
   // After a hidden tab the world resumes; it does not race to catch up.
-  const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)), t0 = performance.now();
+  const gap = now - last, dt = Math.min(0.1, Math.max(0, gap / 1000)), t0 = performance.now();
   last = now;
   stage.world.advance(dt);
   const simMs = performance.now() - t0;
@@ -226,9 +236,13 @@ renderer.setAnimationLoop((now) => {
   const rain = stage.world.weather.type;
   sound.rain((rain === 'storm' ? 1 : rain === 'rain' ? 0.7 : 0) * (stage.person ? (stage.person.indoors ? 0.35 : 1) : 0.4));
   sound.tick(stage.sky.night, stage.world.speed === 0);
-  renderer.render(stage.scene, camera);
+  if (lens && effects && headset.mode === 'none') {
+    const near = walker.mode === 'off', focus = near ? eye.distanceTo(stage.shadowCentre ?? aim.set(stage.place.x, stage.place.y, stage.place.z)) : 6;
+    lens.draw(stage.scene, camera, focus, near ? 1 - stage.depth : 0, stage.place.scale);
+  } else renderer.render(stage.scene, camera);
+  if (headset.mode === 'none' && walker.mode !== 'dive') governor.frame(gap);
   dev.frame(dt, simMs);
 });
 document.body.classList.add('ready');
 // For automated checks and the browser console.
-Object.assign(window, { pocket: { stage, tools, desktop, headset, life, walker, stride, save, snapshot, renderer } });
+Object.assign(window, { pocket: { stage, tools, desktop, headset, life, walker, stride, save, snapshot, renderer, governor, lens, LOOK } });

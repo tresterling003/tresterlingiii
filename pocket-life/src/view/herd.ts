@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { matter } from './look';
 import { animalHeight } from '../sim/animals';
 import type { AnimalSpecies } from '../sim/types';
 import type { World } from '../sim/world';
@@ -66,7 +67,7 @@ export class HerdView {
   readonly group = new THREE.Group();
   private kinds = new Map<AnimalSpecies, Build & { bodies: THREE.InstancedMesh; legs: THREE.InstancedMesh | null }>();
   private drawn = new Map<string, { x: number; z: number; ry: number; phase: number; stride: number }>();
-  private mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  private mat = matter({ vertexColors: true }, true);
   constructor(private world: World) {}
 
   update(dt: number, seconds: number, exaggerate: number): void {
