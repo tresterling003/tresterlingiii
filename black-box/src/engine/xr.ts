@@ -84,8 +84,8 @@ export class XRInput {
       } else {
         s.grip.getWorldPosition(h.pos); s.ray.getWorldQuaternion(h.quat);
         const trig = !!pad?.buttons[0]?.pressed, grip = !!pad?.buttons[1]?.pressed;
-        if (!grab && !h.pushing) s.by = grip ? 1 : 0; // remember which button is doing the holding
-        prim = grab || h.pushing ? (s.by ? grip : trig) : trig || grip; use = !!h.held && s.by === 1 && trig && !s.prev[0];
+        const busy = grab || (!!h.pushing && !h.poked); if (!busy) s.by = grip ? 1 : 0; // remember which button is doing the holding
+        prim = busy ? (s.by ? grip : trig) : trig || grip; use = !!h.held && s.by === 1 && trig && !s.prev[0];
         const btn = (n: number) => !!pad?.buttons[n]?.pressed && !s.prev[n], main = left === this.leftHanded;
         if (btn(5)) main ? this.onMenu() : this.onTray(); if (btn(4)) main ? this.onHint() : this.onTray();
         s.prev = pad ? pad.buttons.map(b => b.pressed) : [];

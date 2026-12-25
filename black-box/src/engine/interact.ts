@@ -30,6 +30,10 @@ export class Hand {
   constructor(readonly id: 'desktop' | 'left' | 'right') {}
   get desktop() { return this.id === 'desktop'; }
   pulse: (strength: number, ms: number) => void = () => {};
+  /** What is held has been clear of any place it fits. */
+  clear = true;
+  /** The button is under a fingertip, not held with a trigger. The hand is then still free to take things. */
+  poked = false;
   track(dt: number) { if (dt > 0) { tmpA.copy(this.pos).sub(this.last).divideScalar(dt); this.velocity.lerp(tmpA, 0.4); this.last.copy(this.pos); } }
 }
 
@@ -238,7 +242,7 @@ export class Interactions {
       let on: Button | null = null;
       for (const b of this.buttons.values()) if (b.enabled() && b.hits.some(m => this.distance(m, h.tip!) < 0.004)) { on = b; break; }
       // One press per approach: sliding onto a neighbouring key does nothing until the finger lifts.
-      if (on && !h.pushing) { h.pushing = on; h.pushT = -0.45; this.fire(on, h); }
+      if (on && !h.pushing) { h.pushing = on; h.poked = true; h.pushT = -0.45; this.fire(on, h); }
       else if (!on && h.pushing && !h.down) h.pushing = null; // lifted
     }
     if (h.pushing) {
@@ -247,11 +251,13 @@ export class Interactions {
     }
     if (h.held) {
       const s = h.hover;
-      if (s instanceof Socket && (h.desktop ? h.pressed : !s.id.startsWith('slot') ? this.touching(s, h.held, 0.035) : false)) { h.pulse(0.7, 60); s.place(h.held, h); return; }
+      // A real hand puts things in by touch. Something just lifted off a place must first come clear of it, or it would snap straight back.
+      const at = !h.desktop && s instanceof Socket && !/^slot\d$/.test(s.id) && this.touching(s, h.held, 0.035); if (!at) h.clear = true;
+      if (s instanceof Socket && (h.desktop ? h.pressed : at && h.clear)) { h.pulse(0.7, 60); s.place(h.held, h); return; }
       if (h.desktop && h.pressed && s) { this.begin(h, s); return; }
       if (h.use || (h.desktop && h.pressed && !s)) { h.held.onUse?.(h); return; }
       if (!h.desktop && h.released) {
-        const slot = s instanceof Socket ? s : null;
+        const slot = s instanceof Socket && h.hoverPoint.distanceTo(h.pos) < 0.3 ? s : null; // near, not just pointed at from across the room
         if (slot) slot.place(h.held, h); else this.release(h);
       }
       return;
@@ -263,7 +269,7 @@ export class Interactions {
 
   private begin(h: Hand, t: Target) {
     if (t instanceof Item) this.grab(h, t);
-    else if (t instanceof Button) { h.pushing = t; h.pushT = -0.45; this.fire(t, h); }
+    else if (t instanceof Button) { h.pushing = t; h.poked = false; h.pushT = -0.45; this.fire(t, h); }
     else if (t instanceof Mover) {
       if (t.tryLocked(this.now)) { h.pulse(0.9, 50); return; }
       t.goal = null;
@@ -297,7 +303,7 @@ export class Interactions {
     if (i.state === 'inventory') { this.slots[i.slot] = null; i.slot = -1; this.onInventory(); }
     if (i.body) { this.physics.remove(i.body); i.body = null; }
     this.scene.attach(i.obj); i.obj.scale.setScalar(1); i.obj.visible = true;
-    const first = !i.touched; i.touched = true; i.state = 'held'; h.held = i;
+    const first = !i.touched; i.touched = true; i.state = 'held'; h.held = i; h.clear = false; h.pushing = null;
     h.pulse(0.5, 35); i.onGrab(first, h); this.onGrabbed(i);
   }
   private carry(h: Hand, dt: number) {

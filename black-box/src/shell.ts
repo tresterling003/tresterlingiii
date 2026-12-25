@@ -189,11 +189,11 @@ export abstract class Shell {
   snapshot(): GameSave {
     const items: GameSave['items'] = {};
     for (const [id, i] of this.ix.items) if ((i.touched || i.state === 'used') && !i.o.tethered) { const s = i.state === 'held' ? 'world' : i.state; items[id] = s === 'world' ? { at: s, p: i.obj.getWorldPosition(new THREE.Vector3()).toArray().map(r3), q: i.obj.getWorldQuaternion(new THREE.Quaternion()).toArray().map(r3) } : s === 'inventory' ? { at: s, slot: i.slot } : { at: s }; }
-    return { version: 2, seed: this.puzzle.seed, done: [...this.engine.done], items, elapsed: r3(this.elapsed), hintsUsed: this.hints.used, hintsPaid: [...this.hints.paid], difficulty: this.difficulty, free: this.free, player: [r3(this.pos.x), r3(this.pos.z), r3(this.desktop.yaw)], extra: this.saveExtra() };
+    return { version: 2, seed: this.puzzle.seed, done: [...this.engine.done], items, elapsed: r3(this.elapsed), hintsUsed: this.hints.used, hintsPaid: [...this.hints.paid], difficulty: this.difficulty, free: this.free, player: [r3(this.pos.x), r3(this.pos.z), r3(this.desktop.yaw)], extra: { ...this.saveExtra(), shown: [...this.show.fired] } };
   }
   autosave() { if (this.phase === 'play' && this.id !== 'arcade') this.save.saveGame(this.id, this.snapshot()); }
   restore(g: GameSave) {
-    this.engine.restore(g.done); this.elapsed = g.elapsed || 0; this.hints.used = g.hintsUsed || 0; this.hints.paid = new Set(g.hintsPaid); this.loadExtra(g.extra);
+    this.engine.restore(g.done); this.elapsed = g.elapsed || 0; this.hints.used = g.hintsUsed || 0; this.hints.paid = new Set(g.hintsPaid); this.loadExtra(g.extra); if (Array.isArray(g.extra?.shown)) for (const id of g.extra.shown) this.show.fired.add(String(id));
     if (Array.isArray(g.player) && g.player.length === 3 && this.nav.free(g.player[0], g.player[1], 0.05)) { this.pos.set(g.player[0], 0, g.player[1]); this.desktop.yaw = g.player[2]; }
     for (const [id, s] of Object.entries(g.items)) {
       const i = this.ix.items.get(id); if (!i) continue; i.touched = true;
@@ -249,13 +249,13 @@ export abstract class Shell {
       this.ix.update(dt, hands); this.tick(dt, eye); if (this.id !== 'arcade') this.show.update(dt);
       if (this.engine.done.size !== this.doneN) { this.doneN = this.engine.done.size; this.idleT = 0; } else if ((this.idleT += dt) > STUCK) { this.idleT = -Infinity; this.nudge(); }
       this.saveT += dt; if (this.saveT > 10) { this.saveT = 0; this.autosave(); }
-      this.statT -= dt; if (this.statT < 0 && !this.inXR) { this.statT = 0.25; this.hud.stat(this.stat()); }
+      this.statT -= dt; if (this.statT < 0) { this.statT = 0.25; if (this.inXR) this.hud.watch(this.id === 'arcade' ? '' : this.stat()); else this.hud.stat(this.stat()); }
     }
     const over = new Set<Target>(); if (!this.paused) for (const h of hands) if (h.active) { const t = h.drag?.m ?? h.hover; if (t) over.add(t); }
     this.glow.update(dt, over, eye);
     const h = this.desktop.hand; if (!this.inXR) this.hud.prompt(this.paused || h.drag ? '' : h.hover ? this.verb(h.hover, h) : this.heldTip(h));
     else { const vh = this.xr.hands.find(x => x.active && x.hover && !x.drag); this.hud.label(vh && !this.paused ? this.verb(vh.hover!, vh) : '', vh ? vh.hoverPoint : null, eye); }
-    this.frame(dt, eye);
+    this.frame(dt, eye); this.hud.wear(this.inXR ? this.xr.hands[this.xr.leftHanded ? 1 : 0] : null);
     this.fadeNow += THREE.MathUtils.clamp(this.fadeTo - this.fadeNow, -dt * 0.55, dt * 0.6); let dark = this.fadeNow;
     if (this.inXR && this.stage.solids.some(s => eye.x > s.min[0] && eye.x < s.max[0] && eye.y > s.min[1] && eye.y < s.max[1] && eye.z > s.min[2] && eye.z < s.max[2])) dark = 1; // head inside a wall
     this.app.dark(dark); if (this.dev) this.drawDev();

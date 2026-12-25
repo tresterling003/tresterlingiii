@@ -76,10 +76,11 @@ PLAYS.ward = {
   async common(x) {
     const M = () => x.E(() => { const m = __game.matron; return { v: m.visible, x: m.position.x, z: m.position.z, c: __game.catches }; });
     await x.use('wardDoor'); await x.use('coldDoor'); await x.use('liftButton'); await x.take('torch'); await x.step(7); const a = await M(); x.check(a.v, 'the night nurse appears');
-    // Watched, she stands still. Unwatched, she comes.
+    if (!x.vr) { // Watched, she stands still. Unwatched, she comes.
     await x.E(() => { const d = __game.desktop, m = __game.matron.position; __game.grace = 0; d.pos.set(-1.2, 0, 0.9); d.yaw = Math.atan2(-(m.x + 1.2), -(m.z - 0.9)); d.pitch = 0; }); await x.step(3); const b = await M(); x.check(Math.hypot(b.x - a.x, b.z - a.z) < 0.02 || b.v, 'in place'); const b2 = await M(); await x.step(3); const b3 = await M(); x.check(Math.hypot(b3.x - b2.x, b3.z - b2.z) < 0.001, 'she never moves while you look at her'); await x.snap('nurse'); await x.E(() => { const g = __game, m = g.matron.position; g.far = [m.x, m.z]; m.set(-0.2, 0, 0.3); g.matron.rotation.y = Math.atan2(-1.2 + 0.2, 0.9 - 0.3); g.desktop.yaw = Math.atan2(-(m.x + 1.2), -(m.z - 0.9)); }); await x.step(0.3); await x.snap('close'); await x.E(() => { const g = __game; g.matron.position.set(g.far[0], 0, g.far[1]); });
     await x.E(() => { __game.desktop.yaw += Math.PI; }); await x.step(1.2); const c = await M(); x.check(Math.hypot(c.x - b3.x, c.z - b3.z) > 0.5, 'she walks when you look away'); await x.E(() => { __game.desktop.yaw -= Math.PI; }); await x.step(0.2); await x.E(() => { const g = __game, d = g.desktop.pos, m = g.matron.position; g.desktop.yaw = Math.atan2(-(m.x - d.x), -(m.z - d.z)); }); await x.step(0.3); await x.snap('closer');
     await x.E(() => { __game.desktop.yaw += Math.PI; }); await x.step(9); const d = await M(); x.check(d.c === 1, 'and in the end she catches you'); x.check(await x.E(() => __game.ix.items.get('torch').slot >= 0 && Math.abs(__game.pos.x + 1.45) < 0.1 && __game.phase === 'play'), 'back to bed, nothing lost'); await x.step(1); await x.snap('bed');
+    }
     await x.E(() => { __game.grace = 1e9; });
     await x.take('film1', false); await x.snap('film'); await x.use('clip'); await x.did('hang.film1'); await x.take('film2', false); await x.use('clip'); await x.did('xray.read'); await x.step(1); await x.snap('lightbox');
   },

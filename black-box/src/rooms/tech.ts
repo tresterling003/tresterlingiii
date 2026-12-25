@@ -47,7 +47,7 @@ function build(p: Place, m: Models) {
   const s = p.stage, wall = '#aeb9c4';
   room(s, { x0: -3.5, x1: 3.5, z0: -3, z1: 3, h: 2.9, floor: ['rubber', '#8d98a4'], ceiling: ['concrete', '#7a8088'], wall: ['grid', wall], gaps: { s: [{ from: EXIT.x0, to: EXIT.x1, y0: 0, y1: EXIT.h }] } });
   // a short way out, only seen through the open door
-  s.wall('main', 'concrete', EXIT.x0, 3.05, EXIT.x0, 5.2, 0, 2.4, '#8f979f'); s.wall('main', 'concrete', EXIT.x1, 5.2, EXIT.x1, 3.05, 0, 2.4, '#8f979f'); s.shell('main', 'concrete', [EXIT.x0, 0, 3], [0, 0, 2.2], [EXIT.x1 - EXIT.x0, 0, 0], '#777f87'); s.shell('main', 'concrete', [EXIT.x0, 2.4, 3], [EXIT.x1 - EXIT.x0, 0, 0], [0, 0, 2.2], '#8f979f');
+  s.wall('main', 'concrete', EXIT.x0, 5.2, EXIT.x0, 3, 0, 2.4, '#8f979f'); s.wall('main', 'concrete', EXIT.x1, 3, EXIT.x1, 5.2, 0, 2.4, '#8f979f'); s.wall('main', 'concrete', EXIT.x1, 5.2, EXIT.x0, 5.2, 0, 2.4, '#8f979f'); p.glow(-1, box(0.5, 0.12, 0.03), [(EXIT.x0 + EXIT.x1) / 2, 2.2, 5.17], '#4dffa0', 1.4, 0.9); p.glow(-1, box(0.62, 1.9, 0.02), [(EXIT.x0 + EXIT.x1) / 2, 0.98, 5.18], '#ffd9a0', 0.9); s.shell('main', 'concrete', [EXIT.x0, 0, 3], [0, 0, 2.2], [EXIT.x1 - EXIT.x0, 0, 0], '#777f87'); s.shell('main', 'concrete', [EXIT.x0, 2.4, 3], [EXIT.x1 - EXIT.x0, 0, 0], [0, 0, 2.2], '#8f979f');
   // skirting with light strip, ceiling trays
   const T = (w: number, h: number, d: number, x: number, y: number, z: number, c = DARK) => s.add('main', 'metal', xf(box(w, h, d, { bevel: 0.004, seg: 0.25 }), [x, y, z]), c);
   T(7, 0.12, 0.03, 0, 0.06, -2.985); T(0.03, 0.12, 6, -3.485, 0.06, 0); T(0.03, 0.12, 6, 3.485, 0.06, 0); T(5.05, 0.12, 0.03, -0.98, 0.06, 2.985); T(1, 0.12, 0.03, 3, 0.06, 2.985);

@@ -129,7 +129,7 @@ export class World {
     // Only draw the parts of the suite that can be seen from here.
     const Z = this.stage.zones, inHall = cam.z > 5.8, inBath = cam.x < 1.35 && cam.z > 2.6 && !inHall, inCorr = !inBath && cam.z > 2.5 && !inHall;
     Z.hall.visible = inHall || this.hallOpen;
-    Z.main.visible = !inBath || cam.x > 0.4;
+    Z.main.visible = !inBath || cam.x > 0.4 || cam.z - 3.2 > 0.42 * (1.4 - cam.x); // the last: seen through the bathroom door
     this.rain.mesh.visible = Z.main.visible;
     this.mirrorRoom.visible = inBath || (inCorr && cam.z > 2.9 && cam.z < 5.2);
     if (this.mirrorRoom.visible) for (const t of this.twins) { t.from.updateWorldMatrix(true, false); t.to.matrix.copy(t.from.matrixWorld); }

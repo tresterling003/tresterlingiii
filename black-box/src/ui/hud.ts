@@ -13,13 +13,13 @@ export class Hud {
   private cap = { t: 0, text: '', who: '' }; private queue: { text: string; who: string; dur: number }[] = [];
   private capMesh; private panelMesh; private hot = -1; private dirty = true;
   onClick: () => void = () => {};
-  private loose: THREE.Object3D[] = []; private tag;
+  private loose: THREE.Object3D[] = []; private tag; private wrist; private wristText = '';
   attach(scene: THREE.Scene) { scene.add(...this.loose); }
   constructor(root: HTMLElement) {
     root.innerHTML = `<div id="cross"></div><div id="prompt"></div><div id="stat"></div><div id="cap" aria-live="polite"></div><div id="bag"></div><div id="dev"></div><div id="load"><h1>THE BLACK BOX</h1><p>Opening the arcade</p><i><b></b></i></div><div id="menu" hidden></div><div id="fade"></div>`;
     for (const k of ['cross', 'prompt', 'stat', 'cap', 'bag', 'dev', 'load', 'menu', 'fade']) this.el[k] = root.querySelector('#' + k)!;
     const mk = (w: number, h: number, sw: number) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(sw, sw * h / w), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false, toneMapped: false })); m.renderOrder = 900; m.visible = false; m.userData.keep = true; this.loose.push(m); return { c, g: c.getContext('2d')!, t, m }; };
-    this.capMesh = mk(1024, 256, 0.95); this.panelMesh = mk(1024, 1024, 0.95); this.tag = mk(512, 72, 0.24);
+    this.capMesh = mk(1024, 256, 0.95); this.panelMesh = mk(1024, 1024, 0.95); this.tag = mk(512, 72, 0.24); this.wrist = mk(320, 200, 0.085); this.wrist.m.material.depthTest = true; this.wrist.m.renderOrder = 0;
   }
   progress(f: number) { this.el.load.querySelector('b')!.style.width = `${Math.round(f * 100)}%`; }
   loaded() { this.el.load.hidden = true; }
@@ -33,6 +33,13 @@ export class Hud {
     if (m.userData.text !== text) { m.userData.text = text; g.clearRect(0, 0, c.width, c.height); g.font = '34px Georgia'; g.textAlign = 'center'; const w = Math.min(500, g.measureText(text).width + 36); g.fillStyle = 'rgba(6,8,10,0.8)'; g.beginPath(); g.roundRect(256 - w / 2, 6, w, 58, 14); g.fill(); g.fillStyle = '#f2ead8'; g.fillText(text, 256, 46, 480); t.needsUpdate = true; }
     const d = at!.distanceTo(eye); m.position.copy(at!).lerp(eye, Math.min(0.5, 0.06 / Math.max(d, 0.1))); m.position.y += 0.05 + d * 0.03; m.scale.setScalar(Math.max(0.6, d * 0.85)); m.lookAt(eye);
   }
+  /** In the headset the clock, hints and secrets are on a watch on the hand that does not turn you. */
+  watch(html: string) {
+    if (html === this.wristText) return; this.wristText = html; const { c, g, t } = this.wrist, lines = html.split('<br>').map(l => l.replace(/<[^>]+>/g, '')).filter(Boolean), clock = /\d:\d\d/.test(lines[0] ?? ''), late = /#ff/.test(html) && /ff6050|late/.test(html);
+    g.clearRect(0, 0, c.width, c.height); g.fillStyle = '#0a0e10'; g.beginPath(); g.roundRect(4, 4, 312, 192, 34); g.fill(); g.lineWidth = 6; g.strokeStyle = '#8d7440'; g.stroke(); g.textAlign = 'center'; const h = 172 / lines.length;
+    lines.forEach((l, i) => { const big = clock && !i; g.fillStyle = big ? (late ? '#ff6050' : '#ffc060') : '#f2ead8'; g.font = `${big ? 54 : 34}px Georgia`; g.fillText(l, 160, 14 + h * (i + 0.5) + (big ? 18 : 11), 290); }); t.needsUpdate = true;
+  }
+  wear(h: Hand | null) { const m = this.wrist.m; m.visible = !!h?.active && !!this.wristText; if (!h || !m.visible) return; m.quaternion.copy(h.quat).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -1.15)); m.position.set(0, 0.034, 0.075).applyQuaternion(h.quat).add(h.pos); }
   loading(text: string) { this.el.load.innerHTML = `<h1>THE BLACK BOX</h1><p>${esc(text)}</p><i><b></b></i>`; this.el.load.hidden = false; }
   play(on: boolean) { document.body.classList.toggle('playing', on); }
   dev(html: string) { this.el.dev.innerHTML = html; }
