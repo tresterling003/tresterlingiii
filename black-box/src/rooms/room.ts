@@ -41,6 +41,10 @@ export abstract class Room extends Shell {
     const [who, text] = LINES[id], d = this.audio.length(id, Math.max(2.2, text.length * 0.065)), go = () => { this.audio.play(id, at, { voice: true, gain: o.gain ?? 1.5, muffle: o.muffle }); this.say(text, NAMES[who], d + 0.5); };
     if (o.delay) this.after(o.delay, go); else go(); return d + (o.delay ?? 0);
   }
+  /** The lights go. fn runs in the dark, half way through. */
+  blackout(dur = 2.4, fn?: () => void, back?: () => void) { const p = this.place; p.lightsOut = 1; this.audio.play('slam', null, { gain: 0.4, rate: 0.7 }); if (fn) this.after(dur * 0.5, fn); this.after(dur, () => { p.lightsOut = 0; this.audio.play('zap', null, { gain: 0.25 }); p.flicker(9, 0.6); back?.(); }); }
+  /** A spot beside the player's ear: 0 behind, -1 left, 1 right. */
+  ear(side = 0, d = 0.5) { const e = this.cam.getWorldPosition(new THREE.Vector3()), y = this.viewYaw(); return new THREE.Vector3(e.x + Math.cos(y) * side * d + Math.sin(y) * d * 0.7, e.y, e.z - Math.sin(y) * side * d + Math.cos(y) * d * 0.7); }
   /** Several lines one after another. Returns the total length. */
   script(ids: Line[], at: THREE.Vector3 | number[] | null = null, start = 0, gap = 0.5, o: { gain?: number; muffle?: number } = {}) { let t = start; for (const id of ids) t = this.speak(id, at, { ...o, delay: Math.max(0.01, t) }) + gap; return t; }
   /** A secret that only appears once something has happened. */

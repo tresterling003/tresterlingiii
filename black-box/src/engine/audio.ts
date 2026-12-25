@@ -89,8 +89,24 @@ export class Audio3D {
     loop('hum', 3, () => { const a = lp(0.08); return t => S(P * 60 * t) * 0.07 + S(P * 120 * t) * 0.06 + S(P * 180 * t) * 0.025 + S(P * 1021 * t) * 0.004 + a(N()) * 0.16; });
     loop('wind', 6, () => { const a = lp(0.05), b = lp(0.012); return t => (a(N()) - b(N())) * (1 + 0.6 * S(t * P / 6) + 0.3 * S(t * P / 2)) * 0.9; });
     loop('hissing', 2, () => { const a = lp(0.7), b = lp(0.2); return () => (a(N()) - b(N())) * 0.5; });
-    this.music();
+    this.music(); this.stage();
     this.make('drone', 7, t => (S(P * 41 * t) + S(P * 43.7 * t) * 0.8 + S(P * 61.5 * t + S(t) * 2) * 0.4) * 0.22 * Math.sin(Math.PI * t / 7) ** 2);
+  }
+  /** What the rooms do to frighten, hurry and congratulate people. */
+  private stage() {
+    const S = Math.sin, P = Math.PI * 2, E = Math.exp, hz = (n: number) => 440 * 2 ** ((n - 69) / 12), lp = (k: number) => { let y = 0; return (x: number) => (y += k * (x - y)); };
+    this.make('slam', 1.6, (() => { const a = lp(0.09), b = lp(0.5); return (t: number) => a(N()) * 3 * E(-t * 13) + b(N()) * 0.45 * E(-t * 40) + S(P * (70 - t * 22) * t) * 0.7 * E(-t * 7); })());
+    this.make('giggle', 1.5, t => { const k = (t * 7) % 1, f = 620 + 240 * S(t * 9) - t * 130; return t > 1.4 ? 0 : ((((t * f) % 1) - 0.5) * 0.5 * E(-k * 5) + S(P * f * 2 * t) * 0.25 * E(-k * 6)) * Math.min(1, k * 14) * Math.min(1, (1.4 - t) * 20); });
+    this.make('rimshot', 1.4, (() => { const hit = (t: number, f: number, d: number) => (t < 0 ? 0 : (S(P * f * t) * 0.7 + N() * 0.5) * E(-t * d)); return (t: number) => (hit(t, 190, 26) + hit(t - 0.16, 150, 24)) * 0.7 + (t > 0.42 ? N() * 0.4 * E(-(t - 0.42) * 6) + S(P * 60 * (t - 0.42)) * E(-(t - 0.42) * 18) : 0); })());
+    this.make('cheer', 4, (() => { const a = lp(0.35), b = lp(0.08), claps = Array.from({ length: 150 }, () => Math.random() ** 1.3 * 3.6); return (t: number) => { let c = 0; for (const q of claps) if (t > q && t < q + 0.03) c += E(-(t - q) * 170); const x = N(); return (x * c * 0.16 + (a(x) - b(x)) * 0.35 * (0.6 + 0.4 * S(t * 11))) * Math.min(1, t * 5) * Math.min(1, (4 - t) * 0.7); }; })());
+    this.make('alarm', 1.2, t => Math.sign(S(P * (t % 0.6 < 0.3 ? 620 : 470) * t)) * 0.13 * Math.min(1, (1.2 - t) * 12));
+    this.make('rush', 5, (() => { const a = lp(0.06), b = lp(0.3); return (t: number) => { const w = E(-((t - 2.4) ** 2) * 1.1), k = (t * 6) % 1; return (a(N()) * 3 + b(N()) * 0.6 * E(-k * 9) + S(P * (92 - t * 6) * t) * 0.3) * w; }; })());
+    this.make('hammer', 0.6, t => (S(P * 230 * t) * E(-t * 30) + N() * 0.5 * E(-t * 90) + S(P * 1900 * t) * 0.14 * E(-t * 22)) * 0.8);
+    // Three beds of tension, each a whole number of bars so that they loop without a seam.
+    const st = 0.25, bars = 8, len = st * 8 * bars;
+    this.make('m.drive', len, t => { const k = Math.floor(t / st), u = t - k * st, root = [33, 33, 36, 31, 33, 33, 29, 32][k >> 3], n = root + [0, 0, 12, 0, 7, 0, 12, 10][k % 8], v = E(-u * 9), h = hz(n + 12); return ((((h * u) % 1) - 0.5) * 0.2 + S(P * hz(n) * u) * 0.3) * v * Math.min(1, u * 200) + (k % 2 ? N() * 0.05 * E(-u * 70) : 0) + (k % 4 === 0 ? S(P * (48 + 70 * E(-u * 45)) * u) * 0.5 * E(-u * 13) : 0); }, 22050);
+    this.make('m.twang', len, t => { const pl = (n: number, u: number) => (u < 0 ? 0 : [1, 2, 3, 5].reduce((s, h) => s + S(P * hz(n) * h * u * (1 + 0.0015 * S(u * 34))) / h, 0) * E(-u * 2.3) * Math.min(1, u * 300)), w = st * 4, m = [52, 55, 59, 58, 52, 50, 47, 51, 52, 59, 62, 61, 55, 54, 47, 51]; let s = 0; for (let i = 0; i < 4; i++) { const k = Math.floor(t / w) - i; s += pl(m[(k + 16) % 16], t - k * w); } const b = t % (st * 8), tick = t % (st * 2); return s * 0.07 + S(P * 55 * b) * 0.4 * E(-b * 9) + N() * 0.045 * E(-tick * 80); }, 22050);
+    const L = 16; this.make('m.dread', L, (() => { const a = lp(0.02), whole = (f: number) => Math.round(f * L) / L; const V = [36.7, 38.9, 55, 58.3, 73.4, 116.5, 123.5].map(whole); return (t: number) => { const e = Math.min(1, t * 3) * Math.min(1, (L - t) * 3), b = t % 2; return V.reduce((s, f, i) => s + S(P * f * t) * (0.5 + 0.5 * S(P * (i + 1) * t / L + i * 2)) * (i < 2 ? 0.17 : i < 5 ? 0.07 : 0.028), 0) + a(N()) * 0.5 * e + (S(P * 44 * b) * E(-b * 15) + (b > 0.3 ? S(P * 40 * (b - 0.3)) * E(-(b - 0.3) * 13) * 0.7 : 0)) * 0.4; }; })(), 22050);
   }
   /** Two short pieces played by nobody: an arcade loop and a fairground waltz. */
   private music() {
@@ -117,9 +133,9 @@ export class Audio3D {
       pan.positionX.value = p[0]; pan.positionY.value = p[1]; pan.positionZ.value = p[2]; g.connect(pan); pan.connect(this.master); pan.connect(this.verb);
     } else g.connect(this.master);
     s.start(c.currentTime + (o.delay ?? 0));
-    const h: Sound = { duration: b.duration / (o.rate ?? 1), ended: false, stop: () => { if (!h.ended) { g.gain.setTargetAtTime(0, c.currentTime, 0.03); s.stop(c.currentTime + 0.15); } }, fade: t => { if (!h.ended) { g.gain.setTargetAtTime(0, c.currentTime, t / 4); s.stop(c.currentTime + t * 1.3); } }, gain: v => g.gain.setTargetAtTime(v, c.currentTime, 0.1), move: p => { if (pan) { pan.positionX.value = p.x; pan.positionY.value = p.y; pan.positionZ.value = p.z; } } };
+    const h: Sound = { duration: b.duration / (o.rate ?? 1), ended: false, stop: () => { if (!h.ended) { g.gain.setTargetAtTime(0, c.currentTime, 0.03); s.stop(c.currentTime + 0.15); } }, fade: t => { if (!h.ended) { g.gain.setTargetAtTime(0, c.currentTime, t / 4); s.stop(c.currentTime + t * 1.3); } }, gain: v => g.gain.setTargetAtTime(v, c.currentTime, 0.1), rate: v => s.playbackRate.setTargetAtTime(v, c.currentTime, 0.4), move: p => { if (pan) { pan.positionX.value = p.x; pan.positionY.value = p.y; pan.positionZ.value = p.z; } } };
     this.live.add(h); s.onended = () => { h.ended = true; this.live.delete(h); };
     return h;
   }
 }
-export interface Sound { duration: number; ended: boolean; stop(): void; fade(t: number): void; gain(v: number): void; move(p: THREE.Vector3): void }
+export interface Sound { duration: number; ended: boolean; stop(): void; fade(t: number): void; gain(v: number): void; move(p: THREE.Vector3): void; rate(v: number): void }

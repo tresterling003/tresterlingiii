@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { App } from './app';
 import { dailySeed } from './core/cases/generate614';
 import type { GameSave } from './core/save';
+import type { Beat } from './show';
 import { clockMinutes, type Action, type CaseData } from './core/types';
 import type { Sound } from './engine/audio';
 import { Physics } from './engine/physics';
@@ -167,7 +168,21 @@ export class Game extends Shell {
     if (x.loaded) { this.loaded = true; this.props.tapeInside.visible = true; }
   }
   override applySettings() { this.world.rain.reduceFlash = this.settings.reduceFlash; }
+  override stress() { return this.phase === 'hall' ? 0.9 : super.stress() * 0.8; }
+  override beats(): Beat[] {
+    const au = this.audio, eye = () => this.cam.getWorldPosition(new THREE.Vector3()), shut = () => Math.abs(this.mover('exit').value) < 0.1 && this.pos.z < 5.6, door = [2.2, 1.3, 5.9];
+    const behind = () => { const y = this.viewYaw(); return eye().add(new THREE.Vector3(Math.sin(y) * 0.4, 0, Math.cos(y) * 0.4)); };
+    return [
+      { id: 'knock', when: shut, run: () => { au.play('knock', door, { gain: 1.4 }); this.after(3.5, () => { au.play('knock', door, { gain: 1.6, rate: 0.8 }); this.hud.say('Somebody is knocking. Three times. Then three times more, slower.'); }); } },
+      { id: 'handle', scare: true, when: shut, run: () => { for (let i = 0; i < 3; i++) au.play('rattle', door, { gain: 0.9, rate: 0.7, delay: i * 0.45 }); au.play('slam', door, { gain: 1.1, delay: 1.9 }); this.after(1.9, () => { this.show.shake(1, 0.5); this.hud.say('Somebody tried the handle of your door. It is quiet again.'); }); } },
+      { id: 'lights', scare: true, run: () => { this.world.flickerLights(9, 2.6); au.play('drone', null, { gain: 0.5 }); au.play('whisper', behind(), { gain: 0.8, delay: 1.3 }); this.after(2.9, () => this.hud.say('The lights come back. For a moment you were sure somebody said your name.')); } },
+      { id: 'above', run: () => { for (let i = 0; i < 6; i++) au.play('step', [-2 + i * 0.7, 2.9, 0.5 + i * 0.3], { gain: 1, rate: 0.7, muffle: 500, delay: i * 0.7 }); au.play('slam', [2, 2.9, 2.2], { gain: 0.8, muffle: 450, delay: 4.6 }); this.after(4.8, () => { this.show.shake(0.5, 0.4); this.hud.say('Something heavy is dropped in the room above. This is the top floor.'); }); } },
+      { id: 'thunder', scare: true, run: () => { au.play('thunder', [0, 3, -6], { gain: 1.5 }); this.world.flickerLights(9, 1.2); this.show.shake(1.2, 1.4); } },
+    ];
+  }
+  protected override award() { return this.wrong > 3 ? `The Safecracker. ${this.wrong} wrong codes. The keypad has filed a complaint.` : ''; }
   protected opened(from: GameSave | null, xr: boolean) {
+    this.score = 'dread';
     if (this.engine.has('escaped')) this.phase = 'hall';
     this.audio.play('rain', [0, 1.6, -2.7], { loop: true, gain: 0.55 }); this.audio.play('air', [2.2, 2.6, 2.4], { loop: true, gain: 0.16 });
     if (!this.heard && this.phase === 'play') this.after(2.2, () => { if (!this.heard) this.ringing = true; });

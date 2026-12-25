@@ -51,6 +51,8 @@ export class Hud {
     const { c, g, t } = this.capMesh; g.clearRect(0, 0, c.width, c.height); const size = 36 * this.textSize; g.font = `${size}px Georgia`; g.textAlign = 'center';
     const lines = wrap(g, (q.who ? q.who.toUpperCase() + '  ' : '') + q.text, 940).slice(0, 4), h = lines.length * size * 1.28 + 30; g.fillStyle = 'rgba(6,8,10,0.78)'; g.beginPath(); g.roundRect(12, 0, 1000, h, 18); g.fill(); g.fillStyle = '#f2ead8'; lines.forEach((l, i) => g.fillText(l, 512, 20 + size + i * size * 1.28)); t.needsUpdate = true;
   }
+  /** Somebody is talking, or about to. */
+  get speaking() { return this.cap.t > 0 || this.queue.length > 0; }
   clearCaptions() { this.queue = []; this.cap.t = 0; this.el.cap.classList.remove('on'); this.capMesh.m.visible = false; }
 
   open(m: Menu) { this.menu = m; this.hot = -1; this.dirty = true; this.el.menu.hidden = false; this.drawDom(); this.placed = false; }

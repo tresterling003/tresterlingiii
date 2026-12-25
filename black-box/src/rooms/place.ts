@@ -12,6 +12,8 @@ export class Place {
   readonly level = [1, 1, 1, 1]; readonly target = [1, 1, 1, 1]; readonly color: THREE.Vector3[]; readonly gain: number[];
   /** Follows sudden changes at once when true, for flicker made by a room itself. */
   snap = false; reduceFlash = false;
+  /** 1 is normal. 0 is a power cut. Rooms set lightsOut and it fades there quickly. */
+  lightsOut = 0; private power = 1;
   private glows: { m: THREE.MeshBasicMaterial | THREE.SpriteMaterial; base: THREE.Color; group: number }[] = []; private dip = { g: -1, t: 0, dur: 0 }; private halo: THREE.Texture | null = null;
   constructor(readonly mats: Materials, readonly o: PlaceOptions) {
     this.stage = new Stage(mats, o.zones ?? ['main'], o.density); this.stage.probes = o.probes;
@@ -33,7 +35,8 @@ export class Place {
   update(dt: number) {
     const k = dt ? 1 - Math.exp(-dt * 12) : 1; let dip = 1; const d = this.dip;
     if (d.t < d.dur) { d.t += dt; dip = this.reduceFlash ? 0.75 : 0.3 + 0.7 * Math.abs(Math.sin(d.t * 31) * Math.sin(d.t * 13)); }
-    const eff = (g: number) => this.level[g] * (d.g === g || d.g === 9 ? dip : 1), G = this.mats.lights.color.room;
+    this.power += ((this.reduceFlash ? 1 - this.lightsOut * 0.6 : 1 - this.lightsOut) - this.power) * (dt ? 1 - Math.exp(-dt * (this.reduceFlash ? 3 : 25)) : 1);
+    const eff = (g: number) => this.power * this.level[g] * (d.g === g || d.g === 9 ? dip : 1), G = this.mats.lights.color.room;
     for (let i = 0; i < 4; i++) { this.level[i] += (this.target[i] - this.level[i]) * (this.snap ? 1 : k); G[i].copy(this.color[i]).multiplyScalar(this.gain[i] * eff(i)); }
     for (const g of this.glows) g.m.color.copy(g.base).multiplyScalar(g.group < 0 ? 1 : 0.02 + 0.98 * eff(g.group));
   }

@@ -18,12 +18,12 @@ export interface GameSave {
 export interface CaseRecord { when: string; seconds: number; hints: number; ending: string; seed: string | null; room: string; difficulty: Difficulty; free: boolean }
 export interface Profile { records: CaseRecord[]; /** Secrets found, by room. */ eggs: Record<string, string[]>; boxOpened?: boolean }
 export interface Settings {
-  textSize: number; volume: number; captions: boolean; reduceFlash: boolean; reduceSudden: boolean;
+  textSize: number; volume: number; captions: boolean; music: boolean; reduceFlash: boolean; reduceSudden: boolean;
   leftHanded: boolean; seated: boolean; smoothMove: boolean; snapTurn: boolean; vignette: boolean; sensitivity: number; brightness: number;
   difficulty: Difficulty; glint: boolean;
 }
 export const DEFAULT_SETTINGS: Settings = {
-  textSize: 1, volume: 0.8, captions: true, reduceFlash: false, reduceSudden: false,
+  textSize: 1, volume: 0.8, captions: true, music: true, reduceFlash: false, reduceSudden: false,
   leftHanded: false, seated: false, smoothMove: false, snapTurn: true, vignette: true, sensitivity: 1, brightness: 1,
   difficulty: 'medium', glint: true,
 };

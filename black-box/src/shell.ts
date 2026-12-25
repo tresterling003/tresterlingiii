@@ -12,6 +12,7 @@ import type { Materials } from './engine/materials';
 import { Nav } from './engine/nav';
 import type { Physics } from './engine/physics';
 import type { Stage } from './engine/stage';
+import { Show, type Beat, type Mood } from './show';
 import type { Menu, Row } from './ui/hud';
 
 export interface ShellSetup { app: App; id: string; puzzle: Puzzle; scene: THREE.Scene; stage: Stage; mats: Materials; physics: Physics; bounds: THREE.Box3; lost: THREE.Vector3; start: { x: number; z: number; yaw: number; pitch?: number } }
@@ -33,6 +34,7 @@ export abstract class Shell {
   fadeTo = 0; private fadeNow = 1; private saveT = 0; protected timers: { t: number; fn: () => void }[] = [];
   protected paperItems = new Set<string>(); private dev = false; private placeXR = 0;
   readonly startAt: ShellSetup['start'];
+  readonly show = new Show(this); score: Mood = '';
 
   constructor(s: ShellSetup) {
     this.app = s.app; this.id = s.id; this.puzzle = s.puzzle; this.scene = s.scene; this.stage = s.stage; this.mats = s.mats; this.startAt = s.start;
@@ -57,6 +59,19 @@ export abstract class Shell {
   protected abstract frame(dt: number, eye: THREE.Vector3): void;
   /** The player is in. Start the ambience and the story. */
   protected abstract opened(from: GameSave | null, xr: boolean): void;
+  /** What this room can do by itself while the player thinks. */
+  beats(): Beat[] { return []; }
+  /** How hard the room should press, 0 to 1. By default it grows as the way out gets closer. */
+  stress(): number { return 0.15 + 0.6 * Math.min(1, this.engine.done.size / (this.puzzle.actions.length * 0.65)); }
+  /** Somebody is talking, something is about to happen, or the player has their hands full. */
+  get busy() { return this.hud.speaking || this.timers.length > 0 || [this.desktop.hand, ...this.xr.hands].some(h => !!h.drag); }
+  /** One teasing line for the end card about how this player went about it. */
+  protected award(_route: string): string { return ''; }
+  private generalAward() {
+    const t = this.elapsed, n = this.hints.used;
+    if (this.free) return ''; if (!n && t < 300) return 'The Burglar. That was not solving. That was breaking out.'; if (!n) return 'The Mastermind. No hints. The room would like a rematch.';
+    if (t > 2400) return 'The Tourist. You looked at everything. Twice. It is what rooms are for.'; return n >= 3 ? 'The Team Player. You asked for help and used it well. Most people only do the first part.' : 'The Escape Artist. In by the front, out by your wits.';
+  }
   protected saveExtra(): Record<string, unknown> { return {}; }
   protected loadExtra(_x: Record<string, unknown>) {}
   protected landed(_i: Item) {}
@@ -143,7 +158,7 @@ export abstract class Shell {
   }
   protected settingsMenu(back: () => void) {
     const s = this.settings, app = this.app, b = (label: string, k: keyof Settings) => ({ label, value: () => (s[k] ? 'On' : 'Off'), act: () => { (s[k] as boolean) = !s[k]; app.applySettings(); } }), cyc = (label: string, k: 'volume' | 'textSize' | 'sensitivity' | 'brightness', v: number[]) => ({ label, value: () => Math.round(s[k] * 100) + '%', act: () => { s[k] = v[(v.findIndex(x => Math.abs(x - s[k]) < 0.01) + 1) % v.length]; app.applySettings(); } });
-    this.hud.open({ title: 'SETTINGS', rows: [cyc('Volume', 'volume', [0, 0.2, 0.4, 0.6, 0.8, 1]), b('Captions', 'captions'), cyc('Brightness', 'brightness', [1, 1.25, 1.5, 0.8]), cyc('Text size', 'textSize', [1, 1.25, 1.5, 0.85]), cyc('Mouse speed', 'sensitivity', [0.5, 0.75, 1, 1.5, 2]), b('Glint on things to take', 'glint'), b('Reduce flashing', 'reduceFlash'), b('Soften scares and sudden sounds', 'reduceSudden'), b('Left-handed (VR)', 'leftHanded'), b('Seated height (VR)', 'seated'), b('Smooth walking (VR)', 'smoothMove'), b('Snap turning (VR)', 'snapTurn'), b('Comfort vignette (VR)', 'vignette'), { label: 'Back', primary: true, act: () => { this.save.saveSettings(s); back(); } }] });
+    this.hud.open({ title: 'SETTINGS', rows: [cyc('Volume', 'volume', [0, 0.2, 0.4, 0.6, 0.8, 1]), b('Tension music', 'music'), b('Captions', 'captions'), cyc('Brightness', 'brightness', [1, 1.25, 1.5, 0.8]), cyc('Text size', 'textSize', [1, 1.25, 1.5, 0.85]), cyc('Mouse speed', 'sensitivity', [0.5, 0.75, 1, 1.5, 2]), b('Glint on things to take', 'glint'), b('Reduce flashing', 'reduceFlash'), b('Soften scares and sudden sounds', 'reduceSudden'), b('Left-handed (VR)', 'leftHanded'), b('Seated height (VR)', 'seated'), b('Smooth walking (VR)', 'smoothMove'), b('Snap turning (VR)', 'snapTurn'), b('Comfort vignette (VR)', 'vignette'), { label: 'Back', primary: true, act: () => { this.save.saveSettings(s); back(); } }] });
   }
   pause(on: boolean) {
     if (this.phase === 'title' || this.phase === 'done') return;
@@ -191,14 +206,19 @@ export abstract class Shell {
     if (this.phase === 'ending' || this.phase === 'done') return; this.phase = 'ending';
     this.after(delay, () => { this.fadeTo = 1; }); this.after(delay + 2.2, () => this.complete(route));
   }
+  /** Out of time, for good. */
+  protected lose(title: string, sub: string, lines: string[], again: string) {
+    this.phase = 'done'; this.save.clearGame(this.id); this.paused = true; this.desktop.enabled = false; this.hud.play(false); this.hud.clearCaptions(); document.exitPointerLock?.(); this.fadeTo = 0.8; this.audio.stopAll();
+    this.hud.open({ title, sub, lines, rows: [{ label: again, primary: true, act: () => void this.app.go(this.id) }, { label: 'Back to the arcade', act: () => void this.app.go('arcade') }] });
+  }
   protected complete(route: string) {
     this.phase = 'done'; const before = this.save.loadProfile(), r = info(this.id)!, had = tally(before, r), next = ROOMS[ROOMS.indexOf(r) + 1], opened = next && !unlocked(before, next.id);
     const p = this.save.addRecord({ when: new Date().toISOString(), seconds: Math.round(this.elapsed), hints: this.hints.used, ending: route, seed: this.puzzle.seed, room: this.id, difficulty: this.difficulty, free: this.free }), t = tally(p, r), name = r.routes.find(x => x.id === route)?.name ?? route, isNew = !had.routes.some(x => x.id === route);
-    this.save.clearGame(this.id); this.paused = true; this.desktop.enabled = false; this.hud.play(false); this.hud.clearCaptions(); document.exitPointerLock?.(); this.fadeTo = 0.8; this.audio.stopAll(); this.audio.play('win', null, { gain: 0.5 });
+    this.save.clearGame(this.id); this.paused = true; this.desktop.enabled = false; this.hud.play(false); this.hud.clearCaptions(); document.exitPointerLock?.(); this.fadeTo = 0.8; this.audio.stopAll(); this.audio.play('win', null, { gain: 0.5 }); this.audio.play('cheer', null, { gain: 0.45, delay: 0.3 }); const prize = this.award(route) || this.generalAward();
     const rows: Row[] = [];
     if (next && unlocked(p, next.id)) rows.push({ label: `${opened ? 'Unlocked' : 'Next'}: ${next.title}`, primary: true, act: () => void this.app.go(next.id) });
     rows.push({ label: 'Back to the arcade', primary: !rows.length, act: () => void this.app.go('arcade') }, { label: t.routes.length < r.routes.length ? 'Play again and look for another way out' : 'Play again', act: () => void this.app.go(this.id) }, ...this.introRows());
-    this.hud.open({ title: 'ESCAPED', sub: `${r.title}: ${name}${isNew ? ' (new way out)' : ''}`, lines: [...this.epilogue(route), `${this.free ? 'Free play' : `Time ${mmss(this.elapsed)} · Hints used ${this.hints.used}`} · Ways out ${t.routes.length} of ${r.routes.length} · Secrets ${t.eggs.length} of ${r.eggs.length}`, ...(next ? [] : ['That was the last cabinet. Something in the arcade is waiting for you.'])], rows });
+    this.hud.open({ title: 'ESCAPED', sub: `${r.title}: ${name}${isNew ? ' (new way out)' : ''}`, lines: [...this.epilogue(route), ...(prize ? [`You are: ${prize}`] : []), `${this.free ? 'Free play' : `Time ${mmss(this.elapsed)} · Hints used ${this.hints.used}`} · Ways out ${t.routes.length} of ${r.routes.length} · Secrets ${t.eggs.length} of ${r.eggs.length}`, ...(next ? [] : ['That was the last cabinet. Something in the arcade is waiting for you.'])], rows });
   }
 
   // ---------- frame ----------
@@ -219,14 +239,14 @@ export abstract class Shell {
   protected heldTip(h: Hand): string { return h.held && h.held.throws ? 'Click to throw' : ''; }
   update(dt: number) {
     if (this.placeXR > 0 && this.inXR && --this.placeXR === 0) { this.xr.placeAt(this.pos.x, this.pos.z, this.phase === 'title' ? this.startAt.yaw : this.desktop.yaw); this.hud.replace(); }
-    if (this.inXR) this.xr.update(this.paused ? 0 : dt); else if (this.phase === 'title') { this.titleCam(performance.now() / 1000); } else this.desktop.update(this.paused ? 0 : dt);
+    if (this.inXR) this.xr.update(this.paused ? 0 : dt); else if (this.phase === 'title') { this.titleCam(performance.now() / 1000); } else { this.desktop.update(this.paused ? 0 : dt); if (!this.paused) this.show.late(dt); }
     const eye = this.cam.getWorldPosition(new THREE.Vector3()), look = this.cam.getWorldQuaternion(new THREE.Quaternion()); this.ix.eye.copy(eye);
     if (this.phase === 'title') this.fadeNow = 0; else if (this.inXR) this.pos.set(eye.x, 0, eye.z);
     this.audio.listener(eye, look); this.hud.update(this.paused ? 0 : dt, this.cam);
     const hands = [this.desktop.hand, ...this.xr.hands];
     if (!this.paused) {
-      this.elapsed += dt; this.timers = this.timers.filter(t => { t.t -= dt; if (t.t > 0) return true; t.fn(); return false; });
-      this.ix.update(dt, hands); this.tick(dt, eye);
+      this.elapsed += dt; const due: (() => void)[] = []; this.timers = this.timers.filter(t => { t.t -= dt; if (t.t > 0) return true; due.push(t.fn); return false; }); for (const f of due) f(); // afterwards, so that they may set timers themselves
+      this.ix.update(dt, hands); this.tick(dt, eye); if (this.id !== 'arcade') this.show.update(dt);
       if (this.engine.done.size !== this.doneN) { this.doneN = this.engine.done.size; this.idleT = 0; } else if ((this.idleT += dt) > STUCK) { this.idleT = -Infinity; this.nudge(); }
       this.saveT += dt; if (this.saveT > 10) { this.saveT = 0; this.autosave(); }
       this.statT -= dt; if (this.statT < 0 && !this.inXR) { this.statT = 0.25; this.hud.stat(this.stat()); }

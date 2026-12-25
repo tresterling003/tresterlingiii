@@ -1,8 +1,11 @@
 import * as THREE from 'three';
 import { BRANDS, WESTERN, WORD, MORSE } from '../core/cases/western';
 import type { Action } from '../core/types';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mmss } from '../core/rooms';
+import type { Beat } from '../show';
 import type { GameSave } from '../core/save';
-import { box, cyl, lathe, sphere, tube, xf } from '../engine/geo';
+import { box, cyl, lathe, sphere, tube, xf, type Geo } from '../engine/geo';
 import type { Hand, Item } from '../engine/interact';
 import type { Stage } from '../engine/stage';
 import { type G, HAND, SERIF, TYPE, write } from '../room614/docs';
@@ -104,7 +107,10 @@ function build(p: Place, m: Models) {
   sky(p, [[0, '#4f8fc4'], [0.36, '#8fc0dc'], [0.47, '#f0dcb4'], [0.5, '#e8c08a'], [0.52, '#d0a068'], [1, '#c09060']]);
 }
 
+/** Minutes until noon. */
+const NOON = { easy: 20, medium: 15, hard: 11 };
 class Western extends Room {
+  private used = 0; private excuses = 0; private called = new Set<string>(); private shots = 0; private weed: THREE.Mesh | null = null; private weedT = -1;
   private knocked = false;
   private folk: THREE.Group; private marshal: THREE.Group; private bellObj: THREE.Group; private swing = 0; private deputyGo = 0; private burst: Burst; private bottles: THREE.Object3D[] = []; private flash: THREE.Mesh; private flashT = 0;
   private wheels: { at: number; face: Face }[] = []; private brands: { at: number; face: Face }[] = [0, 1, 2].map(i => ({ at: [4, 0, 3][i], face: new Face(128, 128) }));
@@ -203,7 +209,7 @@ class Western extends Room {
 
   // ---------- the gun ----------
   private shoot(h: Hand, gun: Item) {
-    if (this.flashT > -0.28) return; this.flashT = 0.07; const o = h.origin.clone(), d = h.dir.clone(), mz = new THREE.Vector3(0, 0.035, -0.17); gun.obj.updateWorldMatrix(true, false); mz.applyMatrix4(gun.obj.matrixWorld);
+    if (this.flashT > -0.28) return; this.flashT = 0.07; this.shots++; this.show.shake(0.9, 0.18); const o = h.origin.clone(), d = h.dir.clone(), mz = new THREE.Vector3(0, 0.035, -0.17); gun.obj.updateWorldMatrix(true, false); mz.applyMatrix4(gun.obj.matrixWorld);
     if (!h.desktop) { o.copy(mz); d.set(0, 0, -1).transformDirection(gun.obj.matrixWorld); }
     this.audio.play('shot', mz, { gain: 1 }); h.pulse(1, 120); this.flash.position.copy(mz); this.flash.quaternion.copy(this.cam.getWorldQuaternion(new THREE.Quaternion())); this.flash.rotateZ(Math.random() * 6); gun.obj.position.addScaledVector(d, -0.05); gun.obj.rotateX(0.35);
     const ray = new THREE.Ray(o, d), wall = this.ix.physics.sight(o, d, 30), near = (p: THREE.Vector3, r: number) => { const t = p.clone().sub(o).dot(d); return t > 0 && t < wall + 0.4 && ray.distanceToPoint(p) < r; };
@@ -215,7 +221,34 @@ class Western extends Room {
 
   // ---------- story ----------
   private door = [1.2, 1.6, -3.2];
+  private get total() { return NOON[this.difficulty] * 60; }
+  /** Seconds until they hang you. */
+  private get left() { return Math.max(0, this.total - this.used); }
+  /** Nobody hangs while the marshal is at the door, and there is no hurry in free play. */
+  private get hunted() { return !this.free && this.phase !== 'over' && this.phase !== 'done' && !this.engine.has('marshal:here') && !this.engine.has('open:front'); }
+  override stress() { return Math.max(super.stress(), this.hunted ? 1.05 - this.left / 300 : 0); }
+  protected override statExtra() { return this.hunted ? `Noon in <b style="color:${this.left < 60 ? '#ff6050' : '#ffc060'}">${mmss(this.left)}</b><br>` : ''; }
+  override beats(): Beat[] {
+    const au = this.audio, here = () => this.folk.visible && !this.deputyGo && !this.engine.has('marshal:here');
+    return [
+      { id: 'gallows', when: here, run: () => { for (let i = 0; i < 7; i++) au.play('hammer', [-5, 1.5, -7], { gain: 2.2, delay: i * 0.52 + (i > 3 ? 0.5 : 0), rate: 0.95 + (i % 3) * 0.04 }); this.speak('w.gallows', this.door, { delay: 4.4 }); } },
+      { id: 'sing', when: here, run: () => this.speak('w.sing', this.door) },
+      { id: 'quiet', when: here, run: () => { for (let i = 0; i < 4; i++) au.play('step', [0 + i * 0.35, 0, -3.2], { gain: 0.7, rate: 0.75, delay: i * 0.55 }); au.play('rattle', this.door, { gain: 0.7, delay: 2.5 }); this.show.shake(0.5, 0.3); this.speak('w.quiet', this.door, { delay: 3 }); } },
+      { id: 'bet', when: here, run: () => this.speak('w.bet', this.door) },
+      { id: 'weed', run: () => { this.weedT = 0; au.play('wind', [-2, 1, -5], { gain: 0.9 })?.fade(9); } },
+      { id: 'bang', scare: true, run: () => { au.play('slam', [-1.2, 1.6, -3], { gain: 1.4 }); this.show.shake(1, 0.5); this.say('The wind slams a shutter somewhere. Only the wind.'); } },
+    ];
+  }
+  protected override award() { return this.excuses ? 'The Late Guest. You missed your own hanging, and they had put out chairs.' : this.shots > 14 ? `The Loose Cannon. ${this.shots} shots fired. One of them was useful.` : this.hunted && this.left < 90 ? 'The Close Shave. The rope was already out of the box.' : ''; }
+  private countdown(dt: number) {
+    if (!this.hunted) return; const was = this.left; this.used += dt; const at = (t: number) => was > t && this.left <= t, say = (id: 'w.half' | 'w.five' | 'w.one') => { if (this.folk.visible && !this.called.has(id)) { this.called.add(id); this.speak(id, this.door); } };
+    if (at(this.total / 2)) say('w.half'); if (at(300)) say('w.five'); if (at(60)) { say('w.one'); this.show.shake(0.4, 0.4); } if (this.left < 30 && Math.ceil(was) !== Math.ceil(this.left)) this.audio.play('tick', null, { gain: 0.35, rate: 0.6 });
+    if (this.left > 0) return;
+    if (this.difficulty === 'hard') { this.phase = 'over'; this.audio.play('slam', this.door, { gain: 1.4 }); this.snapDark(); this.fadeTo = 1; this.after(2.5, () => this.lose('NOON', 'They did remember the rope.', ['You sit up on the bunk. Your neck is fine. It is nine in the morning, and the deputy is asking if you slept well.', 'You know a little more than you did.'], 'Try again')); return; }
+    this.used -= this.difficulty === 'easy' ? 360 : 240; this.called.delete('w.one'); this.audio.play('slam', this.door, { gain: 1.2 }); this.show.shake(1, 0.6); if (this.folk.visible) this.speak(this.excuses++ % 2 ? 'w.noon2' : 'w.noon', this.door, { delay: 0.8 }); else { this.excuses++; this.say('Noon strikes. Nobody comes. They are all still at the church, arguing about the bell.'); }
+  }
   protected opened(from: GameSave | null) {
+    this.score = 'twang';
     this.audio.play('wind', [-1, 2, -5], { loop: true, gain: 0.35 });
     if (!from) { this.script(['w.intro', 'w.intro2'], this.door, 1.6); this.after(26, () => { if (!this.engine.has('open:cell')) this.speak('w.idle', this.door); }); }
   }
@@ -225,7 +258,7 @@ class Western extends Room {
       case 'keys.drop': { const k = this.ix.items.get('cellkeys')!; k.setHome(this.root, [1.22, 0.014, 1.3], [0, 0.8, 0]); if (!silent) { au.play('metal', [1.1, 0, 1.3], { gain: 1 }); this.speak('w.keys', this.door, { delay: 0.7 }); } break; }
       case 'cell.unlock': if (silent) this.mover('cellDoor').set(1.55, true); else { au.play('bolt', this.at('cellLock')); this.speak('w.free', this.door, { delay: 2.4 }); } break;
       case 'box.open': WHEELS.forEach((w, i) => { this.wheels[i].at = w.indexOf(WORD[i]); this.paintWheel(i); }); this.slide('box', -1.7, silent); if (!silent) { au.play('bolt', this.at('box')); say('CROW. The sheriff\'s first horse, says the lid.'); } break;
-      case 'clock.wind': this.minute = 11 * 60 + 46; this.slide('clock', -1.8, silent); if (!silent) { this.spin = 2.2; au.play('crank', this.at('clockHole'), { gain: 0.8 }); au.play('chime', this.at('clockHole'), { gain: 1, delay: 2 }); this.after(2.2, () => this.say('It ticks, and the case swings open. Fourteen minutes to noon.')); } break;
+      case 'clock.wind': this.minute = 11 * 60 + 46; if (this.hunted) this.minute = 720 - Math.max(1, Math.ceil(this.left / 60)); this.slide('clock', -1.8, silent); if (!silent) { this.spin = 2.2; au.play('crank', this.at('clockHole'), { gain: 0.8 }); au.play('chime', this.at('clockHole'), { gain: 1, delay: 2 }); this.after(2.2, () => this.say(`It ticks, and the case swings open. ${720 - this.minute === 1 ? 'One minute' : `${720 - this.minute} minutes`} to noon.`)); } break;
       case 'rack.open': BRANDS.forEach((k, i) => { this.brands[i].at = KINDS.indexOf(k); this.paintBrand(i); }); this.slide('rack', -1.8, silent); if (!silent) au.play('bolt', this.at('rack')); break;
       case 'take.revolver': if (!silent) say(this.inXR ? 'It is loaded. Hold with grip, fire with the trigger.' : 'It is loaded. Click to fire. The bullets never seem to run out.', 0.1); break;
       case 'bell.shoot': if (silent) this.folk.visible = false; else { this.speak('w.bell', this.folk.position, { delay: 1.1 }); this.after(3.2, () => { this.deputyGo = 0.01; }); } break;
@@ -236,9 +269,9 @@ class Western extends Room {
       case 'leave.honest': if (!silent) this.finish('honest', 1.6); break;
     }
   }
-  protected override epilogue(r: string) { return [r === 'outlaw' ? 'You rode out at four minutes to noon on the sheriff\'s own horse. The song they wrote about it is mostly about the horse.' : 'The town said sorry. They named the new jail after you. You asked them not to.']; }
-  protected override saveExtra() { return { wheels: this.wheels.map(w => w.at), brands: this.brands.map(w => w.at), bottles: this.bottles.map(b => b.visible) }; }
-  protected override loadExtra(x: Record<string, unknown>) { const L = (k: string) => (Array.isArray(x[k]) ? x[k] as number[] : null); L('wheels')?.forEach((v, i) => { if (this.wheels[i]) { this.wheels[i].at = (v | 0) & 7; this.paintWheel(i); } }); L('brands')?.forEach((v, i) => { if (this.brands[i]) { this.brands[i].at = Math.abs(v | 0) % 5; this.paintBrand(i); } }); L('bottles')?.forEach((v, i) => { if (this.bottles[i]) this.bottles[i].visible = !!v; }); }
+  protected override epilogue(r: string) { return [r === 'outlaw' ? 'You rode out before noon on the sheriff\'s own horse. The song they wrote about it is mostly about the horse.' : 'The town said sorry. They named the new jail after you. You asked them not to.']; }
+  protected override saveExtra() { return { used: Math.round(this.used), excuses: this.excuses, wheels: this.wheels.map(w => w.at), brands: this.brands.map(w => w.at), bottles: this.bottles.map(b => b.visible) }; }
+  protected override loadExtra(x: Record<string, unknown>) { this.used = THREE.MathUtils.clamp(Number(x.used) || 0, 0, this.total - 60); this.excuses = Number(x.excuses) || 0; for (const [id, t] of [['w.half', this.total / 2], ['w.five', 300]] as const) if (this.left <= t) this.called.add(id); const L = (k: string) => (Array.isArray(x[k]) ? x[k] as number[] : null); L('wheels')?.forEach((v, i) => { if (this.wheels[i]) { this.wheels[i].at = (v | 0) & 7; this.paintWheel(i); } }); L('brands')?.forEach((v, i) => { if (this.brands[i]) { this.brands[i].at = Math.abs(v | 0) % 5; this.paintBrand(i); } }); L('bottles')?.forEach((v, i) => { if (this.bottles[i]) this.bottles[i].visible = !!v; }); }
   protected tick(dt: number, eye: THREE.Vector3) {
     const e = this.engine, key = this.ix.buttons.get('telegraphKey')!, on = [this.desktop.hand, ...this.xr.hands].some(h => h.pushing === key);
     // telegraph: a tap is a dot, holding is a dash
@@ -248,10 +281,13 @@ class Western extends Room {
     if (this.horse > 0) { const was = this.horse; this.horse += dt; for (let t = 1.5; t < 5.5; t += 0.24) if (was < t && this.horse >= t) this.audio.play('step', [6 - t, 0, -5], { gain: 0.2 + t * 0.12, rate: 0.7 }); if (was < 5.8 && this.horse >= 5.8) { this.folk.visible = false; this.marshal.visible = true; this.audio.play('knock', this.door, { gain: 1 }); this.speak('w.marshal', this.door, { delay: 1 }); this.horse = 0; } }
     if (this.deputyGo > 0) { this.deputyGo += dt; const g = this.folk; g.position.x += dt * 2.6; g.position.y = Math.abs(Math.sin(this.deputyGo * 11)) * 0.07; g.rotation.y = 1.5; if (Math.floor(this.deputyGo * 5) !== Math.floor((this.deputyGo - dt) * 5)) this.audio.play('step', g.position, { gain: 0.6 }); if (this.deputyGo > 3) { this.deputyGo = 0; g.visible = false; } }
     if (e.has('open:cell') && eye.z < -2.72 && eye.x > DOOR.x0 - 0.2 && eye.x < DOOR.x1 + 0.2) { if (e.has('proof:page') && e.has('proof:bag')) e.perform('leave.honest'); else e.perform('leave.outlaw'); }
-    void this.quiet;
+    this.countdown(dt); void this.quiet;
   }
   protected override frame(dt: number, eye: THREE.Vector3) {
     super.frame(dt, eye); this.burst.update(dt); this.flashT -= dt; this.flash.visible = this.flashT > 0; const t = performance.now() / 1000;
+    if (this.engine.has('open:clock') && this.hunted && this.spin <= 0) this.minute = 720 - this.left / 60;
+    if (this.weedT >= 0) { if (!this.weed) { const g: Geo[] = []; for (let i = 0; i < 26; i++) { const a = i * 2.4, k = i * 1.7; g.push(tube([[0.3 * Math.cos(a), 0.3 * Math.sin(k), 0.3 * Math.sin(a)], [0.1 * Math.cos(k), 0.12 * Math.sin(a), 0.1], [-0.3 * Math.sin(k), 0.28 * Math.cos(a), 0.3 * Math.cos(k * 2)]], 0.008, 6, 4)); } this.weed = new THREE.Mesh(mergeGeometries(g.map(x => x.index ? x.toNonIndexed() : x)), new THREE.MeshBasicMaterial({ color: '#8a6a3c' })); this.scene.add(this.weed); }
+      this.weedT += dt; const w = this.weed, x = -8 + this.weedT * 1.9; w.visible = x < 9; w.position.set(x, 0.12 + 0.34 + Math.abs(Math.sin(this.weedT * 2.6)) * 0.35, -5.6); w.rotation.set(0.3, 0, -this.weedT * 6); if (!w.visible) this.weedT = -1; }
     if (this.swing > 0) { this.swing = Math.max(0, this.swing - dt * 0.18); this.bellObj.rotation.x = Math.sin(t * 5) * 0.7 * this.swing; }
     let mn = this.minute; if (this.spin > 0) { this.spin -= dt; mn -= Math.max(0, this.spin) * 70; } const run = this.engine.has('open:clock'); this.hands.children[0].rotation.z = -(mn / 60) * PI / 6; this.hands.children[1].rotation.z = -mn * PI / 30; this.pend.rotation.z = run ? Math.sin(t * PI) * 0.08 : 0;
     this.place.target[0] = 0.94 + 0.06 * Math.sin(t * 9) * Math.sin(t * 5.3); this.folk.children[0].parent!.rotation.z = this.deputyGo > 0 ? 0 : Math.sin(t * 0.7) * 0.012;

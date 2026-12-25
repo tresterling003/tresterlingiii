@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { COLORS, FUNHOUSE, PRESSES, TARGET, TUNE, WEIGHTS } from '../core/cases/funhouse';
 import type { Line } from '../core/lines';
+import type { Sound } from '../engine/audio';
+import type { Beat } from '../show';
 import type { GameSave } from '../core/save';
 import type { Action } from '../core/types';
 import { box, cyl, lathe, sphere, surf, tube, xf, type Geo } from '../engine/geo';
@@ -85,7 +87,7 @@ class Funhouse extends Room {
     b.socket('slot', R, [0.3, 0.42, 0.26], [tx, 0.86, 2.86], 'the ticket slot', i => /^t\d$/.test(i.id), i => { if (e.perform('pay.' + i.id)) { this.ix.consume(i); au.play('typewriter', this.at('slot'), { gain: 0.8 }); au.play('beep', this.at('slot'), { gain: 0.4 }); } }); this.counter = new Face(256, 128); b.screen(this.counter.tex, 0.16, 0.08, [tx, 1.09, 2.89], PI, R, 1).rotation.set(0, PI, 0); this.count(); b.touch('slotLook', [tx, 0.6, 2.88], [0.22, 0.4, 0.08], 'Turnstile', () => this.say(e.has('open:gate') ? 'After you.' : 'Three tickets, please. No refunds, no pushing, no elephants.')); b.hang(sign(['GIFT SHOP', 'and also the way out'], TEAL, '#ffffff', 700, 240), 1.0, 0.34, [(GATE.x0 + GATE.x1) / 2, 2.55, 3.17], PI); this.marks.set('gateMark', new THREE.Vector3(-1.8, 1, 3.7)); this.nav.extra.push(() => (e.has('open:gate') ? { x0: GATE.x0, x1: tx + 0.08, z0: 2.9, z1: 3.2 } : { x0: GATE.x0, x1: GATE.x1, z0: 2.95, z1: 3.2, wall: true }));
     // --- EXIT ---
     const fw = FAKE.x1 - FAKE.x0 - 0.02, fd = b.group([FAKE.x0 + 0.01, 0.01, 3.17]); fd.add(moving(this.mats, [['gloss', xf(box(fw, 2.02, 0.045, { bevel: 0.005, seg: 0.2 }), [fw / 2, 1.01, 0]), '#4f9f6a'], ['chrome', xf(box(fw * 0.7, 0.05, 0.05, { bevel: 0.012 }), [fw / 2, 1.02, -0.045]), '#d0d6dc']])); const eq = b.picture(sign(['EXIT'], '#ffffff', '#1f7a48', 420, 160), 0.5, 0.19); eq.rotation.y = PI; eq.position.set(fw / 2, 1.6, -0.026); fd.add(eq);
-    const fm = b.mover('fake', fd, 'hinge', AX.y, 1.9, 'EXIT', [[[fw, 2.02, 0.1], [fw / 2, 1.01, 0]]], [{ c: [fw / 2, 1.01, 0], h: [fw / 2, 1.0, 0.018] }]); let last = -9; const say = fm.onMove; void say; this.fakeSeen = () => { if (Math.abs(fm.value) > 0.7 && this.elapsed - last > 14) { last = this.elapsed; au.play('raspberry', this.at('fake'), { gain: 0.7 }); this.wob('f.exit', 0.7); } };
+    const fm = b.mover('fake', fd, 'hinge', AX.y, 1.9, 'EXIT', [[[fw, 2.02, 0.1], [fw / 2, 1.01, 0]]], [{ c: [fw / 2, 1.01, 0], h: [fw / 2, 1.0, 0.018] }]); let last = -9; const say = fm.onMove; void say; this.fakeSeen = () => { if (Math.abs(fm.value) > 0.7 && this.elapsed - last > 14) { last = this.elapsed; this.fooled++; au.play('raspberry', this.at('fake'), { gain: 0.7 }); this.wob('f.exit', 0.7); } };
     const bk = b.group([FAKE.x0 + 0.35, 1.05, 3.235]); bk.add(moving(this.mats, [['brick', xf(box(0.2, 0.1, 0.03, { bevel: 0.004 }), [0.1, 0, 0.0]), '#e8a088']])); const bm = b.mover('brick', bk, 'hinge', AX.y, 1.7, 'Wobbly brick', [[[0.2, 0.1, 0.04], [0.1, 0, 0]]], [{ c: [0.1, 0, 0], h: [0.1, 0.05, 0.01] }]); bm.enabled = () => Math.abs(fm.value) > 0.6;
     const gt = b.group([FAKE.x0 + 0.45, 1.045, 3.275]); gt.add(this.stub('GOLDEN TICKET', '#ffd23c', 0.13, 0.06)); gt.rotation.set(0, PI, 0); this.egg('golden', gt, 'Golden ticket', [0.065, 0.03, 0.003], bm, { view: { pos: [0.03, -0.03, -0.22], rot: [0, 0, 0] } });
     // --- things with a weight ---
@@ -113,7 +115,7 @@ class Funhouse extends Room {
   private win(n: number) { this.ix.items.get('t' + n)!.obj.visible = true; }
   private cheer(at: THREE.Vector3) { this.burst.at(at, [RED, GOLD, TEAL, PINK, BLUE], 46, 3, 0.013, 2.4); this.audio.play('good', at, { gain: 0.8 }); this.audio.play('horn', at, { gain: 0.4, rate: 1.2 }); }
   // the button that must not be pressed
-  private press() { if (this.engine.has('won:1')) { this.audio.play('horn', this.at('red'), { gain: 0.5 }); this.say('It just honks now.'); return; } this.presses++; this.pressT = 0; this.audio.play('boing', this.at('red'), { gain: 0.6, rate: 0.8 + this.presses * 0.09 }); const n = this.presses; if (n === 1) this.wob('f.press1'); if (n === 3) this.wob('f.press3'); if (n === 5) this.wob('f.press5'); if (n === PRESSES) this.wob('f.press7'); if (n > PRESSES) { this.presses = 0; this.audio.play('raspberry', this.at('red'), { gain: 0.8 }); this.wob('f.press8', 0.5); } else this.say(`${n}`, 'Presses', 1.4, true); }
+  private press() { if (this.engine.has('won:1')) { this.audio.play('horn', this.at('red'), { gain: 0.5 }); this.say('It just honks now.'); return; } this.presses++; this.pressed++; this.pressT = 0; this.audio.play('boing', this.at('red'), { gain: 0.6, rate: 0.8 + this.presses * 0.09 }); const n = this.presses; if (n === 1) this.wob('f.press1'); if (n === 3) this.wob('f.press3'); if (n === 5) this.wob('f.press5'); if (n === PRESSES) this.wob('f.press7'); if (n > PRESSES) { this.presses = 0; this.audio.play('raspberry', this.at('red'), { gain: 0.8 }); this.wob('f.press8', 0.5); } else this.say(`${n}`, 'Presses', 1.4, true); }
   private toss(h: Hand) { this.audio.play('slide', h.pos, { gain: 0.3, rate: 2 }); this.ix.throwItem(h); }
   private pipe(i: number, demo = false) { this.audio.play('pipe' + i, this.lamps[i].position, { gain: 0.9 }); this.lampT[i] = 0.35; if (demo || this.engine.has('won:3')) return; this.demo = -1; this.played.push(i); const n = this.played.length; if (this.played[n - 1] !== TUNE[n - 1]) { this.played = i === TUNE[0] ? [i] : []; if (n > 1) { this.after(0.5, () => { this.audio.play('raspberry', this.lamps[2].position, { gain: 0.5 }); this.say('Not quite. Press the music box to hear it again.'); }); } } else if (n === TUNE.length) this.engine.perform('tune.play'); }
   private weigh(i: Item) { const k = [0, 1, 2, 3, 4].find(q => !this.onPan.some(x => x.obj.userData.seat === q)) ?? 0; for (const h of [this.desktop.hand, ...this.xr.hands]) if (h.held === i) h.held = null; const a = k * 2.094; i.obj.userData.seat = k; i.setHome(this.pan, k > 2 ? [0, 0.2, 0] : [Math.cos(a) * 0.15, 0.004 + i.o.half[1], Math.sin(a) * 0.15], [0, 0, 0]); this.onPan.push(i); this.audio.play('clack', this.at('scale'), { gain: 0.8 }); this.paintDial(); const t = this.onPan.reduce((s, x) => s + WEIGHTS[x.id], 0); if (t === TARGET) this.engine.perform('scale.balance'); else if (t > TARGET) this.after(0.3, () => this.say(`${t} laughs. Too funny. It wants ${TARGET}.`)); }
@@ -123,7 +125,21 @@ class Funhouse extends Room {
     if (this.engine.perform('pie.throw')) this.ix.consume(i); else { this.wob('f.sad'); this.say('Without a nose, it would just be sad.', 'Mister Wobble'); }
   }
 
-  protected opened(from: GameSave | null) { this.audio.play('waltz', [0, 2.6, -2.5], { loop: true, gain: 0.32 }); if (!from) { this.wob('f.intro', 1.2); this.after(1.2 + this.audio.length('f.intro', 5) + 0.5, () => this.wob('f.intro2')); } }
+  private waltz: Sound | null = null; private slowT = 0; private pressed = 0; private fooled = 0;
+  override beats(): Beat[] {
+    const au = this.audio, on = () => !this.engine.has('open:gate') && this.laugh <= 0, joke = (id: 'f.joke1' | 'f.joke2' | 'f.joke3') => () => { const t = this.wob(id); this.after(t + 0.15, () => au.play('rimshot', [1, 1, -2.8], { gain: 0.9 })); };
+    return [
+      { id: 'joke1', when: on, run: joke('f.joke1') }, { id: 'joke2', when: on, run: joke('f.joke2') }, { id: 'joke3', when: on, run: joke('f.joke3') },
+      { id: 'excuse', when: on, run: () => { au.play('raspberry', this.ear(0, 0.7), { gain: 1.1 }); this.wob('f.excuse', 1.1); } },
+      { id: 'party', when: on, run: () => { au.play('horn', [0, 2, 0], { gain: 0.8, rate: 1.3 }); au.play('cheer', null, { gain: 0.35 }); const y = this.viewYaw(); for (const k of [-0.5, 0, 0.5]) this.burst.at(new THREE.Vector3(this.pos.x - Math.sin(y + k) * 1.5, 2.6, this.pos.z - Math.cos(y + k) * 1.5), [RED, GOLD, '#2f8fd8', '#35a85a', '#ff7ac0'], 45, 2, 0.016, 3.5); this.wob('f.party', 0.7); } },
+      { id: 'dark', scare: true, when: on, run: () => { this.blackout(3.6, () => { au.play('giggle', this.ear(-1), { gain: 0.8 }); au.play('giggle', this.ear(1), { gain: 0.6, rate: 0.8, delay: 0.7 }); this.gnomeNear(); }, () => { this.show.shake(0.5, 0.3); this.wob('f.dark', 0.4); }); } },
+      { id: 'creep', scare: true, when: on, run: () => { this.slowT = 9; this.wob('f.creep', 2.5); } },
+    ];
+  }
+  /** Puts the gnome right in front of the player while it is dark. */
+  private gnomeNear() { const g = this.ix.items.get('egg.gnome')!, y = this.viewYaw(); if (g.state !== 'home') return; for (const d of [1.1, 1.4, 0.9]) for (const a of [0, 0.4, -0.4]) { const x = this.pos.x - Math.sin(y + a) * d, z = this.pos.z - Math.cos(y + a) * d; if (this.nav.free(x, z, 0.1)) { g.setHome(this.root, [x, 0.33, z], [0, Math.atan2(this.pos.x - x, this.pos.z - z), 0]); this.gnomeAt = -1; this.gnomeT = 6; return; } } }
+  protected override award(r: string) { return this.pressed >= 16 ? `The Button Person. ${this.pressed} presses. The sign was very clear.` : this.fooled > 1 ? `The Optimist. You tried the painted door ${this.fooled} times.` : r === 'slide' ? 'The Comedian. One joke, ninety years late, perfect timing.' : ''; }
+  protected opened(from: GameSave | null) { this.waltz = this.audio.play('waltz', [0, 2.6, -2.5], { loop: true, gain: 0.32 }); if (!from) { this.wob('f.intro', 1.2); this.after(1.2 + this.audio.length('f.intro', 5) + 0.5, () => this.wob('f.intro2')); } }
   protected override grabbed(id: string) { if (id === 'egg.whoopee') this.audio.play('raspberry', this.at(id), { gain: 1 }); if (id === 'egg.gnome') { this.audio.play('horn', this.at(id), { gain: 0.5, rate: 1.7 }); this.wob('f.gnome', 3.2); } }
   protected react(a: Action, silent: boolean) {
     const m = /^pay\.t(\d)$/.exec(a.id); if (m) { this.count(); return; }
@@ -144,7 +160,7 @@ class Funhouse extends Room {
   protected override loadExtra(x: Record<string, unknown>) { this.fed = Math.min(2, Number(x.fed) || 0); if (Array.isArray(x.pan)) this.after(0.05, () => { for (const id of x.pan as string[]) { const i = this.ix.items.get(id); if (i && i.state !== 'used' && id in WEIGHTS && !this.onPan.includes(i)) { if (i.body) { this.ix.physics.remove(i.body); i.body = null; } this.weigh(i); } } }); }
   private seen(p: THREE.Vector3, eye: THREE.Vector3) { const d = p.clone().sub(eye), l = d.length(); d.divideScalar(l); return this.cam.getWorldDirection(new THREE.Vector3()).dot(d) > 0.45 && this.ix.physics.sight(eye, d, l) > l - 0.3; }
   protected tick(dt: number, eye: THREE.Vector3) {
-    const e = this.engine; this.fakeSeen();
+    const e = this.engine; this.fakeSeen(); this.slowT = Math.max(0, this.slowT - dt); this.waltz?.rate(this.slowT > 0 ? 0.55 : 0.97 + 0.16 * this.show.tension);
     if (this.presses === PRESSES && !e.has('won:1')) { this.pressT += dt; if (this.pressT > 2.6) e.perform('button.seven'); }
     for (let i = 0; i < 5; i++) { const q = this.ix.items.get('ball' + i)!, p = q.obj.position; if (q.state !== 'world') { q.obj.userData.t = 0; continue; } if (p.x < -3.52 && p.z > MOUTH.z0 && p.z < MOUTH.z1 && p.y > 0.9) { this.home(q); if (!e.has('won:2')) { this.fed++; this.audio.play('splat', [-3.6, 1.4, -1], { gain: 0.6, rate: 1.4 }); if (this.fed >= 3) e.perform('toss.three'); else this.say(`${this.fed} of 3`, 'Nom'); } else this.audio.play('splat', [-3.6, 1.4, -1], { gain: 0.6 }); continue; } q.obj.userData.t = (q.obj.userData.t ?? 0) + dt; if (q.obj.userData.t > 4) this.home(q); }
     const ck = this.ix.items.get('cake')!; if (ck.state === 'world' && ck.obj.position.distanceTo(new THREE.Vector3(HEAD.x, HEAD.y, HEAD.z + 0.25)) < 0.5) { if (e.has('nose:on')) this.toFace(ck); else if (!this.engine.has('nose:on') && this.sadT > 5) { this.sadT = 0; this.wob('f.sad'); } }
