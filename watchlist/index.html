@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Seen It</title>
+<meta name="description" content="Keep track of every movie and show you've watched, are watching, or want to watch.">
+<meta name="theme-color" content="#101b33">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Seen It">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="app">
+  <div id="left">
+    <header id="sign"><div class="rails"><h1 id="signText"></h1><p id="signSub"></p></div></header>
+    <div id="tools">
+      <label class="find"><span class="sr">Search your list</span><input id="q" type="search" placeholder="Search" autocomplete="off"></label>
+      <label><span class="sr">Movies or shows</span><select id="kind"><option value="">All</option><option value="movie">Movies</option><option value="show">Shows</option></select></label>
+      <label><span class="sr">Sort by</span><select id="sort"><option value="recent">Recent</option><option value="title">A to Z</option><option value="rating">Top rated</option></select></label>
+    </div>
+    <main id="list" tabindex="-1"></main>
+    <nav id="nav" aria-label="Lists"></nav>
+  </div>
+  <section id="detail" aria-label="Details"></section>
+</div>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>
