@@ -5,12 +5,11 @@
 RaiderRecruit is a free recruiting management platform for Sunnyvale High School football (Sunnyvale, Texas). It guides every athlete through the college recruiting process from freshman year through signing day, and gives the recruiting coordinator one place to oversee the whole program.
 
 > **Current status: ready for real use as soon as a database is connected.**
-> The live app runs on real accounts and a shared database: coaches set up the program once, players join with a team code or a personal invite link, and everyone signs in from any device. It starts **empty**. The fictional demo (Marcus Reed and friends, all marked **Sample**) lives on the GitHub Pages copy and runs on any deployment that has no database. RaiderRecruit never sends email itself; athletes send from their own school email. **Get the district's OK before entering real student information**, and share the team code only with your roster.
+> The live app runs on real accounts and a shared database: coaches set up the program once, players join with a team code or a personal invite link, and everyone signs in from any device. It starts **empty**. The fictional demo (Marcus Reed and friends, all marked **Sample**) runs on any deployment that has no database. RaiderRecruit never sends email itself; athletes send from their own school email. **Get the district's OK before entering real student information**, and share the team code only with your roster.
 
 Free for every athlete and family — no subscriptions, ads, premium tiers or paid AI services.
 
 **Live app:** https://raiderrecruit.vercel.app (Vercel, deployed from `main`; includes the school lookup).
-**Also on GitHub Pages:** https://tresterling003.github.io/tresterlingiii/raiderrecruit/play/ (static copy; its school lookups call the Vercel deployment).
 On a phone, the app walks people through adding it to the home screen the first time they open the link (Raiders logo icon).
 
 ---
@@ -51,7 +50,7 @@ Every write is checked on the server: the same permission rules run there, and a
 
 ### Demo accounts
 
-When no database is connected (and always on the GitHub Pages copy), the app runs as a demo with fictional data saved in the browser. Choose an account under **Try the demo**:
+When no database is connected, the app runs as a demo with fictional data saved in the browser. Choose an account under **Try the demo**:
 
 | Account | What you'll see |
 |---|---|

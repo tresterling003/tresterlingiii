@@ -15,9 +15,6 @@ import { LiveJoinForm, LiveLoginForm, LiveSetupForm } from "./live-auth";
 
 type View = "start" | "login" | "create" | "demo" | "join" | "setup";
 
-/** The sample-data demo lives on its own site so the real app stays clean. */
-const DEMO_URL = "https://tresterling003.github.io/tresterlingiii/raiderrecruit/play/";
-
 function useLiveStatus(): LiveStatus | null {
   const [s, setS] = useState<LiveStatus | null>(liveStatus());
   useEffect(() => {
@@ -74,9 +71,6 @@ export function Welcome() {
                 <>
                   <Pill tone={current ? "outlineLight" : "white"} className="w-full" onClick={() => setView("login")} data-testid="start-login">Log in</Pill>
                   <Pill tone="outlineLight" className="w-full" onClick={() => setView("join")} data-testid="start-join">Join your team</Pill>
-                  <a href={DEMO_URL} className="block w-full py-3 text-center text-sm font-semibold text-steel-300 hover:text-white" data-testid="demo-link">
-                    Just looking? <span className="underline underline-offset-4">See the demo</span>
-                  </a>
                 </>
               ) : (
                 <>
