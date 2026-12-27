@@ -25,6 +25,7 @@ const CAST = {
   attendant: ['bm_george', 0.86, FX.room],
   // The attendant again, through a machine that makes him sound larger than he is.
   house: ['bm_george', 0.92, 'asetrate=24000*0.8,aresample=24000,atempo=1.1,highpass=f=70,lowpass=f=5000,acompressor=threshold=-22dB:ratio=5,aecho=0.8:0.5:45|110:0.28|0.16'],
+  finch: ['bm_lewis', 1.0, phone], porter: ['am_onyx', 0.7, 'asetrate=24000*0.84,aresample=24000,atempo=1.08,highpass=f=60,lowpass=f=4600,acompressor=threshold=-22dB:ratio=4,aecho=0.8:0.5:60|140:0.25|0.14'],
   deputy: ['am_puck', 0.96, 'lowpass=f=5200,' + FX.room], marshal: ['am_onyx', 0.84, 'lowpass=f=5200,' + FX.room], mira: ['af_heart', 0.92, 'highpass=f=150,chorus=0.7:0.5:18|26:0.25|0.2:0.6|0.8:0.8|1.2,acompressor=threshold=-20dB:ratio=3'],
   wobble: ['am_fenrir', 1.06, 'asetrate=24000*1.1,aresample=24000,vibrato=f=6:d=0.08,highpass=f=180,lowpass=f=6500,acompressor=threshold=-20dB:ratio=4'], control: ['af_nova', 1.02, FX.pa], conductor: ['bm_lewis', 0.84, FX.ghost], matron: ['bf_isabella', 0.72, FX.ghost], doctor: ['bm_daniel', 0.88, FX.pa],
 };

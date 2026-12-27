@@ -19,9 +19,10 @@ import { FUNHOUSE_ROOM } from './funhouse';
 import { TRAIN_ROOM } from './train';
 import { WARD_ROOM } from './ward';
 import { PROLOGUE_ROOM } from './prologue';
+import { HOTEL_ROOM } from './hotel';
 
 const T614 = ['carpet', 'walnut', 'linen', 'weave', 'leather', 'marble', 'checker', 'tile', 'metal', 'plaster', 'paper', 'wallpaper'];
-export const SPECS: Record<string, RoomSpec> = Object.fromEntries([ARCADE, WESTERN_ROOM, TECH_ROOM, FUNHOUSE_ROOM, TRAIN_ROOM, WARD_ROOM, PROLOGUE_ROOM].map(s => [s.id, s]));
+export const SPECS: Record<string, RoomSpec> = Object.fromEntries([ARCADE, WESTERN_ROOM, TECH_ROOM, FUNHOUSE_ROOM, TRAIN_ROOM, WARD_ROOM, PROLOGUE_ROOM, HOTEL_ROOM].map(s => [s.id, s]));
 const spec = (id: string) => { const s = SPECS[id]; if (!s) throw new Error(`There is no room called ${id}`); return s; };
 
 async function setUp(s: RoomSpec, base: string, progress: (f: number) => void) {

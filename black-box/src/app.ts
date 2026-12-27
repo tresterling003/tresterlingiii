@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ROOMS, info, unlocked } from './core/rooms';
+import { ROOMS, info, unlocked, CHAPTERS } from './core/rooms';
 import { leftRoom, MEMORY, newNight, type NightSave } from './core/night';
 import { SaveFile, type Settings } from './core/save';
 import { Audio3D } from './engine/audio';
@@ -68,17 +68,18 @@ export class App {
   async go(id: string, seed: string | null = null, night: NightSave | null = null, story: string[] = []) {
     if (this.busy) return; this.busy = true; const old = this.room, t0 = performance.now();
     try {
+      const part = CHAPTERS[id], kept = night || part ? this.save.loadGame((night ? 'night.' : '') + (part?.of ?? id)) : null, later = kept?.extra.chapter; if (night && !part && typeof later === 'string' && CHAPTERS[later]) id = later;
       if (!night && info(id) && !this.devMode && !this.q.has('test') && !unlocked(this.save.loadProfile(), id)) id = 'arcade';
       if (old) { old.autosave(); old.phase = 'done'; old.paused = true; }
-      this.desktop.enabled = false; this.xr.openTray(false); if (!night) document.exitPointerLock?.(); else if (!this.r.xr.isPresenting) this.desktop.lock(); this.hud.close(); this.hud.play(false); this.hud.clearCaptions(); this.hud.bag([]); this.hud.stat(''); this.audio.stopAll(); this.audio.suspend(false); const through = this.vortex.goal > 0; if (through) this.vortex.level = 1; else this.dark(1);
-      this.night = night; const known = info(id); this.hud.loading(through && !known ? '' : known?.title ?? (night ? '' : 'The arcade'), story, night && known ? `Room ${night.at + 1} of ${ROOMS.length}` : '', through); if (night?.at && story.length) this.audio.play('win', null, { gain: 0.35 }); await new Promise(f => setTimeout(f, 30));
+      this.desktop.enabled = false; this.xr.openTray(false); if (!night) document.exitPointerLock?.(); else if (!this.r.xr.isPresenting) this.desktop.lock(); this.hud.close(); this.hud.play(false); this.hud.clearCaptions(); this.hud.bag([]); this.hud.stat(''); this.audio.stopAll(); this.audio.suspend(false); const through = this.vortex.goal > 0, quiet = !!CHAPTERS[id] && !!story.length; if (through) this.vortex.level = 1; else this.dark(1);
+      this.night = night; const known = info(id); this.hud.loading((through && !known) || quiet ? '' : known?.title ?? (night ? '' : 'The arcade'), story, night && known && !quiet ? `Room ${night.at + 1} of ${ROOMS.length}` : '', through); if (night?.at && story.length) this.audio.play('win', null, { gain: 0.35 }); await new Promise(f => setTimeout(f, 30));
       this.seed = id !== 'room614' ? null : this.night ? this.night.seed : seed ?? this.save.loadGame(id)?.seed ?? null;
       this.covered = !through; const next = await load(id, this, f => this.hud.progress(f)); this.covered = false;
       if (old) { this.room = null; this.free(old); }
       this.room = next; this.attach(next.scene, next.pos, next.nav, next.ix, next.mats.wire(new THREE.MeshStandardMaterial({ color: '#8d8371', roughness: 0.85 }), 'probe')); this.applySettings();
-      if (story.length) await this.read(story.join('').length, t0);
+      if (story.length && !quiet) await this.read(story.join('').length, t0);
       if (!this.r.xr.isPresenting) { this.cam.fov = this.cam.aspect < 1 ? 88 : 70; this.cam.updateProjectionMatrix(); } // the last scene may have left it wide
-      if (night) await next.begin(this.night ? this.save.loadGame(next.slot) : null); else if (this.r.xr.isPresenting) next.xrStarted(); else { this.cam.position.set(next.startAt.x, 1.62, next.startAt.z); next.intro(); }
+      const go = this.night || CHAPTERS[id] ? this.save.loadGame(next.slot) : null; if (night || (old && go?.extra.chapter === id)) await next.begin(go); else if (this.r.xr.isPresenting) next.xrStarted(); else { this.cam.position.set(next.startAt.x, 1.62, next.startAt.z); next.intro(); }
       this.vortex.goal = 0; this.hud.loaded(); if (this.q.has('test') || import.meta.env.DEV) Object.assign(window, { __game: next, __THREE: THREE, __app: this });
     } catch (e) { this.covered = false; this.vortex.goal = this.vortex.level = 0; console.error(e); this.hud.fatal(`Could not open this room: ${(e as Error).message}`); }
     this.busy = false;

@@ -93,7 +93,6 @@ export class Game extends Shell {
   // ---------- telephone ----------
   private liftPhone() {
     const a = this.audio, e = this.engine; this.ringing = false; this.ring?.stop(); this.ring = null; a.play('click', this.phonePos(), { gain: 0.6 });
-    if (this.phase === 'hall') { this.end614('answered'); return; }
     if (!this.heard) {
       this.call = a.play('call', this.phonePos(), { voice: true, gain: 1.5 });
       this.after(0.9, () => { if (this.props.items.handset.state === 'held') { this.hud.say('Check the reservation.', 'Recorded voice', 2.9); this.hud.say('They gave you the wrong night.', 'Recorded voice', 2.8, true); } });
@@ -145,14 +144,13 @@ export class Game extends Shell {
     }
   }
   private enterHall() { this.phase = 'hall'; this.hallT = 0; this.audio.play('drone', null, { gain: 0.6 }); }
-  private end614(ending: 'answered' | 'walked') {
-    if (this.phase !== 'hall') return; this.ringing = ending === 'walked';
-    if (ending === 'answered') {
-      this.phase = 'over'; this.call = this.audio.play('desk', this.phonePos(), { voice: true, gain: 1.6 }); const c = (t: number, s: string) => this.after(t, () => this.hud.say(s, 'Front desk', 2.4)); c(0.9, 'Front desk.'); c(2.5, 'Welcome back.'); c(4.6, 'Your room is ready.'); c(7.2, 'Room six fourteen.'); this.after(7.2, () => { this.world.target.room = [0, 0, 0, 1]; }); this.leaveBy('answered', 10.4);
-    } else { this.phase = 'over'; this.hud.say('Every door is the same door.'); this.after(1.6, () => { this.fadeTo = 1; }); this.after(4, () => this.hud.say('You wake. Thunder. The telephone is ringing.')); this.after(7.5, () => { this.ringing = false; this.ring?.stop(); }); this.leaveBy('walked', 6); }
+  /** The door locks behind the player and the lights fail. When they come back, the whole hotel is there. */
+  private onward() {
+    if (this.phase !== 'hall') return; this.phase = 'over'; const s = this.snapshot(); delete s.extra.chapter;
+    this.save.saveGame(this.slot, { ...s, done: [], items: {}, player: [], hintsPaid: [], extra: { chapter: 'hotel', fresh: true, seed: s.seed } }); void this.app.go('hotel', null, this.night, ['The lights are out. Somebody is walking in the hall.']);
   }
   private leaveBy(route: string, delay: number) { this.ringing = false; this.finish(route, delay); }
-  protected override epilogue(route: string) { return [route === 'answered' ? 'You answered. They knew your name before you said it.' : route === 'walked' ? 'You did not answer. It rang all the way down the hall.' : 'You climbed down. It was a long way. At the bottom there was a door, and the light under it was the colour of an arcade.']; }
+  protected override epilogue(_route: string) { return ['You climbed down. It was a long way. At the bottom there was a door, and the light under it was the colour of an arcade.']; }
   // ---------- lights ----------
   private lamp(k: string) { this.lamps[k] = !this.lamps[k]; this.audio.play('click', null, { gain: 0.25 }); this.applyLamps(); this.autosave(); }
   private applyLamps() { this.world.target.room = [this.lamps.bed ? 1 : 0, this.lamps.room ? 1 : 0, this.lamps.bath ? 1 : 0, 1]; }
@@ -161,7 +159,7 @@ export class Game extends Shell {
     const r: Row[] = [{ label: 'New variation: same room, new secrets', act: () => void this.app.go('room614', newSeed()) }, { label: 'Daily mystery', act: () => void this.app.go('room614', dailySeed()) }];
     if (this.data.seed) r.push({ label: 'The original case', act: () => { this.save.clearGame('room614'); void this.app.go('room614'); } }); return r;
   }
-  protected override hintOutside() { if (this.phase === 'hall') this.say('The telephone behind you is ringing. The hallway goes on without it.', 'Your choice'); }
+  protected override hintOutside() {}
   protected override saveExtra() { return { clock: this.clockTouched ? this.clock : -1, lamps: { ...this.lamps }, loaded: this.loaded }; }
   protected override loadExtra(x: Record<string, unknown>) {
     if (typeof x.clock === 'number' && x.clock >= 0) { this.clock = x.clock; this.clockTouched = true; } Object.assign(this.lamps, x.lamps ?? {}); this.applyLamps();
@@ -231,9 +229,8 @@ export class Game extends Shell {
     if (e.has('open:shaft') && this.phase === 'play' && eye.x > 3.3 && eye.z > 3.35 && eye.z < 4.1) e.perform('shaft.leave');
     if (this.phase === 'hall') {
       this.hallT += dt; const was = this.hallT - dt, on = (t: number) => was < t && this.hallT >= t, H = this.world.target.hall;
-      if (on(0.8)) this.hud.say('Every door says 614.'); if (on(3.5)) { this.ringing = true; this.ringT = 0; } if (on(5)) this.hud.say('Behind you, the telephone is ringing again.');
-      if (on(9)) { H[2] = 0; au.play('clack', [9, 2, 7], { gain: 0.8, rate: 0.5 }); } if (on(15)) { H[1] = 0.12; au.play('clack', [6, 2, 7], { gain: 0.9, rate: 0.5 }); }
-      if (Math.abs(eye.x - 2.2) > 5.2 && eye.z > 5.9) this.end614('walked');
+      if (on(0.8)) this.hud.say('Every door says 614.'); if (on(2.4)) { this.slide('exit', 0, false); au.play('slam', [2.2, 1, 5.8], { gain: 0.6 }); } if (on(3.2)) this.hud.say('Behind you, your own door shuts itself.');
+      if (on(4)) { H[2] = 0; au.play('clack', [9, 2, 7], { gain: 0.8, rate: 0.5 }); } if (on(5)) { H[1] = 0; au.play('clack', [6, 2, 7], { gain: 0.9, rate: 0.5 }); } if (on(6)) { H[0] = H[3] = 0; au.play('clack', [3, 2, 7], { gain: 1, rate: 0.5 }); this.fadeTo = 1; } if (on(7.6)) this.onward();
     }
     this.footT -= dt; if (this.footT < 0) { this.footT = 45 + Math.random() * 60; const s = Math.random() < 0.5 ? -1 : 1; for (let i = 0; i < 9; i++) au.play('step', [2.2 - s * (4 - i), 0.2, 7], { gain: 0.5, muffle: 380, delay: i * 0.62 }); } // someone in the hall
   }

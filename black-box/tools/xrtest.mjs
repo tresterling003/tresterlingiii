@@ -66,7 +66,7 @@ if (tour) {
   await fromBelt('photo'); await bring('frame'); await E(() => window.secs(2)); check(await has('open:niche'), 'P7 photograph pushed into the frame'); await drop();
   await fromBelt('cassette'); await bring('deck'); await drop(); await E(() => window.poke('play')); await E(() => window.secs(30)); check(await has('tape:done'), 'P7 tape played');
   await fromBelt('keycard'); await bring('reader'); await E(() => window.secs(1)); check(await has('open:exit'), 'P8 card held to the reader'); await drop();
-  await tap('exit'); await E(async () => { window.__game.xr.placeAt(2.2, 6.9, -Math.PI / 2); await window.fr(4); await window.secs(10); }); check(await has('escaped'), 'P8 out in the hallway'); await snap('xr-hall');
+  await tap('exit'); await E(async () => { window.__game.xr.placeAt(2.2, 6.9, -Math.PI / 2); await window.fr(4); await window.secs(10); }); check(await has('escaped'), 'P8 out in the hallway'); await snap('xr-hall'); await page.waitForFunction(() => window.__game.id === 'hotel' && window.__game.phase === 'play' && !window.__app.busy, null, { timeout: 60000 }); check(await E(() => window.__game.inXR), 'the hall goes on into the hotel without leaving the headset'); await E(() => window.secs(3)); await snap('xr-hotel');
   // Pause panel and leaving VR
   await E(async () => { window.__xr.controllers.right.updateButtonValue('b-button', 1); await window.fr(4); window.__xr.controllers.right.updateButtonValue('b-button', 0); await window.fr(6); }); check(await E(() => window.__game.paused), 'B pauses'); await snap('xr-menu');
   await E(async () => { await window.__xr.activeSession.end(); await new Promise(r => setTimeout(r, 500)); }); check(await E(() => !window.__game.inXR), 'leaving VR returns to the desktop view');

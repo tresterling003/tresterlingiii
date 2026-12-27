@@ -1,4 +1,5 @@
 import { ROOM_614 } from './cases/room614';
+import { HOTEL } from './cases/hotel';
 import { WESTERN } from './cases/western';
 import { TECH } from './cases/tech';
 import { FUNHOUSE } from './cases/funhouse';
@@ -18,8 +19,8 @@ export interface RoomInfo {
 /** Every cabinet in the arcade, in the order they unlock. */
 export const ROOMS: RoomInfo[] = [
   { id: 'room614', title: 'Room 614', kind: 'Mystery', where: 'The Vale Hotel, tonight', color: '#d9a05c', puzzle: ROOM_614,
-    blurb: 'You wake in a hotel room. The telephone is ringing. A note in your handwriting says you have already escaped.',
-    routes: [{ id: 'answered', name: 'Answer the call' }, { id: 'walked', name: 'Walk away' }, { id: 'service', name: 'The service shaft' }],
+    blurb: 'You wake in a hotel room. The telephone is ringing. A note in your handwriting says you have already escaped. Outside the door is the rest of the hotel, and the night porter.',
+    routes: [{ id: 'answered', name: 'Bring the caller out' }, { id: 'walked', name: 'Pay and leave alone' }, { id: 'service', name: 'The service shaft' }],
     eggs: [{ id: 'matchbook', name: 'Matchbook from the Blue Room', nudge: 'Somebody smoked while the television was on.' }, { id: 'key613', name: 'Key to room 613', nudge: 'The desk has two drawers.' }, { id: 'polaroid', name: 'Picture of you asleep', nudge: 'Look very low, under the telephone.' }] },
   { id: 'western', title: 'High Noon', kind: 'Western', where: 'Perdition, 1881', color: '#e0803a', puzzle: WESTERN,
     blurb: 'They say you robbed the bank. They hang you at noon. The sheriff left his keys where you can see them, because he thinks that is funny.',
@@ -42,7 +43,9 @@ export const ROOMS: RoomInfo[] = [
     routes: [{ id: 'lift', name: 'Run for the lift' }, { id: 'dawn', name: 'Let her go home' }],
     eggs: [{ id: 'watch', name: 'Stopped pocket watch', nudge: 'The statue is holding something.' }, { id: 'getwell', name: 'Get well soon', nudge: 'Somebody left a card on the farthest bed.' }, { id: 'mask', name: 'Gas mask', nudge: 'Open every drawer. If you dare.' }] },
 ];
-export const info = (id: string) => ROOMS.find(r => r.id === id);
+/** Rooms that go on somewhere else. They count as one: one save, one clock, one set of hints, one record. */
+export const CHAPTERS: Record<string, { of: RoomId; puzzle: Puzzle }> = { hotel: { of: 'room614', puzzle: HOTEL } };
+export const info = (id: string) => ROOMS.find(r => r.id === (CHAPTERS[id]?.of ?? id));
 
 export const escapes = (p: Profile, id: string) => p.records.filter(r => r.room === id && !r.free);
 /** The first room is open. Every escape opens the next one. */

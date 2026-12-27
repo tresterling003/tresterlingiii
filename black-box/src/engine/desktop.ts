@@ -7,6 +7,8 @@ export class Desktop {
   readonly hand = new Hand('desktop');
   yaw = 0.62; pitch = -0.12; eye = 1.62;
   sensitivity = 1;
+  /** Metres a second while bent down. Rooms where somebody listens make it slower. */
+  crouchSpeed = 1.55;
   enabled = false;
   onKey: (code: string) => void = () => {};
   onStep: () => void = () => {};
@@ -14,7 +16,7 @@ export class Desktop {
   private keys = new Set<string>(); private wasDown = false; private down = false; private useEdge = false; private stride = 0; private bob = 0;
   pos = new THREE.Vector3(); private nav!: Nav; private ix!: Interactions;
   /** Enters a room. */
-  attach(pos: THREE.Vector3, nav: Nav, ix: Interactions) { this.pos = pos; this.nav = nav; this.ix = ix; const h = this.hand; h.held = h.hover = null; h.drag = null; h.pushing = null; h.down = h.pressed = h.released = false; this.down = this.wasDown = false; this.keys.clear(); }
+  attach(pos: THREE.Vector3, nav: Nav, ix: Interactions) { this.pos = pos; this.nav = nav; this.ix = ix; this.crouchSpeed = 1.55; const h = this.hand; h.held = h.hover = null; h.drag = null; h.pushing = null; h.down = h.pressed = h.released = false; this.down = this.wasDown = false; this.keys.clear(); }
   constructor(private cam: THREE.PerspectiveCamera, private el: HTMLElement) {
     this.hand.reach = 1.9;
     addEventListener('keydown', e => {
@@ -47,7 +49,7 @@ export class Desktop {
   update(dt: number) {
     const k = (c: string) => (this.keys.has(c) ? 1 : 0), on = this.enabled ? 1 : 0;
     this.look((k('ArrowLeft') - k('ArrowRight')) * dt * 1.8 * on, (k('ArrowUp') - k('ArrowDown')) * dt * 1.3 * on);
-    const f = (k('KeyW') - k('KeyS')) * on, s = (k('KeyD') - k('KeyA')) * on, l = Math.hypot(f, s) || 1, v = (k('ShiftLeft') ? 2.6 : 1.55) * dt;
+    const f = (k('KeyW') - k('KeyS')) * on, s = (k('KeyD') - k('KeyA')) * on, l = Math.hypot(f, s) || 1, v = (k('KeyC') || k('ControlLeft') ? this.crouchSpeed : k('ShiftLeft') ? 2.6 : 1.55) * dt;
     if (f || s) {
       const x0 = this.pos.x, z0 = this.pos.z;
       this.nav.move(this.pos, (-Math.sin(this.yaw) * f + Math.cos(this.yaw) * s) / l * v, (-Math.cos(this.yaw) * f - Math.sin(this.yaw) * s) / l * v);

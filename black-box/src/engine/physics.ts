@@ -9,7 +9,7 @@ export class Physics {
   private world: RAPIER.World;
   private acc = 0;
   private fixed: RAPIER.RigidBody;
-  static async create(solids: AABB[], ceiling = 2.8, reach = 16) { await RAPIER.init(); return new Physics(solids, ceiling, reach); }
+  static async create(solids: AABB[], ceiling = 2.8, reach = 28) { await RAPIER.init(); return new Physics(solids, ceiling, reach); }
   dispose() { this.world.free(); }
   private constructor(solids: AABB[], ceiling: number, reach: number) {
     this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });

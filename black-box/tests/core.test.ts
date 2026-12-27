@@ -8,6 +8,7 @@ import { ROOMS, unlocked } from '../src/core/rooms';
 import { Rng } from '../src/core/rng';
 import { SaveFile, type Profile } from '../src/core/save';
 import { findDeadEnds, routes, solve, validate, validatePuzzle, withoutSecrets } from '../src/core/solver';
+import { BIRDS, GAUGES, HOTEL } from '../src/core/cases/hotel';
 import { buildRoom614, ROOM_614 } from '../src/core/cases/room614';
 import { generate614, propose614 } from '../src/core/cases/generate614';
 
@@ -83,7 +84,7 @@ describe('generated variations', () => {
 
 describe('hints', () => {
   it('follow progress all the way out, one paid hint per step', () => {
-    for (const data of [ROOM_614, generate614('hint').data, ...ROOMS.slice(1).map(r => r.puzzle)]) {
+    for (const data of [ROOM_614, generate614('hint').data, HOTEL, ...ROOMS.slice(1).map(r => r.puzzle)]) {
       const e = new PuzzleEngine(data), h = new Hints(e, Infinity); let steps = 0;
       for (; steps < 40 && !e.has(data.goal); steps++) { const n = h.next() as Hint; expect(n.text.length).toBeGreaterThan(10); expect(e.perform(n.action.id)).toBe(true); for (const a of data.actions) if (!a.hints[0]) e.perform(a.id); }
       expect(e.has(data.goal)).toBe(true); expect(h.used).toBe(steps); expect(h.next()).toBeNull();
@@ -111,6 +112,7 @@ describe('every room in the arcade', () => {
   for (const r of ROOMS) it(`${r.title}: every way out works and nothing can get stuck`, () => {
     expect(validatePuzzle(r.puzzle).problems).toEqual([]);
     expect(routes(r.puzzle).map(x => x.end.route).filter(Boolean).sort()).toEqual(r.routes.map(x => x.id).filter(x => r.id !== 'room614' || x === 'service').sort());
+    if (r.id === 'room614') expect([...routes(r.puzzle), ...routes(HOTEL)].map(x => x.end.route).filter(Boolean).sort()).toEqual(r.routes.map(x => x.id).sort());
     expect(r.routes.length).toBeGreaterThan(1); expect(r.eggs.length).toBe(3);
   });
   it('unlock one after another', () => {
@@ -150,6 +152,12 @@ describe('saves', () => {
 });
 
 describe('the whole game', () => {
+  it('the hotel: either way out, nothing gets stuck, and the valves can always be solved', () => {
+    for (const r of routes(HOTEL)) expect(r.solvable).toBe(true); expect(HOTEL.actions.filter(a => a.route).every(a => a.hints[2])).toBe(true); expect(BIRDS).toHaveLength(3);
+    const key = (s: number[]) => s.join(), seen = new Set([key(GAUGES.start)]), q = [GAUGES.start], turn = (s: number[], i: number) => s.map((v, k) => (GAUGES.moves[i].includes(k) ? (v + 1) % GAUGES.steps : v)); while (q.length) { const s = q.pop()!; for (let i = 0; i < 3; i++) { const n = turn(s, i); if (!seen.has(key(n))) { seen.add(key(n)); q.push(n); } } }
+    const goal = key([GAUGES.green, GAUGES.green, GAUGES.green]); expect(seen.has(goal)).toBe(true); for (const s0 of seen) { const s2 = new Set([s0]), q2 = [s0.split(',').map(Number)]; while (q2.length) { const s = q2.pop()!; for (let i = 0; i < 3; i++) { const n = turn(s, i); if (!s2.has(key(n))) { s2.add(key(n)); q2.push(n); } } } expect(s2.has(goal)).toBe(true); }
+    let g = GAUGES.start; for (const i of [0, 1, 1, 2]) g = turn(g, i); expect(key(g)).toBe(goal);
+  });
   it('has a memory for every room and a way out that saves somebody', () => { for (const r of ROOMS) { expect(r.routes.some(q => q.id === STUCK_THERE[r.id].route)).toBe(true); expect(MEMORY[r.id].length).toBeGreaterThan(40); } });
   it('gives every room its own hints, and losing gives nothing back', () => {
     let n = newNight('medium'); expect(nightBudget(n)).toBe(3); n = leftRoom(n, 'walked', 100, 1); n = lostAttempt(n, 50, 1, ['a']); expect([n.at, n.seconds, n.hints, nightBudget(n)]).toEqual([1, 150, 2, 2]); expect(n.paid).toEqual(['a']); n = leftRoom(n, 'honest', 10, 5); expect(nightBudget(n)).toBe(3); expect(n.paid).toEqual([]);

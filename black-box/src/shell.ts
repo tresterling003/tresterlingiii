@@ -39,7 +39,10 @@ export abstract class Shell {
   /** Set when this room is part of the whole game. */
   night: NightSave | null;
   /** Where this run is saved. */
-  get slot() { return this.night ? 'night.' + this.id : this.id; }
+  get slot() { return this.night ? 'night.' + this.level : this.level; }
+  /** The room this counts as. Different from id only in the later chapters of a room. */
+  get level() { return info(this.id)?.id ?? this.id; }
+  protected get seed() { return this.puzzle.seed; }
   readonly show = new Show(this); score: Mood = '';
   /** A scene that is playing by itself. */
   cut: Cut | null = null;
@@ -148,9 +151,9 @@ export abstract class Shell {
   // ---------- menus ----------
   /** The card shown on arriving at a room. */
   intro() {
-    const g = this.save.loadGame(this.id), r = info(this.id), p = this.save.loadProfile(), same = !!g && g.seed === this.puzzle.seed, t = r && tally(p, r);
+    const g = this.save.loadGame(this.level), r = info(this.id), p = this.save.loadProfile(), part = typeof g?.extra.chapter === 'string' ? g.extra.chapter : this.level, same = !!g && (part === this.id || this.id === this.level) && g.seed === this.puzzle.seed, t = r && tally(p, r);
     const rows: Row[] = [], go = (from: GameSave | null, free = false) => () => void this.begin(from, free);
-    if (same) rows.push({ label: g.free ? 'Continue free play' : 'Continue', primary: true, act: go(g) });
+    if (same) rows.push({ label: g.free ? 'Continue free play' : 'Continue', primary: true, act: part === this.id ? go(g) : () => void this.app.go(part) });
     rows.push({ label: same ? 'Start over' : 'Begin', primary: !same, act: go(null) });
     if (t?.done) rows.push({ label: 'Free play: no clock, all the hints you like', act: go(null, true) });
     if (this.app.xrReady && !this.inXR) rows.push({ label: 'Enter VR', primary: true, act: () => void this.app.enterVR() });
@@ -223,12 +226,12 @@ export abstract class Shell {
   }
   protected complete(route: string) {
     this.phase = 'done'; const before = this.save.loadProfile(), r = info(this.id)!, had = tally(before, r), next = ROOMS[ROOMS.indexOf(r) + 1], opened = next && !unlocked(before, next.id);
-    const p = this.save.addRecord({ when: new Date().toISOString(), seconds: Math.round(this.elapsed), hints: this.hints.used, ending: route, seed: this.puzzle.seed, room: this.id, difficulty: this.difficulty, free: this.free }), t = tally(p, r), name = r.routes.find(x => x.id === route)?.name ?? route, isNew = !had.routes.some(x => x.id === route);
+    const p = this.save.addRecord({ when: new Date().toISOString(), seconds: Math.round(this.elapsed), hints: this.hints.used, ending: route, seed: this.seed, room: r.id, difficulty: this.difficulty, free: this.free }), t = tally(p, r), name = r.routes.find(x => x.id === route)?.name ?? route, isNew = !had.routes.some(x => x.id === route);
     if (this.night) { this.paused = true; this.desktop.enabled = false; this.hud.play(false); this.hud.clearCaptions(); this.app.onward(this.night, route, this.elapsed, this.hints.used, this.award(route)); return; }
-    this.save.clearGame(this.id); this.paused = true; this.desktop.enabled = false; this.hud.play(false); this.hud.clearCaptions(); document.exitPointerLock?.(); this.fadeTo = 0.8; this.audio.stopAll(); this.audio.play('win', null, { gain: 0.5 }); this.audio.play('cheer', null, { gain: 0.45, delay: 0.3 }); const prize = this.award(route) || this.generalAward();
+    this.save.clearGame(this.level); this.paused = true; this.desktop.enabled = false; this.hud.play(false); this.hud.clearCaptions(); document.exitPointerLock?.(); this.fadeTo = 0.8; this.audio.stopAll(); this.audio.play('win', null, { gain: 0.5 }); this.audio.play('cheer', null, { gain: 0.45, delay: 0.3 }); const prize = this.award(route) || this.generalAward();
     const rows: Row[] = [];
     if (next && unlocked(p, next.id)) rows.push({ label: `${opened ? 'Unlocked' : 'Next'}: ${next.title}`, primary: true, act: () => void this.app.go(next.id) });
-    rows.push({ label: 'Back to the arcade', primary: !rows.length, act: () => void this.app.go('arcade') }, { label: t.routes.length < r.routes.length ? 'Play again and look for another way out' : 'Play again', act: () => void this.app.go(this.id) }, ...this.introRows());
+    rows.push({ label: 'Back to the arcade', primary: !rows.length, act: () => void this.app.go('arcade') }, { label: t.routes.length < r.routes.length ? 'Play again and look for another way out' : 'Play again', act: () => void this.app.go(this.level) }, ...this.introRows());
     this.hud.open({ title: 'ESCAPED', sub: `${r.title}: ${name}${isNew ? ' (new way out)' : ''}`, lines: [...this.epilogue(route), ...(prize ? [`You are: ${prize}`] : []), `${this.free ? 'Free play' : `Time ${mmss(this.elapsed)} · Hints used ${this.hints.used}`} · Ways out ${t.routes.length} of ${r.routes.length} · Secrets ${t.eggs.length} of ${r.eggs.length}`, ...(next ? [] : ['That was the last cabinet. Something in the arcade is waiting for you.'])], rows });
   }
 

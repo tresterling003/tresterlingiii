@@ -1,7 +1,29 @@
 /** Everything anybody says out loud, outside Room 614. The game shows these as captions; tools/voices.mjs records them. id: [speaker, line] */
-export type Speaker = 'attendant' | 'deputy' | 'marshal' | 'mira' | 'wobble' | 'control' | 'conductor' | 'matron' | 'doctor' | 'house';
-export const NAMES: Record<Speaker, string> = { attendant: 'The Attendant', deputy: 'Deputy', marshal: 'Marshal', mira: 'MIRA', wobble: 'Mister Wobble', control: 'Control', conductor: 'Conductor', matron: 'Night nurse', doctor: 'Loudspeaker', house: 'The House' };
+export type Speaker = 'attendant' | 'deputy' | 'marshal' | 'mira' | 'wobble' | 'control' | 'conductor' | 'matron' | 'doctor' | 'house' | 'finch' | 'porter';
+export const NAMES: Record<Speaker, string> = { attendant: 'The Attendant', deputy: 'Deputy', marshal: 'Marshal', mira: 'MIRA', wobble: 'Mister Wobble', control: 'Control', conductor: 'Conductor', matron: 'Night nurse', doctor: 'Loudspeaker', house: 'The House', finch: 'The caller', porter: 'The Night Porter' };
 export const LINES = {
+  // ---- the hotel outside Room 614 ----
+  'k.hall': ['porter', 'Somebody is out of bed.'],
+  'k.near1': ['porter', 'I hear shoes.'],
+  'k.near2': ['porter', 'Breathing. I do like breathing.'],
+  'k.near3': ['porter', 'Do not be shy.'],
+  'k.lost': ['porter', 'Nothing. Only the pipes, then.'],
+  'k.catch1': ['porter', 'There you are. That is one stamp. I will take you back.'],
+  'k.catch2': ['porter', 'Two stamps. One more, and you are staff.'],
+  'k.catch3': ['porter', 'Three stamps. Welcome to the Vale. You start tonight.'],
+  'k.bill': ['porter', 'Checking out. So soon.'],
+  'k.rage': ['porter', 'That guest is not checked out!'],
+  'k.lift': ['house', 'You found the lift. He cannot see it, you know. But he does hear it coming.'],
+  'k.finch1': ['finch', 'Hello? Hello! Do not hang up. Please do not hang up. I have been on hold for nine years.'],
+  'k.finch2': ['finch', 'My name is Finch. I came to mend the telephones. They put me in a room that is not on the list.'],
+  'k.finch3': ['finch', 'I can hear a boiler through the wall. There is no door any more. They nailed boards over it. The number on it was nought.'],
+  'k.finch4': ['finch', 'He is blind. He listens. If you want him somewhere else, ring a telephone there. And please, walk softly.'],
+  'k.zero': ['finch', 'Somebody is there. You are real. Oh, you are real.'],
+  'k.free': ['finch', 'If I hang up, I lose my place in the queue. No. No, you are right. I am hanging up.'],
+  'k.run': ['finch', 'That is every telephone in the building. He can hear everything now. Run!'],
+  'k.lobby': ['finch', 'The front doors! They are open! Go, go, go!'],
+  'k.out': ['finch', 'Air. That is real air.'],
+  'k.leave': ['finch', 'Hello? Are you still there? You are still there, are you not?'],
   // ---- the arcade ----
   'a.first': ['attendant', 'Oh. A customer. Mind the carpet, it is older than you are.'],
   'a.first2': ['attendant', 'Six machines. Six rooms. Every one of them has a way out, and most have two. Start with the hotel. Everybody does.'],
