@@ -18,9 +18,10 @@ import { TECH_ROOM } from './tech';
 import { FUNHOUSE_ROOM } from './funhouse';
 import { TRAIN_ROOM } from './train';
 import { WARD_ROOM } from './ward';
+import { PROLOGUE_ROOM } from './prologue';
 
 const T614 = ['carpet', 'walnut', 'linen', 'weave', 'leather', 'marble', 'checker', 'tile', 'metal', 'plaster', 'paper', 'wallpaper'];
-export const SPECS: Record<string, RoomSpec> = Object.fromEntries([ARCADE, WESTERN_ROOM, TECH_ROOM, FUNHOUSE_ROOM, TRAIN_ROOM, WARD_ROOM].map(s => [s.id, s]));
+export const SPECS: Record<string, RoomSpec> = Object.fromEntries([ARCADE, WESTERN_ROOM, TECH_ROOM, FUNHOUSE_ROOM, TRAIN_ROOM, WARD_ROOM, PROLOGUE_ROOM].map(s => [s.id, s]));
 const spec = (id: string) => { const s = SPECS[id]; if (!s) throw new Error(`There is no room called ${id}`); return s; };
 
 async function setUp(s: RoomSpec, base: string, progress: (f: number) => void) {
@@ -35,7 +36,7 @@ export async function load(id: string, app: App, progress: (f: number) => void):
     return Game.create(app, world, app.seed ? generate614(app.seed).data : ROOM_614);
   }
   const s = spec(id), { place, models } = await setUp(s, app.base, progress);
-  await place.stage.loadBake(`${app.base}bake/${id}.bin`); progress(0.92); place.captureEnvironment(app.r, s.env ?? [0, 1.5, 0]); void app.audio.use(Object.keys(LINES).filter(k => k.startsWith(s.voices ?? '?')));
+  await place.stage.loadBake(`${app.base}bake/${id}.bin`); progress(0.92); place.captureEnvironment(app.r, s.env ?? [0, 1.5, 0]); void app.audio.use(Object.keys(LINES).filter(k => (s.voices ?? '?').split(' ').some(v => k.startsWith(v))));
   return s.make({ app, spec: s, place, models, mats: place.mats, physics: await Physics.create(place.stage.solids, s.ceiling) });
 }
 /** For the light baker: only the fixed part of a room. */

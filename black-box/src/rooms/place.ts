@@ -29,6 +29,8 @@ export class Place {
     }
     return m;
   }
+  /** Turns everything that shines with these groups, and their light, towards another colour. */
+  tint(groups: number[], color: string, k: number) { const c = new THREE.Color(color); for (const g of this.glows) if (groups.includes(g.group)) { const m = Math.max(g.base.r, g.base.g, g.base.b); g.base.lerp(c.clone().multiplyScalar(m), k); } for (const i of groups) this.color[i].lerp(new THREE.Vector3(c.r, c.g, c.b), k); }
   flicker(g: number, dur = 0.8) { this.dip = { g, t: 0, dur }; }
   /** Reflections for metal and glass, captured from the lit room itself. */
   captureEnvironment(r: THREE.WebGLRenderer, at: number[]) { this.update(0); const p = new THREE.PMREMGenerator(r); this.scene.environment = p.fromScene(this.scene, 0.01, 0.05, 40, { position: new THREE.Vector3().fromArray(at) }).texture; p.dispose(); }

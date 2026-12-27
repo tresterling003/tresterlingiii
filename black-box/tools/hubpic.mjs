@@ -1,0 +1,14 @@
+// Pictures of his arcade during the story: at the start, half way and near the end. node tools/hubpic.mjs <dir> [rooms done]
+import { createServer } from 'vite'; import { writeFileSync, mkdirSync } from 'node:fs'; import { chromium, GL_ARGS } from './pw.mjs';
+const out = process.argv[2]; mkdirSync(out, { recursive: true }); const server = await createServer({ root: new URL('..', import.meta.url).pathname, server: { port: 5296 + Number(process.argv[3] ?? 7) * 3 }, logLevel: 'error' }); await server.listen();
+const b = await chromium.launch({ args: GL_ARGS }), page = await b.newPage({ viewport: { width: 960, height: 540 } }); page.on('pageerror', e => console.error('page:', e.message)); page.on('console', m => m.type() === 'error' && console.log(m.text().slice(0, 900)));
+const O = ['room614', 'western', 'tech', 'funhouse', 'train', 'ward'], G = ['answered', 'outlaw', 'free', 'shop', 'ghost', 'dawn'];
+for (const at of process.argv[3] ? [Number(process.argv[3])] : [0, 3, 5]) {
+  await page.goto(`http://localhost:${5296 + Number(process.argv[3] ?? 7) * 3}/?shot=1&test=1&film=1`); await page.waitForFunction(() => window.__game && !window.__app.busy);
+  await page.evaluate(([at, O, G]) => { const n = { version: 2, difficulty: 'medium', intro: true, seed: null, at, hints: 0, seconds: 100, spent: 0, paid: [], parts: O.slice(0, at).map((room, i) => ({ room, route: G[i], seconds: 100, hints: 0 })), eggs: [] }; localStorage.setItem('blackbox.night', JSON.stringify(n)); return __app.go('arcade', null, n); }, [at, O, G]);
+  for (const [name, p, t, s] of [['start', [0, 1.62, 2.9], [0, 1.6, -2], 3], ['him', [0, 1.62, 0.6], [0, 2.2, -4], 1], ['west', [0.6, 1.6, 0.2], [-4, 1.3, -0.1], 0.2], ...(at === 3 ? [['found', [0, 1.62, 0.6], [0, 2.2, -4], 16]] : [])]) {
+    const u = await page.evaluate(([p, t, s]) => { const g = __game; g.paused = false; for (let i = 0; i < s * 30; i++) { g.pos.set(p[0], 0, p[2]); g.desktop.yaw = Math.atan2(p[0] - t[0], p[2] - t[2]); g.desktop.pitch = 0.1; g.update(1 / 30); } const c = __app.cam; c.position.fromArray(p); c.lookAt(...t); c.updateMatrixWorld(); __app.dark(0); __app.vortex.mesh.visible = false; __app.draw(g.scene, 0, true); return document.getElementById('view').toDataURL('image/jpeg', 0.92); }, [p, t, s]); writeFileSync(`${out}/${at}-${name}.jpg`, Buffer.from(u.split(',')[1], 'base64'));
+  }
+}
+const u = await page.evaluate(() => { const a = __app, d = new __THREE.Vector3(0, 0, -1); a.vortex.aim(d, '#ff4ac8', false); a.vortex.goal = 1; for (let i = 0; i < 60; i++) a.vortex.update(1 / 30); a.cam.rotation.set(0, 0.1, 0); a.cam.updateMatrixWorld(); a.draw(__game.scene, 0, true); return document.getElementById('view').toDataURL('image/jpeg', 0.92); }); writeFileSync(`${out}/v.jpg`, Buffer.from(u.split(',')[1], 'base64'));
+await b.close(); await server.close();

@@ -16,11 +16,13 @@ export class Hud {
   private loose: THREE.Object3D[] = []; private tag; private wrist; private wristText = '';
   attach(scene: THREE.Scene) { scene.add(...this.loose); }
   constructor(root: HTMLElement) {
-    root.innerHTML = `<div id="cross"></div><div id="prompt"></div><div id="stat"></div><div id="cap" aria-live="polite"></div><div id="bag"></div><div id="dev"></div><div id="load"><h1>THE BLACK BOX</h1><p>Opening the arcade</p><i><b></b></i></div><div id="menu" hidden></div><div id="fade"></div>`;
-    for (const k of ['cross', 'prompt', 'stat', 'cap', 'bag', 'dev', 'load', 'menu', 'fade']) this.el[k] = root.querySelector('#' + k)!;
+    root.innerHTML = `<div id="cross"></div><div id="prompt"></div><div id="stat"></div><div id="cap" aria-live="polite"></div><div id="bag"></div><div id="dev"></div><div id="load"><h1>THE BLACK BOX</h1><p>Opening the arcade</p><i><b></b></i></div><div id="menu" hidden></div><div id="fade"></div><div id="bars"></div><div id="skip" hidden>Space: skip</div>`;
+    for (const k of ['cross', 'prompt', 'stat', 'cap', 'bag', 'dev', 'load', 'menu', 'fade', 'skip']) this.el[k] = root.querySelector('#' + k)!;
     const mk = (w: number, h: number, sw: number) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(sw, sw * h / w), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false, toneMapped: false })); m.renderOrder = 900; m.visible = false; m.userData.keep = true; this.loose.push(m); return { c, g: c.getContext('2d')!, t, m }; };
     this.capMesh = mk(1024, 512, 0.95); this.panelMesh = mk(1024, 1024, 0.95); this.tag = mk(512, 72, 0.24); this.wrist = mk(320, 200, 0.1); this.wrist.m.renderOrder = 880;
   }
+  /** A scene is playing: black bars, no crosshair, and how to skip it. */
+  cine(on: boolean, skip = false) { document.body.classList.toggle('cine', on); this.el.prompt.textContent = ''; const s = this.el.skip; s.hidden = !(on && skip); }
   progress(f: number) { this.el.load.querySelector('b')!.style.width = `${Math.round(f * 100)}%`; }
   loaded() { this.el.load.hidden = true; if (this.over) { this.over = false; this.capMesh.m.renderOrder = 900; this.clearCaptions(); } }
   fatal(m: string) { this.el.load.innerHTML = `<h1>THE BLACK BOX</h1><p>${esc(m)}</p>`; this.el.load.hidden = false; }
@@ -40,7 +42,8 @@ export class Hud {
     lines.forEach((l, i) => { const big = clock && !i; g.fillStyle = big ? (late ? '#ff6050' : '#ffc060') : '#f2ead8'; g.font = `${big ? 54 : 34}px Georgia`; g.fillText(l, 160, 14 + h * (i + 0.5) + (big ? 18 : 11), 290); }); t.needsUpdate = true;
   }
   wear(h: Hand | null, eye?: THREE.Vector3) { const m = this.wrist.m; m.visible = !!h?.active && !!this.wristText; if (!h || !m.visible) return; m.quaternion.copy(h.quat).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -1.15)); m.position.set(0, 0.05, 0.1).applyQuaternion(h.quat).add(h.pos); if (eye) m.visible = new THREE.Vector3(0, 0, 1).applyQuaternion(m.quaternion).dot(eye.clone().sub(m.position).normalize()) > 0.35; }
-  loading(text: string, story: string[] = [], step = '') { this.el.load.innerHTML = `<h1>THE BLACK BOX</h1>${story.map(l => `<p class="story">${esc(l)}</p>`).join('')}<p>${step ? `${esc(step)}: ` : ''}${esc(text)}</p><i><b></b></i><p class="go"></p>`; this.el.load.hidden = false; if (this.inXR && (story.length || step)) { this.say([...story, step ? `${step}: ${text}` : text].join('  '), '', 60); this.over = true; this.capMesh.m.renderOrder = 999; } }
+  /** through: the player is being pulled through the machine, and that is what should be seen. */
+  loading(text: string, story: string[] = [], step = '', through = false) { this.el.load.classList.toggle('through', through); this.el.load.innerHTML = `<h1>THE BLACK BOX</h1>${story.map(l => `<p class="story">${esc(l)}</p>`).join('')}<p>${step ? `${esc(step)}: ` : ''}${esc(text)}</p><i><b></b></i><p class="go"></p>`; this.el.load.hidden = false; if (this.inXR && (story.length || step)) { this.say([...story, step ? `${step}: ${text}` : text].join('  '), '', 60); this.over = true; this.capMesh.m.renderOrder = 999; } }
   /** The next room is ready, but the player may still be reading. */
   ready() { const p = this.el.load.querySelector('.go'); if (p) p.textContent = 'Click to go on'; }
   /** The caption is being shown in the dark, between two rooms. */
@@ -63,6 +66,8 @@ export class Hud {
     const lines = wrap(g, (q.who ? q.who.toUpperCase() + '  ' : '') + q.text, 940).slice(0, this.inXR ? 7 : 4), h = lines.length * size * 1.28 + 30; g.fillStyle = 'rgba(6,8,10,0.78)'; g.beginPath(); g.roundRect(12, 0, 1000, h, 18); g.fill(); g.fillStyle = '#f2ead8'; lines.forEach((l, i) => g.fillText(l, 512, 20 + size + i * size * 1.28)); t.needsUpdate = true;
   }
   /** Somebody is talking, or about to. */
+  /** Whose words are showing right now. */
+  get speaker() { return this.cap.t > 0 ? this.cap.who : ''; }
   get speaking() { return this.cap.t > 0 || this.queue.length > 0; }
   clearCaptions() { this.queue = []; this.cap.t = 0; this.el.cap.classList.remove('on'); this.capMesh.m.visible = false; }
 

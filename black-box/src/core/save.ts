@@ -22,12 +22,12 @@ export interface Profile { records: CaseRecord[]; /** Secrets found, by room. */
 export interface Settings {
   textSize: number; volume: number; captions: boolean; music: boolean; reduceFlash: boolean; reduceSudden: boolean;
   leftHanded: boolean; seated: boolean; stickWalk: boolean; snapTurn: boolean; vignette: boolean; sensitivity: number; brightness: number;
-  difficulty: Difficulty; glint: boolean;
+  difficulty: Difficulty; glint: boolean; /** Glow, grain and colour on a screen. Never in a headset. */ film: boolean;
 }
 export const DEFAULT_SETTINGS: Settings = {
   textSize: 1, volume: 0.8, captions: true, music: true, reduceFlash: false, reduceSudden: false,
   leftHanded: false, seated: false, stickWalk: true, snapTurn: true, vignette: true, sensitivity: 1, brightness: 1,
-  difficulty: 'medium', glint: true,
+  difficulty: 'medium', glint: true, film: true,
 };
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;

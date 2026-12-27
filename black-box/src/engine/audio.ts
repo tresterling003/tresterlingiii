@@ -101,6 +101,11 @@ export class Audio3D {
     this.make('cheer', 4, (() => { const a = lp(0.35), b = lp(0.08), claps = Array.from({ length: 150 }, () => Math.random() ** 1.3 * 3.6); return (t: number) => { let c = 0; for (const q of claps) if (t > q && t < q + 0.03) c += E(-(t - q) * 170); const x = N(); return (x * c * 0.16 + (a(x) - b(x)) * 0.35 * (0.6 + 0.4 * S(t * 11))) * Math.min(1, t * 5) * Math.min(1, (4 - t) * 0.7); }; })());
     this.make('alarm', 1.2, t => Math.sign(S(P * (t % 0.6 < 0.3 ? 620 : 470) * t)) * 0.13 * Math.min(1, (1.2 - t) * 12));
     this.make('rush', 5, (() => { const a = lp(0.06), b = lp(0.3); return (t: number) => { const w = E(-((t - 2.4) ** 2) * 1.1), k = (t * 6) % 1; return (a(N()) * 3 + b(N()) * 0.6 * E(-k * 9) + S(P * (92 - t * 6) * t) * 0.3) * w; }; })());
+    // A car at the kerb, rain on a roof, a sign that has not been switched on for years, and what it sounds like to be pulled through a screen.
+    this.make('car', 4, (() => { const a = lp(0.04), b = lp(0.3); return (t: number) => { const w = 0.8 + 0.2 * S(P * 6 * t), c = Math.min(1, t * 5, (4 - t) * 5); return ((((t * 34) % 1) - 0.5) * 0.12 + S(P * 68 * t) * 0.16 * w + a(N()) * 1.1 + b(N()) * 0.07) * c; }; })());
+    this.make('splash', 1.8, (() => { const a = lp(0.5), b = lp(0.12); return (t: number) => (a(N()) - b(N()) * 0.6) * Math.min(1, t * 5) * E(-t * 2.4) * 0.8; })());
+    this.make('buzz', 1.6, t => { const k = [0.02, 0.1, 0.34, 0.4, 0.8].reduce((s, q, i) => (t > q ? i + 1 : s), 0) % 2 || t > 0.9; return k ? (Math.sign(S(P * 100 * t)) * 0.08 + S(P * 200 * t) * 0.1 + N() * 0.05) * (t > 0.9 ? E(-(t - 0.9) * 3) : 1) : N() * 0.004; });
+    this.make('suck', 4.4, (() => { const a = lp(0.12); let ph = 0; return (t: number, i: number) => { void i; const f = 40 * E(t * 0.72); ph += f / 48000; const v = Math.min(1, t / 3.2) ** 2 * Math.min(1, (4.4 - t) * 6); return ((((ph * 1.0) % 1) - 0.5) * 0.3 + S(P * ph * 1.5) * 0.3 + a(N()) * 1.8) * v; }; })());
     this.make('hammer', 0.6, t => (S(P * 230 * t) * E(-t * 30) + N() * 0.5 * E(-t * 90) + S(P * 1900 * t) * 0.14 * E(-t * 22)) * 0.8);
     // Three beds of tension, each a whole number of bars so that they loop without a seam.
     const st = 0.25, bars = 8, len = st * 8 * bars;

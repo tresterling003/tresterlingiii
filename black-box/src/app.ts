@@ -1,16 +1,18 @@
 import * as THREE from 'three';
 import { ROOMS, info, unlocked } from './core/rooms';
-import { BRIDGE, leftRoom, newNight, premise, type NightSave } from './core/night';
+import { leftRoom, MEMORY, newNight, type NightSave } from './core/night';
 import { SaveFile, type Settings } from './core/save';
 import { Audio3D } from './engine/audio';
 import { Desktop } from './engine/desktop';
 import type { Interactions } from './engine/interact';
 import type { Nav } from './engine/nav';
 import { XRInput } from './engine/xr';
+import { Film } from './film';
 import { isShared } from './room614/textures';
 import { load } from './rooms/load';
 import type { Shell } from './shell';
 import type { Hud } from './ui/hud';
+import { Vortex } from './vortex';
 
 /** The visit: one renderer, one headset session, one set of hands. Rooms come and go inside it, so changing room never leaves VR. */
 export class App {
@@ -20,11 +22,11 @@ export class App {
   known: string[] | null = null; greeted = false;
   /** Room 614 can be shuffled. */
   seed: string | null = null;
-  private black: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private lobby = new THREE.Scene();
+  private black: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private lobby = new THREE.Scene(); readonly vortex = new Vortex(); private film: Film | null = null;
   constructor(readonly r: THREE.WebGLRenderer, readonly cam: THREE.PerspectiveCamera, readonly hud: Hud, readonly q: URLSearchParams) {
     this.settings = this.save.loadSettings(); this.devMode = import.meta.env.DEV || q.has('dev');
     this.desktop = new Desktop(cam, r.domElement); this.xr = new XRInput(r, cam);
-    this.black = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 8), new THREE.MeshBasicMaterial({ color: '#000', side: THREE.BackSide, transparent: true, opacity: 1, depthTest: false })); this.black.renderOrder = 998; cam.add(this.black);
+    this.black = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 8), new THREE.MeshBasicMaterial({ color: '#000', side: THREE.BackSide, transparent: true, opacity: 1, depthTest: false })); this.black.renderOrder = 998; cam.add(this.black, this.vortex.mesh);
     this.desktop.onKey = c => this.room?.key(c); this.desktop.onStep = this.xr.onStep = () => this.room?.step();
     this.desktop.onUnlock = () => { const g = this.room; if (g && g.phase !== 'done' && !g.inXR && !this.busy) g.pause(true); };
     this.xr.onMenu = () => { const g = this.room; if (g) g.pause(!g.paused); }; this.xr.onTray = () => { const g = this.room; if (g) this.xr.openTray(!g.ix.tray.visible); }; this.xr.onHint = () => { const g = this.room; if (g && !g.paused) g.hint(); };
@@ -42,12 +44,19 @@ export class App {
   /** The game being played right now, or null while in the arcade or in a single room. */
   night: NightSave | null = null;
   /** Starts the whole game from the top. */
-  startNight() { const p = this.save.loadProfile(), n = newNight(this.settings.difficulty, p.nights?.length ? `night-${p.nights.length}` : null); this.save.clearNight(); this.save.saveNight(n); void this.go(ROOMS[0].id, null, n, [premise(n.difficulty)]); }
-  continueNight() { const n = this.save.loadNight(); if (n) void this.go(ROOMS[n.at]?.id ?? 'arcade', null, n); }
-  /** Out of one room and straight into the next, without a menu. */
+  startNight() { const p = this.save.loadProfile(), n = newNight(this.settings.difficulty, p.nights?.length ? `night-${p.nights.length}` : null); this.save.clearNight(); this.save.saveNight(n); void this.go('prologue', null, n); }
+  /** Back to wherever the player was: the street, the arcade between two games, or the middle of a game. */
+  continueNight() { const n = this.save.loadNight(); if (!n) return; const r = ROOMS[n.at]?.id; void this.go(!n.intro ? 'prologue' : r && this.save.loadGame('night.' + r) ? r : 'arcade', null, n); }
+  /** The player has just been pulled through the screen for the first time. */
+  fellIn() { const n = this.save.loadNight(); if (!n) { void this.go('arcade'); return; } const next = { ...n, intro: true }; this.save.saveNight(next); void this.go('arcade', null, next); }
+  /** Into the game that is next. */
+  enterRoom() { const n = this.save.loadNight(); if (n) void this.go(ROOMS[n.at]?.id ?? 'arcade', null, n); }
+  /** Starts being pulled through the machine. It ends by itself in the next room. */
+  pull(tint = '#ff4ac8') { const s = this.settings; this.vortex.aim(this.cam.getWorldDirection(new THREE.Vector3()), tint, s.reduceFlash || (this.r.xr.isPresenting && s.vignette)); this.vortex.goal = 1; this.audio.play('suck', null, { gain: 0.8, rate: 1.7 }); }
+  /** Out of a room and back to the arcade, where he is waiting. */
   onward(n: NightSave, route: string, seconds: number, hints: number, award: string) {
     const from = ROOMS[n.at].id, next = leftRoom({ ...n, eggs: this.save.loadNight()?.eggs ?? n.eggs }, route, seconds, hints); this.save.clearGame('night.' + from); this.save.saveNight(next);
-    void this.go(ROOMS[next.at]?.id ?? 'arcade', null, next, [BRIDGE[from][route], ...(award ? [`You are: ${award}`] : [])]);
+    void this.go('arcade', null, next, [MEMORY[from], ...(award ? [`You were: ${award}`] : [])]);
   }
   private skip = false;
   /** Waits until the player has had time to read, or asks to go on. */
@@ -59,18 +68,18 @@ export class App {
   async go(id: string, seed: string | null = null, night: NightSave | null = null, story: string[] = []) {
     if (this.busy) return; this.busy = true; const old = this.room, t0 = performance.now();
     try {
-      if (!night && id !== 'arcade' && !this.devMode && !this.q.has('test') && !unlocked(this.save.loadProfile(), id)) id = 'arcade';
+      if (!night && info(id) && !this.devMode && !this.q.has('test') && !unlocked(this.save.loadProfile(), id)) id = 'arcade';
       if (old) { old.autosave(); old.phase = 'done'; old.paused = true; }
-      this.desktop.enabled = false; this.xr.openTray(false); if (!night) document.exitPointerLock?.(); else if (!this.r.xr.isPresenting) this.desktop.lock(); this.hud.close(); this.hud.play(false); this.hud.clearCaptions(); this.hud.bag([]); this.hud.stat(''); this.audio.stopAll(); this.audio.suspend(false); this.dark(1);
-      this.night = id === 'arcade' ? null : night; this.hud.loading(info(id)?.title ?? 'The arcade', story, this.night ? `Room ${this.night.at + 1} of ${ROOMS.length}` : ''); if (night?.at && story.length) this.audio.play('win', null, { gain: 0.45 }); await new Promise(f => setTimeout(f, 30));
+      this.desktop.enabled = false; this.xr.openTray(false); if (!night) document.exitPointerLock?.(); else if (!this.r.xr.isPresenting) this.desktop.lock(); this.hud.close(); this.hud.play(false); this.hud.clearCaptions(); this.hud.bag([]); this.hud.stat(''); this.audio.stopAll(); this.audio.suspend(false); const through = this.vortex.goal > 0; if (through) this.vortex.level = 1; else this.dark(1);
+      this.night = night; const known = info(id); this.hud.loading(through && !known ? '' : known?.title ?? (night ? '' : 'The arcade'), story, night && known ? `Room ${night.at + 1} of ${ROOMS.length}` : '', through); if (night?.at && story.length) this.audio.play('win', null, { gain: 0.35 }); await new Promise(f => setTimeout(f, 30));
       this.seed = id !== 'room614' ? null : this.night ? this.night.seed : seed ?? this.save.loadGame(id)?.seed ?? null;
       const next = await load(id, this, f => this.hud.progress(f));
       if (old) { this.room = null; this.free(old); }
       this.room = next; this.attach(next.scene, next.pos, next.nav, next.ix, next.mats.wire(new THREE.MeshStandardMaterial({ color: '#8d8371', roughness: 0.85 }), 'probe')); this.applySettings();
       if (story.length) await this.read(story.join('').length, t0);
       if (night) await next.begin(this.night ? this.save.loadGame(next.slot) : null); else if (this.r.xr.isPresenting) next.xrStarted(); else { this.cam.position.set(next.startAt.x, 1.62, next.startAt.z); next.intro(); }
-      this.hud.loaded(); if (this.q.has('test') || import.meta.env.DEV) Object.assign(window, { __game: next, __THREE: THREE, __app: this });
-    } catch (e) { console.error(e); this.hud.fatal(`Could not open this room: ${(e as Error).message}`); }
+      this.vortex.goal = 0; this.hud.loaded(); if (this.q.has('test') || import.meta.env.DEV) Object.assign(window, { __game: next, __THREE: THREE, __app: this });
+    } catch (e) { this.vortex.goal = this.vortex.level = 0; console.error(e); this.hud.fatal(`Could not open this room: ${(e as Error).message}`); }
     this.busy = false;
   }
   /** Gives memory back. Shared textures stay. */
@@ -92,6 +101,11 @@ export class App {
     const f = s as unknown as { supportedFrameRates?: Float32Array; updateTargetFrameRate(n: number): Promise<void> }; if (f.supportedFrameRates?.length) void f.updateTargetFrameRate([...f.supportedFrameRates].includes(90) ? 90 : 72).catch(() => {});
     this.room?.xrStarted();
   }
-  frame(dt: number) { const g = this.room; if (!g) { this.r.render(this.lobby, this.cam); return; } if (this.busy) { dt = 0; if (this.xr.hands.some(h => h.active && h.pressed)) this.skip = true; } g.update(dt); if (this.busy) this.dark(1); this.r.render(g.scene, this.cam); }
+  frame(dt: number) {
+    const g = this.room, real = dt; this.vortex.update(dt); if (!g) { this.draw(this.lobby, real); return; }
+    if (this.busy) { dt = 0; if (this.xr.hands.some(h => h.active && h.pressed)) this.skip = true; } g.update(dt); if (this.busy) this.dark(this.vortex.level > 0 ? 0 : 1); this.draw(g.scene, real);
+  }
+  /** Puts the picture together. Tests draw it plainly, because their computers have no graphics card. */
+  draw(scene: THREE.Scene, dt: number, film = this.settings.film && !this.q.has('test')) { if (!film || this.r.xr.isPresenting || this.film?.tired) this.r.render(scene, this.cam); else (this.film ??= new Film(this.r)).render(scene, this.cam, dt); }
 }
 export { ROOMS };

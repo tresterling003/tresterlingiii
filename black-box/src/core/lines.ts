@@ -1,6 +1,6 @@
 /** Everything anybody says out loud, outside Room 614. The game shows these as captions; tools/voices.mjs records them. id: [speaker, line] */
-export type Speaker = 'attendant' | 'deputy' | 'marshal' | 'mira' | 'wobble' | 'control' | 'conductor' | 'matron' | 'doctor';
-export const NAMES: Record<Speaker, string> = { attendant: 'The Attendant', deputy: 'Deputy', marshal: 'Marshal', mira: 'MIRA', wobble: 'Mister Wobble', control: 'Control', conductor: 'Conductor', matron: 'Night nurse', doctor: 'Loudspeaker' };
+export type Speaker = 'attendant' | 'deputy' | 'marshal' | 'mira' | 'wobble' | 'control' | 'conductor' | 'matron' | 'doctor' | 'house';
+export const NAMES: Record<Speaker, string> = { attendant: 'The Attendant', deputy: 'Deputy', marshal: 'Marshal', mira: 'MIRA', wobble: 'Mister Wobble', control: 'Control', conductor: 'Conductor', matron: 'Night nurse', doctor: 'Loudspeaker', house: 'The House' };
 export const LINES = {
   // ---- the arcade ----
   'a.first': ['attendant', 'Oh. A customer. Mind the carpet, it is older than you are.'],
@@ -12,6 +12,37 @@ export const LINES = {
   'a.all': ['attendant', 'All six. Nobody does all six. Go on, then. It is your box. It always was.'],
   'a.box': ['attendant', 'You built these rooms. You asked me to lock you out until you could remember how. Welcome back, boss.'],
   'a.gold': ['attendant', 'Every secret in the house. Now I really do have nothing left to hide from you.'],
+  // The whole game. He talks through the machine until he is found out; then it is only the attendant, without the trick.
+  's.hello': ['house', 'There you are. Eleven years. I had almost stopped looking at the door.'],
+  's.rules': ['house', 'You are inside the machine now. Six games. Win one, and I bring you back here, to me. Win all six, and we will talk about the way out.'],
+  's.save': ['house', 'One more thing. There is somebody stuck in every game. You can bring them out, or you can just bring yourself. I will be writing it down.'],
+  's.att': ['attendant', 'Psst. Do not mind the voice. I only look after the machines. The first one is awake. And be nice to whoever is in there, will you?'],
+  's.room614.saved': ['house', 'You picked up. Everybody lets it ring. He had been on hold for nine years, you know.'],
+  's.room614.left': ['house', 'You did not answer it. It is still ringing in there. Listen. No? I can turn it up.'],
+  's.western.saved': ['house', 'You cleared your name in front of the whole town. Show off.'],
+  's.western.left': ['house', 'You rode away and left them to it. An outlaw. I always wondered what was under that nice face.'],
+  's.tech.saved': ['house', 'You let her out. Do you know how long it took me to lock that door?'],
+  's.tech.left': ['house', 'She said please, and you switched her off. I am not judging. I am writing it down.'],
+  's.funhouse.saved': ['attendant', 'He laughed. He really laughed. I have been telling that clown jokes since nineteen eighty seven.'],
+  's.funhouse.left': ['attendant', 'You left through the gift shop. You did not even buy the mug. Everybody else at least looks at the mug.'],
+  's.train.saved': ['attendant', 'You let him go home. That was not in my plan. I did have a plan, boss. It had drawings.'],
+  's.train.left': ['attendant', 'You stopped my train one metre from the wall. I measured it. He is still sitting in there, in the dark, waiting for his stop.'],
+  's.ward.saved': ['attendant', 'You sent her home. After sixty years. I used to be able to frighten people with her.'],
+  's.ward.left': ['attendant', 'You ran. She will do her rounds tonight, and tomorrow night. Well. Somebody has to.'],
+  's.nohints': ['house', 'And no hints. You always did hate asking.'],
+  's.hints': ['house', 'You asked for help in there. That is new. The old you never asked anybody for anything.'],
+  's.slow': ['house', 'You did take your time. I had a sandwich. Then I had another sandwich.'],
+  's.next1': ['house', 'Number two is awake. Mind the rope.'],
+  's.next2': ['house', 'Number three. She has been practising your name.'],
+  's.reveal1': ['attendant', 'You are doing well. He hates that. Can I tell you something, just between us? Come a little closer.'],
+  's.reveal2': ['attendant', 'There is no he. There never was. It is only me, boss. It was always only me.'],
+  's.next3': ['attendant', 'So. No more voices. Number four has stripes on the door. You used to think this one was funny.'],
+  's.next4': ['attendant', 'You drew these, you know. Every lock in the place. I only held the torch. Number five has a clock in it.'],
+  's.next5': ['attendant', 'One left. Do not go in there. That is not a trick. I am asking you nicely, and I do not have a lot of nicely left.'],
+  's.end': ['attendant', 'Six out of six. The box is open. It has your name in it, because of course it does. Go on, boss. You know what you did the last time.'],
+  's.box': ['attendant', 'You built this place, and I looked after it. Then one night you went home, and I was still inside. So. What is it going to be?'],
+  's.door': ['house', 'That door is painted on. I did the handle myself. It is good, is it not?'],
+  's.knock': ['house', 'Leave the box alone. Six locks, six games. You made the rule, not me.'],
   // ---- High Noon ----
   'w.intro': ['deputy', 'Morning, bank robber. Sleep well? You hang at noon.'],
   'w.intro2': ['deputy', 'Sheriff hung your cell keys right there where you can see them. He thinks that is funny. So do I.'],

@@ -18,7 +18,7 @@ async function boot() {
   let last = performance.now(); const shot = q.has('shot');
   if (!shot) r.setAnimationLoop(t => { const dt = Math.min(0.05, Math.max(0, (t - last) / 1000)); last = t; app.frame(dt); });
   // Developer screenshots: any viewpoint, no interface.
-  else { hud.close(); Object.assign(window, { __shot: (p: number[], t: number[], fov = 72) => { const g = app.room!; g.phase = 'shot'; for (let i = 0; i < 3; i++) g.update(0.016); cam.fov = fov; cam.updateProjectionMatrix(); cam.position.fromArray(p); cam.lookAt(t[0], t[1], t[2]); app.dark(0); g.update(0); app.dark(0); cam.position.fromArray(p); cam.lookAt(t[0], t[1], t[2]); r.render(g.scene, cam); return [r.info.render.calls, r.info.render.triangles, g.stage.vertexCount]; } }); }
+  else { hud.close(); Object.assign(window, { __shot: (p: number[], t: number[], fov = 72) => { const g = app.room!; g.phase = 'shot'; for (let i = 0; i < 3; i++) g.update(0.016); cam.fov = fov; cam.updateProjectionMatrix(); cam.position.fromArray(p); cam.lookAt(t[0], t[1], t[2]); app.dark(0); g.update(0); app.dark(0); cam.position.fromArray(p); cam.lookAt(t[0], t[1], t[2]); app.draw(g.scene, 0, q.has('film')); return [r.info.render.calls, r.info.render.triangles, g.stage.vertexCount]; } }); }
   addEventListener('pagehide', () => app.room?.autosave()); document.addEventListener('visibilitychange', () => { if (document.hidden) app.room?.autosave(); });
 }
 boot().catch(e => { console.error(e); hud.fatal(`Could not start: ${(e as Error).message}`); });

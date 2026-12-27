@@ -21,6 +21,8 @@ export const LIST = {
   garden_gnome: [5000, 512], bananas: [3500, 512], strawberry_chocolate_cake: [3500, 512], plunger: [1800, 512], Megaphone_01: [3000, 512], CashRegister_01: [5000, 512], concrete_cat_statue: [3500, 512], carved_wooden_elephant: [2000, 512],
   // train
   street_rat: [5000, 512], metal_toolbox: [5000, 512], pipe_wrench: [2500, 512], pliers: [2500, 512], korean_fire_extinguisher_01: [4000, 512], trashbag: [2000, 512], 
+  // the street, the old arcade and the back room
+  street_lamp_01: [3500, 512], metal_trash_can: [2500, 512], covered_car: [6000, 1024], power_box_01: [2000, 512], WetFloorSign_01: [900, 512], water_manhole_cover: [1200, 512], Television_01: [3000, 512], sofa_02: [5000, 512], cardboard_box_01: [900, 512], utility_box_01: [2500, 512], mounted_fluorescent_lights: [1500, 512], wooden_stool_01: [1800, 512],
   // ward
   old_bed_frame: [8000, 512], wheelchair_01: [8000, 512], vintage_pocket_watch: [3000, 512], medical_box: [2500, 512], vintage_flashlight: [4500, 512], gothic_statue: [6000, 512], marble_bust_01: [4500, 512], vintage_crutches_01: [3000, 512], old_gas_mask: [5000, 512], wall_clock: [2500, 512], caged_hanging_light: [5000, 512],
 };
