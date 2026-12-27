@@ -10,7 +10,7 @@
 - In the story, the people saved do not yet stand in his arcade or help later. The machines show who got out and who was left. This comes with the bigger rooms.
 - The film look is on ordinary screens only. The headset draws without it, to protect the frame rate.
 - The person in the opening scene is a hooded figure made from simple shapes.
-- Voices are synthetic. Room 614's were checked with speech recognition, not by ear; of the newer ones (his lines in the story, `s.*`, were not checked at all), the lines added on 25 December and one other were checked the same way. If `public/voice/*.mp3` changes, update the caption timings in `game.ts`.
+- Voices are synthetic. Room 614's were checked with speech recognition, not by ear; of the newer ones (his lines in the story, `s.*`, too, on 27 December), the lines added on 25 December and one other were checked the same way. If `public/voice/*.mp3` changes, update the caption timings in `game.ts`.
 - Textures are JPEG. KTX2 would use much less headset memory.
 - At some extreme angles, for example crouched and looking past an edge, an item can be offered when only its corner peeks out. In the last scan that was a few percent of the looks at some items.
 - Doors that are not part of a puzzle are shut again after loading a save.

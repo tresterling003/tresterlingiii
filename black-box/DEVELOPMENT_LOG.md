@@ -15,6 +15,8 @@ The owner asked for a story: being pulled into an arcade, someone who plays game
 - The room being left was still drawn and shown behind a solid loading page. Not doing that made loading here steady at about 4.5 s, where it had varied from 8 to 80 s. How much it helps a computer with a graphics card is not known.
 - The growing screen in the headset was cut to pieces by the cabinet around it.
 
+**Checked**: 63 test runs over every room and way out, on screen and in the emulated headset. One failed, a mistake in the nurse test, now fixed. His lines were understood by speech recognition.
+
 **Next**: Room 614 becomes a whole hotel.
 
 ## 2026-12-26: one game, and walking in VR
