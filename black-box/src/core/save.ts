@@ -1,4 +1,6 @@
 import type { Difficulty } from './hints';
+import { readNight, type NightRecord, type NightSave } from './night';
+import { ROOMS } from './rooms';
 
 export interface ItemSave { at: 'home' | 'inventory' | 'world' | 'used'; slot?: number; p?: number[]; q?: number[] }
 export interface GameSave {
@@ -16,15 +18,15 @@ export interface GameSave {
   extra: Record<string, unknown>;
 }
 export interface CaseRecord { when: string; seconds: number; hints: number; ending: string; seed: string | null; room: string; difficulty: Difficulty; free: boolean }
-export interface Profile { records: CaseRecord[]; /** Secrets found, by room. */ eggs: Record<string, string[]>; boxOpened?: boolean }
+export interface Profile { records: CaseRecord[]; /** Secrets found, by room. */ eggs: Record<string, string[]>; boxOpened?: boolean; /** Finished games, all six rooms in one night. */ nights?: NightRecord[] }
 export interface Settings {
   textSize: number; volume: number; captions: boolean; music: boolean; reduceFlash: boolean; reduceSudden: boolean;
-  leftHanded: boolean; seated: boolean; smoothMove: boolean; snapTurn: boolean; vignette: boolean; sensitivity: number; brightness: number;
+  leftHanded: boolean; seated: boolean; stickWalk: boolean; snapTurn: boolean; vignette: boolean; sensitivity: number; brightness: number;
   difficulty: Difficulty; glint: boolean;
 }
 export const DEFAULT_SETTINGS: Settings = {
   textSize: 1, volume: 0.8, captions: true, music: true, reduceFlash: false, reduceSudden: false,
-  leftHanded: false, seated: false, smoothMove: false, snapTurn: true, vignette: true, sensitivity: 1, brightness: 1,
+  leftHanded: false, seated: false, stickWalk: true, snapTurn: true, vignette: true, sensitivity: 1, brightness: 1,
   difficulty: 'medium', glint: true,
 };
 
@@ -64,11 +66,16 @@ export class SaveFile {
     const records = p && Array.isArray(p.records) ? p.records.map(r => ({ ...r, room: r.room ?? 'room614', difficulty: r.difficulty ?? 'medium', free: r.free ?? false })) : [];
     const eggs: Profile['eggs'] = {};
     if (p?.eggs && typeof p.eggs === 'object') for (const [k, v] of Object.entries(p.eggs)) if (Array.isArray(v)) eggs[k] = v.filter(x => typeof x === 'string');
-    return { records, eggs, boxOpened: !!p?.boxOpened };
+    return { records, eggs, boxOpened: !!p?.boxOpened, nights: p && Array.isArray(p.nights) ? p.nights.filter(n => n && Number.isFinite(n.seconds)) : [] };
   }
   addRecord(r: CaseRecord) { const p = this.loadProfile(); p.records.push(r); this.write('profile', p); return p; }
   /** Returns true the first time. */
   addEgg(room: string, egg: string) { const p = this.loadProfile(), l = (p.eggs[room] ??= []); if (l.includes(egg)) return false; l.push(egg); this.write('profile', p); return true; }
+  /** The game in progress. Its rooms are saved apart from single rooms played in the arcade. */
+  loadNight(): NightSave | null { return readNight(this.read<NightSave>('night')); }
+  saveNight(n: NightSave) { this.write('night', n); }
+  clearNight() { try { this.store.removeItem('blackbox.night'); } catch { /* blocked */ } for (const r of ROOMS) this.clearGame('night.' + r.id); }
+  addNight(n: NightRecord) { const p = this.loadProfile(); (p.nights ??= []).push(n); this.write('profile', p); }
   setBoxOpened() { const p = this.loadProfile(); p.boxOpened = true; this.write('profile', p); }
   loadSettings(): Settings { const s = { ...DEFAULT_SETTINGS, ...(this.read<Partial<Settings>>('settings') ?? {}) }; if (!['easy', 'medium', 'hard'].includes(s.difficulty)) s.difficulty = 'medium'; return s; }
   saveSettings(s: Settings) { this.write('settings', s); }

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { App } from './app';
 import { PuzzleEngine } from './core/engine';
 import { BUDGET, Hints, whereabouts, type Difficulty } from './core/hints';
+import { lostAttempt, nightBudget, type NightSave } from './core/night';
 import { info, mmss, ROOMS, tally, unlocked } from './core/rooms';
 import type { GameSave, Settings } from './core/save';
 import { solve } from './core/solver';
@@ -34,10 +35,14 @@ export abstract class Shell {
   fadeTo = 0; private fadeNow = 1; private saveT = 0; protected timers: { t: number; fn: () => void }[] = [];
   protected paperItems = new Set<string>(); private dev = false; private placeXR = 0;
   readonly startAt: ShellSetup['start'];
+  /** Set when this room is part of the whole game. */
+  night: NightSave | null;
+  /** Where this run is saved. */
+  get slot() { return this.night ? 'night.' + this.id : this.id; }
   readonly show = new Show(this); score: Mood = '';
 
   constructor(s: ShellSetup) {
-    this.app = s.app; this.id = s.id; this.puzzle = s.puzzle; this.scene = s.scene; this.stage = s.stage; this.mats = s.mats; this.startAt = s.start;
+    this.app = s.app; this.id = s.id; this.night = s.app.night; this.puzzle = s.puzzle; this.scene = s.scene; this.stage = s.stage; this.mats = s.mats; this.startAt = s.start;
     this.difficulty = this.settings.difficulty; this.engine = new PuzzleEngine(s.puzzle); this.hints = new Hints(this.engine, BUDGET[this.difficulty]);
     this.ix = new Interactions(s.scene, s.physics, s.bounds, s.lost); this.nav = new Nav(s.stage.walk); this.pos = new THREE.Vector3(s.start.x, 0, s.start.z);
     this.glow = new Highlight(s.scene, this.ix);
@@ -111,6 +116,7 @@ export abstract class Shell {
   // ---------- secrets ----------
   collect(egg: string) {
     const r = info(this.id), e = r?.eggs.find(x => x.id === egg); if (!r || !e) return;
+    if (this.night) { const k = `${r.id}.${egg}`; if (!this.night.eggs.includes(k)) this.night.eggs.push(k); this.save.saveNight(this.night); }
     const fresh = this.save.addEgg(r.id, egg), n = tally(this.save.loadProfile(), r).eggs.length;
     this.audio.play('egg', null, { gain: 0.6 }); this.say(fresh ? `${e.name}. Secret ${n} of ${r.eggs.length}. It is waiting on your shelf in the arcade.` : `${e.name}. You already have this one on your shelf.`, 'Secret found');
   }
@@ -120,7 +126,7 @@ export abstract class Shell {
     if (this.phase !== 'play') { this.hintOutside(); return; }
     if (this.difficulty === 'hard' && !this.free) { this.say('You chose hard. Nobody is coming to help.', 'No hints'); this.audio.play('bad', null, { gain: 0.15 }); return; }
     const h = this.hints.next(); if (!h) return;
-    if (h === 'empty') { this.say('That was the last one. You are on your own now.', 'No hints left'); this.audio.play('bad', null, { gain: 0.15 }); return; }
+    if (h === 'empty') { this.say(this.night ? 'You have used every hint of the night. You are on your own now.' : 'That was the last one. You are on your own now.', 'No hints left'); this.audio.play('bad', null, { gain: 0.15 }); return; }
     const eye = this.cam.getWorldPosition(new THREE.Vector3()), yaw = this.viewYaw(), spot = this.hintSpot(h.action);
     const where = spot ? whereabouts(eye, yaw, spot()) + ' ' : '', left = this.free ? '' : h.again ? ' (free)' : h.left === 1 ? ', 1 left' : `, ${h.left} left`;
     this.say(where + h.text + (h.again || this.inXR ? '' : ' Press H again for the full answer. It is free.'), `${h.again ? 'Full answer' : 'Hint'}${left}`, 12);
@@ -154,11 +160,11 @@ export abstract class Shell {
     return { label: 'Difficulty', value: () => GRADE[this.settings.difficulty], act: () => { this.settings.difficulty = o[(o.indexOf(this.settings.difficulty) + 1) % 3]; this.save.saveSettings(this.settings); changed(); } };
   }
   protected controlsMenu(back: () => void) {
-    this.hud.open({ title: 'CONTROLS', lines: ['Mouse and keyboard: WASD walk, Shift hurry, C crouch, mouse look. Left click or E: take, press, open; hold and drag doors and drawers.', 'Holding something: left click or F uses it, hold right click to look closer and turn it, Q pockets it, 1 to 8 takes it out, G drops it. H asks for a hint.', 'VR controllers: grip takes and pulls, trigger presses and uses. Turn with the right stick; push a stick forward to teleport. A: hint. B: menu. X or Y: belt.', 'Hands: pinch to take, pull or press. Pinch while pointing at the floor to teleport.'], rows: [{ label: 'Back', primary: true, act: back }] });
+    this.hud.open({ title: 'CONTROLS', lines: ['Mouse and keyboard: WASD walk, Shift hurry, C crouch, mouse look. Left click or E: take, press, open; hold and drag doors and drawers.', 'Holding something: left click or F uses it, hold right click to look closer and turn it, Q pockets it, 1 to 8 takes it out, G drops it. H asks for a hint.', 'VR controllers: grip takes and pulls, trigger presses and uses. Left stick walks, pushed in it runs. Right stick turns; push it forward to teleport. A: hint. B: menu. X or Y: belt.', 'Hands: pinch to take, pull or press. Pinch while pointing at the floor to teleport.'], rows: [{ label: 'Back', primary: true, act: back }] });
   }
   protected settingsMenu(back: () => void) {
     const s = this.settings, app = this.app, b = (label: string, k: keyof Settings) => ({ label, value: () => (s[k] ? 'On' : 'Off'), act: () => { (s[k] as boolean) = !s[k]; app.applySettings(); } }), cyc = (label: string, k: 'volume' | 'textSize' | 'sensitivity' | 'brightness', v: number[]) => ({ label, value: () => Math.round(s[k] * 100) + '%', act: () => { s[k] = v[(v.findIndex(x => Math.abs(x - s[k]) < 0.01) + 1) % v.length]; app.applySettings(); } });
-    this.hud.open({ title: 'SETTINGS', rows: [cyc('Volume', 'volume', [0, 0.2, 0.4, 0.6, 0.8, 1]), b('Tension music', 'music'), b('Captions', 'captions'), cyc('Brightness', 'brightness', [1, 1.25, 1.5, 0.8]), cyc('Text size', 'textSize', [1, 1.25, 1.5, 0.85]), cyc('Mouse speed', 'sensitivity', [0.5, 0.75, 1, 1.5, 2]), b('Glint on things to take', 'glint'), b('Reduce flashing', 'reduceFlash'), b('Soften scares and sudden sounds', 'reduceSudden'), b('Left-handed (VR)', 'leftHanded'), b('Seated height (VR)', 'seated'), b('Smooth walking (VR)', 'smoothMove'), b('Snap turning (VR)', 'snapTurn'), b('Comfort vignette (VR)', 'vignette'), { label: 'Back', primary: true, act: () => { this.save.saveSettings(s); back(); } }] });
+    this.hud.open({ title: 'SETTINGS', rows: [cyc('Volume', 'volume', [0, 0.2, 0.4, 0.6, 0.8, 1]), b('Tension music', 'music'), b('Captions', 'captions'), cyc('Brightness', 'brightness', [1, 1.25, 1.5, 0.8]), cyc('Text size', 'textSize', [1, 1.25, 1.5, 0.85]), cyc('Mouse speed', 'sensitivity', [0.5, 0.75, 1, 1.5, 2]), b('Glint on things to take', 'glint'), b('Reduce flashing', 'reduceFlash'), b('Soften scares and sudden sounds', 'reduceSudden'), b('Left-handed (VR)', 'leftHanded'), b('Seated height (VR)', 'seated'), b('Walk with the thumbstick (VR)', 'stickWalk'), b('Snap turning (VR)', 'snapTurn'), b('Comfort vignette (VR)', 'vignette'), { label: 'Back', primary: true, act: () => { this.save.saveSettings(s); back(); } }] });
   }
   pause(on: boolean) {
     if (this.phase === 'title' || this.phase === 'done') return;
@@ -168,15 +174,15 @@ export abstract class Shell {
   }
   protected pauseMenu(again: () => void): Menu {
     const left = this.free ? 'unlimited' : this.difficulty === 'hard' ? 'none' : `${this.hints.left} left`;
-    return { title: 'PAUSED', sub: 'Your progress is saved.', lines: [info(this.id)?.blurb ?? ''].filter(Boolean), rows: [{ label: 'Resume', primary: true, act: () => this.pause(false) }, { label: 'Ask for a hint', value: () => left, act: () => { this.pause(false); this.hint(); } }, { label: 'Settings', act: () => this.settingsMenu(again) }, { label: 'Controls', act: () => this.controlsMenu(again) }, ...this.vrRow(), { label: 'Back to the arcade', act: () => { this.autosave(); void this.app.go('arcade'); } }] };
+    return { title: 'PAUSED', sub: this.night ? `Room ${this.night.at + 1} of ${ROOMS.length} · ${mmss(this.night.seconds + this.elapsed)} so far · Saved` : 'Your progress is saved.', lines: [info(this.id)?.blurb ?? ''].filter(Boolean), rows: [{ label: 'Resume', primary: true, act: () => this.pause(false) }, { label: 'Ask for a hint', value: () => left, act: () => { this.pause(false); this.hint(); } }, { label: 'Settings', act: () => this.settingsMenu(again) }, { label: 'Controls', act: () => this.controlsMenu(again) }, ...this.vrRow(), { label: this.night ? 'Stop here, and go on another time' : 'Back to the arcade', act: () => { this.autosave(); void this.app.go('arcade'); } }] };
   }
   protected vrRow(): Row[] { return this.inXR ? [{ label: 'Leave VR', act: () => void this.r.xr.getSession()?.end() }] : this.app.xrReady ? [{ label: 'Enter VR', act: () => void this.app.enterVR() }] : []; }
 
   // ---------- starting, saving, finishing ----------
   async begin(from: GameSave | null, free = false) {
     this.hud.close(); await this.audio.start(this.app.base); this.audio.setVolume(this.settings.volume); this.audio.suspend(false);
-    this.free = from ? from.free : free; this.difficulty = from ? from.difficulty : this.settings.difficulty; this.hints.budget = this.free ? Infinity : BUDGET[this.difficulty];
-    if (from) this.restore(from); else this.save.clearGame(this.id);
+    const n = this.night; this.free = from ? from.free : free; this.difficulty = n ? n.difficulty : from ? from.difficulty : this.settings.difficulty; this.hints.budget = this.free ? Infinity : n ? nightBudget(n) : BUDGET[this.difficulty];
+    if (from) this.restore(from); else this.save.clearGame(this.slot); for (const id of n?.paid ?? []) this.hints.paid.add(id);
     this.glow.glint = this.settings.glint && (this.difficulty !== 'hard' || this.free);
     const xr = this.inXR; this.phase = 'play'; this.paused = false; this.fadeNow = 1; this.fadeTo = 0; this.desktop.enabled = !xr; this.hud.play(!xr);
     if (xr) this.placeXR = 3; else { this.desktop.lock(); if (!from) { this.desktop.yaw = this.startAt.yaw; this.desktop.pitch = this.startAt.pitch ?? -0.1; } }
@@ -191,7 +197,7 @@ export abstract class Shell {
     for (const [id, i] of this.ix.items) if ((i.touched || i.state === 'used') && !i.o.tethered) { const s = i.state === 'held' ? 'world' : i.state; items[id] = s === 'world' ? { at: s, p: i.obj.getWorldPosition(new THREE.Vector3()).toArray().map(r3), q: i.obj.getWorldQuaternion(new THREE.Quaternion()).toArray().map(r3) } : s === 'inventory' ? { at: s, slot: i.slot } : { at: s }; }
     return { version: 2, seed: this.puzzle.seed, done: [...this.engine.done], items, elapsed: r3(this.elapsed), hintsUsed: this.hints.used, hintsPaid: [...this.hints.paid], difficulty: this.difficulty, free: this.free, player: [r3(this.pos.x), r3(this.pos.z), r3(this.desktop.yaw)], extra: { ...this.saveExtra(), shown: [...this.show.fired] } };
   }
-  autosave() { if (this.phase === 'play' && this.id !== 'arcade') this.save.saveGame(this.id, this.snapshot()); }
+  autosave() { if (this.phase === 'play' && this.id !== 'arcade') this.save.saveGame(this.slot, this.snapshot()); }
   restore(g: GameSave) {
     this.engine.restore(g.done); this.elapsed = g.elapsed || 0; this.hints.used = g.hintsUsed || 0; this.hints.paid = new Set(g.hintsPaid); this.loadExtra(g.extra); if (Array.isArray(g.extra?.shown)) for (const id of g.extra.shown) this.show.fired.add(String(id));
     if (Array.isArray(g.player) && g.player.length === 3 && this.nav.free(g.player[0], g.player[1], 0.05)) { this.pos.set(g.player[0], 0, g.player[1]); this.desktop.yaw = g.player[2]; }
@@ -208,12 +214,14 @@ export abstract class Shell {
   }
   /** Out of time, for good. */
   protected lose(title: string, sub: string, lines: string[], again: string) {
-    this.phase = 'done'; this.save.clearGame(this.id); this.paused = true; this.desktop.enabled = false; this.hud.play(false); this.hud.clearCaptions(); document.exitPointerLock?.(); this.fadeTo = 0.8; this.audio.stopAll();
-    this.hud.open({ title, sub, lines, rows: [{ label: again, primary: true, act: () => void this.app.go(this.id) }, { label: 'Back to the arcade', act: () => void this.app.go('arcade') }] });
+    this.phase = 'done'; this.save.clearGame(this.slot); this.paused = true; this.desktop.enabled = false; this.hud.play(false); this.hud.clearCaptions(); document.exitPointerLock?.(); this.fadeTo = 0.8; this.audio.stopAll();
+    if (this.night) this.save.saveNight(lostAttempt(this.night, this.elapsed, this.hints.used, this.hints.paid)); // the clock and the hints of the night do not come back
+    this.hud.open({ title, sub, lines, rows: [{ label: again, primary: true, act: () => (this.night ? this.app.continueNight() : void this.app.go(this.id)) }, { label: 'Back to the arcade', act: () => void this.app.go('arcade') }] });
   }
   protected complete(route: string) {
     this.phase = 'done'; const before = this.save.loadProfile(), r = info(this.id)!, had = tally(before, r), next = ROOMS[ROOMS.indexOf(r) + 1], opened = next && !unlocked(before, next.id);
     const p = this.save.addRecord({ when: new Date().toISOString(), seconds: Math.round(this.elapsed), hints: this.hints.used, ending: route, seed: this.puzzle.seed, room: this.id, difficulty: this.difficulty, free: this.free }), t = tally(p, r), name = r.routes.find(x => x.id === route)?.name ?? route, isNew = !had.routes.some(x => x.id === route);
+    if (this.night) { this.paused = true; this.desktop.enabled = false; this.hud.play(false); this.hud.clearCaptions(); this.app.onward(this.night, route, this.elapsed, this.hints.used, this.award(route)); return; }
     this.save.clearGame(this.id); this.paused = true; this.desktop.enabled = false; this.hud.play(false); this.hud.clearCaptions(); document.exitPointerLock?.(); this.fadeTo = 0.8; this.audio.stopAll(); this.audio.play('win', null, { gain: 0.5 }); this.audio.play('cheer', null, { gain: 0.45, delay: 0.3 }); const prize = this.award(route) || this.generalAward();
     const rows: Row[] = [];
     if (next && unlocked(p, next.id)) rows.push({ label: `${opened ? 'Unlocked' : 'Next'}: ${next.title}`, primary: true, act: () => void this.app.go(next.id) });
@@ -224,7 +232,7 @@ export abstract class Shell {
   // ---------- frame ----------
   private stat() {
     const r = info(this.id); if (!r) return ''; const n = this.save.loadProfile().eggs[r.id]?.length ?? 0;
-    return `${this.statExtra()}${this.free ? 'Free play' : this.difficulty === 'hard' ? 'No hints' : `Hints <b>${'●'.repeat(this.hints.left)}${'○'.repeat(Math.max(0, this.hints.budget - this.hints.left))}</b>`}<br>Secrets <b>${n}/${r.eggs.length}</b>`;
+    return `${this.statExtra()}${this.night ? `Room <b>${this.night.at + 1}/${ROOMS.length}</b><br>` : ''}${this.free ? 'Free play' : this.difficulty === 'hard' ? 'No hints' : `Hints <b>${'●'.repeat(this.hints.left)}${'○'.repeat(Math.max(0, (this.night ? BUDGET[this.difficulty] : this.hints.budget) - this.hints.left))}</b>`}<br>Secrets <b>${n}/${r.eggs.length}</b>`;
   }
   protected statExtra() { return ''; }
   private statT = 0; private doneN = 0; private idleT = 0;
@@ -241,7 +249,7 @@ export abstract class Shell {
     if (this.placeXR > 0 && this.inXR && --this.placeXR === 0) { this.xr.placeAt(this.pos.x, this.pos.z, this.phase === 'title' ? this.startAt.yaw : this.desktop.yaw); this.hud.replace(); }
     if (this.inXR) this.xr.update(this.paused ? 0 : dt); else if (this.phase === 'title') { this.titleCam(performance.now() / 1000); } else { this.desktop.update(this.paused ? 0 : dt); if (!this.paused) this.show.late(dt); }
     const eye = this.cam.getWorldPosition(new THREE.Vector3()), look = this.cam.getWorldQuaternion(new THREE.Quaternion()); this.ix.eye.copy(eye);
-    if (this.phase === 'title') this.fadeNow = 0; else if (this.inXR) this.pos.set(eye.x, 0, eye.z);
+    if (this.phase === 'title') this.fadeNow = 0; else if (this.inXR && !this.placeXR) this.pos.set(eye.x, 0, eye.z); // not before they have been put where the room begins
     this.audio.listener(eye, look); this.hud.update(this.paused ? 0 : dt, this.cam);
     const hands = [this.desktop.hand, ...this.xr.hands];
     if (!this.paused) {

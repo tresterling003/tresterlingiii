@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PuzzleEngine } from '../src/core/engine';
 import { BUDGET, Hints, whereabouts, type Hint } from '../src/core/hints';
+import { BRIDGE, ending, leftRoom, lostAttempt, newNight, nightBudget, readNight, STUCK_THERE } from '../src/core/night';
 import { MORSE, WORD } from '../src/core/cases/western';
 import { TARGET, WEIGHTS } from '../src/core/cases/funhouse';
 import { ROOMS, unlocked } from '../src/core/rooms';
@@ -146,4 +147,13 @@ describe('saves', () => {
     expect(f.loadSettings().textSize).toBe(1.5);
     expect(f.loadSettings().captions).toBe(true);
   });
+});
+
+describe('the whole game', () => {
+  it('has a story for every way out of every room', () => { for (const r of ROOMS) { expect(r.routes.some(q => q.id === STUCK_THERE[r.id].route)).toBe(true); for (const q of r.routes) expect(BRIDGE[r.id][q.id].length).toBeGreaterThan(40); } });
+  it('shares one set of hints and one clock, and losing gives nothing back', () => {
+    let n = newNight('medium'); expect(nightBudget(n)).toBe(3); n = leftRoom(n, 'walked', 100, 1); n = lostAttempt(n, 50, 1, ['a']); expect([n.at, n.seconds, nightBudget(n)]).toEqual([1, 150, 1]); expect(n.paid).toEqual(['a']); n = leftRoom(n, 'honest', 10, 5); expect(nightBudget(n)).toBe(0); expect(n.paid).toEqual([]);
+  });
+  it('ends according to who came along', () => { const play = (f: (i: number) => boolean) => ROOMS.reduce((n, r, i) => leftRoom(n, f(i) ? STUCK_THERE[r.id].route : r.routes.find(q => q.id !== STUCK_THERE[r.id].route)!.id, 60, 0), newNight('easy')); expect(ending(play(() => true)).kind).toBe(6); expect(ending(play(() => false)).title).toBe('OUT, ALONE'); const m = ending(play(i => i === 2)); expect(m.kind).toBe(1); expect(m.lines[0]).toContain('MIRA came out'); expect(m.lines[1]).toContain('6:00'); });
+  it('rejects damaged saves', () => { const n = leftRoom(newNight('easy'), 'answered', 5, 0); expect(readNight(n)).toEqual(n); expect(readNight({ ...n, at: 3 })).toBeNull(); expect(readNight({ ...n, parts: [{ ...n.parts[0], route: 'x' }] })).toBeNull(); expect(readNight({} as never)).toBeNull(); });
 });

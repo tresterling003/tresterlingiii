@@ -22,6 +22,7 @@ html,body{margin:0;height:100%;background:#05070b;overflow:hidden;color:var(--pa
 #load{background:#05070b;z-index:3}
 #load h1,.card h1{font-weight:400;letter-spacing:.32em;margin:0 0 0 .32em;font-size:clamp(1.4rem,3.6vw,2.6rem);white-space:nowrap;color:var(--gold)}
 #load p{letter-spacing:.14em;opacity:.8}
+#load .story{letter-spacing:.02em;opacity:1;font-size:1.15rem;line-height:1.6;max-width:min(38rem,88vw);margin:.9rem auto}#load .go{min-height:1.4em;font-size:.9rem}
 #load i{display:block;width:15rem;height:2px;background:#222;margin:1.4rem auto}#load b{display:block;height:100%;width:0;background:var(--gold);transition:width .2s}
 #menu{overflow:auto;align-content:safe center;background:radial-gradient(ellipse at 50% 45%,rgba(4,7,8,.72),rgba(4,7,8,.3) 75%);z-index:2}
 .card{width:min(33rem,94vw);padding:2rem 1.6rem}

@@ -21,8 +21,9 @@
 | Press buttons | Poke with a fingertip, or point and pull the trigger |
 | Use what you hold | Trigger |
 | Use on something | Touch the item to it: key to lock, card to reader |
+| Walk | Left stick, in the direction you look. Push the stick in to run |
 | Turn | Right stick left or right |
-| Teleport | Push a stick forward, aim, release |
+| Teleport, if you prefer it | Push the right stick forward, aim, release |
 | Belt | X or Y. Let go of an item over a ring to store it |
 | Hint, menu | A, B |
 | Clock, hints left, secrets | Look at the watch on the other wrist |
@@ -33,4 +34,4 @@ Left-handed mode swaps the turning, hint and menu hand.
 Pinch to take, pull or press. Poke buttons. Pinch while pointing at the floor to teleport.
 
 ## Comfort and accessibility settings
-Captions, text size, brightness, volume, reduced flashing, softened sudden sounds, difficulty, glint on things to take on or off, left-handed, seated height, smooth walking or teleport, snap or smooth turning, comfort vignette, mouse speed.
+Captions, text size, brightness, volume, reduced flashing, softened sudden sounds, difficulty, glint on things to take on or off, left-handed, seated height, thumbstick walking or teleport only, snap or smooth turning, comfort vignette, mouse speed.

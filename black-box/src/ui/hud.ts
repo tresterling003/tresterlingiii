@@ -19,10 +19,10 @@ export class Hud {
     root.innerHTML = `<div id="cross"></div><div id="prompt"></div><div id="stat"></div><div id="cap" aria-live="polite"></div><div id="bag"></div><div id="dev"></div><div id="load"><h1>THE BLACK BOX</h1><p>Opening the arcade</p><i><b></b></i></div><div id="menu" hidden></div><div id="fade"></div>`;
     for (const k of ['cross', 'prompt', 'stat', 'cap', 'bag', 'dev', 'load', 'menu', 'fade']) this.el[k] = root.querySelector('#' + k)!;
     const mk = (w: number, h: number, sw: number) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(sw, sw * h / w), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false, toneMapped: false })); m.renderOrder = 900; m.visible = false; m.userData.keep = true; this.loose.push(m); return { c, g: c.getContext('2d')!, t, m }; };
-    this.capMesh = mk(1024, 256, 0.95); this.panelMesh = mk(1024, 1024, 0.95); this.tag = mk(512, 72, 0.24); this.wrist = mk(320, 200, 0.1); this.wrist.m.renderOrder = 880;
+    this.capMesh = mk(1024, 512, 0.95); this.panelMesh = mk(1024, 1024, 0.95); this.tag = mk(512, 72, 0.24); this.wrist = mk(320, 200, 0.1); this.wrist.m.renderOrder = 880;
   }
   progress(f: number) { this.el.load.querySelector('b')!.style.width = `${Math.round(f * 100)}%`; }
-  loaded() { this.el.load.hidden = true; }
+  loaded() { this.el.load.hidden = true; if (this.over) { this.over = false; this.capMesh.m.renderOrder = 900; this.clearCaptions(); } }
   fatal(m: string) { this.el.load.innerHTML = `<h1>THE BLACK BOX</h1><p>${esc(m)}</p>`; this.el.load.hidden = false; }
   prompt(t: string) { if (this.el.prompt.textContent !== t) this.el.prompt.textContent = t; this.el.cross.classList.toggle('on', !!t); }
   /** Hints left, and the clock when a room has one. */
@@ -40,7 +40,11 @@ export class Hud {
     lines.forEach((l, i) => { const big = clock && !i; g.fillStyle = big ? (late ? '#ff6050' : '#ffc060') : '#f2ead8'; g.font = `${big ? 54 : 34}px Georgia`; g.fillText(l, 160, 14 + h * (i + 0.5) + (big ? 18 : 11), 290); }); t.needsUpdate = true;
   }
   wear(h: Hand | null, eye?: THREE.Vector3) { const m = this.wrist.m; m.visible = !!h?.active && !!this.wristText; if (!h || !m.visible) return; m.quaternion.copy(h.quat).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -1.15)); m.position.set(0, 0.05, 0.1).applyQuaternion(h.quat).add(h.pos); if (eye) m.visible = new THREE.Vector3(0, 0, 1).applyQuaternion(m.quaternion).dot(eye.clone().sub(m.position).normalize()) > 0.35; }
-  loading(text: string) { this.el.load.innerHTML = `<h1>THE BLACK BOX</h1><p>${esc(text)}</p><i><b></b></i>`; this.el.load.hidden = false; }
+  loading(text: string, story: string[] = [], step = '') { this.el.load.innerHTML = `<h1>THE BLACK BOX</h1>${story.map(l => `<p class="story">${esc(l)}</p>`).join('')}<p>${step ? `${esc(step)}: ` : ''}${esc(text)}</p><i><b></b></i><p class="go"></p>`; this.el.load.hidden = false; if (this.inXR && (story.length || step)) { this.say([...story, step ? `${step}: ${text}` : text].join('  '), '', 60); this.over = true; this.capMesh.m.renderOrder = 999; } }
+  /** The next room is ready, but the player may still be reading. */
+  ready() { const p = this.el.load.querySelector('.go'); if (p) p.textContent = 'Click to go on'; }
+  /** The caption is being shown in the dark, between two rooms. */
+  private over = false;
   play(on: boolean) { document.body.classList.toggle('playing', on); }
   dev(html: string) { this.el.dev.innerHTML = html; }
   fade(a: number) { this.el.fade.style.opacity = String(a); }
@@ -56,7 +60,7 @@ export class Hud {
     this.cap = { t: q.dur, text: q.text, who: q.who };
     this.el.cap.innerHTML = `${q.who ? `<b>${esc(q.who)}</b> ` : ''}${esc(q.text)}`; this.el.cap.style.fontSize = `${1.12 * this.textSize}rem`; this.el.cap.classList.add('on');
     const { c, g, t } = this.capMesh; g.clearRect(0, 0, c.width, c.height); const size = 36 * this.textSize; g.font = `${size}px Georgia`; g.textAlign = 'center';
-    const lines = wrap(g, (q.who ? q.who.toUpperCase() + '  ' : '') + q.text, 940).slice(0, 4), h = lines.length * size * 1.28 + 30; g.fillStyle = 'rgba(6,8,10,0.78)'; g.beginPath(); g.roundRect(12, 0, 1000, h, 18); g.fill(); g.fillStyle = '#f2ead8'; lines.forEach((l, i) => g.fillText(l, 512, 20 + size + i * size * 1.28)); t.needsUpdate = true;
+    const lines = wrap(g, (q.who ? q.who.toUpperCase() + '  ' : '') + q.text, 940).slice(0, this.inXR ? 7 : 4), h = lines.length * size * 1.28 + 30; g.fillStyle = 'rgba(6,8,10,0.78)'; g.beginPath(); g.roundRect(12, 0, 1000, h, 18); g.fill(); g.fillStyle = '#f2ead8'; lines.forEach((l, i) => g.fillText(l, 512, 20 + size + i * size * 1.28)); t.needsUpdate = true;
   }
   /** Somebody is talking, or about to. */
   get speaking() { return this.cap.t > 0 || this.queue.length > 0; }
@@ -90,7 +94,7 @@ export class Hud {
     if (this.cap.t > 0) { this.cap.t -= dt; if (this.cap.t <= 0) { const n = this.queue.shift(); if (n) this.show(n); else this.el.cap.classList.remove('on'); } }
     if (!this.inXR) { this.capMesh.m.visible = this.panelMesh.m.visible = this.tag.m.visible = false; return; }
     const p = cam.getWorldPosition(new THREE.Vector3()), d = cam.getWorldDirection(new THREE.Vector3()), flat = d.clone().setY(0).normalize(), m = this.capMesh.m;
-    m.visible = this.captions && this.cap.t > 0 && !this.menu; const to = p.clone().addScaledVector(flat, 1.25); to.y += -0.36 + d.y * 0.7; m.position.lerp(to, m.position.distanceTo(to) > 2 ? 1 : Math.min(1, dt * 4)); m.lookAt(p);
+    m.visible = (this.captions || this.over) && this.cap.t > 0 && !this.menu; if (this.over) dt = 1 / 60; const to = p.clone().addScaledVector(flat, 1.25); to.y += this.over ? 0 : -0.36 + d.y * 0.7; m.position.lerp(to, m.position.distanceTo(to) > 2 ? 1 : Math.min(1, dt * 4)); m.lookAt(p);
     const q = this.panelMesh.m; q.visible = !!this.menu; if (this.menu) { if (!this.placed) { this.placed = true; q.position.copy(p).addScaledVector(flat, 1.15); q.position.y -= 0.08; q.lookAt(p.x, q.position.y, p.z); } if (this.dirty) { this.dirty = false; this.drawPanel(); } }
   }
 }

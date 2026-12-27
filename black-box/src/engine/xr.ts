@@ -30,7 +30,7 @@ class Glove {
 export class XRInput {
   readonly rig = new THREE.Group();
   readonly hands = [new Hand('left'), new Hand('right')];
-  leftHanded = false; seated = false; smooth = false; snap = true; vignette = true;
+  leftHanded = false; seated = false; smooth = true; snap = true; vignette = true;
   onMenu: () => void = () => {}; onTray: () => void = () => {}; onHint: () => void = () => {}; onStep: () => void = () => {};
   /** Lets an open panel take the pointer. Return true when it did. */
   panel: (h: Hand) => boolean = () => false;
@@ -91,14 +91,14 @@ export class XRInput {
         s.prev = pad ? pad.buttons.map(b => b.pressed) : [];
         h.tip = new THREE.Vector3((left ? 1 : -1) * -0.024, -0.012, -0.125).applyQuaternion(h.quat).add(h.pos);
         s.glove.curl(h.pos, h.quat, left ? -1 : 1, h.held ? 0.85 : pad?.buttons[1]?.value ?? 0, h.held ? 0.7 : pad?.buttons[0]?.value ?? 0);
-        // sticks: the main hand turns, the other walks, either points a teleport
+        // sticks: the main hand turns, the other walks (pushed in: runs). The main one pushed forward points a teleport; without walking, both do
         const ax = pad?.axes[2] ?? 0, ay = pad?.axes[3] ?? 0;
         if (main) { if (this.snap) { if (Math.abs(ax) > 0.7 && !this.turned) { this.turn(-Math.sign(ax) * Math.PI / 6); this.turned = true; } else if (Math.abs(ax) < 0.4) this.turned = false; } else if (Math.abs(ax) > 0.15) { this.turn(-ax * dt * 1.9); moving = Math.abs(ax); } }
         const tele = ay < -0.7 && Math.abs(ax) < 0.6 && (main || !this.smooth);
         if (tele) { this.point(h, head); this.aim.from = i; this.stickUp[i] = true; } else if (this.stickUp[i]) { this.stickUp[i] = false; this.jump(); }
-        if (!main && this.smooth && Math.hypot(ax, ay) > 0.15) {
-          const yaw = new THREE.Euler().setFromQuaternion(this.cam.getWorldQuaternion(q), 'YXZ').y, v = 1.5 * dt, p = { x: head.x, z: head.z };
-          this.nav.move(p, (Math.cos(yaw) * ax + Math.sin(yaw) * ay) * v, (-Math.sin(yaw) * ax + Math.cos(yaw) * ay) * v); this.rig.position.x += p.x - head.x; this.rig.position.z += p.z - head.z; moving = 1;
+        const push = Math.min(1, Math.hypot(ax, ay)), dead = 0.15; if (!main && this.smooth && push > dead) {
+          const yaw = new THREE.Euler().setFromQuaternion(this.cam.getWorldQuaternion(q), 'YXZ').y, v = (pad?.buttons[3]?.pressed ? 2.6 : 1.6) * dt * (push - dead) / (1 - dead) / push, p = { x: head.x, z: head.z };
+          this.nav.move(p, (Math.cos(yaw) * ax + Math.sin(yaw) * ay) * v, (-Math.sin(yaw) * ax + Math.cos(yaw) * ay) * v); this.rig.position.x += p.x - head.x; this.rig.position.z += p.z - head.z; moving = Math.hypot(p.x - head.x, p.z - head.z) > 0.0005 ? 1 : 0;
           this.stride += Math.hypot(p.x - head.x, p.z - head.z); if (this.stride > 0.72) { this.stride = 0; this.onStep(); }
         }
       }
