@@ -20,11 +20,12 @@ An arcade of VR escape rooms. TypeScript + Three.js (WebXR) + Rapier + Vite. Roo
 | `npm run dev` | Play at http://localhost:5173 |
 | `npm test` | Puzzle engine, solver, generator, hints, saves (~20 s) |
 | `npm run playtest -- [seed] [--walk or --shaft] [--shots dir]` | Full desktop playthrough in headless Chromium (~1 min) |
-| `npm run rooms -- <room> <way out> [--shots dir]` | Plays a newer room to the end (~20-50 s). Ways out: western honest/outlaw, tech dark/free, funhouse slide/shop, train brake/ghost, ward lift/dawn. `--slow` thinks for 11 s before each step, like a person, and prints which events went off |
+| `npm run rooms -- <room> <way out> [--shots dir]` | Plays a newer room to the end (~20-50 s). Ways out: western honest/outlaw, tech dark/free, funhouse slide/shop, train brake/ghost, ward lift/dawn. `--slow` thinks for 11 s before each step, like a person, and prints which events went off. `--night` plays the room as part of the whole game and checks that it runs on into the next |
 | `npm run hub -- new`, `rules`, `end` | The arcade, unlocking, hint budgets, finale (~1 min each) |
 | `npm run seen -- <room>` | Nothing hidden is ever offered (~1 min) |
 | `npm run clues -- <room> <dir>` | Every sign and label can really be seen; saves the views (~1 min) |
 | `npm run show -- <room>` or `sounds` | Sets off every scare, joke and event a room can do by itself, and the noon clock (~1 min) |
+| `npm run night -- rules`, `end 1` to `end 3`, `vr` | The whole game: hints, losing, stopping, the endings, no menus in the headset (~1-3 min) |
 | `npm run holes -- <room>` | Opens every door and looks for places where the wall, floor or ceiling is missing (~30 s) |
 | `npm run nurse -- <easy, medium or hard> <careful or careless>` | How often the nurse catches a player who does or does not watch her |
 | `npm run xrrooms -- <room> <way out>` | Solves a newer room in the emulated Quest 3 with the hands (~10-60 s). `LOG=1` prints every press |

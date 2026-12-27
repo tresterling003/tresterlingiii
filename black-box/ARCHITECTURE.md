@@ -29,6 +29,8 @@ src/app.ts    one renderer, one headset session, one pair of hands; swaps rooms 
 
 **What cannot be seen is never offered.** Pointing checks the line of sight against walls, furniture, doors and drawers. `tools/seen.mjs` checks this against what is really drawn.
 
+**The whole game** is `src/core/night.ts` (rules, story between rooms, endings) and `App.startNight`, `onward`, `go`. A room knows it is part of it by `Shell.night`, and is then saved under `night.<room>`, apart from single play.
+
 **Every clue can be seen.** `tools/clues.mjs <room> <dir>` stands at the nearest spot with a clear view of each sign, note and label, hides it, and fails if nothing changes. It also saves the views, because only a person can say whether a clue is clear. Use `Builder.lift` to raise a clue out of the dark.
 
 **One hand.** The mouse crosshair, controllers and tracked hands all fill in a `Hand` (position, direction, pressed, held). `Interactions` only sees hands. That is why a desktop playthrough also tests most of the VR game.
@@ -51,6 +53,7 @@ Target: 72 frames per second on Quest 3S. **Not yet measured on a headset.** Wha
 | `hub` | Unlocking, dial, hint budgets, free play, the black box, visiting every room in one sitting |
 | `seen <room>` | Everything offered can be seen, with all doors shut and all open |
 | `playtest` | Room 614 with real page and input events, all three ways out. Only stands where the player could walk |
+| `night` | The whole game from start to each ending; `rooms --night` plays each room for real inside it |
 | `xrrooms` | The five newer rooms solved in the emulated Quest 3 by touching, gripping, carrying and throwing |
 | `holes` | Missing walls, floors and ceilings, with every door open |
 | `nurse` | How often careful and careless players are caught |

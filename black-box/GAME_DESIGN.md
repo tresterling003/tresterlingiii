@@ -11,6 +11,13 @@
 4. **Worth coming back.** At least two ways out and three secrets per room, and a shelf that shows what is missing.
 5. **What you can take, you can see.** Nothing is ever offered that is hidden from view, takeable things glint, and an empty drawer says so.
 
+## The whole game
+One night, six rooms in a row, no menu between them. The hints are for the whole night (5, 3 or none), and so is the clock; losing a room costs its time and hints, not the night. It can be stopped and continued.
+
+In every room somebody is stuck: the caller, the town, MIRA, Mister Wobble, the last passenger, the nurse. One way out of each room takes them along. The words between rooms and the last page depend on who came out with you: everybody, some, or nobody. It ends at the black box in the arcade. After the first time, Room 614 is shuffled.
+
+The arcade is still there to play single rooms and look for secrets.
+
 ## The arcade
 | | |
 |---|---|

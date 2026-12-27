@@ -1,6 +1,6 @@
 # THE BLACK BOX
 
-An arcade of VR escape rooms that runs in a browser, on a Quest headset or with a mouse and keyboard. Walk up to a cabinet, press START, and you are inside the room.
+A VR escape game that runs in a browser, on a Quest headset or with a mouse and keyboard. Six rooms in one night, one after another, with one story and three hints for all of it. Or walk around the arcade and play the rooms one at a time.
 
 ![The arcade](docs/arcade.jpg)
 
