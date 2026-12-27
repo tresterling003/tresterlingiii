@@ -1,5 +1,25 @@
 # Development log
 
+## 2026-12-27: the story, step 1
+The owner asked for a story: being pulled into an arcade, someone who plays games against you, somebody to save in each room, wordless scenes, better pictures, and no break between story and play.
+
+**Built**
+- *The opening.* A cab in the rain, without a word, ending in the player's own eyes with no jump. Then a street, an old arcade that leads the player in, a private room, and the machine that swallows them. In the headset the player is never moved: they stand at the kerb and watch, and the machine comes to them.
+- *His arcade.* The player lands there after every room. One machine is awake, others watch, finished ones show who got out or who was left. He talks from the big screen about what the player did, is found out half way, and the place turns red. 30 new recorded lines.
+- *Endings.* Alone, together, or taking his place. Together needs four people saved.
+- *Pictures.* Wet reflecting street, rain, new surfaces and objects, and a film look on ordinary screens.
+- *Hints* are per room again, as the owner asked.
+
+**Found by testing and fixed**
+- After being pulled in, the view stayed extra wide.
+- The room being left was still drawn and shown behind a solid loading page. Not doing that made loading here steady at about 4.5 s, where it had varied from 8 to 80 s. How much it helps a computer with a graphics card is not known.
+- The growing screen in the headset was cut to pieces by the cabinet around it.
+
+**Next**: Room 614 becomes a whole hotel.
+
+## 2026-12-26: one game, and walking in VR
+All six rooms as one night with shared saving, a story between rooms and an ending. Thumbstick walking in the headset, on by default, with teleport kept as a choice.
+
 ## 2026-12-25 (later): test each room and improve it
 Asked for by the owner. New tests looked for what the old ones could not see.
 

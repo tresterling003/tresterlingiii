@@ -12,7 +12,17 @@
 5. **What you can take, you can see.** Nothing is ever offered that is hidden from view, takeable things glint, and an empty drawer says so.
 
 ## The whole game
-One night, six rooms in a row, no menu between them. The hints are for the whole night (5, 3 or none), and so is the clock; losing a room costs its time and hints, not the night. It can be stopped and continued.
+A cab leaves you at the arcade on the corner. Nobody speaks; the sign comes on. Inside, machines wake one by one and lead you to a private room, a wall of photographs of you, and a machine with no name. It pulls you in.
+
+**Him.** Six rooms, and after each one you land back in his arcade, where he watches from the big screen. He is polite, funny and a bad loser. He comments on what you did: who you left, how many hints you took, how long you were. Half way he is found out: he is the attendant, your old partner, who built the games with you and was left behind in here eleven years ago. After that he is nervous, and the arcade turns red. He frightens and teases; there is no blood.
+
+**You** remember nothing at first. Each room gives one memory back.
+
+**Someone to save.** Every room has somebody stuck in it, and the harder way out saves them. Their machine then shows an open door. Leave them and a hand is pressed against the glass.
+
+**The end.** The box opens, and you choose: walk out alone, give him the key and take his place, or hold out your hand to him. He only takes it if you saved at least four people.
+
+**Rules.** Hints are per room (5, 3 or none). Losing a room costs its time and the hints used, not the night. It can be stopped and continued from his arcade.
 
 In every room somebody is stuck: the caller, the town, MIRA, Mister Wobble, the last passenger, the nurse. One way out of each room takes them along. The words between rooms and the last page depend on who came out with you: everybody, some, or nobody. It ends at the black box in the arcade. After the first time, Room 614 is shuffled.
 

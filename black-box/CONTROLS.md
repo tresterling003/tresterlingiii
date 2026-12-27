@@ -12,6 +12,7 @@
 | Drop | G |
 | Hint | H. Press again for the full answer to the same step, free |
 | Pause | Esc |
+| Skip a scene | Space or Enter |
 | Solution viewer (development, or `?dev=1`) | Backquote |
 
 ## VR controllers
@@ -26,6 +27,7 @@
 | Teleport, if you prefer it | Push the right stick forward, aim, release |
 | Belt | X or Y. Let go of an item over a ring to store it |
 | Hint, menu | A, B |
+| Skip a scene | Trigger |
 | Clock, hints left, secrets | Look at the watch on the other wrist |
 
 Left-handed mode swaps the turning, hint and menu hand.
@@ -34,4 +36,4 @@ Left-handed mode swaps the turning, hint and menu hand.
 Pinch to take, pull or press. Poke buttons. Pinch while pointing at the floor to teleport.
 
 ## Comfort and accessibility settings
-Captions, text size, brightness, volume, reduced flashing, softened sudden sounds, difficulty, glint on things to take on or off, left-handed, seated height, thumbstick walking or teleport only, snap or smooth turning, comfort vignette, mouse speed.
+Captions, film look on or off (screens), text size, brightness, volume, reduced flashing, softened sudden sounds, difficulty, glint on things to take on or off, left-handed, seated height, thumbstick walking or teleport only, snap or smooth turning, comfort vignette, mouse speed.

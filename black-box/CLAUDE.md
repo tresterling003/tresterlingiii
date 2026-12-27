@@ -1,6 +1,9 @@
 # The Black Box: working notes for Claude
 
-An arcade of VR escape rooms. TypeScript + Three.js (WebXR) + Rapier + Vite. Rooms: room614, western, tech, funhouse, train, ward; the hub is `arcade`.
+An arcade of VR escape rooms. TypeScript + Three.js (WebXR) + Rapier + Vite. Rooms: room614, western, tech, funhouse, train, ward; the hub is `arcade`, the opening is `prologue`.
+
+## Where this is going (agreed with the owner, 26 December)
+A story: a man you once left behind runs six games against you. After each one you are pulled back to his arcade. Order of work: 1) the opening, his arcade, the endings (done, see the log); 2) Room 614 becomes a whole hotel to investigate; 3) the other five rooms grow the same way, one at a time. Hard puzzles, longer levels, somebody to save in each, no gore. The owner plays each step before the next.
 
 ## Session routine
 1. Read this file, then `ROADMAP.md` (what is next), `KNOWN_ISSUES.md` and the top of `DEVELOPMENT_LOG.md`.
@@ -20,12 +23,13 @@ An arcade of VR escape rooms. TypeScript + Three.js (WebXR) + Rapier + Vite. Roo
 | `npm run dev` | Play at http://localhost:5173 |
 | `npm test` | Puzzle engine, solver, generator, hints, saves (~20 s) |
 | `npm run playtest -- [seed] [--walk or --shaft] [--shots dir]` | Full desktop playthrough in headless Chromium (~1 min) |
-| `npm run rooms -- <room> <way out> [--shots dir]` | Plays a newer room to the end (~20-50 s). Ways out: western honest/outlaw, tech dark/free, funhouse slide/shop, train brake/ghost, ward lift/dawn. `--slow` thinks for 11 s before each step, like a person, and prints which events went off. `--night` plays the room as part of the whole game and checks that it runs on into the next |
+| `npm run rooms -- <room> <way out> [--shots dir]` | Plays a newer room to the end (~20-50 s). Ways out: western honest/outlaw, tech dark/free, funhouse slide/shop, train brake/ghost, ward lift/dawn. `--slow` thinks for 11 s before each step, like a person, and prints which events went off. `--night` plays the room as part of the whole game and checks that it leads back to his arcade |
 | `npm run hub -- new`, `rules`, `end` | The arcade, unlocking, hint budgets, finale (~1 min each) |
 | `npm run seen -- <room>` | Nothing hidden is ever offered (~1 min) |
 | `npm run clues -- <room> <dir>` | Every sign and label can really be seen; saves the views (~1 min) |
 | `npm run show -- <room>` or `sounds` | Sets off every scare, joke and event a room can do by itself, and the noon clock (~1 min) |
-| `npm run night -- rules`, `end 1` to `end 3`, `vr` | The whole game: hints, losing, stopping, the endings, no menus in the headset (~1-3 min) |
+| `npm run night -- intro`, `rules`, `end 1` to `end 3`, `vr` | The whole game: the opening, hints, losing, stopping, the endings, no menus in the headset (~1-3 min) |
+| `node tools/pro.mjs <dir> stills` or `cut 2 5 9`, `node tools/hubpic.mjs <dir> [rooms done]` | Pictures of the opening, its scene, and his arcade, with the film look |
 | `npm run holes -- <room>` | Opens every door and looks for places where the wall, floor or ceiling is missing (~30 s) |
 | `npm run nurse -- <easy, medium or hard> <careful or careless>` | How often the nurse catches a player who does or does not watch her |
 | `npm run xrrooms -- <room> <way out>` | Solves a newer room in the emulated Quest 3 with the hands (~10-60 s). `LOG=1` prints every press |
@@ -39,7 +43,8 @@ Puzzle in `src/core/cases/<id>.ts`, entry in `src/core/rooms.ts` (order is unloc
 
 ## Traps
 - `after(t, fn)` runs only while the game is not paused. `busy` counts pending timers, so a timer that never ends would silence the room's own events.
-- Never move the camera in the headset. `show.shake` buzzes the controllers there instead.
+- A browser without a graphics card can stall for a minute showing a full-screen moving picture. `night.mjs` keeps the canvas hidden unless it takes pictures.
+- Never move the camera in the headset. A `Cut` moves it on screens only. `show.shake` buzzes the controllers there instead.
 - An action needs `at`, or its hint cannot point anywhere. Three hints each: subtle, directional, full answer.
 - Three or four browser tests at once is the limit on four cores.
 - Items that rest on models: check with `seen` and a picture that they are not sunk into them.

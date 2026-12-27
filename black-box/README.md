@@ -1,6 +1,6 @@
 # THE BLACK BOX
 
-A VR escape game that runs in a browser, on a Quest headset or with a mouse and keyboard. Six rooms in one night, one after another, with one story and three hints for all of it. Or walk around the arcade and play the rooms one at a time.
+A VR escape game that runs in a browser, on a Quest headset or with a mouse and keyboard. A cab drops you at an arcade that has been shut for years. Something inside pulls you in, and the man who runs it makes you play six rooms to get out. Or walk around the arcade and play the rooms one at a time.
 
 ![The arcade](docs/arcade.jpg)
 
@@ -28,7 +28,7 @@ cd black-box
 npm install
 npm run dev
 ```
-Open http://localhost:5173 and choose **Push the door**. Click once to capture the mouse, Esc to release it.
+Open http://localhost:5173 and choose **Play the game**. Click once to capture the mouse, Esc to release it.
 
 WASD walk, mouse look, click take / press / open, right-click hold to inspect, Q pocket, 1-8 take out, F use, G drop, C crouch, H hint. Full list in [CONTROLS.md](CONTROLS.md).
 

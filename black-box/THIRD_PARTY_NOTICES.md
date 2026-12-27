@@ -6,7 +6,7 @@
 | [three.js](https://github.com/mrdoob/three.js) | 0.188.0 | MIT | Copyright three.js authors |
 | [Rapier](https://github.com/dimforge/rapier.js) (`@dimforge/rapier3d-compat`) | 0.21.0 | Apache-2.0 | Copyright Dimforge |
 | [ambientCG](https://ambientcg.com) textures | - | CC0 1.0 | Listed in `ASSET_MANIFEST.md` |
-| [Poly Haven](https://polyhaven.com) models | - | CC0 1.0 | Listed in `ASSET_MANIFEST.md` |
+| [Poly Haven](https://polyhaven.com) models and textures | - | CC0 1.0 | Listed in `ASSET_MANIFEST.md` |
 | Speech by [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) | 1.0 | Apache-2.0 | Copyright hexgrad. Only its audio output ships |
 
 ## Development only, not shipped
