@@ -73,13 +73,14 @@ export class App {
       this.desktop.enabled = false; this.xr.openTray(false); if (!night) document.exitPointerLock?.(); else if (!this.r.xr.isPresenting) this.desktop.lock(); this.hud.close(); this.hud.play(false); this.hud.clearCaptions(); this.hud.bag([]); this.hud.stat(''); this.audio.stopAll(); this.audio.suspend(false); const through = this.vortex.goal > 0; if (through) this.vortex.level = 1; else this.dark(1);
       this.night = night; const known = info(id); this.hud.loading(through && !known ? '' : known?.title ?? (night ? '' : 'The arcade'), story, night && known ? `Room ${night.at + 1} of ${ROOMS.length}` : '', through); if (night?.at && story.length) this.audio.play('win', null, { gain: 0.35 }); await new Promise(f => setTimeout(f, 30));
       this.seed = id !== 'room614' ? null : this.night ? this.night.seed : seed ?? this.save.loadGame(id)?.seed ?? null;
-      const next = await load(id, this, f => this.hud.progress(f));
+      this.covered = !through; const next = await load(id, this, f => this.hud.progress(f)); this.covered = false;
       if (old) { this.room = null; this.free(old); }
       this.room = next; this.attach(next.scene, next.pos, next.nav, next.ix, next.mats.wire(new THREE.MeshStandardMaterial({ color: '#8d8371', roughness: 0.85 }), 'probe')); this.applySettings();
       if (story.length) await this.read(story.join('').length, t0);
+      if (!this.r.xr.isPresenting) { this.cam.fov = this.cam.aspect < 1 ? 88 : 70; this.cam.updateProjectionMatrix(); } // the last scene may have left it wide
       if (night) await next.begin(this.night ? this.save.loadGame(next.slot) : null); else if (this.r.xr.isPresenting) next.xrStarted(); else { this.cam.position.set(next.startAt.x, 1.62, next.startAt.z); next.intro(); }
       this.vortex.goal = 0; this.hud.loaded(); if (this.q.has('test') || import.meta.env.DEV) Object.assign(window, { __game: next, __THREE: THREE, __app: this });
-    } catch (e) { this.vortex.goal = this.vortex.level = 0; console.error(e); this.hud.fatal(`Could not open this room: ${(e as Error).message}`); }
+    } catch (e) { this.covered = false; this.vortex.goal = this.vortex.level = 0; console.error(e); this.hud.fatal(`Could not open this room: ${(e as Error).message}`); }
     this.busy = false;
   }
   /** Gives memory back. Shared textures stay. */
@@ -101,7 +102,10 @@ export class App {
     const f = s as unknown as { supportedFrameRates?: Float32Array; updateTargetFrameRate(n: number): Promise<void> }; if (f.supportedFrameRates?.length) void f.updateTargetFrameRate([...f.supportedFrameRates].includes(90) ? 90 : 72).catch(() => {});
     this.room?.xrStarted();
   }
+  /** A solid loading page is over the picture, so there is nothing to draw and loading gets the time instead. */
+  private covered = false;
   frame(dt: number) {
+    if (this.covered && !this.r.xr.isPresenting) return;
     const g = this.room, real = dt; this.vortex.update(dt); if (!g) { this.draw(this.lobby, real); return; }
     if (this.busy) { dt = 0; if (this.xr.hands.some(h => h.active && h.pressed)) this.skip = true; } g.update(dt); if (this.busy) this.dark(this.vortex.level > 0 ? 0 : 1); this.draw(g.scene, real);
   }
