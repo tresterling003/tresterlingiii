@@ -136,7 +136,7 @@ class Arcade extends Room {
   private get mouth() { return [0, 2.6, -Z + 0.3]; }
   /** The last thing to decide, and nobody can help with it. */
   private choose(n: NightSave) {
-    const go = (how: Last) => () => this.finale(n, how), t = trusts(n); this.pause(true); this.audio.suspend(false);
+    const go = (how: Last) => () => this.finale(n, how), t = trusts(n); this.hud.clearCaptions(); this.pause(true); this.audio.suspend(false);
     this.hud.open({ title: 'THE WAY OUT', sub: 'The key is in your hand', lines: [t ? 'He has stopped smiling. He is only standing there now, with his cap in his hands, waiting to see what you do.' : 'He is standing well back from you. You left too many people behind tonight, and he was counting.'], rows: [...(t ? [{ label: 'Hold out your hand, and take him with you', primary: true, act: go('together') }] : []), { label: 'Walk out and leave him here', act: go('alone') }, { label: 'Give him the key, and take his place', act: go('stay') }] });
   }
   /** Pulled through the screen of a machine, into its game. */

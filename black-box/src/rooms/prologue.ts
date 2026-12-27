@@ -170,7 +170,7 @@ class Prologue extends Room {
     if (this.stage_ !== 3) return; this.stage_ = 4; const a = this.audio, v = this.app.vortex, xr = this.inXR; a.play('good', this.at('start'), { gain: 0.5 }); this.desktop.enabled = false; this.place.target[2] = 0; this.rainS?.fade(2);
     const e = this.cam.getWorldPosition(new THREE.Vector3()), d = this.cam.getWorldDirection(new THREE.Vector3()), S = [SEAT.x, 1.35, SEAT.z + 0.07], o = e.clone().addScaledVector(d, 1.2).toArray();
     this.cut = new Cut(this, { length: 5.2, canSkip: false, keys: [{ t: 0, pos: e.toArray(), look: o }, { t: 1.5, pos: e.toArray(), look: S }, { t: 2.6, pos: [SEAT.x, 1.5, SEAT.z + 1.0], look: S, fov: 76 }, { t: 5.0, pos: [SEAT.x, 1.36, SEAT.z + 0.13], look: [S[0], S[1], S[2] - 0.5], fov: 118 }], events: [
-      { t: 0.6, run: () => { a.play('suck', S, { gain: 1.2 }); this.place.target[3] = 0.12; this.show.shake(0.6, 3.6); } }, { t: 1.2, run: () => { this.pull = 0.001; } },
+      { t: 0.6, run: () => { a.play('suck', S, { gain: 1.2 }); this.place.target[3] = 0.12; this.show.shake(0.6, 3.6); } }, { t: 1.2, run: () => { this.pull = 0.001; if (xr) { const m = this.big.material as THREE.Material; m.depthTest = false; m.transparent = true; this.big.renderOrder = 990; } } },
       { t: 3.4, run: () => { const w = new THREE.Vector3(...S).sub(this.cam.getWorldPosition(new THREE.Vector3())); v.aim(xr ? w : new THREE.Vector3(0, 0, -1), '#ffb45c', this.calmMotion); v.goal = 1; } },
       { t: 5.1, run: () => this.app.fellIn() }], done: () => {} });
   }
