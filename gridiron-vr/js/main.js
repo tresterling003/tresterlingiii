@@ -74,7 +74,11 @@ class App {
     const r = this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     r.setPixelRatio(this.pixelRatio(this.gfx));
     r.setSize(innerWidth, innerHeight);
-    r.toneMapping = THREE.NeutralToneMapping;
+    // ACES film curve: rich mid-tones and rolled-off highlights, like a broadcast camera; it
+    // tames the over-saturated greens and oranges a neutral curve leaves in full sun
+    r.toneMapping = THREE.ACESFilmicToneMapping;
+    // (testing: ?tm=neutral|agx compares other film looks)
+    { const tm = new URLSearchParams(location.search).get('tm'); if (tm === 'neutral') r.toneMapping = THREE.NeutralToneMapping; else if (tm === 'agx') r.toneMapping = THREE.AgXToneMapping; }
     r.toneMappingExposure = 1.0;
     r.shadowMap.enabled = this.gfx.shadows;
     r.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -207,7 +211,17 @@ class App {
       this.env.apply(this.settings.weather, this.stadium, home);
       this.field.setWeather(this.settings.weather);
       const sunny = this.settings.weather === 'day' || this.settings.weather === 'sunset';
-      for (const h of [this.humanoids, this.sideHumanoids]) if (h && h.setSun) h.setSun(sunny ? this.env.sunDir : null);
+      // open-air stadiums: sun and shade baked into the stands, the crowd and the field
+      let fieldSun = 1;
+      if (this.stadium.setSun) {
+        this.stadium.setSun(sunny ? this.env.sunDir : null);
+        const mask = sunny ? this.stadium.sunMask(this.env.sunDir) : null;
+        if (this.field.sunMaskData) this.field.sunMaskData.tex.dispose();
+        this.field.setSunMask(mask && mask.litShare < 0.995 ? mask : null);
+        if (mask) fieldSun = mask.litShare;
+      } else this.field.setSunMask(null);
+      this.env.setFieldSun(sunny ? fieldSun : 1);
+      for (const h of [this.humanoids, this.sideHumanoids]) if (h && h.setSun) h.setSun(sunny && fieldSun > 0.4 ? this.env.sunDir : null);
     }
   }
 

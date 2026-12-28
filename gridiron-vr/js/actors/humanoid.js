@@ -629,6 +629,23 @@ function shadowTexture(soft) {
   return new THREE.CanvasTexture(cv);
 }
 
+// A player's shadow in the sun: a person-shaped silhouette, feet at the top of the canvas (the
+// end at the player), head at the bottom (the far end, away from the sun). Sharp-edged and dark,
+// like real midday shadows on grass.
+function sunShadowTexture() {
+  const cv = document.createElement('canvas'); cv.width = 64; cv.height = 128;
+  const g = cv.getContext('2d');
+  g.filter = 'blur(2.2px)';
+  g.fillStyle = 'rgba(0,0,0,0.78)';
+  const leg = (x0) => { g.beginPath(); g.moveTo(x0 - 4, 6); g.lineTo(x0 + 4, 6); g.lineTo(x0 + 6, 66); g.lineTo(x0 - 6, 66); g.closePath(); g.fill(); };
+  leg(25); leg(39);
+  g.beginPath(); g.moveTo(17, 60); g.lineTo(47, 60); g.lineTo(52, 100); g.lineTo(12, 100); g.closePath(); g.fill(); // torso, shoulder pads
+  g.beginPath(); g.ellipse(32, 110, 9, 10, 0, 0, Math.PI * 2); g.fill(); // helmet
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.NoColorSpace;
+  return t;
+}
+
 // ---------- shaders ----------
 // Body landmarks baked into the shaders (they differ between the built-in athlete and the master
 // model): arm axis and range for tattoos and 3/4 sleeves, the chest mark, body-type anchors.
@@ -1127,11 +1144,13 @@ export class HumanoidRenderer {
 
   // dir: toward the sun in a day game, or null under the stadium lights (four soft shadows).
   setSun(dir) {
-    if (!dir || dir.y <= 0.05) { this.sunK = null; this.spread.material.opacity = 0.55; return; }
+    const M = this.spread.material;
+    if (!this.softTex) { this.softTex = M.map; this.sunTex = sunShadowTexture(); }
+    if (!dir || dir.y <= 0.05) { this.sunK = null; M.opacity = 0.55; M.map = this.softTex; return; }
     const h = Math.hypot(dir.x, dir.z) || 1;
     const dx = -dir.x / h, dz = -dir.z / h;
-    this.sunK = { dx, dz, ang: Math.atan2(dx, dz), len: Math.min(4, 1.9 * h / dir.y) };
-    this.spread.material.opacity = 0.62;
+    this.sunK = { dx, dz, ang: Math.atan2(dx, dz), len: Math.min(5.5, 1.9 * h / dir.y) };
+    M.opacity = 0.82; M.map = this.sunTex;
   }
 
   updateCounts() {
@@ -1223,9 +1242,9 @@ export class HumanoidRenderer {
     if (!this.realShadows && this.sunK) {
       // daylight: one long shadow thrown away from the sun
       const K = this.sunK, L = K.len * sh;
-      v.set(cx + K.dx * L * 0.5, 0.028, cz + K.dz * L * 0.5);
+      v.set(cx + K.dx * L * 0.48, 0.028, cz + K.dz * L * 0.48);
       q.setFromAxisAngle(this.up, K.ang);
-      s.set(0.7 * sh * w, 1, L * 1.1 + 0.3 * sh);
+      s.set(0.95 * sh * w, 1, L * 1.02 + 0.2 * sh);
       mA.compose(v, q, s);
       this.spread.setMatrixAt(i * 4, mA);
       for (let k = 1; k < 4; k++) this.spread.setMatrixAt(i * 4 + k, this.zero);

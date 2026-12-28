@@ -39,16 +39,23 @@ function grassDetail() {
 }
 
 // Adds world-space grass detail, wet and snow looks to a turf material.
+const WHITE = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+WHITE.needsUpdate = true;
 function turfShader(mat, detailTex, anis) {
   detailTex.anisotropy = anis;
-  mat.userData.turf = { uDetail: { value: detailTex }, uWet: { value: 0 }, uSnow: { value: 0 } };
+  mat.userData.turf = {
+    uDetail: { value: detailTex }, uWet: { value: 0 }, uSnow: { value: 0 },
+    // where the stands shade the field (a low sun): a mask over a world rectangle
+    uSunMask: { value: WHITE }, uSunRect: { value: new THREE.Vector4(-40, -72, 80, 144) }, uSunOn: { value: 0 },
+    uGraze: { value: 0 },
+  };
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, mat.userData.turf);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTurfW;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvTurfW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vTurfW;\nuniform sampler2D uDetail;\nuniform float uWet;\nuniform float uSnow;\nfloat turfD;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTurfW;\nuniform sampler2D uDetail;\nuniform float uWet;\nuniform float uSnow;\nuniform sampler2D uSunMask;\nuniform vec4 uSunRect;\nuniform float uSunOn;\nuniform float uGraze;\nfloat turfD;')
       .replace('#include <map_fragment>', `#include <map_fragment>
         {
           float d1 = texture2D(uDetail, vTurfW.xz * vec2(0.9, 0.75)).r;
@@ -62,6 +69,13 @@ function turfShader(mat, detailTex, anis) {
           diffuseColor.rgb *= 1.0 - uWet * 0.18;
           float snow = uSnow * smoothstep(0.35, 0.65, d2 * 0.6 + d3 * 0.7 - 0.15);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.88, 0.92), snow);
+          // grass seen at a low angle looks paler and a little yellow (blade sides catch the light)
+          vec3 vdir = normalize(cameraPosition - vTurfW);
+          float graze = pow(1.0 - clamp(vdir.y, 0.0, 1.0), 5.0) * uGraze;
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.22, 1.2, 1.0) + vec3(0.012, 0.014, 0.0), graze);
+          // the stands' shadow (open-air games with a low sun): only sky light reaches it
+          float lit = texture2D(uSunMask, (vTurfW.xz - uSunRect.xy) / uSunRect.zw).r;
+          diffuseColor.rgb *= mix(1.0, mix(0.58, 1.0, lit), uSunOn);
         }`);
     if (sh.fragmentShader.includes('#include <roughnessmap_fragment>')) {
       sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
@@ -85,7 +99,8 @@ function drawField(home, away, size) {
   for (let i = 0; i < 24; i++) {
     const x0 = X(i * 5), x1 = X(i * 5 + 5);
     const gr = g.createLinearGradient(x0, 0, x1, 0);
-    const a = i % 2 ? [0x29, 0x6c, 0x2b] : [0x3b, 0x8c, 0x38];
+    // natural, sun-bleached grass rather than paint-green, with clear mow stripes
+    const a = i % 2 ? [0x52, 0x6a, 0x36] : [0x64, 0x7e, 0x42];
     const c = (k) => `rgb(${Math.round(a[0] * k)},${Math.round(a[1] * k)},${Math.round(a[2] * k)})`;
     gr.addColorStop(0, c(0.96)); gr.addColorStop(0.5, c(1.03)); gr.addColorStop(1, c(0.96));
     g.fillStyle = gr;
@@ -279,7 +294,7 @@ export class Field {
     // Apron + boundary stripe + team-colour sideline area
     const apron = new THREE.Mesh(
       new THREE.PlaneGeometry(W + 30, L + 22).rotateX(-Math.PI / 2),
-      turfMat({ color: 0x2b6a2d, depthWrite: false }));
+      turfMat({ color: 0x52683a, depthWrite: false }));
     apron.renderOrder = -6;
     apron.receiveShadow = true;
     this.group.add(apron);
@@ -369,12 +384,29 @@ export class Field {
       if (!u) continue;
       u.uWet.value = mode === 'rain' ? 1 : 0;
       u.uSnow.value = mode === 'snow' ? 0.55 : 0;
+      u.uGraze.value = mode === 'day' || mode === 'sunset' ? 1 : mode === 'night' ? 0.55 : 0.3;
+    }
+    this.weatherMode = mode;
+  }
+
+  // m: { tex, rect } from Stadium.sunMask(), or null (no shade from the stands)
+  setSunMask(m) {
+    this.sunMaskData = m;
+    for (const mat of this.turfMats) {
+      const u = mat.userData.turf;
+      if (!u) continue;
+      u.uSunMask.value = m ? m.tex : WHITE;
+      u.uSunOn.value = m ? 1 : 0;
+      if (m) u.uSunRect.value.set(...m.rect);
     }
   }
 
   repaint(home, away) {
     this.group.clear();
     this.fieldTex && this.fieldTex.dispose();
+    this.turfMats = [];
     this.build(home, away);
+    if (this.weatherMode) this.setWeather(this.weatherMode);
+    if (this.sunMaskData) this.setSunMask(this.sunMaskData);
   }
 }

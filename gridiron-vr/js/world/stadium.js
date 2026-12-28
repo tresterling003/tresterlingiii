@@ -77,6 +77,38 @@ export const TIERS = [
   { rows: 40, depth: 0.82, rise: 0.62, off0: 54.0, y0: 38.5 },
 ];
 
+// ---- Sunlight: which parts of the bowl (and the field) the open-air stands shade ----
+// Height of the bowl's top surface at ring offset o (metres out from the base ring), 0 outside.
+const T_END = TIERS.map((T) => ({ o0: T.off0, o1: T.off0 + T.rows * T.depth, y0: T.y0 + T.rise, y1: T.y0 + (T.rows + 1) * T.rise }));
+function bowlHeight(o) {
+  if (o < 0) return 0;
+  let h = 2.4;
+  for (const T of T_END) {
+    if (o < T.o0 - 0.2) return h; // the concourse in front of this tier
+    if (o <= T.o1) return T.y0 + (o - T.o0) / (T.o1 - T.o0) * (T.y1 - T.y0);
+    h = T.y1;
+  }
+  return o < T_END[T_END.length - 1].o1 + 0.6 ? h + 6 : 0; // the rear wall, then outside
+}
+// Distance out from the base ring (negative inside it).
+function ringOffset(x, z) {
+  const qx = Math.abs(x) - (BASE.b - BASE.r), qz = Math.abs(z) - (BASE.a - BASE.r);
+  return Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - BASE.r;
+}
+const TOP_Y = TIERS[2].y0 + (TIERS[2].rows + 1) * TIERS[2].rise + 6.5;
+// Can the point see the sun (S: unit vector toward it), or do the stands block it?
+export function bowlSunLit(x, y, z, S, t0 = 0.8) {
+  if (S.y <= 0.01) return 0;
+  for (let t = t0; t < 600;) {
+    const py = y + S.y * t;
+    if (py > TOP_Y) return 1;
+    const o = ringOffset(x + S.x * t, z + S.z * t);
+    if (o > 0 && py < bowlHeight(o) - 0.05) return 0;
+    t += 0.6 + t * 0.035;
+  }
+  return 1;
+}
+
 function addQuad(pos, col, a, b, c, d, color) {
   pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, a.x, a.y, a.z, c.x, c.y, c.z, d.x, d.y, d.z);
   for (let i = 0; i < 6; i++) col.push(color.r, color.g, color.b);
@@ -139,7 +171,6 @@ export class Stadium {
     const concrete = new THREE.Color(0x3b3f47);
     const concreteDark = new THREE.Color(0x24272d);
     const seatC = new THREE.Color(shade(home.primary, 0.55));
-    const seatC2 = new THREE.Color(shade(home.secondary, 0.5));
     const seats = [];
     const density = this.gfx.crowdStep; // low: every other row
     const stairC = new THREE.Color(0x5a5f69);
@@ -158,7 +189,7 @@ export class Stadium {
         const k = tierIdx === 1 ? 1 - 0.38 * smoothstep(0.55, 1, f) : tierIdx === 2 ? 0.9 - 0.25 * f : 1 - 0.5 * smoothstep(0.35, 1, f);
         // riser (vertical) then tread (horizontal)
         band(pos, col, off, y, off, y + T.rise, ao(concreteDark, k));
-        band(pos, col, off, y + T.rise, off + T.depth, y + T.rise, ao(row % 2 ? seatC : seatC2, k));
+        band(pos, col, off, y + T.rise, off + T.depth, y + T.rise, ao(seatC, k * (row % 2 ? 0.92 : 1))); // one seat colour, like a real bowl
         // stair strip on every aisle, one step per row
         const segs = ringSegs(off), segs2 = ringSegs(off + T.depth);
         for (const A of AISLES) {
@@ -244,7 +275,9 @@ export class Stadium {
       geo.computeVertexNormals();
       return new THREE.Mesh(geo, bowlMat);
     };
-    this.group.add(mk(pos, col));
+    this.bowl = mk(pos, col);
+    this.bowlBase = Float32Array.from(col);
+    this.group.add(this.bowl);
     this.roof = mk(rpos, rcol);
     this.group.add(this.roof);
 
@@ -254,7 +287,23 @@ export class Stadium {
     this.ribbonTex.wrapS = THREE.RepeatWrapping;
     const ribbonMat = new THREE.MeshBasicMaterial({ map: this.ribbonTex, side: THREE.DoubleSide, toneMapped: false });
     this.ribbons = [];
-    for (const [off, y0, h] of [[t2.off0 - 0.25, t2.y0 - 2.6, 2.4], [t3.off0 - 0.25, t3.y0 - 2.8, 2.6], [-0.25, 0.25, 1.8]]) {
+    // the upper fascia: a plain dark band with a team stripe and the odd wordmark (a bowl
+    // wrapped in three rings of scrolling text looked busy and cheap)
+    const fasciaMat = (() => {
+      const cv = document.createElement('canvas');
+      cv.width = 2048; cv.height = 64;
+      const g = cv.getContext('2d');
+      g.fillStyle = '#16181d'; g.fillRect(0, 0, 2048, 64);
+      g.fillStyle = hex(home.primary); g.fillRect(0, 0, 2048, 5); g.fillRect(0, 59, 2048, 5);
+      g.font = '800 38px "Jost", Impact, "Arial Black", sans-serif';
+      g.textBaseline = 'middle'; g.textAlign = 'center';
+      g.fillStyle = 'rgba(255,255,255,0.82)';
+      g.fillText(`${home.city.toUpperCase()}  ${home.name.toUpperCase()}`, 1024, 34);
+      const t = new THREE.CanvasTexture(cv);
+      t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4;
+      return new THREE.MeshLambertMaterial({ map: t, side: THREE.DoubleSide });
+    })();
+    for (const [off, y0, h, mat, uLen] of [[t2.off0 - 0.25, t2.y0 - 2.6, 2.4, ribbonMat, 40], [t3.off0 - 0.25, t3.y0 - 2.8, 2.6, fasciaMat, 90], [-0.25, 0.25, 1.8, ribbonMat, 40]]) {
       const ring = ringPoly(off);
       const p = [], u = [];
       let perim = 0;
@@ -265,7 +314,7 @@ export class Stadium {
       for (let i = 0; i < ring.length; i++) {
         const a = ring[i], b = ring[(i + 1) % ring.length];
         const seg = Math.hypot(b.x - a.x, b.z - a.z);
-        const u0 = perim / 40, u1 = (perim + seg) / 40;
+        const u0 = perim / uLen, u1 = (perim + seg) / uLen;
         perim += seg;
         // the field-level board leaves a gap at the tunnel in the +Z end (the team walks out there)
         if (off === -0.25 && a.nz > 0.999 && b.nz > 0.999 && a.x > 2.6 && b.x < -2.6) {
@@ -277,9 +326,10 @@ export class Stadium {
       const g2 = new THREE.BufferGeometry();
       g2.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
       g2.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2));
-      const m = new THREE.Mesh(g2, ribbonMat);
+      if (mat !== ribbonMat) g2.computeVertexNormals(); // (the fascia is lit like the stands)
+      const m = new THREE.Mesh(g2, mat);
       this.group.add(m);
-      this.ribbons.push(m);
+      if (mat === ribbonMat) this.ribbons.push(m);
     }
 
     // Suite glass band (warm windows) between tier 1 and tier 2
@@ -367,6 +417,32 @@ export class Stadium {
         aims.push({ from: new THREE.Vector3(p.x * 0.985, y - 0.6, p.z * 0.985), to: new THREE.Vector3(p.x * 0.18, 0, p.z * 0.22) });
       });
       glows.renderOrder = 5;
+      // open-air games: no roof to hang the lights from, so light towers stand on the rim
+      {
+        const rim = [];
+        for (const [si, t] of [[0, 0.2], [0, 0.5], [0, 0.8], [4, 0.2], [4, 0.5], [4, 0.8], [1, 0.5], [3, 0.5], [5, 0.5], [7, 0.5]]) {
+          rim.push(ringSegs(t3back - 3)[si].f(t));
+        }
+        const baseY = t3top + 6, poleH = 20;
+        const poleMat = new THREE.MeshLambertMaterial({ color: 0x8f959e });
+        const poles = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.45, 0.7, poleH, 8).translate(0, poleH / 2, 0), poleMat, rim.length);
+        const heads = new THREE.InstancedMesh(new THREE.BoxGeometry(11, 6.2, 0.9), new THREE.MeshLambertMaterial({ color: 0x2a2d33 }), rim.length);
+        const lamps = new THREE.InstancedMesh(new THREE.PlaneGeometry(10.4, 5.6), new THREE.MeshBasicMaterial({ map: fixtureTex, color: 0xd8d8d8, side: THREE.DoubleSide, toneMapped: false, fog: false }), rim.length);
+        const walk = new THREE.InstancedMesh(new THREE.BoxGeometry(11.6, 0.25, 1.6), poleMat, rim.length);
+        rim.forEach((p, i) => {
+          const yaw = Math.atan2(-p.x, -p.z);
+          v.set(p.x, baseY, p.z); q.setFromEuler(new THREE.Euler(0, yaw, 0)); m.compose(v, q, sc); poles.setMatrixAt(i, m);
+          // the lamp face tilts down toward the field (pitch +0.42 turns the face's normal downward)
+          const pitch = 0.42, hy = baseY + poleH + 2.6;
+          q.setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'));
+          v.set(p.x, hy, p.z); m.compose(v, q, sc); heads.setMatrixAt(i, m);
+          const nx = Math.sin(yaw) * Math.cos(pitch), ny = -Math.sin(pitch), nz = Math.cos(yaw) * Math.cos(pitch);
+          v.set(p.x + nx * 0.47, hy + ny * 0.47, p.z + nz * 0.47); m.compose(v, q, sc); lamps.setMatrixAt(i, m);
+          v.set(p.x + Math.sin(yaw) * 0.9, baseY + poleH - 0.6, p.z + Math.cos(yaw) * 0.9); q.setFromEuler(new THREE.Euler(0, yaw, 0)); m.compose(v, q, sc); walk.setMatrixAt(i, m);
+        });
+        this.rimLights = [poles, heads, lamps, walk];
+        for (const r of this.rimLights) { r.visible = false; this.group.add(r); }
+      }
       this.lightPanels = panels;
       this.lightGlows = glows;
       this.lightBanks = [backs, panels, glows];
@@ -376,7 +452,7 @@ export class Stadium {
     }
 
     // Crowd
-    this.crowd = new Crowd(seats, home, away, { aa: this.gfx.crowdAA, checker: AISLES.length % 2 === 0 });
+    this.crowd = new Crowd(seats, home, away, { aa: this.gfx.crowdAA, checker: false });
     this.group.add(this.crowd.mesh);
 
     // Video boards at each end, hung from the canopy
@@ -520,9 +596,65 @@ export class Stadium {
     this.openAir = on;
     if (this.roof) this.roof.visible = !on;
     for (const m of this.lightBanks || []) m.visible = !on;
+    for (const m of this.rimLights || []) m.visible = on;
     for (const c of this.cables) c.visible = !on;
     for (const l of this.legs) l.visible = on;
     if (this.beams) this.beams.visible = !!this.night && !on;
+  }
+
+  // Open-air games: bake sun and shade into the stands and the crowd (dir: toward the sun, or
+  // null under the lights). Fans facing the sun light up; the stands on the sun's side, with
+  // the sun at their backs, fall into shade, and a low sun leaves the lower bowl in shadow.
+  setSun(dir) {
+    const key = dir ? `${dir.x.toFixed(3)},${dir.y.toFixed(3)},${dir.z.toFixed(3)}` : 'none';
+    if (this.sunKey === key) return;
+    this.sunKey = key;
+    const col = this.bowl.geometry.attributes.color, P = this.bowl.geometry.attributes.position.array, B = this.bowlBase;
+    const C = this.crowd, L = C.geometry.attributes.aMisc2, base = C.baseLight, off = C.geometry.attributes.aOffset.array, dirA = C.geometry.attributes.aDir.array;
+    if (!dir) {
+      col.array.set(B);
+      for (let i = 0; i < C.count; i++) L.array[i * 4 + 3] = base[i];
+    } else {
+      const hl = Math.hypot(dir.x, dir.z) || 1, hx = dir.x / hl, hz = dir.z / hl;
+      // stands: shade where the bowl blocks the sun (the directional light does the rest)
+      const memo = new Map();
+      for (let v = 0; v < P.length; v += 3) {
+        const k = `${P[v].toFixed(1)},${P[v + 1].toFixed(1)},${P[v + 2].toFixed(1)}`;
+        let lit = memo.get(k);
+        if (lit === undefined) { lit = bowlSunLit(P[v], P[v + 1] + 0.3, P[v + 2], dir, 1.0); memo.set(k, lit); }
+        const m = lit ? 1.06 : 0.6;
+        col.array[v] = B[v] * m; col.array[v + 1] = B[v + 1] * m; col.array[v + 2] = B[v + 2] * (lit ? 1.0 : 0.66);
+      }
+      // fans: sky light, plus the sun on their faces (or just their shoulders, with it behind them)
+      for (let i = 0; i < C.count; i++) {
+        const lit = bowlSunLit(off[i * 3], off[i * 3 + 1] + 0.9, off[i * 3 + 2], dir, 1.2);
+        const face = dirA[i * 2] * hx + dirA[i * 2 + 1] * hz;
+        const sun = lit ? 0.22 + 0.78 * Math.max(0, face) : 0;
+        L.array[i * 4 + 3] = base[i] * (0.62 + 0.8 * sun);
+      }
+    }
+    col.needsUpdate = true;
+    L.needsUpdate = true;
+  }
+
+  // Where the stands shade the field: a small texture over x -40..40, z -72..72 (1 = in the sun).
+  sunMask(dir) {
+    const W = 48, H = 96, data = new Uint8Array(W * H * 4);
+    let lit = 0;
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      const x = -40 + (i + 0.5) / W * 80, z = -72 + (j + 0.5) / H * 144;
+      const v = dir ? bowlSunLit(x, 0.05, z, dir, 0.5) : 1;
+      const k = (j * W + i) * 4;
+      data[k] = data[k + 1] = data[k + 2] = v * 255; data[k + 3] = 255;
+      if (Math.abs(x) < 24.4 && Math.abs(z) < 45.7) lit += v;
+    }
+    const tex = new THREE.DataTexture(data, W, H);
+    tex.magFilter = tex.minFilter = THREE.LinearFilter;
+    tex.needsUpdate = true;
+    // share of the field (sidelines in) in the sun
+    let n = 0;
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const x = -40 + (i + 0.5) / W * 80, z = -72 + (j + 0.5) / H * 144; if (Math.abs(x) < 24.4 && Math.abs(z) < 45.7) n++; }
+    return { tex, litShare: lit / n, rect: [-40, -72, 80, 144] };
   }
 
   update(dt) {

@@ -84,11 +84,12 @@ export class GameDay {
     const a = this.app, env = a.env;
     if (!on) {
       if (this.saved) return;
-      this.saved = { sky: env.sky.visible, stars: env.stars.visible, weather: env.weather ? env.weather.visible : false, fog: a.scene.fog };
+      this.saved = { sky: env.sky.visible, photo: env.photoSky.visible, stars: env.stars.visible, weather: env.weather ? env.weather.visible : false, fog: a.scene.fog };
       a.scene.fog = null;
-      env.sky.visible = false; env.stars.visible = false; if (env.weather) env.weather.visible = false;
+      env.sky.visible = false; env.photoSky.visible = false; env.stars.visible = false; if (env.weather) env.weather.visible = false;
     } else if (this.saved) {
-      env.sky.visible = this.saved.sky; env.stars.visible = this.saved.stars; if (env.weather) env.weather.visible = this.saved.weather;
+      env.sky.visible = this.saved.sky; env.photoSky.visible = this.saved.photo; env.stars.visible = this.saved.stars;
+      if (env.preset && (this.saved.sky || this.saved.photo)) env.showPhoto(env.preset.photo); // (it may have loaded meanwhile) if (env.weather) env.weather.visible = this.saved.weather;
       a.scene.fog = this.saved.fog;
       this.saved = null;
     }

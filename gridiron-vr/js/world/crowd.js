@@ -125,6 +125,8 @@ const VERT = /* glsl */`
   uniform vec3 uSkins[6];
   uniform vec3 uSecHome;
   uniform vec3 uSecAway;
+  uniform vec3 uAvgHome;
+  uniform vec3 uAvgAway;
   varying vec3 vCell;      // atlas column, row, local u * width
   varying vec3 vShirt1; varying vec3 vShirt2;
   varying vec3 vSkin1; varying vec3 vSkin2;
@@ -162,6 +164,11 @@ const VERT = /* glsl */`
     vLight = aMisc2.w + flash*4.0;
     vec4 mv = modelViewMatrix * vec4(wp, 1.0);
     vDist = length(mv.xyz);
+    // far away a fan is a pixel or two: blend toward the section's average colour so the
+    // stands read as a crowd instead of shimmering noise
+    float far = smoothstep(28.0, 115.0, vDist) * 0.6;
+    vec3 avg = mix(uAvgHome, uAvgAway, away);
+    vShirt1 = mix(vShirt1, avg, far); vShirt2 = mix(vShirt2, avg, far);
     gl_Position = projectionMatrix * mv;
   }
 `;
@@ -198,7 +205,7 @@ const FRAG = /* glsl */`
     float w4 = r*g*(1.0-b), w5 = r*b*(1.0-g), w6 = g*b*(1.0-r);
     vec3 c = shirt*w1 + skin*w2 + vHair*w3 + vec3(0.95)*w4 + vSec*w5 + vec3(0.1)*w6;
     c /= max(w1+w2+w3+w4+w5+w6, 0.001);
-    c *= uBright * min(vLight, 1.0) * textureGrad(uShade, vUv, gx, gy).r;
+    c *= uBright * min(vLight, 1.7) * textureGrad(uShade, vUv, gx, gy).r;
     float fogF = 1.0 - exp(-uFogD * uFogD * vDist * vDist);
     c = mix(c, uFogColor, fogF);
     if (vLight > 2.0) c = vec3(1.4);
@@ -244,12 +251,13 @@ export class Crowd {
         out[o] = Math.min(255, tmp.r * 255 * v); out[o + 1] = Math.min(255, tmp.g * 255 * v); out[o + 2] = Math.min(255, tmp.b * 255 * v);
         return;
       }
+      // a home crowd mostly in the team colour, with some white, dark and everyday clothes
       if (isAway) tmp.copy(r < 0.66 ? awayC[0] : r < 0.84 ? awayC[1] : r < 0.92 ? homeC[2] : DARK[Math.floor(Math.random() * DARK.length)]);
-      else if (r < 0.5) tmp.copy(homeC[0]);
-      else if (r < 0.64) tmp.copy(homeC[1]);
-      else if (r < 0.73) tmp.copy(homeC[2]);
-      else if (r < 0.88) tmp.setHex(DARK[Math.floor(Math.random() * DARK.length)]);
-      else tmp.setHSL(Math.random(), 0.35, 0.3 + Math.random() * 0.3);
+      else if (r < 0.6) tmp.copy(homeC[0]);
+      else if (r < 0.7) tmp.copy(homeC[1]);
+      else if (r < 0.78) tmp.copy(homeC[2]);
+      else if (r < 0.91) tmp.setHex(DARK[Math.floor(Math.random() * DARK.length)]);
+      else tmp.setHSL(Math.random(), 0.3, 0.3 + Math.random() * 0.3);
       const v = 0.82 + Math.random() * 0.26;
       out[o] = Math.min(255, tmp.r * 255 * v); out[o + 1] = Math.min(255, tmp.g * 255 * v); out[o + 2] = Math.min(255, tmp.b * 255 * v);
     };
@@ -286,8 +294,18 @@ export class Crowd {
     geo.setAttribute('aShirt2', new THREE.InstancedBufferAttribute(s2, 3, true));
     geo.setAttribute('aMisc', new THREE.InstancedBufferAttribute(misc, 4));
     geo.setAttribute('aMisc2', new THREE.InstancedBufferAttribute(misc2, 4));
+    this.baseLight = Float32Array.from({ length: n }, (_, i) => misc2[i * 4 + 3]);
+    this.geometry = geo;
     geo.setAttribute('aWide', new THREE.InstancedBufferAttribute(wide, 1));
     this.fans = seats.reduce((a, q) => a + (q.wide || 1) * 2, 0);
+    // average shirt colour of home and away fans (linear), for the far blend
+    const avg = [[0, 0, 0, 0], [0, 0, 0, 0]];
+    for (let i = 0; i < n; i++) {
+      const A = avg[misc2[i * 4] > 0.5 ? 1 : 0];
+      for (const S of [s1, s2]) for (let c = 0; c < 3; c++) A[c] += Math.pow(S[i * 3 + c] / 255, 2.2);
+      A[3] += 2;
+    }
+    const avgCol = (A) => (A[3] ? new THREE.Color(A[0] / A[3], A[1] / A[3], A[2] / A[3]) : new THREE.Color(0.3, 0.3, 0.3));
     geo.instanceCount = n;
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 400);
 
@@ -305,6 +323,8 @@ export class Crowd {
       uSkins: { value: SKIN_TONES.map((c) => new THREE.Color(c)) },
       uSecHome: { value: new THREE.Color(home.secondary) },
       uSecAway: { value: new THREE.Color(away.secondary) },
+      uAvgHome: { value: avgCol(avg[0]) },
+      uAvgAway: { value: avgCol(avg[1]) },
     };
     const mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: this.uniforms, alphaToCoverage: !!opts.aa });
     this.mesh = new THREE.Mesh(geo, mat);

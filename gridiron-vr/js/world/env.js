@@ -8,27 +8,32 @@ const PRESETS = {
   night: {
     top: 0x01030a, horizon: 0x0e1628, glow: 0xffd9a8, glowAmt: 0.55, hemiSky: 0xc9d8ff, hemiGround: 0x24361f, hemi: 0.9,
     key: 0xfff3e0, keyI: 2.1, keyPos: [18, 80, 26], amb: 0.12, stars: true, moon: true, clouds: 0, crowdBright: 0.95,
-    haze: 0x1c2333, hazeMul: 1, env: { sky: 0x02050d, ground: 0x123a16, stands: 0.08, lights: 14, sun: 0 }, envI: 0.75, exposure: 1.0,
+    haze: 0x1c2333, hazeMul: 1, env: { sky: 0x02050d, ground: 0x123a16, stands: 0.08, lights: 14, sun: 0 }, envI: 0.75, exposure: 1.12,
   },
   day: {
     top: 0x2a6bd1, horizon: 0xb9d6f1, glow: 0xffffff, glowAmt: 0.0, hemiSky: 0xdcebff, hemiGround: 0x3d5a2a, hemi: 0.85,
     key: 0xfff8ee, keyI: 2.8, keyPos: [-60, 90, 40], amb: 0.08, stars: false, moon: false, clouds: 1, crowdBright: 1.0,
-    haze: 0xa9c3dd, hazeMul: 0.8, env: { sky: 0x5a8fd8, ground: 0x2f6a2c, stands: 0.25, lights: 0, sun: 40 }, envI: 0.65, exposure: 1.0,
+    haze: 0xb1b4bf, hazeMul: 0.8, env: { sky: 0x5a8fd8, ground: 0x2f6a2c, stands: 0.25, lights: 0, sun: 40 }, envI: 0.65, exposure: 1.15,
+    // a real sky photo; the sun light comes from where the sun is in it (az: compass angle we turn it to)
+    photo: { sky: 'assets/sky/day_sky.jpg', env: 'assets/sky/day_env.jpg', sunU: 0.5952, sunEl: 0.8356, az: 2.55 },
   },
   sunset: {
     top: 0x1a2658, horizon: 0xff8a3d, glow: 0xffb070, glowAmt: 0.25, hemiSky: 0xffd2a8, hemiGround: 0x3a2a22, hemi: 0.85,
     key: 0xffb070, keyI: 2.3, keyPos: [-120, 25, -40], amb: 0.1, stars: false, moon: false, clouds: 0.7, crowdBright: 0.92,
-    haze: 0x7a5a58, hazeMul: 0.9, env: { sky: 0x6a4a6a, ground: 0x2a4a22, stands: 0.18, lights: 6, sun: 25 }, envI: 0.7, exposure: 1.0,
+    haze: 0x98a1a2, hazeMul: 0.9, env: { sky: 0x6a4a6a, ground: 0x2a4a22, stands: 0.18, lights: 6, sun: 25 }, envI: 0.7, exposure: 1.12,
+    // (the light comes from a little higher than the sun in the photo, 24 degrees instead of 14,
+    // so the stands shade only the near end of the field instead of all of it)
+    photo: { sky: 'assets/sky/evening_sky.jpg', env: 'assets/sky/evening_env.jpg', sunU: 0.6066, sunEl: 0.2459, lightEl: 0.42, az: -1.32 },
   },
   snow: {
     top: 0x252a33, horizon: 0x7d8693, glow: 0xffe8cc, glowAmt: 0.35, hemiSky: 0xdfe6f0, hemiGround: 0x7a8088, hemi: 1.05,
     key: 0xf0f4ff, keyI: 1.5, keyPos: [20, 80, 30], amb: 0.14, stars: false, moon: false, clouds: 0, crowdBright: 0.88,
-    haze: 0x8d96a3, hazeMul: 2.4, env: { sky: 0x4a515c, ground: 0x8a9098, stands: 0.15, lights: 9, sun: 0 }, envI: 0.75, exposure: 1.0,
+    haze: 0x8d96a3, hazeMul: 2.4, env: { sky: 0x4a515c, ground: 0x8a9098, stands: 0.15, lights: 9, sun: 0 }, envI: 0.75, exposure: 1.05,
   },
   rain: {
     top: 0x080b10, horizon: 0x263040, glow: 0xffe0bb, glowAmt: 0.45, hemiSky: 0xaab6c8, hemiGround: 0x22281f, hemi: 0.95,
     key: 0xdde6ff, keyI: 1.7, keyPos: [20, 80, 30], amb: 0.12, stars: false, moon: false, clouds: 0, crowdBright: 0.85,
-    haze: 0x252d3a, hazeMul: 2.0, env: { sky: 0x0b0f16, ground: 0x10301a, stands: 0.08, lights: 12, sun: 0 }, envI: 0.9, exposure: 1.0,
+    haze: 0x252d3a, hazeMul: 2.0, env: { sky: 0x0b0f16, ground: 0x10301a, stands: 0.08, lights: 12, sun: 0 }, envI: 0.9, exposure: 1.1,
   },
 };
 
@@ -66,6 +71,20 @@ const SKY_FRAG = /* glsl */`
   }
 `;
 
+// Sky photo: the upper half of an equirectangular image, turned about the vertical by uRot.
+// Already tone-mapped, so it is drawn as it is. full = the image is a whole sphere (reflections).
+const PHOTO_FRAG = /* glsl */`
+  uniform sampler2D uMap; uniform float uRot; uniform float uFull;
+  varying vec3 vP;
+  void main(){
+    vec3 d = normalize(vP);
+    float u = fract(atan(d.z, d.x) / 6.2831853 + 0.5 + uRot);
+    float v = uFull > 0.5 ? asin(clamp(d.y, -1.0, 1.0)) / 3.1415927 + 0.5 : asin(clamp(d.y, 0.0, 1.0)) / 1.5707963;
+    gl_FragColor = vec4(texture2D(uMap, vec2(u, v)).rgb, 1.0);
+    #include <colorspace_fragment>
+  }
+`;
+
 export class Environment {
   constructor(scene, renderer) {
     this.scene = scene;
@@ -82,6 +101,16 @@ export class Environment {
     sky.frustumCulled = false;
     scene.add(sky);
     this.sky = sky;
+    // the photo sky (day, sunset): drawn instead of the gradient sky once its image has loaded
+    this.photoU = { uMap: { value: null }, uRot: { value: 0 }, uFull: { value: 0 } };
+    this.photoSky = new THREE.Mesh(sky.geometry, new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false, uniforms: this.photoU, vertexShader: SKY_VERT, fragmentShader: PHOTO_FRAG,
+    }));
+    this.photoSky.renderOrder = -10;
+    this.photoSky.frustumCulled = false;
+    this.photoSky.visible = false;
+    scene.add(this.photoSky);
+    this.photos = {};
 
     // Stars
     const n = 1800, sp = new Float32Array(n * 3);
@@ -133,6 +162,13 @@ export class Environment {
     const u = this.uniforms;
     u.uTop.value.set(p.top); u.uHorizon.value.set(p.horizon); u.uGlow.value.set(p.glow); u.uGlowAmt.value = p.glowAmt;
     this.sunDir.set(...p.keyPos).normalize();
+    const ph = p.photo;
+    if (ph) {
+      const el = ph.lightEl || ph.sunEl;
+      this.sunDir.set(Math.cos(el) * Math.cos(ph.az), Math.sin(el), Math.cos(el) * Math.sin(ph.az));
+      this.photoU.uRot.value = ph.sunU - 0.5 - ph.az / (Math.PI * 2);
+    }
+    this.showPhoto(ph);
     if (p.moon) { u.uSunDir.value.set(-0.45, 0.42, -0.79).normalize(); u.uSunCol.value.set(0xdfe8ff); u.uDisc.value = 1.4; u.uHalo.value = 0.25; }
     else if (p.env.sun) { u.uSunDir.value.copy(this.sunDir); u.uSunCol.value.set(p.key); u.uDisc.value = 6; u.uHalo.value = 0.6; }
     else { u.uDisc.value = 0; u.uHalo.value = 0; }
@@ -156,6 +192,38 @@ export class Environment {
     if (mode === 'snow' || mode === 'rain') this.makeWeather(mode);
   }
 
+  // Share of the field in the sun (the stands shade it when the sun is low): players in the
+  // shade get sky light instead of the sun.
+  setFieldSun(share) {
+    const p = this.preset;
+    if (!p) return;
+    this.sun.intensity = p.keyI * (0.22 + 0.78 * share);
+    this.hemi.intensity = p.hemi * (1 + 0.35 * (1 - share));
+  }
+
+  // Load (once) and show a sky photo; the gradient sky stays up until it arrives.
+  showPhoto(ph) {
+    const want = ph ? ph.sky : null;
+    this.photoWant = want;
+    const ready = want && this.photos[want] && this.photos[want].sky;
+    this.photoSky.visible = !!ready;
+    this.sky.visible = !ready;
+    if (ready) this.photoU.uMap.value = this.photos[want].sky;
+    if (!want || this.photos[want]) return;
+    const rec = this.photos[want] = { sky: null, env: null };
+    const L = new THREE.TextureLoader();
+    const prep = (t) => { t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.wrapS = THREE.RepeatWrapping; return t; };
+    L.load(ph.sky, (t) => {
+      rec.sky = prep(t);
+      // (only swap if the sky is on show: not while a scene hides it, e.g. the game-day locker room)
+      if (this.photoWant === want) { this.photoU.uMap.value = t; if (this.sky.visible) { this.photoSky.visible = true; this.sky.visible = false; } }
+    });
+    L.load(ph.env, (t) => {
+      rec.env = prep(t);
+      if (this.photoWant === want && this.preset) this.buildReflections(this.preset, this.home);
+    });
+  }
+
   // A tiny stand-in stadium rendered into a prefiltered environment map: sky, turf, stands and
   // a ring of light banks. Glossy helmets, facemasks and the ball reflect it.
   buildReflections(p, home) {
@@ -166,7 +234,15 @@ export class Environment {
       side: THREE.BackSide, uniforms: { a: { value: new THREE.Color(e.sky) }, b: { value: new THREE.Color(p.horizon) } },
       vertexShader: SKY_VERT, fragmentShader: 'uniform vec3 a; uniform vec3 b; varying vec3 vP; void main(){ gl_FragColor = vec4(mix(b, a, sqrt(clamp(vP.y*1.5,0.0,1.0))), 1.0); }',
     });
-    s.add(new THREE.Mesh(new THREE.SphereGeometry(100, 24, 12), skyMat));
+    const envPhoto = p.photo && this.photos[p.photo.sky] && this.photos[p.photo.sky].env;
+    this.home = home;
+    if (envPhoto) {
+      skyMat.dispose();
+      s.add(new THREE.Mesh(new THREE.SphereGeometry(100, 24, 12), new THREE.ShaderMaterial({
+        side: THREE.BackSide, toneMapped: false, vertexShader: SKY_VERT, fragmentShader: PHOTO_FRAG,
+        uniforms: { uMap: { value: envPhoto }, uRot: { value: this.photoU.uRot.value }, uFull: { value: 1 } },
+      })));
+    } else s.add(new THREE.Mesh(new THREE.SphereGeometry(100, 24, 12), skyMat));
     const ground = new THREE.Mesh(new THREE.CircleGeometry(80, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: e.ground }));
     ground.position.y = -1.6;
     s.add(ground);
@@ -184,7 +260,7 @@ export class Environment {
         s.add(b);
       }
     }
-    if (e.sun) {
+    if (e.sun && !envPhoto) {
       const sun = new THREE.Mesh(new THREE.SphereGeometry(6, 12, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(p.key).multiplyScalar(e.sun) }));
       sun.position.copy(this.sunDir).multiplyScalar(85);
       s.add(sun);
