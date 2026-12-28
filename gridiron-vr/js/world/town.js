@@ -273,7 +273,7 @@ export class TownStadium {
     this.scenery(V.feature, stands);
 
     // crowd
-    this.crowd = new Crowd(seats, home, away, { aa: this.gfx.crowdAA });
+    this.crowd = new Crowd(seats, home, away, { aa: this.gfx.crowdAA, aniso: this.gfx.crowdAniso });
     this.group.add(this.crowd.mesh);
   }
 

@@ -557,7 +557,7 @@ export class Stadium {
     }
 
     // Crowd
-    this.crowd = new Crowd(seats, home, away, { aa: this.gfx.crowdAA, checker: false });
+    this.crowd = new Crowd(seats, home, away, { aa: this.gfx.crowdAA, aniso: this.gfx.crowdAniso, checker: false });
     this.group.add(this.crowd.mesh);
 
     // Video boards at each end, hung from the canopy

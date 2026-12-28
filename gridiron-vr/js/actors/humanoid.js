@@ -762,6 +762,11 @@ const CAPS_GLSL = `
       v = textureLod(uSunMask, (g - uSunRect.xy) / uSunRect.zw, 0.0).r;
     }
     if (uSelfSh < 0.5 || v < 0.01 || dot(n, uSunL) < -0.15) return v;
+    // only players near the camera shade themselves (the capsule loop is the costliest vertex
+    // work); it fades out between 21 and 26 m, where the detail is too small to see
+    float fd = distance(wp, cameraPosition);
+    if (fd > 26.0) return v;
+    float v0 = v;
     vec3 ro = wp + n * 0.012;
     int own = CAP_OF[bone];
     for (int k = 0; k < ${NCAP}; k++) {
@@ -770,7 +775,7 @@ const CAPS_GLSL = `
       if (A.w < 0.001) continue;
       v = min(v, capVis(ro, uSunL, A.xyz, texelFetch(uCaps, ivec2(k * 2 + 1, pl), 0).xyz, A.w));
     }
-    return v;
+    return mix(v, v0, smoothstep(21.0, 26.0, fd));
   }`;
 
 // Standard (PBR) material whose colour, roughness and metalness come from the palette.
@@ -832,10 +837,11 @@ function makeMaterial(palette, bones, digits, C, LU) {
       .replace('#include <begin_vertex>', `
         vec3 bp = bindPos();
         vec3 transformed = (skinM * vec4(bp, 1.0)).xyz;
-        if (hiddenVariant()) transformed = vec3(0.0, -100.0, 0.0);
+        bool hid = hiddenVariant();
+        if (hid) transformed = vec3(0.0, -100.0, 0.0);
         int pl = INST;
         int sl = int(aSlot + 0.5);
-        vSunVis = sunVis(transformed, objectNormal, pl, int(aBones.x + 0.5));
+        vSunVis = hid ? 0.0 : sunVis(transformed, objectNormal, pl, int(aBones.x + 0.5));
         if (sl == 14) vPal = vec3(0.82);
         else if (sl == 15) vPal = vec3(0.03);
         else if (sl == 16) vPal = texelFetch(uPal, ivec2(2, pl), 0).rgb * 0.55;
@@ -888,7 +894,22 @@ function makeMaterial(palette, bones, digits, C, LU) {
         vDigits = texelFetch(uPal, ivec2(13, pl), 0).rgb;
         vWord = texelFetch(uPal, ivec2(${FLAGS}, pl), 0).a;
         vAO = aAO;`)
-      .replace('#include <uv_vertex>', `#include <uv_vertex>
+      .replace('#include <uv_vertex>', `
+        {
+          // Skip players outside this view (all of them are drawn in one instanced call, and in a
+          // headset once per eye): a sphere around the hips against the view frustum, before any
+          // skinning, palette or shadow work. Every vertex of a skipped player lands beyond the far
+          // plane, so its triangles are clipped.
+          int cpl = INST;
+          vec4 c0 = texelFetch(uBones, ivec2(0, cpl), 0), c1 = texelFetch(uBones, ivec2(1, cpl), 0), c2 = texelFetch(uBones, ivec2(2, cpl), 0);
+          vec4 cc = projectionMatrix * (viewMatrix * vec4(c0.y + c0.w, c1.y + c1.w, c2.y + c2.w, 1.0));
+          float rx = 2.4 * abs(projectionMatrix[0][0]), ry = 2.4 * abs(projectionMatrix[1][1]);
+          if (cc.w < -2.4 || (cc.w > 0.5 && (cc.x - rx > cc.w || cc.x + rx < -cc.w || cc.y - ry > cc.w || cc.y + ry < -cc.w))) {
+            gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+            return;
+          }
+        }
+        #include <uv_vertex>
         ${C.tex ? '#ifdef USE_NORMALMAP\n vNormalMapUv = aUv;\n#endif' : ''}`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
@@ -1188,7 +1209,7 @@ let MODEL = null; // { info, cfg } once the master athlete model is in use
 // hiTex: load the large texture atlas (desktops, newer headsets)
 // Levels of detail per renderer detail setting: every player far away uses FAR, the NEAR_K
 // players closest to the viewer (within NEAR_D metres) use NEAR.
-const FAR_LOD = [0, 0, 1], NEAR_LOD = [1, 2, 3], NEAR_K = [4, 6, 10], NEAR_D = 16;
+const FAR_LOD = [0, 0, 1], NEAR_LOD = [1, 2, 3], NEAR_K = [3, 4, 10], NEAR_D = 16;
 const VIEW = new THREE.Vector3(0, 1.7, 0);
 // Where the viewer is (each frame, before commit): picks who gets the detailed mesh.
 export function setViewer(v) { VIEW.copy(v); }
@@ -1334,8 +1355,11 @@ export class HumanoidRenderer {
     this.spread.visible = !on && !this.sunK;
     this.sunShadow.visible = !on && !!this.sunK;
     this.mesh.castShadow = this.near.castShadow = on;
-    this.LU.uSelfSh.value = !on && this.sunK ? 1 : 0;
+    this.LU.uSelfSh.value = !on && this.sunK && !this.selfShOff ? 1 : 0;
   }
+
+  // Turn the players' capsule self-shadowing off to save vertex work (core/perf.js on a slow device).
+  limitSelfShadow(off) { this.selfShOff = off; if (off) this.LU.uSelfSh.value = 0; else this.setRealShadows(this.realShadows); }
 
   // Where the stands shade the field (the field's sun mask), so players there throw no shadow.
   setSunMask(m) {
@@ -1374,7 +1398,7 @@ export class HumanoidRenderer {
     this.sunShadow.visible = !this.realShadows;
     this.spread.visible = false; // the body's own shadow replaces the soft blobs
     this.LU.uSunL.value.copy(dir).normalize();
-    this.LU.uSelfSh.value = this.realShadows ? 0 : 1;
+    this.LU.uSelfSh.value = this.realShadows || this.selfShOff ? 0 : 1;
     this.LU.uSunMaskOn.value = U_MASK(this) ? 1 : 0;
   }
 
@@ -1510,7 +1534,7 @@ export class HumanoidRenderer {
   // Who is drawn by which mesh: the closest few players (by pelvis position) in full detail.
   pickLods() {
     const B3 = this.bones, pj = B.pelvis, jx = JOINT[pj * 3], jy = JOINT[pj * 3 + 1], jz = JOINT[pj * 3 + 2];
-    const K = this.near.visible ? NEAR_K[this.detail] : 0;
+    const K = this.near.visible ? Math.round(NEAR_K[this.detail] * (this.nearScale ?? 1)) : 0;
     const near = this.nearPick || (this.nearPick = []);
     near.length = 0;
     let nf = 0;

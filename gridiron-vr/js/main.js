@@ -16,6 +16,7 @@ import { TrashTalk } from './game/trashtalk.js';
 import { Voices, VOICES_ON } from './core/voices.js';
 import { Officials } from './world/officials.js';
 import { HumanoidRenderer, animPose, useAthleteModel, setViewer } from './actors/humanoid.js';
+import { PerfGovernor } from './core/perf.js';
 import { bodyFromSize, SHOWCASE, fmtHeight } from './game/body.js';
 import { Ball } from './actors/ball.js';
 import { BallMarker, TargetCue } from './world/landmark.js';
@@ -69,6 +70,7 @@ class App {
     this.questModel = questModel();
     this.mobile = isTouchDevice();
     this.gfx = GFX[this.quality()];
+    this.perf = new PerfGovernor(this);
 
     // ---------- renderer ----------
     const r = this.renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true, powerPreference: 'high-performance' }); // stencil: players' sun shadows
@@ -149,10 +151,11 @@ class App {
   // ---------- world ----------
   quality() {
     const forced = new URLSearchParams(location.search).get('q'); // testing override: ?q=low
+    if (!forced && this.perfProfile && this.settings.quality === 'auto') return this.perfProfile; // lowered for smoothness (core/perf.js)
     return pickProfile(forced || this.settings.quality, this.questModel, this.mobile);
   }
 
-  pixelRatio(gfx) { return Math.min(devicePixelRatio, this.mobile ? gfx.mobilePixelRatio : gfx.pixelRatio); }
+  pixelRatio(gfx) { return Math.min(devicePixelRatio, this.mobile ? gfx.mobilePixelRatio : gfx.pixelRatio, this.settings.quality === 'auto' && this.perfPR ? this.perfPR : 9); }
 
   // Flat screens: fit the camera, HUD and gloves to the window. A phone held upright gets a
   // wider field of view so the field still fits across the screen.
@@ -179,7 +182,7 @@ class App {
     }
     if (!this.renderer.xr.isPresenting) this.renderer.setPixelRatio(this.pixelRatio(gfx));
     // bloom, MSAA and a colour grade on flat screens (High profile)
-    if (gfx.post && !this.post) {
+    if (gfx.post && !this.post && !(this.perfNoPost && this.settings.quality === 'auto')) {
       try { this.post = new PostFX(this.renderer, this.scene, this.camera); } catch (e) { console.warn('post-processing unavailable', e); this.post = null; }
     } else if (!gfx.post && this.post) { this.post.dispose(); this.post = null; }
     if (this.post) this.post.setSize(innerWidth, innerHeight, this.renderer.getPixelRatio());
@@ -201,6 +204,7 @@ class App {
       this.stadium = new (home.hs ? TownStadium : Stadium)(this.scene, home, away, gfx, { open });
       this.home = home; this.away = away;
       this.applyGfx(gfx);
+      this.perf.reset(4);
       this.stadium.setRibbonText(home.hs ? [`WELCOME TO ${home.stadium.toUpperCase()}`, '', `GO ${home.name.toUpperCase()}!`]
         : [`WELCOME TO ${home.stadium.toUpperCase()}`, `${teamName(away).toUpperCase()} AT ${teamName(home).toUpperCase()}`, 'MAKE SOME NOISE!', 'PRO GRIDIRON LEAGUE']);
       this.audio.crowdScale = home.hs ? 0.5 : 1;
@@ -797,6 +801,7 @@ class App {
     // that moves. Small jitter is smoothed out; a real dropped frame still counts in full.
     const now = typeof t === 'number' && t > 0 ? t : performance.now();
     let raw = (now - this.last) / 1000;
+    this.perf.tick(raw, this.renderer.xr.isPresenting);
     this.last = now;
     if (!(raw > 0) || raw > 0.25) raw = this.dtS || 1 / 72; // first frame, or back from a pause / tab switch
     raw = Math.min(raw, 0.05);

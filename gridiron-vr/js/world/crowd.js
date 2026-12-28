@@ -13,8 +13,12 @@ const DARK = [0x16181c, 0x2a2d33, 0x1c2a44, 0x3b3f46, 0x4a3a2c];
 // cell; each fan is 0.5 m x 1.25 m.
 const POSES = 8, PEOPLE_ROWS = 4, FAN_H = 1.25;
 let ATLAS = null;
-function atlas() {
-  if (ATLAS) return ATLAS;
+// aniso: anisotropic filtering (sharper stands at a slant; costs texture reads on a headset)
+function atlas(aniso = 4) {
+  if (ATLAS) {
+    for (const t of [ATLAS.a, ATLAS.b]) if (t.anisotropy !== aniso) { t.anisotropy = aniso; t.needsUpdate = !!t.image; }
+    return ATLAS;
+  }
   const L = new THREE.TextureLoader();
   const load = (f) => {
     const t = L.load(`assets/textures/${f}`);
@@ -22,7 +26,7 @@ function atlas() {
     t.premultiplyAlpha = false;
     t.generateMipmaps = true;
     t.minFilter = THREE.LinearMipmapLinearFilter;
-    t.anisotropy = 4;
+    t.anisotropy = aniso;
     return t;
   };
   ATLAS = { a: load('crowd_a.png'), b: load('crowd_b.png') };
@@ -230,8 +234,8 @@ export class Crowd {
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 400);
 
     this.uniforms = {
-      uAtlas: { value: atlas().a },
-      uShade: { value: atlas().b },
+      uAtlas: { value: atlas(opts.aniso ?? 4).a },
+      uShade: { value: atlas(opts.aniso ?? 4).b },
       uFogColor: { value: new THREE.Color(0x1c2333) },
       uFogD: { value: 0 },
       uTime: { value: 0 },

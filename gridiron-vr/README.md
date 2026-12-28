@@ -150,7 +150,7 @@ Every game earns XP for yards, touchdowns, catches, tackles, sacks, picks and wi
 
 Turning, comfort vignette, pump arms to run (on by default), aim assist, route lines, the ball locator, the yellow first-down line, instant replays, show my body, seated play, move direction (head or hand), crowd, effects and music volume, graphics quality (Auto, Low, Medium or High), the Road to Glory game day walk (on by default), and **helmet cam**: your facemask's top bar across the upper part of your view with the centre post rising to the padded brow, the side bars curving down the edges, in your team's facemask colour, and the helmet shell around the edges.
 
-**Graphics:** Auto picks Medium on a Quest 1, Quest 2 or Quest Pro, and High on a Quest 3 or a computer.
+**Graphics:** Auto picks Medium on a Quest 1, Quest 2 or Quest Pro, and High on a Quest 3 or a computer. On Auto the game also watches its own frame rate: if frames keep coming too slowly it turns the costliest effects down one step at a time (ambient occlusion, player self-shadows, resolution, bloom, detailed players, post-processing, then a lighter setting) and shows SMOOTHER GRAPHICS once. Picking Low, Medium or High yourself turns this off.
 
 | | Low | Medium (Quest 1/2) | High (PC, Quest 3) |
 |---|---|---|---|

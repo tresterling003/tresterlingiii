@@ -60,10 +60,14 @@ export class PostFX {
     this.renderPass = new RenderPass(scene, camera);
     // AO from the scene's own depth (no second render: the players' and fans' custom shaders
     // would not survive an override material); normals come from the depth too
-    this.ao = new GTAOPass(scene, camera, w, h, { depthTexture: rt.depthTexture });
-    this.ao.updateGtaoMaterial({ radius: 1.0, distanceExponent: 1.4, thickness: 1.5, scale: 2.4, samples: 16, distanceFallOff: 1.0 });
-    this.ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 });
+    // AO is soft, so it is worked out at half resolution and blended up (a quarter of the cost)
+    this.ao = new GTAOPass(scene, camera, w >> 1, h >> 1, { depthTexture: rt.depthTexture });
+    const aoSize = this.ao.setSize.bind(this.ao);
+    this.ao.setSize = (aw, ah) => aoSize(Math.max(1, aw >> 1), Math.max(1, ah >> 1));
+    this.ao.updateGtaoMaterial({ radius: 1.0, distanceExponent: 1.4, thickness: 1.5, scale: 2.4, samples: 12, distanceFallOff: 1.0 });
+    this.ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 4, rings: 2, samples: 8 });
     this.ao.blendIntensity = 1.0;
+    this.aoOn = true;
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.42, 0.55, 0.92);
     this.output = new OutputPass();
     this.grade = new ShaderPass(GradeShader);
@@ -73,6 +77,9 @@ export class PostFX {
     this.composer.addPass(this.output);
     this.composer.addPass(this.grade);
   }
+
+  // Ambient occlusion on or off (core/perf.js turns it off on a slow device).
+  setAO(on) { this.aoOn = on; this.ao.enabled = on; }
 
   setSize(w, h, pr) {
     this.composer.setPixelRatio(pr);
