@@ -54,7 +54,7 @@ export class Screens {
     this.current = name;
     this.app.showShowcase(name === 'showcase');
     if (name === 'creator') this.app.showPreview(true, p);
-    else if (name === 'locker') this.app.showPreview(true, p, { profile: data.profile, view: true, dist: 2.5, side: 0.75, flatDist: 3.1, sway: 0.12 });
+    else if (name === 'locker') this.app.showPreview(true, p, { profile: data.profile, view: true, dist: 2.5, side: 0.75, flatDist: 3.1, sway: 0.12, ...(data.preview || {}) });
     else this.app.showPreview(false);
   }
 
@@ -547,6 +547,8 @@ export class Screens {
           ['q', 'Graphics (next game)', s.quality.toUpperCase(), (k) => { s.quality = cycle(['auto', 'low', 'medium', 'high'], s.quality, k); }],
           ['replay', 'Instant replays', on(s.replays !== false), () => { s.replays = s.replays === false; }],
           ['toetap', 'Toe-tap slow-mo', on(s.toeTap !== false), () => { s.toeTap = s.toeTap === false; }],
+          ['gameday', 'Game day walk (RTG)', on(s.gameDay !== false), () => { s.gameDay = s.gameDay === false; }],
+          ['helmet', 'Helmet cam', on(!!s.helmetView), () => { s.helmetView = !s.helmetView; }],
         ];
         rows.forEach(([id, label, val, fn], i) => {
           const col = i % 4, row = Math.floor(i / 4);

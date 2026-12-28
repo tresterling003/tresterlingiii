@@ -14,7 +14,8 @@ export function defaultSettings() {
     landMarker: true,      // ring on the turf where a pass or kick comes down
     yellowLine: true,
     showBody: true,
-    helmetView: false,
+    helmetView: false,     // helmet cam: the facemask framing your view
+    gameDay: true,         // Road to Glory: walk the locker room and tunnel before home games
     seated: false,
     moveDir: 'head',       // head | hand
     armSwing: true,        // VR: pump your arms to run faster (the stick still steers)

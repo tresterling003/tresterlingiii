@@ -6,7 +6,7 @@ import { FIELD, hex, shade } from '../core/util.js';
 import { Crowd } from './crowd.js';
 
 // Rounded-rectangle footprint around the field. Long axis (a) runs along Z.
-const BASE = { a: 66, b: 40, r: 24 };
+export const BASE = { a: 66, b: 40, r: 24 };
 
 // Fixed-topology polyline of the ring offset outward by `off` metres: 4 corner arcs of
 // ARC_SEG segments, joined by straight sides. Every ring has the same point count, so a
@@ -83,14 +83,18 @@ function addQuad(pos, col, a, b, c, d, color) {
 }
 
 // Build a band (vertical or sloped) between two rings: inner (offA, yA) -> outer (offB, yB).
-function band(pos, col, offA, yA, offB, yB, color) {
+// hole: leave a gap this many metres either side of centre in the +Z end wall (the tunnel)
+function band(pos, col, offA, yA, offB, yB, color, hole = 0) {
   const A = ringPoly(offA);
   const d = offB - offA;
+  const quad = (p, q) => addQuad(pos, col,
+    { x: p.x, y: yA, z: p.z }, { x: q.x, y: yA, z: q.z },
+    { x: q.x + q.nx * d, y: yB, z: q.z + q.nz * d }, { x: p.x + p.nx * d, y: yB, z: p.z + p.nz * d }, color);
   for (let i = 0; i < A.length; i++) {
     const p = A[i], q = A[(i + 1) % A.length];
-    addQuad(pos, col,
-      { x: p.x, y: yA, z: p.z }, { x: q.x, y: yA, z: q.z },
-      { x: q.x + q.nx * d, y: yB, z: q.z + q.nz * d }, { x: p.x + p.nx * d, y: yB, z: p.z + p.nz * d }, color);
+    if (hole && p.nz > 0.999 && q.nz > 0.999 && p.x > hole && q.x < -hole) {
+      quad(p, { ...p, x: hole }); quad({ ...q, x: -hole }, q);
+    } else quad(p, q);
   }
 }
 
@@ -214,7 +218,7 @@ export class Stadium {
 
     // Field-level wall, front of each tier, back walls between tiers, suites
     const wallC = new THREE.Color(shade(home.primary, 0.45));
-    band(pos, col, -0.2, 0, -0.2, TIERS[0].y0, wallC);
+    band(pos, col, -0.2, 0, -0.2, TIERS[0].y0, wallC, 2.6); // (a gap for the tunnel, behind its dark mouth)
     band(pos, col, -0.2, TIERS[0].y0, 0, TIERS[0].y0, concrete);
     const t1 = TIERS[0], t2 = TIERS[1], t3 = TIERS[2];
     const t1top = t1.y0 + t1.rows * t1.rise, t1back = t1.off0 + t1.rows * t1.depth;
@@ -254,13 +258,21 @@ export class Stadium {
       const ring = ringPoly(off);
       const p = [], u = [];
       let perim = 0;
+      const strip = (a, b, u0, u1) => {
+        p.push(a.x, y0, a.z, b.x, y0, b.z, b.x, y0 + h, b.z, a.x, y0, a.z, b.x, y0 + h, b.z, a.x, y0 + h, a.z);
+        u.push(u0, 0, u1, 0, u1, 1, u0, 0, u1, 1, u0, 1);
+      };
       for (let i = 0; i < ring.length; i++) {
         const a = ring[i], b = ring[(i + 1) % ring.length];
         const seg = Math.hypot(b.x - a.x, b.z - a.z);
         const u0 = perim / 40, u1 = (perim + seg) / 40;
         perim += seg;
-        p.push(a.x, y0, a.z, b.x, y0, b.z, b.x, y0 + h, b.z, a.x, y0, a.z, b.x, y0 + h, b.z, a.x, y0 + h, a.z);
-        u.push(u0, 0, u1, 0, u1, 1, u0, 0, u1, 1, u0, 1);
+        // the field-level board leaves a gap at the tunnel in the +Z end (the team walks out there)
+        if (off === -0.25 && a.nz > 0.999 && b.nz > 0.999 && a.x > 2.6 && b.x < -2.6) {
+          const f0 = (a.x - 2.6) / seg, f1 = (a.x + 2.6) / seg;
+          strip(a, { x: 2.6, z: a.z }, u0, u0 + (u1 - u0) * f0);
+          strip({ x: -2.6, z: b.z }, b, u0 + (u1 - u0) * f1, u1);
+        } else strip(a, b, u0, u1);
       }
       const g2 = new THREE.BufferGeometry();
       g2.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
@@ -425,6 +437,7 @@ export class Stadium {
     tunnel.position.set(0, 2.0, BASE.a - 0.4);
     tunnel.rotation.y = Math.PI;
     this.group.add(tunnel);
+    this.tunnelMouth = tunnel; // hidden while the team walks out through it (js/world/walkout.js)
     const tunnelLabel = new THREE.Mesh(new THREE.PlaneGeometry(10, 1.2), new THREE.MeshBasicMaterial({ color: home.primary }));
     tunnelLabel.position.set(0, 4.6, BASE.a - 0.45);
     tunnelLabel.rotation.y = Math.PI;

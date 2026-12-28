@@ -267,6 +267,16 @@ export class TouchControls {
     const ball = u.hasBall;
     // a receiver or back without the ball: the big button calls for it
     const canCall = !!(live && m && m.state === 'live' && play.kind === 'scrimmage' && !play.userQB && !play.userDef && !ball && !play.passThrown);
+    // game day (locker room and tunnel): the big button does the thing in front of you, JUMP skips
+    const gd = app.gameday;
+    if (gd) {
+      this.mainMode = menu || !gd.touchMain ? '' : 'gd';
+      this.setBtn('main', !!this.mainMode, gd.touchMain || '');
+      this.setBtn('jump', !menu, 'SKIP');
+      this.setBtn('hot', !menu && !!gd.touchGear, 'GEAR');
+      for (const id of ['juke', 'spin', 'truck', 'stiff', 'fair', 'kneel', 'pitch', 'talk']) this.setBtn(id, false);
+      return;
+    }
     this.mainMode = menu ? '' : presnap ? 'hike' : (ball && (live || range)) ? 'throw' : canCall ? 'call' : '';
     this.setBtn('main', !!this.mainMode, this.mainMode === 'hike' ? 'HIKE' : this.mainMode === 'call' ? 'CALL FOR<br>BALL' : 'THROW');
     // toe-tap moment: one of the move buttons is the one to hit

@@ -690,7 +690,7 @@ export class UserPlayer {
     this.locoVel.x += dvx * k; this.locoVel.z += dvz * k;
     // stamina
     const moving = Math.hypot(this.locoVel.x, this.locoVel.z) > 3;
-    if (this.sprinting && moving && canMove) this.stamina = Math.max(0, this.stamina - dt * (0.09 + (99 - st.stamina) / 49 * 0.16));
+    if (this.sprinting && moving && canMove) this.stamina = Math.max(0, this.stamina - dt * (0.09 + (99 - st.stamina) / 49 * 0.16) * (this.staminaMul || 1));
     else this.stamina = Math.min(1, this.stamina + dt * 0.18);
     this.burst.multiplyScalar(Math.pow(0.002, dt));
     if (!canMove) this.burst.set(0, 0, 0);

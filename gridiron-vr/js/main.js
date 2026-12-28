@@ -5,6 +5,8 @@ import { Field } from './world/field.js';
 import { Stadium } from './world/stadium.js';
 import { TownStadium } from './world/town.js';
 import { Camp } from './game/camp.js';
+import { GameDay } from './game/gameday.js';
+import { HelmetCam } from './ui/helmetcam.js';
 import { Environment } from './world/env.js';
 import { FX } from './world/fx.js';
 import { PostFX } from './world/post.js';
@@ -107,6 +109,7 @@ class App {
     this.user = new UserPlayer({ scene: this.scene, camera: this.camera, rig: this.rig, input: this.input, renderer: r, humanoids: this.humanoids, audio: this.audio, app: this });
     this.ui = new UI(this.scene, this.camera, this.input, this.audio);
     this.hud = new HUD(this.scene, this.camera, this.input, this.user, this);
+    this.helmetCam = new HelmetCam(this); // Settings: Helmet cam
     this.hud.attachWrist();
     // phones and tablets: on-screen joystick and buttons
     if (this.mobile) this.touch = new TouchControls(this);
@@ -258,6 +261,7 @@ class App {
       }
       P.pos.copy(head).addScaledVector(toPanel, dist).addScaledVector(right, side); P.pos.y = 0;
       P.yaw = Math.atan2(head.x - P.pos.x, head.z - P.pos.z);
+      if (opts.at) { P.pos.set(opts.at.x, 0, opts.at.z); P.yaw = opts.at.yaw; } // a set spot (game day: in front of your locker)
       P.sway = opts.sway ?? 0.5;
       this.updatePreview();
     } else if (P.slot >= 0) this.humanoids.hideSlot(P.slot);
@@ -353,6 +357,8 @@ class App {
     if (this.rtgActive) { this.rtgActive = false; this.profile = this.save.profile; }
     if (this.targets) { this.targets.dispose(); this.targets = null; }
     if (this.camp) { this.camp.dispose(); this.camp = null; }
+    if (this.gameday) { this.gameday.dispose(); this.gameday = null; }
+    this.user.staminaMul = 1;
     if (this.stadium && this.stadium.crowd) this.stadium.crowd.mesh.visible = true;
     this.paused = false;
     this.ui.hideAll();
@@ -416,7 +422,10 @@ class App {
     // you play as your career player for this game
     this.profile = r.profile;
     this.rtgActive = true;
-    this.startGame({ mode: 'rtg', user: r.profile.team, opp: g.opp, userHome: g.home, rtg: { pos: r.pos, role: P.role, slot: P.slot, enterQ: enterQuarter(r), depth: r.stage === 'college' ? depthInfo(r).label : null, goals: g.goals } });
+    const cfg = { mode: 'rtg', user: r.profile.team, opp: g.opp, userHome: g.home, rtg: { pos: r.pos, role: P.role, slot: P.slot, enterQ: enterQuarter(r), depth: r.stage === 'college' ? depthInfo(r).label : null, goals: g.goals } };
+    // game day: walk through the locker room and out of the tunnel first (Settings: Game day walk)
+    if (this.settings.gameDay !== false && g.home) this.startGame(cfg, { gameDay: true });
+    else this.startGame(cfg);
   }
 
   // High school season done: off to the showcase camp, held in an empty college stadium.
@@ -458,7 +467,7 @@ class App {
   }
 
   // ---------- modes ----------
-  startGame(cfg) {
+  startGame(cfg, opts = {}) {
     this.lastCfg = cfg;
     const user = teamById(cfg.user), opp = teamById(cfg.opp);
     const userHome = cfg.userHome !== false;
@@ -466,7 +475,9 @@ class App {
     this.audio.init();
     this.voices.ready.then(() => this.voices.preload());
     this.transitionTo(() => {
+      const rtg = this.rtgActive, prof = this.profile;
       this.endActivity();
+      if (rtg) { this.rtgActive = true; this.profile = prof; } // (endActivity resets the career player)
       const home = userHome ? user : opp, away = userHome ? opp : user;
       setRoadTeam(away.id); // the visitors wear their road uniform, where they have one
       this.buildWorld(home, away);
@@ -474,10 +485,28 @@ class App {
       this.sideline.setTeams(user, opp, SKIN_TONES);
       this.officials.build(SKIN_TONES);
       this.applyProfile(user);
-      this.match = new Match(this, { mode: cfg.mode, user, opp, userHome, difficulty: this.settings.difficulty, quarterMin: this.settings.quarterMin, rtg: cfg.rtg });
-      this.mode = 'match';
-      this.match.start();
+      if (opts.gameDay && this.save.rtg) {
+        this.mode = 'gameday';
+        this.gameday = new GameDay(this, { team: user, opp, rtg: this.save.rtg, venue: home.hs ? 'town' : 'stadium', onDone: (buffs) => {
+          this.transitionTo(() => {
+            if (!this.gameday) return;
+            this.gameday.dispose(); this.gameday = null;
+            this.beginMatch(cfg, user, opp, userHome, buffs);
+          });
+        } });
+        return;
+      }
+      this.beginMatch(cfg, user, opp, userHome);
     });
+  }
+
+  beginMatch(cfg, user, opp, userHome, buffs = {}) {
+    this.hud.clearHint();
+    // game-day prep that carries into the game: water before kickoff
+    this.user.staminaMul = buffs.hydrate ? 0.85 : 1;
+    this.match = new Match(this, { mode: cfg.mode, user, opp, userHome, difficulty: this.settings.difficulty, quarterMin: this.settings.quarterMin, rtg: cfg.rtg });
+    this.mode = 'match';
+    this.match.start();
   }
 
   startPractice() {
@@ -500,7 +529,7 @@ class App {
   }
 
   pause() {
-    if (this.paused || !(this.match || this.targets || this.camp)) return;
+    if (this.paused || !(this.match || this.targets || this.camp || this.gameday)) return;
     if (this.match && this.match.finished) return;
     this.paused = true;
     this.replay.stop();
@@ -795,6 +824,9 @@ class App {
       this.targets.update(dt);
     } else if (this.camp) {
       this.camp.update(dt);
+    } else if (this.gameday) {
+      this.gameday.update(dt);
+      this.tickPreview(); // the gear menu at your locker
     } else {
       this.user.update(dt, { live: false, canMove: this.started, canThrow: false, canJump: true }, null);
       this.user.events.length = 0;
@@ -833,9 +865,15 @@ class App {
     this.humanoids.commit();
     this.sideHumanoids.commit();
     this.hud.update(dt);
+    // helmet cam: in games (and on game day once you've suited up), not over menus or replays
+    const gd = this.gameday;
+    const hcTeam = this.settings.helmetView && !this.ui.any && !this.paused && !(this.replay && this.replay.active)
+      ? (this.match && !this.match.finished ? this.match.userTeam : gd && gd.suited ? gd.o.team : null) : null;
+    if (hcTeam) { const U = uniformColors(hcTeam); this.helmetCam.build(U.helmet ?? hcTeam.helmet, U.facemask); this.helmetCam.layout(); }
+    this.helmetCam.setVisible(!!hcTeam);
     if (this.touch) this.touch.update();
     // on a flat screen the wrist board sits in the corner; hide it while a menu is up
-    this.hud.showBoard(input.xr || !this.ui.any);
+    this.hud.showBoard(!this.gameday && (input.xr || !this.ui.any)); // game day has its own HUD
 
     // an instant replay takes over a flat screen; in a headset it plays on a screen in the world
     const xrOn = this.renderer.xr.isPresenting;
