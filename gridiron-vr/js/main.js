@@ -226,7 +226,10 @@ class App {
       this.env.setFieldSun(sunny ? fieldSun : 1);
       this.field.setLightBalance(sunny && this.gfx.shadows ? 1.35 : 1, sunny && this.gfx.shadows ? 0.62 : 1);
       const fm = this.field.sunMaskData || null;
-      for (const h of [this.humanoids, this.sideHumanoids]) if (h && h.setSun) { h.setSun(sunny && fieldSun > 0.4 ? this.env.sunDir : null); h.setSunMask(fm); }
+      for (const h of [this.humanoids, this.sideHumanoids]) if (h && h.setSun) {
+        h.setSun(sunny && fieldSun > 0.4 ? this.env.sunDir : null); h.setSunMask(fm);
+        h.setLightBalance(...(sunny ? [1.1, 0.6] : [1, 1]));
+      }
     }
   }
 

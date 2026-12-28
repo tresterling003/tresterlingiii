@@ -33,6 +33,7 @@ import { PNG } from 'pngjs';
 import { BONE, PARENT, NB } from '../../js/actors/rig.js';
 import { S } from '../../js/actors/slots.js';
 import { buildAtlas, writeAtlas, atlasUv, toLin } from './lib/atlas.mjs';
+import { makeBody, bodySkeleton, retarget, bindBody, fitParts, writeBodyGLB } from './lib/anatomy.mjs';
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
 const ROOT = path.resolve(HERE, '../..');
@@ -240,6 +241,27 @@ const JOINTS = new Float32Array(NB * 3);
 for (const [name, b] of Object.entries(BONE)) tJ[name].toArray(JOINTS, b * 3);
 log('scale', SC.toFixed(3), 'pelvis', tJ.pelvis.y.toFixed(3), 'hip', tJ.thighL.y.toFixed(3), 'shoulder', tJ.armL.y.toFixed(3), tJ.armL.x.toFixed(3), 'head', tJ.head.y.toFixed(3));
 
+// 3b. Anatomy ("anatomy" in the config): an athletic body made from MakeHuman's CC0 base mesh and
+// muscle targets. The skeleton takes the body's own proportions (its head where the model's was),
+// the model moves onto it, and the uniform is refitted over the body with shoulder, thigh and knee
+// pads (lib/anatomy.mjs). Head, hands, helmet and cleats keep their shape.
+if (CFG.anatomy) {
+  const acfg = JSON.parse(fs.readFileSync(path.resolve(HERE, CFG.anatomy), 'utf8'));
+  const body = makeBody(ROOT, acfg);
+  const { nJ, S } = bodySkeleton(body, tJ, acfg);
+  retarget(parts, tJ, nJ);
+  for (const k in tJ) tJ[k].copy(nJ[k]);
+  for (const [name, b] of Object.entries(BONE)) tJ[name].toArray(JOINTS, b * 3);
+  const bb = bindBody(body, tJ);
+  log('anatomy: body scale', S.toFixed(3), 'pelvis', tJ.pelvis.y.toFixed(3), 'hip', tJ.thighL.y.toFixed(3), 'shoulder', tJ.armL.y.toFixed(3), tJ.armL.x.toFixed(3),
+    'elbow', tJ.foreL.y.toFixed(3), 'wrist', tJ.handL.y.toFixed(3), 'knee', tJ.shinL.y.toFixed(3), 'ankle', tJ.footL.y.toFixed(3), 'head', tJ.head.y.toFixed(3));
+  let breadth = 0;
+  for (let i = 0; i < bb.n; i++) if (Math.abs(bb.P[i * 3 + 1] - tJ.armL.y + 0.06) < 0.14) breadth = Math.max(breadth, Math.abs(bb.P[i * 3]));
+  log('anatomy: shoulder breadth', (2 * breadth).toFixed(3), 'm');
+  fitParts(parts, bb, tJ, acfg, log);
+  if (process.env.BODY_OUT) await writeBodyGLB(bb, process.env.BODY_OUT);
+}
+
 // Winding: some exporters wind faces inconsistently. Every triangle is turned to face the way
 // its stored normals point (back-face culling would punch holes in the helmet and cleats, and
 // the levels of detail rebuild their normals from the winding). 'flip' turns a part inside out
@@ -395,18 +417,21 @@ for (const r of CFG.rules) {
 // ---------------------------------------------------------------- 5. hidden surfaces
 // Occluders are split by region so an arm hanging at the side in the bind pose neither hides
 // nor shades the torso (it moves away in every animation).
-const regionOf = (b) => ([BONE.armL, BONE.foreL, BONE.handL].includes(b) ? 1 : [BONE.armR, BONE.foreR, BONE.handR].includes(b) ? 2 : 0);
-function buildBVH(region) {
+// Limbs are tested apart from each other (an inner thigh is not hidden by the other leg: the legs part when running).
+const regionOf = (b) => ([BONE.armL, BONE.foreL, BONE.handL].includes(b) ? 1 : [BONE.armR, BONE.foreR, BONE.handR].includes(b) ? 2
+  : [BONE.thighL, BONE.shinL, BONE.footL].includes(b) ? 3 : [BONE.thighR, BONE.shinR, BONE.footR].includes(b) ? 4 : 0);
+function buildBVH(regions) {
   const pos = [];
   for (const p of parts) for (let t = 0; t < p.idx.length; t += 3) {
     const a = p.idx[t], b = p.idx[t + 1], c = p.idx[t + 2];
-    if (regionOf(p.dom[a]) !== region) continue;
+    if (!regions.includes(regionOf(p.dom[a]))) continue;
     for (const k of [a, b, c]) pos.push(p.BP[k * 3], p.BP[k * 3 + 1], p.BP[k * 3 + 2]);
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   return new MeshBVH(g, { maxLeafTris: 8 });
 }
-const BVH = [buildBVH(0), buildBVH(1), buildBVH(2)];
+// what can hide a triangle: the torso and legs hide each other, but not the other leg; arms only themselves
+const BVH = [[0, 3, 4], [1], [2], [0, 3], [0, 4]].map(buildBVH);
 const DIRS = []; // evenly spread directions
 for (let i = 0, n = 64; i < n; i++) { const y = 1 - (2 * (i + 0.5)) / n, r = Math.sqrt(1 - y * y), a = i * 2.399963; DIRS.push(new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r)); }
 const ray = new THREE.Ray();

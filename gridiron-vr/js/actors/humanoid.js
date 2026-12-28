@@ -6,7 +6,7 @@
 // ambient occlusion is baked into the vertices, and the jersey numbers are projected
 // from a digit atlas. Poses come from anim.js and are solved on the CPU by rig.js.
 import * as THREE from 'three';
-import { NB, JOINT, BONE as B, BODY as RIG_BODY, solvePose, setSkeleton } from './rig.js';
+import { NB, JOINT, BONE as B, BODY as RIG_BODY, solvePose, setSkeleton, lastWorld } from './rig.js';
 import { loadAthleteLOD, loadAthleteTextures } from './athleteModel.js';
 import { animPose } from './anim.js';
 import { GEAR_GLSL, CUT34 } from './gearglsl.js';
@@ -726,8 +726,55 @@ const skinGLSL = (C) => `
     return aW > 0.001 ? mix(p0, morphB(position, int(aBones.y + 0.5), mo), aW) : p0;
   }`;
 
+// Self-shadowing without a shadow map: the body as capsules around the skeleton's bones (torso,
+// shoulders, helmet, upper and lower arms and legs), written per player each frame. Every vertex
+// looks toward the sun and darkens where a capsule of its own body is in the way, with a soft
+// edge that widens with distance, so arms shade the chest, the helmet the shoulders, one leg the
+// other. Players inside the stands' shadow (the field's sun mask) get no sun at all.
+// [joint a, joint b, radius] (radius for a 1.0-scale, 1.0-width player). Joint -1 = top of the helmet.
+const CAPS = [[0, 3, 0.135], [7, 8, 0.095], [4, -1, 0.13], [7, 9, 0.052], [8, 10, 0.052], [9, 11, 0.044], [10, 12, 0.044],
+  [13, 15, 0.08], [14, 16, 0.08], [15, 17, 0.056], [16, 18, 0.056]];
+const NCAP = CAPS.length;
+// the capsule each bone's own vertices belong to (never shadowed by it)
+const CAP_OF = [0, 0, 0, 2, 2, 1, 1, 3, 4, 5, 6, 5, 6, 7, 8, 9, 10, 9, 10];
+const CAPS_GLSL = `
+  uniform highp sampler2D uCaps;
+  uniform vec3 uSunL;
+  uniform float uSelfSh;
+  uniform sampler2D uSunMask;
+  uniform vec4 uSunRect;
+  uniform float uSunMaskOn;
+  const int CAP_OF[19] = int[19](${CAP_OF.join(', ')});
+  // how much sun reaches ro along rd past capsule a-b (radius r): 1 = clear, 0 = blocked
+  float capVis(vec3 ro, vec3 rd, vec3 a, vec3 b, float r) {
+    vec3 ba = b - a, oa = ro - a;
+    float A = dot(ba, ba), Bq = dot(oa, ba), Cq = dot(rd, ba), D = dot(oa, rd);
+    float sg = clamp((Bq - Cq * D) / max(A - Cq * Cq, 1e-5), 0.0, 1.0);
+    float t = Cq * sg - D;
+    if (t <= 0.0) return 1.0;               // behind the point (away from the sun)
+    float h = length(oa + rd * t - ba * sg) - r;
+    return clamp(h / (0.012 + t * 0.16), 0.0, 1.0);
+  }
+  float sunVis(vec3 wp, vec3 n, int pl, int bone) {
+    float v = 1.0;
+    if (uSunMaskOn > 0.5 && uSunL.y > 0.02) {
+      vec2 g = wp.xz - uSunL.xz * (wp.y / uSunL.y);
+      v = textureLod(uSunMask, (g - uSunRect.xy) / uSunRect.zw, 0.0).r;
+    }
+    if (uSelfSh < 0.5 || v < 0.01 || dot(n, uSunL) < -0.15) return v;
+    vec3 ro = wp + n * 0.012;
+    int own = CAP_OF[bone];
+    for (int k = 0; k < ${NCAP}; k++) {
+      if (k == own) continue;
+      vec4 A = texelFetch(uCaps, ivec2(k * 2, pl), 0);
+      if (A.w < 0.001) continue;
+      v = min(v, capVis(ro, uSunL, A.xyz, texelFetch(uCaps, ivec2(k * 2 + 1, pl), 0).xyz, A.w));
+    }
+    return v;
+  }`;
+
 // Standard (PBR) material whose colour, roughness and metalness come from the palette.
-function makeMaterial(palette, bones, digits, C) {
+function makeMaterial(palette, bones, digits, C, LU) {
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0 });
   if (C.tex && C.texNormal) { mat.normalMap = C.texNormal; mat.normalScale.set(1, 1); }
   mat.onBeforeCompile = (sh) => {
@@ -737,6 +784,7 @@ function makeMaterial(palette, bones, digits, C) {
     sh.uniforms.uRimI = { value: 0.22 };
     sh.uniforms.uWords = { value: wordAtlas().tex };
     sh.uniforms.uLogos = { value: logoAtlas().tex };
+    Object.assign(sh.uniforms, LU);
     if (C.tex) {
       sh.uniforms.uAlbedo = { value: C.texAlbedo }; sh.uniforms.uMR = { value: C.texMR }; sh.uniforms.uMask = { value: C.texMask };
       sh.uniforms.uFlat = { value: new THREE.Vector4(C.flat[0] - 0.001, C.flat[1] - 0.001, 0, 0) };
@@ -744,6 +792,8 @@ function makeMaterial(palette, bones, digits, C) {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
         ${skinGLSL(C)}
+        ${CAPS_GLSL}
+        varying float vSunVis;
         attribute float aSlot;
         attribute float aTrim;
         varying float vRef;
@@ -781,6 +831,7 @@ function makeMaterial(palette, bones, digits, C) {
         if (hiddenVariant()) transformed = vec3(0.0, -100.0, 0.0);
         int pl = INST;
         int sl = int(aSlot + 0.5);
+        vSunVis = sunVis(transformed, objectNormal, pl, int(aBones.x + 0.5));
         if (sl == 14) vPal = vec3(0.82);
         else if (sl == 15) vPal = vec3(0.03);
         else if (sl == 16) vPal = texelFetch(uPal, ivec2(2, pl), 0).rgb * 0.55;
@@ -840,6 +891,8 @@ function makeMaterial(palette, bones, digits, C) {
         uniform sampler2D uWords;
         varying float vWord;
         uniform float uRimI;
+        uniform vec2 uBal;
+        varying float vSunVis;
         varying vec3 vPal;
         varying vec3 vRM;
         varying vec3 vNumUv;
@@ -992,12 +1045,15 @@ function makeMaterial(palette, bones, digits, C) {
           totalEmissiveRadiance += diffuseColor.rgb * vRM.z * uRimI * pow(1.0 - nv, 3.0) * vAO;
         }`)
       .replace('#include <aomap_fragment>', `
+        reflectedLight.directDiffuse *= vSunVis * uBal.x;
+        reflectedLight.directSpecular *= vSunVis * uBal.x;
+        reflectedLight.indirectDiffuse *= uBal.y;
         reflectedLight.indirectDiffuse *= vAO;
         reflectedLight.indirectSpecular *= mix(1.0, vAO, 0.8);
         reflectedLight.directDiffuse *= mix(1.0, vAO, 0.55);
         reflectedLight.directSpecular *= mix(1.0, vAO, 0.4);`);
   };
-  mat.customProgramCacheKey = () => 'gridiron-athlete-v9-' + C.key;
+  mat.customProgramCacheKey = () => 'gridiron-athlete-v10-' + C.key;
   return mat;
 }
 
@@ -1114,6 +1170,7 @@ function makeSunShadowMaterial(palette, bones, C) {
   });
 }
 
+const U_MASK = (r) => !!r.LU.uSunMask.value;
 // Every renderer, so the skeleton and all meshes switch to the master model in the same frame.
 const RENDERERS = new Set();
 let MODEL = null; // { info, cfg } once the master athlete model is in use
@@ -1168,12 +1225,22 @@ export class HumanoidRenderer {
     this.boneTex.minFilter = this.boneTex.magFilter = THREE.NearestFilter;
     this.boneTex.needsUpdate = true;
     this.digits = digitAtlas();
+    // body capsules for self-shadowing (see CAPS), and the lighting every player shares
+    this.caps = new Float32Array(NCAP * 2 * 4 * capacity);
+    this.capsTex = new THREE.DataTexture(this.caps, NCAP * 2, capacity, THREE.RGBAFormat, THREE.FloatType);
+    this.capsTex.minFilter = this.capsTex.magFilter = THREE.NearestFilter;
+    this.capsTex.needsUpdate = true;
+    this.LU = {
+      uCaps: { value: this.capsTex }, uSunL: { value: new THREE.Vector3(0, 1, 0) }, uSelfSh: { value: 0 },
+      uSunMask: { value: null }, uSunRect: { value: new THREE.Vector4(-40, -72, 80, 144) }, uSunMaskOn: { value: 0 },
+      uBal: { value: new THREE.Vector2(1, 1) },
+    };
     const C = MODEL ? MODEL.cfg : shaderCfg(null);
     // two meshes: far (every player) and near (the closest few, in more detail); aInst lists the
     // players each one draws this frame
     this.instFar = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(THREE.DynamicDrawUsage);
     this.instNear = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(THREE.DynamicDrawUsage);
-    const mat = makeMaterial(this.palTex, this.boneTex, this.digits, C), depth = makeDepthMaterial(this.palTex, this.boneTex, C);
+    const mat = makeMaterial(this.palTex, this.boneTex, this.digits, C, this.LU), depth = makeDepthMaterial(this.palTex, this.boneTex, C);
     this.mesh = new THREE.InstancedMesh(this.withInst(buildAthlete(detail), this.instFar), mat, capacity);
     this.near = new THREE.InstancedMesh(this.withInst(new THREE.BufferGeometry(), this.instNear), mat, capacity);
     this.near.count = 0; this.near.visible = false;
@@ -1243,7 +1310,7 @@ export class HumanoidRenderer {
     if (this.modelKey !== MODEL.cfg.key) {
       this.modelKey = MODEL.cfg.key;
       this.mesh.material.dispose(); this.mesh.customDepthMaterial.dispose();
-      const mat = makeMaterial(this.palTex, this.boneTex, this.digits, MODEL.cfg), depth = makeDepthMaterial(this.palTex, this.boneTex, MODEL.cfg);
+      const mat = makeMaterial(this.palTex, this.boneTex, this.digits, MODEL.cfg, this.LU), depth = makeDepthMaterial(this.palTex, this.boneTex, MODEL.cfg);
       for (const m of [this.mesh, this.near]) { m.material = mat; m.customDepthMaterial = depth; }
       const old = this.sunShadow.material, sm = makeSunShadowMaterial(this.palTex, this.boneTex, MODEL.cfg);
       for (const k of ['uSunD', 'uShade', 'uMask', 'uRect', 'uMaskOn']) sm.uniforms[k].value = old.uniforms[k].value;
@@ -1259,6 +1326,7 @@ export class HumanoidRenderer {
     this.spread.visible = !on && !this.sunK;
     this.sunShadow.visible = !on && !!this.sunK;
     this.mesh.castShadow = this.near.castShadow = on;
+    this.LU.uSelfSh.value = !on && this.sunK ? 1 : 0;
   }
 
   // Where the stands shade the field (the field's sun mask), so players there throw no shadow.
@@ -1267,7 +1335,15 @@ export class HumanoidRenderer {
     U.uMaskOn.value = m ? 1 : 0;
     U.uMask.value = m ? m.tex : null;
     if (m) U.uRect.value.set(...m.rect);
+    // the players themselves: no sun inside the stands' shadow
+    const L = this.LU;
+    L.uSunMaskOn.value = m && this.sunK ? 1 : 0; L.uSunMask.value = m ? m.tex : null;
+    if (m) L.uSunRect.value.set(...m.rect);
   }
+
+  // Sunlit day: more sun and less sky on the players, as on a bright afternoon (the sky fill is
+  // tuned for the field and stands). 1, 1 under lights.
+  setLightBalance(direct, indirect) { this.LU.uBal.value.set(direct, indirect); }
 
   // dir: toward the sun in a day game, or null under the stadium lights (four soft shadows).
   setSun(dir) {
@@ -1276,6 +1352,7 @@ export class HumanoidRenderer {
     if (!dir || dir.y <= 0.05) {
       this.sunK = null; M.opacity = 0.55; M.map = this.softTex;
       this.sunShadow.visible = false; this.spread.visible = !this.realShadows;
+      this.LU.uSelfSh.value = 0; this.LU.uSunMaskOn.value = 0;
       return;
     }
     const h = Math.hypot(dir.x, dir.z) || 1;
@@ -1288,6 +1365,9 @@ export class HumanoidRenderer {
     d.normalize();
     this.sunShadow.visible = !this.realShadows;
     this.spread.visible = false; // the body's own shadow replaces the soft blobs
+    this.LU.uSunL.value.copy(dir).normalize();
+    this.LU.uSelfSh.value = this.realShadows ? 0 : 1;
+    this.LU.uSunMaskOn.value = U_MASK(this) ? 1 : 0;
   }
 
   updateCounts() {
@@ -1312,6 +1392,7 @@ export class HumanoidRenderer {
 
   hideSlot(i) {
     this.bones.fill(0, i * NB * 12, (i + 1) * NB * 12);
+    this.caps.fill(0, i * NCAP * 8, (i + 1) * NCAP * 8);
     this.shadows.setMatrixAt(i, this.zero);
     for (let k = 0; k < 4; k++) this.spread.setMatrixAt(i * 4 + k, this.zero);
   }
@@ -1369,6 +1450,7 @@ export class HumanoidRenderer {
     solvePose(P, this.bones, i * NB * 12, P.info);
     const { mA, v, q, s } = this;
     const sc = P.scale || 1, w = P.width || 1;
+    if (this.LU.uSelfSh.value) this.writeCaps(i, sc, w, P);
     const pel = P.info.pelvis;
     const cx = pel ? pel[0] : P.x, cz = pel ? pel[2] : P.z;
     // shadows: shrink and fade as the player leaves the ground
@@ -1396,6 +1478,23 @@ export class HumanoidRenderer {
         s.set(0.6 * sh * w, 1, 1.9 * sh);
         mA.compose(v, q, s);
         this.spread.setMatrixAt(i * 4 + k, mA);
+      }
+    }
+  }
+
+  // Body capsules of the pose just solved (world joint positions from rig.js), for self-shadowing.
+  writeCaps(i, sc, w, P) {
+    const { WT, WR } = lastWorld(), C = this.caps, o = i * NCAP * 8;
+    const hide = (k) => (P.hideHead && k === 2) || (P.hideArms && k >= 3 && k <= 6);
+    for (let k = 0; k < NCAP; k++) {
+      const [a, b, r] = CAPS[k], q = o + k * 8;
+      if (hide(k)) { C[q + 3] = 0; continue; }
+      C[q] = WT[a * 3]; C[q + 1] = WT[a * 3 + 1]; C[q + 2] = WT[a * 3 + 2];
+      C[q + 3] = r * sc * (k <= 1 ? w : 1);
+      if (b >= 0) { C[q + 4] = WT[b * 3]; C[q + 5] = WT[b * 3 + 1]; C[q + 6] = WT[b * 3 + 2]; } else {
+        // top of the helmet: up the head bone from the skull pivot
+        const h = 0.17, R = 4 * 9; // (the rotation rows carry the scale)
+        C[q + 4] = WT[12] + WR[R + 1] * h; C[q + 5] = WT[13] + WR[R + 4] * h; C[q + 6] = WT[14] + WR[R + 7] * h;
       }
     }
   }
@@ -1438,6 +1537,7 @@ export class HumanoidRenderer {
   commit() {
     this.pickLods();
     this.boneTex.needsUpdate = true;
+    if (this.LU.uSelfSh.value) this.capsTex.needsUpdate = true;
     this.shadows.instanceMatrix.needsUpdate = true;
     if (!this.realShadows) this.spread.instanceMatrix.needsUpdate = true;
   }

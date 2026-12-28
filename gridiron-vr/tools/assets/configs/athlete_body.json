@@ -1,0 +1,30 @@
+{
+  "makehuman": "assets/source/makehuman",
+  "shoulders": 0.93,
+  "body": {
+    "muscle": 0.92,
+    "weight": 0.62,
+    "height": 0.62,
+    "proportions": 1.0
+  },
+  "local": {
+    "torso/torso-vshape-incr": 0.25,
+    "torso/torso-muscle-pectoral-incr": 0.4,
+    "torso/torso-muscle-dorsi-incr": 0.3,
+    "neck/neck-scale-horiz-incr": 0.45,
+    "neck/neck-scale-depth-incr": 0.35,
+    "armslegs/l-upperarm-muscle-incr": 0.5,
+    "armslegs/r-upperarm-muscle-incr": 0.5,
+    "armslegs/l-upperarm-shoulder-muscle-incr": 0.2,
+    "armslegs/r-upperarm-shoulder-muscle-incr": 0.2,
+    "armslegs/l-lowerarm-muscle-incr": 0.4,
+    "armslegs/r-lowerarm-muscle-incr": 0.4,
+    "armslegs/l-upperleg-muscle-incr": 0.6,
+    "armslegs/r-upperleg-muscle-incr": 0.6,
+    "armslegs/l-lowerleg-muscle-incr": 0.5,
+    "armslegs/r-lowerleg-muscle-incr": 0.5,
+    "buttocks/buttocks-volume-incr": 0.3,
+    "stomach/stomach-tone-incr": 0.6,
+    "pelvis/pelvis-tone-incr": 0.4
+  }
+}

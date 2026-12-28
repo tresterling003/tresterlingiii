@@ -466,7 +466,7 @@ export class Screens {
         p.bg('BODY TYPES', 'One master athlete model, shaped by height, weight and position.');
         p.button('back', 40, 220, 260, 90, 'BACK', { onClick: () => this.open('creator') });
         p.text('Every player on the field is this same model, sized and filled out per player.', 330, 262, 24, COLORS.dim, 'left', '600');
-        p.text('Model: "American Football Player" by blakeallen25 · CC BY 4.0 · modified', 330, 300, 20, COLORS.dim, 'left', '500');
+        p.text('Model: "American Football Player" by blakeallen25 · CC BY 4.0 · modified · body: MakeHuman (CC0)', 330, 300, 20, COLORS.dim, 'left', '500');
       },
     });
 

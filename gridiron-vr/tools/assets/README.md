@@ -50,7 +50,22 @@ The source file is only read, never changed. Keep originals in `assets/source/`.
    the same colour, only shaded); `"rgb"` by plain colour; `"single"` for skin. `erase` lists boxes
    (u0, v0, u1, v1 in the source texture, 0 to 1) to paint out: logos, numbers, lettering. The
    game draws numbers and wordmarks itself, and real brands must not end up in the game.
-5. Run the import and look at the result in the game (My Player → Body Types shows eight body
+5. `anatomy` (optional): a body config (see `configs/athlete_body.json`). The model then wears its
+   uniform on an anatomical athletic body instead of its own (step 3b, `lib/anatomy.mjs`):
+   - The body is made from MakeHuman's CC0 base mesh and shape targets
+     (`assets/source/makehuman/`, read by `lib/makehuman.mjs`): `body` holds MakeHuman's sliders
+     (muscle, weight, height, proportions, 0 to 1) and `local` the detail targets and their
+     weights (V-shaped torso, pecs, lats, arm and leg muscle ...). `shoulders` narrows (below 1)
+     or widens the shoulders. `node body-preview.mjs out.glb` writes the bare body to look at.
+   - The game skeleton takes the body's own proportions; the head is kept where the model's was.
+     The model moves onto it (limbs stretched to the new lengths). Its head, hands, helmet and
+     cleats keep their shape.
+   - The skin takes the body's surface. Pants and socks fit tight (football pants are stretch
+     fabric) over thigh, knee and hip pads. The jersey keeps the model's own cut and only moves
+     out where the new body needs room, draped like fabric (no abs or pecs showing through).
+     Round the waist, jersey, belt and pants keep the layering they had on the model.
+   - Fitted parts take the body's own bone weights, so seats and knees bend cleanly.
+6. Run the import and look at the result in the game (My Player → Body Types shows eight body
    types side by side).
 
 ## Licence
@@ -58,3 +73,8 @@ The source file is only read, never changed. Keep originals in `assets/source/`.
 Credit every model you use. The current one: "American Football Player" by blakeallen25
 (https://sketchfab.com/blakeallen25), CC BY 4.0. The credit is in the game (Body Types screen),
 in the main README and in `manifest.json`.
+
+The athletic body comes from MakeHuman's base mesh, shape targets, skeleton and skin weights
+(https://github.com/makehumancommunity/makehuman, `makehuman/data/`), released as CC0 (public
+domain); see `assets/source/makehuman/LICENSE.md`. Only the data is used: the code that reads and
+blends it is the game's own (MakeHuman's program code is under a different licence).
