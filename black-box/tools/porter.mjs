@@ -33,6 +33,7 @@ if (what === 'lure') {
   r = await E(() => { __game.desktop.pos.set(3.7, 0, 19.6); return walkTo(8.8, 16, 'creep'); }); check(r.ok, `and to creep back to the lift ${J(r)}`); const back = await E(() => waitFor(() => Math.hypot(__game.man.position.x - 2.5, __game.man.position.z - 19.3) < 0.5, 60)); check(back.ok, `afterwards he goes back to his post ${J(back)}`);
   // the other way: past him without ringing
   await start([...UP], [7.4, 16.6, 0]); r = await E(() => { __game.grace = 0; return walkTo(-10, 16.4, 'creep'); }); check(r.ok, `from the lift to the exchange, creeping ${J(r)}`);
+  await E(() => { __game.grace = 1e6; }); await D.use('staffkey'); check(await E(() => __game.engine.done.has('take.staffkey')), 'the key can be taken without ever ringing the bar');
 }
 if (what === 'boards') {
   await start(BELOW, [-6.2, -19.6, 0], { crow: { at: 'inventory', slot: 0 } }); await E(() => { const G = __game; G.put(5, -16); G.mode = 'round'; G.grace = 0; G.wait = 2; G.spawnT = -1; });

@@ -8,6 +8,9 @@ const [room, route] = process.argv.slice(2), g = await openXR(5350 + [...room + 
 await page.click('text=Enter VR'); await page.waitForFunction(() => __game.inXR, null, { timeout: 25000 }); await E(() => fr(8)); check(await E(() => choose('Begin')) === 'ok', 'begin from inside the headset'); await page.waitForFunction(() => __game.phase === 'play', null, { timeout: 20000 }); await E(() => fr(6));
 await page.addScriptTag({ content: `(() => {
   const G = window.__game, T = window.__THREE, X = window.__xr;
+  window.walkable = () => { const p = { x: G.xr.head.x, z: G.xr.head.z }, k = (i, j) => i * 1000 + j, seen = new Set(), q = [[Math.round(p.x * 10), Math.round(p.z * 10)]]; seen.add(k(...q[0]));
+      while (q.length) { const [i, j] = q.pop(); for (const [a, b] of [[1,0],[-1,0],[0,1],[0,-1]]) { const x = i + a, z = j + b; if (!seen.has(k(x, z)) && Math.abs(x) < 250 && Math.abs(z) < 250 && G.nav.free(x / 10, z / 10)) { seen.add(k(x, z)); q.push([x, z]); } } }
+      return (x, z) => seen.has(k(Math.round(x * 10), Math.round(z * 10))) && G.nav.free(x, z); };
   window.kind = id => (G.ix.items.has(id) ? 'item' : G.ix.movers.has(id) ? 'mover' : G.ix.buttons.has(id) ? 'button' : 'socket');
   // Floor that can be reached on foot from here, so that being inside a cell means something.
   const flood = () => { const h = G.xr.head, seen = new Set(), k = (i, j) => i * 1000 + j, q = [[Math.round(h.x * 10), Math.round(h.z * 10)]]; seen.add(k(...q[0])); while (q.length) { const [i, j] = q.pop(); for (const [a, b] of [[1,0],[-1,0],[0,1],[0,-1]]) { const x = i + a, z = j + b; if (!seen.has(k(x, z)) && Math.abs(x) < 250 && Math.abs(z) < 250 && G.nav.free(x / 10, z / 10)) { seen.add(k(x, z)); q.push([x, z]); } } } return seen; };

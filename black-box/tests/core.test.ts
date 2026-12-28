@@ -154,6 +154,7 @@ describe('saves', () => {
 describe('the whole game', () => {
   it('the hotel: either way out, nothing gets stuck, and the valves can always be solved', () => {
     for (const r of routes(HOTEL)) expect(r.solvable).toBe(true); expect(HOTEL.actions.filter(a => a.route).every(a => a.hints[2])).toBe(true); expect(BIRDS).toHaveLength(3);
+    expect(HOTEL.actions.find(a => a.id === 'take.staffkey')!.requires).toEqual([]); // somebody who sneaks past him may take it without ringing the bar
     const key = (s: number[]) => s.join(), seen = new Set([key(GAUGES.start)]), q = [GAUGES.start], turn = (s: number[], i: number) => s.map((v, k) => (GAUGES.moves[i].includes(k) ? (v + 1) % GAUGES.steps : v)); while (q.length) { const s = q.pop()!; for (let i = 0; i < 3; i++) { const n = turn(s, i); if (!seen.has(key(n))) { seen.add(key(n)); q.push(n); } } }
     const goal = key([GAUGES.green, GAUGES.green, GAUGES.green]); expect(seen.has(goal)).toBe(true); for (const s0 of seen) { const s2 = new Set([s0]), q2 = [s0.split(',').map(Number)]; while (q2.length) { const s = q2.pop()!; for (let i = 0; i < 3; i++) { const n = turn(s, i); if (!s2.has(key(n))) { s2.add(key(n)); q2.push(n); } } } expect(s2.has(goal)).toBe(true); }
     let g = GAUGES.start; for (const i of [0, 1, 1, 2]) g = turn(g, i); expect(key(g)).toBe(goal);

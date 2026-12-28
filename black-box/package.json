@@ -24,7 +24,8 @@
     "holes": "node tools/holes.mjs",
     "xrrooms": "node tools/xrrooms.mjs",
     "nurse": "node tools/nurse.mjs",
-    "night": "node tools/night.mjs"
+    "night": "node tools/night.mjs",
+    "porter": "node tools/porter.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

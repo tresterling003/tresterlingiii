@@ -82,9 +82,24 @@ The player has been here before and left the clues for themselves.
 | 5 | Paintings | Hinged. Behind them: tree 2, moon 4, bird 9, eye 7. |
 | 6 | Safe | 2497. Keycard, cassette, a photograph of a frame. |
 | 7 | Frame and tape | The torn photograph fits the empty frame; a panel slides open on a cassette player. The voice is your own. "Whatever you do, do not trust the number on the next door." |
-| 8 | Door | The keycard works. Every door in the hallway says 614. Behind you, the telephone rings again. |
+| 8 | Door | The keycard works. Every door in the hallway says 614. The lights in the hall go out, and it goes on below. |
 
-**Three ways out.** Go back and answer, keep walking, or enter the safe code backwards and leave by the service shaft behind the wardrobe.
+**Three ways out.** Find the caller and bring him out, pay your bill and leave alone, or enter the safe code backwards and leave by the service shaft behind the wardrobe.
+
+### The rest of the hotel
+Three floors, joined by a lift with no handle.
+
+| | Beat | What happens |
+|---|---|---|
+| 9 | Hall, 6th floor | Somebody with keys and a lantern is coming. The only door open is 611. |
+| 10 | 611 and 613 | A hole behind the wardrobe. Finch's room: count the birds, open his case. A lift handle and a laundry ticket. |
+| 11 | Lobby | The switchboard. Finch is on line zero, a room that is not on the list. He explains the porter. |
+| 12 | The staff key | It hangs on the porter's trolley. Ring the bar to move him, or creep past. |
+| 13 | Basement | The laundry ticket's bag holds a crowbar. Three steam valves that each move two gauges. |
+| 14 | Room 0 | Boards that cannot be broken quietly. Finch, in a telephone box, on hold for nine years. |
+| 15 | The run | Every telephone rings. Back to the lift, through the lobby, out of the front doors. |
+
+**The night porter** is blind and hears. Creeping and standing still are safe, walking is heard close by, running and breaking things from far off. He goes to look where the noise was, listens, and goes back to his round. Each time he catches you there is a stamp on your hand and you wake at your own door with your things. The third stamp means you work here now, and you try again from your last lift ride. No blood, no weapon: a polite man who will not let you leave.
 
 **Skipping ahead is allowed.** The safe accepts the right code from someone who remembers it. That suits the story, and nothing breaks.
 

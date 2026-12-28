@@ -27,7 +27,7 @@ export const HOTEL: Puzzle = {
       hints: ['Somebody is still on hold.', 'In the little office off the lobby, one light on the switchboard is blinking. It has no name.', 'Go to the lobby, into the office on the left, and press the blinking line on the switchboard.'] },
     { id: 'porter.lure', at: 'jack.bar', label: 'Ring the telephone in the Blue Room', requires: ['power:lift'], adds: ['lured'],
       hints: ['He stands beside his trolley and he does not move. He hears very well.', 'From the switchboard you can ring any telephone in the building. He goes to look when one rings.', 'Press BLUE ROOM on the switchboard. He will walk to the bar and leave his trolley alone.'] },
-    { id: 'take.staffkey', at: 'staffkey', label: 'Take the staff key from the trolley', requires: ['lured'], adds: ['have:staffkey'],
+    { id: 'take.staffkey', at: 'staffkey', label: 'Take the staff key from the trolley', requires: [], knows: ['lured'], adds: ['have:staffkey'],
       hints: ['Now. While he is away.', 'His trolley stands in the lobby with a key on a hook. If he has come back, ring the bar again.', 'Take the staff key from the hook on the trolley in the lobby, quietly.'] },
     { id: 'below.unlock', at: 'liftKey', label: 'Turn the staff key in the lift', requires: ['have:staffkey'], adds: ['power:below'],
       hints: ['There is one more floor.', 'Inside the lift, under the buttons, there is a keyhole marked STAFF.', 'Use the staff key in the keyhole inside the lift. The bottom button will light up.'] },

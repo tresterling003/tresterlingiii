@@ -1,5 +1,19 @@
 # Development log
 
+## 2026-12-28: the story, step 2: the Vale Hotel
+The owner asked for bigger rooms that are more intense. Room 614 used to end in the hall. Now the lights go out there and the hotel begins: three floors, about twenty new steps, somebody to rescue and somebody hunting you.
+
+**Built**
+- *The place.* The sixth floor with rooms 611 and 613 and the linen closet; a lobby with desk, switchboard and bar; a basement with laundry, boiler and a room that is on no list. A working lift between them. It goes on from Room 614 with no menu, the same clock and the same hints.
+- *The night porter.* Blind, and he hears. He walks rounds, goes to look at noises, and hunts at the end. Rules in `GAME_DESIGN.md`.
+- *Finch*, the voice on the telephone, who can be brought out or left. 21 new recorded lines. Eight things the hotel does by itself.
+
+**Found by testing and fixed**
+- The last chase could not be won: the porter appeared across the only way out. After a catch he could start on top of the player.
+- The numbers on the doors were inside the wood and could not be seen.
+- Two events had sounds but no caption.
+
+
 ## 2026-12-27: the story, step 1
 The owner asked for a story: being pulled into an arcade, someone who plays games against you, somebody to save in each room, wordless scenes, better pictures, and no break between story and play.
 

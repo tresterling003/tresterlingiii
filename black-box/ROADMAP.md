@@ -9,17 +9,19 @@
 | 5 | Western, technology, shenanigans, time limit, horror | Done |
 | 6 | Random variations | Room 614 only |
 | 7 | One game: six rooms in one night | Done |
-| 7a | **Story, step 1**: the opening, his arcade, somebody to save, the endings | Done in emulation. The owner plays it next |
-| 7b | **Story, step 2**: Room 614 becomes a whole hotel | **Next** |
-| 7c | Story, step 3: the other five rooms grow, one at a time | After 7b |
+| 7a | **Story, step 1**: the opening, his arcade, somebody to save, the endings | Done in emulation |
+| 7b | **Story, step 2**: Room 614 opens into a whole hotel | Done in emulation. The owner plays it next |
+| 7c | Story, step 3: the other five rooms grow, one at a time | **Next**: High Noon, the whole street |
 | 7d | Real headset pass | Whenever a headset is at hand |
 | 8 | More cabinets | Ideas below |
 | 9 | Detective case: evidence board, suspects, accusation | Not started |
 | 10 | Multiplayer | Not started. Needs a server; ask the owner first |
 | 11 | Creator: share cases as data, never as code | Not started |
 
-## Next: the hotel
-The hall outside Room 614 is where the level opens up, not where it ends. Lobby and front desk, two floors of hall, other guests' rooms, the bar, the basement. Clues that contradict each other, guests who lie, and the caller to find and bring out. 30 to 45 minutes, as hard as the room is now, no walking for its own sake. Hints stay 5, 3 or none for the level.
+## Next: High Noon, the whole street
+Same recipe as the hotel: the room that exists stays as the first chapter and its door opens onto the rest. Saloon, sheriff's office, stable, bank, undertaker. One threat that behaves by rules the player can learn, somebody to bring out, and a last run. Then the people saved so far should stand in his arcade.
+
+Still missing in the hotel, if the owner wants it longer: other guests to question, and clues that contradict each other.
 
 ## A real headset
 Visit every room on a Quest 3 or 3S. Record frame rate, text size, reach, grip angles and comfort in `KNOWN_ISSUES.md`, and fix the worst first. Then watch two or three people play who have never seen it.
