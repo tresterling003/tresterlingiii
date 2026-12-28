@@ -13,6 +13,7 @@ The owner asked for bigger rooms that are more intense. Room 614 used to end in 
 - The numbers on the doors were inside the wood and could not be seen.
 - Two events had sounds but no caption.
 - On hard, the porter's ordinary round brushed past the crate that is meant for hiding behind.
+- Playing Room 614 by itself, the hall led back to the arcade, because the lock on unopened rooms did not know the hotel. The first release had this fault for a short while. The other tests open every lock, so `smoke` now walks a new player into the hotel in the real release.
 
 
 ## 2026-12-27: the story, step 1

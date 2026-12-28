@@ -69,7 +69,7 @@ export class App {
     if (this.busy) return; this.busy = true; const old = this.room, t0 = performance.now();
     try {
       const part = CHAPTERS[id], kept = night || part ? this.save.loadGame((night ? 'night.' : '') + (part?.of ?? id)) : null, later = kept?.extra.chapter; if (night && !part && typeof later === 'string' && CHAPTERS[later]) id = later;
-      if (!night && info(id) && !this.devMode && !this.q.has('test') && !unlocked(this.save.loadProfile(), id)) id = 'arcade';
+      if (!night && info(id) && !this.devMode && !this.q.has('test') && !unlocked(this.save.loadProfile(), part?.of ?? id)) id = 'arcade';
       if (old) { old.autosave(); old.phase = 'done'; old.paused = true; }
       this.desktop.enabled = false; this.xr.openTray(false); if (!night) document.exitPointerLock?.(); else if (!this.r.xr.isPresenting) this.desktop.lock(); this.hud.close(); this.hud.play(false); this.hud.clearCaptions(); this.hud.bag([]); this.hud.stat(''); this.audio.stopAll(); this.audio.suspend(false); const through = this.vortex.goal > 0, quiet = !!CHAPTERS[id] && !!story.length; if (through) this.vortex.level = 1; else this.dark(1);
       this.night = night; const known = info(id); this.hud.loading((through && !known) || quiet ? '' : known?.title ?? (night ? '' : 'The arcade'), story, night && known && !quiet ? `Room ${night.at + 1} of ${ROOMS.length}` : '', through); if (night?.at && story.length) this.audio.play('win', null, { gain: 0.35 }); await new Promise(f => setTimeout(f, 30));
