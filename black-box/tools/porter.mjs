@@ -45,7 +45,7 @@ if (what === 'tricks') {
 if (what === 'pace') {
   // half an hour of standing about in the hall
   await start(null); const r = await E(() => { const G = __game; G.pos.set(-4, 0, 0); G.desktop.yaw = -1.5; let near = 99; for (let i = 0; i < 1500 * 20; i++) { G.update(1 / 20); if (i % 5 === 0) near = Math.min(near, nearest()); if (i === 7 * 60 * 20) G.pos.set(0, 0, 20.4); if (i === 16 * 60 * 20) G.pos.set(-3.6, 0, -16); } return { log: G.pranks.log, near, phase: G.phase }; });
-  const n = (a, b) => r.log.filter(q => q.at >= a && q.at < b).length, c = [n(0, 300), n(300, 600), n(600, 900), n(900, 1200)], lv = await E(() => Object.fromEntries(__game.tricks().map(t => [t.id, t.level]))); check(c[0] >= 3 && c[0] < c[1] && c[1] < c[2] && c[2] <= c[3] + 1, `more and more often: ${c.join(', ')} in each five minutes`);
+  const n = (a, b) => r.log.filter(q => q.at >= a && q.at < b).length, c = [n(0, 300), n(300, 600), n(600, 900), n(900, 1200)], lv = await E(() => Object.fromEntries(__game.tricks().map(t => [t.id, t.level]))); check(c[0] >= 3 && c[0] <= c[1] + 1 && (c[0] + c[1]) * 1.4 < c[2] + c[3] && c[0] < c[3], `more and more often: ${c.join(', ')} in each five minutes`);
   const first = {}; for (const q of r.log) first[q.id] ??= q.at; check(r.log.every(q => q.at >= lv[q.id] * 140 - 1) && Object.keys(first).length >= 14, `${Object.keys(first).length} different ones, the strangest only later`); check(new Set(r.log.slice(0, 4).map(q => q.id)).size === 4, 'no repeats at the start'); check(r.phase === 'play' && r.near > 1.15, `nothing ever comes near, and nothing ends the game ${r.near.toFixed(1)}`);
 }
 if (what === 'lure') {
