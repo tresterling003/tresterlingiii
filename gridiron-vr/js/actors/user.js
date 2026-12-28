@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { regressVelocity, clamp, angleWrap } from '../core/util.js';
 import { animPose, BODY } from './humanoid.js';
 import { RunDir } from './rundir.js';
+import { RouteMoves } from './routemoves.js';
 import { GEAR_GLSL, CUT34 } from './gearglsl.js';
 import { gearColors, uniformColors } from '../game/data.js';
 import { bodyFromSize } from '../game/body.js';
@@ -246,8 +247,14 @@ export class UserPlayer {
     this.pumpHave = { left: false, right: false };
     this.hasBall = false;
     this.ballHand = 'right';
-    this.moves = { spin: 0, juke: 0, truck: 0, stiff: 0, dive: 0, swat: 0, hit: 0 };
-    this.cool = { spin: 0, juke: 0, truck: 0, stiff: 0, dive: 0, swat: 0, hit: 0 };
+    this.moves = { spin: 0, juke: 0, truck: 0, stiff: 0, dive: 0, swat: 0, hit: 0, swim: 0 };
+    this.cool = { spin: 0, juke: 0, truck: 0, stiff: 0, dive: 0, swat: 0, hit: 0, swim: 0 };
+    // running a route (no ball): stems, fakes and cuts, and getting off a press corner's jam
+    this.routeMoves = new RouteMoves();
+    this.routeRunner = false;
+    this.cutN = 0; this.lastCut = { dir: 0, sold: false, stem: false };
+    this.jamT = 0; this.jamPX = 0; this.jamPZ = 0; // a press corner's hands on you: slowed and rerouted
+    this.releaseNear = false; // (set by the play) a press corner is right on you at the snap
     this.pitch = 0;           // head pitch (radians, negative = looking down)
     this.swipe = { t: 0, x: 0, y: 0, z: 0 }; // a fast hand swing (VR swat)
     this.diveY = 0;
@@ -352,6 +359,7 @@ export class UserPlayer {
     this.wrap = null; this.wrapResult = null; this.tackled = false; this.fallT = 0; this.stumbleT = 0;
     this.throwEvent = null; this.handoffReq = false; this.handoffBuf = 0; this.fairCatch = false;
     for (const k in this.moves) this.moves[k] = 0;
+    this.routeMoves.reset(); this.jamT = 0; this.releaseNear = false;
     this.body.x = x; this.body.z = z;
   }
 
@@ -444,6 +452,8 @@ export class UserPlayer {
   airborne() { return this.jumpY > 0.22; }
   stiffArmAt() { return this.moves.stiff > 0 ? this.stiffPos : null; }
   stumble(t) { this.stumbleT = Math.max(this.stumbleT, t); }
+  // a press corner's jam: slowed for t seconds and pushed along (px, pz) m/s
+  jam(t, px, pz) { this.jamT = Math.max(this.jamT, t); this.jamPX = px; this.jamPZ = pz; }
   speedNow() { return Math.hypot(this.vel.x, this.vel.z); }
   gripping() {
     if (this.input.xr) return this.input.hands.left.held('grip') || this.input.hands.right.held('grip');
@@ -476,7 +486,9 @@ export class UserPlayer {
     if (name === 'juke') {
       const side = dir || (this.jukeAlt = -this.jukeAlt);
       const rx = -this.fwd.z, rz = this.fwd.x; // right vector
-      const p = 3.2 + ag * 2.6;
+      // running a route it's a jab step: a short one, a fake to break off the other way
+      const p = (3.2 + ag * 2.6) * (this.routeRunner ? 0.5 : 1);
+      if (this.routeRunner) { this.routeMoves.fake(side); this.fakeWX = rx * side; }
       this.burst.set(rx * side * p, 0, rz * side * p);
       this.moves.juke = 0.45; this.cool.juke = 0.75;
       this.input.pulse(side > 0 ? 'right' : 'left', 0.6, 60);
@@ -495,6 +507,10 @@ export class UserPlayer {
       this.burst.set(this.fwd.x * p, 0, this.fwd.z * p);
       this.moves.dive = 0.5; this.cool.dive = 1.7; this.stumbleT = 1.2;
       this.input.pulseBoth(0.6, 90);
+    } else if (name === 'swim') {
+      // swim release: an arm up and over the press corner's hands
+      this.moves.swim = 0.4; this.cool.swim = 0.7;
+      this.input.pulseBoth(0.5, 50);
     } else if (name === 'swat') {
       this.moves.swat = 0.42; this.cool.swat = 0.55;
       this.input.pulse('right', 0.5, 50);
@@ -517,6 +533,9 @@ export class UserPlayer {
     for (const k in this.moves) this.moves[k] = Math.max(0, this.moves[k] - dt);
     for (const k in this.cool) this.cool[k] = Math.max(0, this.cool[k] - dt);
     this.stumbleT = Math.max(0, this.stumbleT - dt);
+    this.jamT = Math.max(0, this.jamT - dt);
+    // running a route without the ball (cuts and releases), not carrying it or chasing it
+    this.routeRunner = !!(ctx.route && ctx.live && !this.hasBall && !ctx.tackler);
     this.wrapHold = Math.max(0, (this.wrapHold || 0) - dt);
 
     // --- head tracking ---
@@ -644,11 +663,28 @@ export class UserPlayer {
     this.sprinting = top > vmax * 0.82;
     if (this.wrap) top = 0.5;
     if (this.stumbleT > 0) top *= 0.5;
+    const jammed = this.jamT > 0;
+    if (jammed) top *= 0.28; // his hands are on you
     if (!canMove) top = 0;
     const ml = Math.max(1e-6, Math.hypot(mx, my));
-    const tx = dead ? 0 : (bx * -my + rx * mx) / ml * top;
-    const tz = dead ? 0 : (bz * -my + rz * mx) / ml * top;
-    const acc = (5 + st.agility / 100 * 7) * (this.stumbleT > 0 ? 0.4 : 1);
+    let tx = dead ? 0 : (bx * -my + rx * mx) / ml * top;
+    let tz = dead ? 0 : (bz * -my + rz * mx) / ml * top;
+    if (jammed && canMove) { tx += this.jamPX; tz += this.jamPZ; }
+    let acc = (5 + st.agility / 100 * 7) * (this.stumbleT > 0 ? 0.4 : 1);
+    // planting to cut: you can stop and redirect harder than you can speed up
+    const vs = Math.hypot(this.locoVel.x, this.locoVel.z), ts = Math.hypot(tx, tz);
+    if (vs > 3 && ts > 0.5 && (tx * this.locoVel.x + tz * this.locoVel.z) / (vs * ts) < 0.3) acc *= 1.5;
+    // route running: a hard cut out of a straight stem bursts out of the break
+    if (this.routeRunner && canMove) {
+      const ev = this.routeMoves.update(dt, vs, Math.atan2(this.locoVel.x, this.locoVel.z), Math.atan2(tx, tz), !dead && ts > 0.5);
+      if (ev) {
+        const p = ev.stem ? 1.4 + st.agility / 100 * 1.4 + (ev.sold ? 0.9 : 0) : 0.5;
+        this.burst.x += tx / ts * p; this.burst.z += tz / ts * p;
+        this.cutN++; this.lastCut.dir = ev.dir; this.lastCut.sold = ev.sold; this.lastCut.stem = ev.stem;
+        this.input.pulseBoth(ev.sold ? 0.55 : 0.3, 35);
+        this.events.push('cut');
+      }
+    } else this.routeMoves.reset();
     const dvx = tx - this.locoVel.x, dvz = tz - this.locoVel.z, dv = Math.hypot(dvx, dvz);
     const k = dv > acc * dt ? (acc * dt) / dv : 1;
     this.locoVel.x += dvx * k; this.locoVel.z += dvz * k;
@@ -711,7 +747,8 @@ export class UserPlayer {
         if (input.keyPressed('KeyQ')) this.doMove('juke', input.key('KeyA') ? -1 : input.key('KeyD') ? 1 : stickX);
         if (input.keyPressed('KeyE')) this.doMove('spin');
         if (input.keyPressed('KeyF')) this.doMove('truck');
-        if (input.keyPressed('KeyR') && this.doMove('stiff')) { this.stiffPos.x = this.head.x + this.fwd.x * 0.8; this.stiffPos.z = this.head.z + this.fwd.z * 0.8; }
+        if (input.keyPressed('KeyR') && this.routeRunner) this.doMove('swim');
+        else if (input.keyPressed('KeyR') && this.doMove('stiff')) { this.stiffPos.x = this.head.x + this.fwd.x * 0.8; this.stiffPos.z = this.head.z + this.fwd.z * 0.8; }
       }
     }
     // flat screens: a tap of H / PITCH stays good for half a second, so you can tap it as
@@ -814,10 +851,22 @@ export class UserPlayer {
       // lateral speed relative to head facing (rig space)
       const rx = Math.cos(now.yaw), rz = -Math.sin(now.yaw);
       const lat = v.x * rx + v.z * rz;
-      if (Math.abs(lat) > 1.35 && this.doMove('juke', Math.sign(lat))) { /* physical juke */ }
+      // (running a route, a lighter lean is a jab step)
+      if (Math.abs(lat) > (this.routeRunner ? 1.15 : 1.35) && this.doMove('juke', Math.sign(lat))) { /* physical juke */ }
       const first = recent[0];
       const yawRate = angleWrap(now.yaw - first.yaw) / Math.max(1e-3, now.t - first.t);
-      if (Math.abs(yawRate) > 4.2) this.doMove('spin');
+      // a fast whip of the head spins you, but not running a route: that's a look back at the QB
+      if (Math.abs(yawRate) > 4.2 && !this.routeRunner) this.doMove('spin');
+    }
+    // swim release: with a press corner on you, an arm swung up and over his hands
+    if (this.routeRunner && this.releaseNear) {
+      for (const h of [this.input.hands.left, this.input.hands.right]) {
+        const n = h.hist.length;
+        if (!h.connected || n < 3) continue;
+        const a = h.hist[n - 1], b = h.hist[n - 3];
+        const s = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) / Math.max(1e-3, a.t - b.t);
+        if (s > 2.4 && h.pos.y > this.head.y - 0.12 && this.doMove('swim')) break;
+      }
     }
     // duck + run = truck stance
     if (this.camera.position.y < this.standH - 0.28 && Math.hypot(this.locoVel.x, this.locoVel.z) > 3) this.doMove('truck');

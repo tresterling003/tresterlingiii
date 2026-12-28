@@ -286,7 +286,10 @@ export class TouchControls {
     this.setBtn('juke', running && !wrapped, blocked ? 'SWIM' : def ? 'DIVE' : 'JUKE');
     this.setBtn('spin', running && !wrapped, blocked ? 'SPIN' : def ? 'SWAT' : 'SPIN');
     this.setBtn('truck', running && !wrapped, blocked ? 'BULL' : def ? 'BIG<br>HIT' : 'TRUCK');
-    this.setBtn('stiff', running && !wrapped && (ball || (def && !blocked)), def ? 'WRAP<br>UP' : 'STIFF<br>ARM');
+    // a press corner on you at the snap: the stiff-arm button swims over him
+    const swim = !!(running && !ball && !def && u.routeRunner && u.releaseNear);
+    this.setBtn('stiff', running && !wrapped && (ball || swim || (def && !blocked)), def ? 'WRAP<br>UP' : swim ? 'SWIM' : 'STIFF<br>ARM');
+    this.btns.stiff.el.classList.toggle('pulse', swim);
     const isReturn = !!(play && play.kind !== 'scrimmage');
     // fair catch before the punt comes down; kneel for a touchback once you catch a kick
     this.setBtn('fair', running && isReturn && play.kind === 'puntReturn' && !ball);

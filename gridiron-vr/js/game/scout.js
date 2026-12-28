@@ -19,7 +19,7 @@ export class Scout {
   note(f) {
     if (!f) return;
     if (f.def) push(this.def, { pass: !!f.pass, blitz: !!f.blitz, early: !!f.early });
-    else push(this.off, { targeted: !!f.targeted, caught: !!f.caught, carried: !!f.carried, gained: f.gained || 0 });
+    else push(this.off, { targeted: !!f.targeted, caught: !!f.caught, carried: !!f.carried, gained: f.gained || 0, release: f.release || null });
   }
 
   // How the offense plays you this snap.
@@ -39,9 +39,14 @@ export class Scout {
     const O = this.off.slice(-6);
     const catches = O.filter((x) => x.caught), runs = O.filter((x) => x.carried);
     const recYds = catches.reduce((s, x) => s + x.gained, 0), rushYds = runs.reduce((s, x) => s + x.gained, 0);
+    // press: they jam you more if it works, and play off you if you keep beating it
+    const won = O.filter((x) => x.release === 'won').length, jammed = O.filter((x) => x.release === 'jammed').length;
+    const pressMore = jammed >= 2 && jammed > won;
     return {
       rollTo: catches.length >= 3 || (catches.length >= 2 && recYds >= 30),
       stackBox: (runs.length >= 3 && rushYds / runs.length >= 5) || rushYds >= 35,
+      pressMore,
+      pressAdj: pressMore ? 0.3 : won >= 3 && won > jammed * 2 ? -0.2 : 0,
     };
   }
 
@@ -53,6 +58,7 @@ export class Scout {
       attackAggressive: ['THEY\'RE BAITING YOU', 'You\'ve been flying downhill: watch play action'],
       rollTo: ['THEY\'RE ROLLING COVERAGE TO YOU', 'A safety is over the top: someone else is open'],
       stackBox: ['EIGHT IN THE BOX', 'They\'re selling out to stop you'],
+      pressMore: ['THEY\'RE PRESSING YOU', 'Jab one way and go the other, or swim over him'],
     };
     for (const k of Object.keys(msgs)) {
       if (!read[k]) continue;

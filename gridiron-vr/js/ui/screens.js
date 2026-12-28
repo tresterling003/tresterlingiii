@@ -577,6 +577,7 @@ export class Screens {
             'Left thumb: touch anywhere on the left side to run. The further you push, the faster you go; push to the rim to sprint (watch stamina on the scoreboard).',
             'Right thumb: drag anywhere on the right side to look around.',
             'JUKE cuts toward the side you push the stick.  SPIN, TRUCK and STIFF ARM break tackles. JUMP hurdles a diving tackle.',
+            'Running a route: a press corner jams you at the snap. JUKE one way then run the other, or tap SWIM. Run straight, then cut hard: he bites.',
             'Returns: tap FAIR CATCH before a punt comes down. Caught it deep? Hold KNEEL in the end zone for a touchback.',
             'The II button (top right) pauses. Turn your phone sideways for the best view.',
           ]);
@@ -596,6 +597,7 @@ export class Screens {
           'TRUCK: click the right stick, or duck your head while sprinting into a defender.',
           'STIFF ARM: punch your free hand at a tackler.  JUMP / HURDLE: flick the right stick up.',
           'Playing receiver or back? Press A to CALL FOR THE BALL. If you are open, the QB throws it to you. A yellow ring on the turf shows where the ball comes down.',
+          'ROUTES: a press corner jams you at the snap. Beat him: lean or jab (X) one way, then go the other, or swing an arm up and over his hands (swim). Run your stem straight and fast, then cut hard with the stick; flick it the other way first and he bites.',
           'Kick returns: catch the ball with your hands. Raise a hand over your head to call a fair catch on punts.',
           'Tap Y (left controller) to pause. HOLD Y to recenter: forward becomes wherever you are looking. Check your WRIST for the score, clock, down and stamina.',
           'Between plays B talks trash: at their bench, or after the whistle in the face of the guy you beat. After a score B celebrates. Do it near an official and you may get a flag.',

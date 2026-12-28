@@ -327,7 +327,7 @@ export class Match {
       this.app.ball.hide();
       const coverage = this.pickCoverage();
       const read = this.role === 'QB' ? {} : this.scout.defenseRead();
-      this.play = new Play(this.playCtx({ kind: 'scrimmage', play, losYard: this.los, ballX: this.ballX, fdYard: this.fd, coverage, flip, rollTo: read.rollTo, stackBox: read.stackBox }));
+      this.play = new Play(this.playCtx({ kind: 'scrimmage', play, losYard: this.los, ballX: this.ballX, fdYard: this.fd, coverage, flip, rollTo: read.rollTo, stackBox: read.stackBox, pressAdj: read.pressAdj || 0 }));
       this.scoutNote(read);
       this.app.ball.onGround = () => this.play && this.play.ballGrounded();
       const q = this.play.userSpot || this.play.qbSpot;
@@ -472,6 +472,8 @@ export class Match {
     };
     // on offense without the ball (receiver or back), A / Space calls for it
     ctx.canCall = !!(ctx.live && this.state === 'live' && play.kind === 'scrimmage' && !play.userQB && !play.userDef && !this.user.hasBall && !play.passThrown);
+    // running a route (receiver or back without the ball): cuts, jab steps, swim releases
+    ctx.route = !!(ctx.live && play.kind === 'scrimmage' && !play.userQB && !play.userDef && !this.user.hasBall);
     // tackling someone (on defense, or chasing down a pick): dive, swat, big hit, wrap up
     ctx.tackler = !!(ctx.live && play.kind === 'scrimmage' && !this.user.hasBall && (play.userDef || (play.carrier && play.carrier !== 'user' && play.carrier.side === 1)));
     ctx.engaged = !!(play && play.userAth && play.userAth.engaged);
@@ -534,6 +536,8 @@ export class Match {
       this.after(1.4, () => { if (this.hud.hintText === txt) this.hud.hint(''); });
     }
     if (e === 'juke' || e === 'spin' || e === 'truck' || e === 'stiff') a.moveSound(e);
+    if (e === 'swim') a.moveSound('juke');
+    if (e === 'cut') a.whoosh();
     if (e === 'wrap') { this.hud.flash(0xff2020, 0.35); }
     if (e === 'held') this.hud.toast('HE HELD ON', 'Wrapped up', '#ff5a4a', 1.1);
   }
@@ -576,6 +580,22 @@ export class Match {
         break;
       case 'shed': hud.toast({ swim: 'SWIM MOVE!', spin: 'SPIN MOVE!', bull: 'BULL RUSH!' }[ev.move] || 'SHED!', 'Off the block', '#38d996', 1.1); a.moveSound(ev.move === 'swim' ? 'juke' : ev.move === 'bull' ? 'truck' : 'spin'); input.pulseBoth(0.6, 80); break;
       case 'swatMiss': a.whoosh(); break;
+      case 'press':
+        // the first few times a game: how to beat press
+        if ((this.pressTips = (this.pressTips || 0) + 1) <= 3) {
+          const txt = 'PRESS COVERAGE';
+          hud.hint(txt, input.xr ? 'At the snap: lean or jab one way, go the other  ·  or swing an arm up and over him' : input.touchMode ? 'At the snap: JUKE one way, then go the other way' : 'At the snap: Q + A/D to jab, then go the other way  ·  R: swim');
+          this.after(3.2, () => { if (hud.hintText === txt) hud.clearHint(); });
+        }
+        break;
+      case 'jammed': hud.toast('JAMMED', input.xr ? 'Swim over him: an arm up and over' : 'Swim (R) or jab to get off him', '#ff5a4a', 1.0); input.pulseBoth(0.7, 120); break;
+      case 'release':
+        if (ev.won) {
+          hud.toast('CLEAN RELEASE', { swim: 'Swim move', spin: 'Spin release', jab: ev.sold ? 'Jab and go: he bit' : 'Jab step' }[ev.move] || '', '#38d996', 1.0);
+          a.moveSound(ev.move === 'spin' ? 'spin' : 'juke'); input.pulseBoth(0.5, 60);
+        } else hud.toast('JAMMED', 'He read it', '#ff5a4a', 0.9);
+        break;
+      case 'bite': hud.toast(ev.slip ? 'HE SLIPPED!' : 'HE BIT!', 'Sold the route', '#38d996', 0.9); break;
       case 'toeTap': this.startQTE(ev); break;
       case 'aiMove': if (ev.by && Math.hypot(ev.by.pos.x - this.user.body.x, ev.by.pos.z - this.user.body.z) < 12) a.whoosh(); break;
       case 'fumble':

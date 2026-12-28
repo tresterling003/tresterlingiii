@@ -103,6 +103,10 @@ function carry(f, g, add) {
 }
 
 function receiverOrBack(f, g, add) {
+  // at the line against press, and at the top of the route
+  if (f.release === 'won') add(4, 'Won your release');
+  else if (f.release === 'jammed' && f.pass) add(-4, 'Jammed at the line');
+  if (f.bit) add(3, 'Made him bite');
   if (f.carried) return carry(f, g, add);
   if (f.targeted) {
     if (f.caught) {

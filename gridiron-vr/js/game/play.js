@@ -218,8 +218,15 @@ export class Play {
       const s = this.defense.filter((d) => d.slot === 'FS' || d.slot === 'SS').sort((p, q) => Math.abs(p.pos.x - A.pos.x) - Math.abs(q.pos.x - A.pos.x))[0];
       if (s) { s.job = { type: 'man', target: A, over: true }; s.place(A.pos.x + Math.sign(this.ballX - A.pos.x) * 1.5, this.losZ - 11 * YD, 0); s.mode = 'stance'; }
       const cb = this.defense.find((d) => d !== s && d.job && d.job.type === 'man' && d.job.target === A);
-      if (cb && cb.role === 'CB') cb.pos.z = this.losZ - 1.4 * YD;
+      if (cb && cb.role === 'CB') { cb.pos.z = this.losZ - 1.4 * YD; cb.press = true; }
     }
+    // the corner on you presses a bit more often than on anyone else (so you get to beat it), and
+    // more or less as they see you win or lose at the line
+    const mc = this.defense.find((d) => d.role === 'CB' && d.job && d.job.type === 'man' && d.job.target === A);
+    if (mc && (A.role === 'WR' || A.role === 'TE') && !mc.press && chance(clamp(0.25 + (c.pressAdj || 0), 0, 0.6))) {
+      mc.press = true; mc.pos.z = this.losZ - 1.4 * YD;
+    }
+    if (mc && mc.press) this.emit('press');
     if (c.stackBox && A.role === 'RB') {
       // a safety walks down into the box
       const s = this.defense.find((d) => d.slot === 'SS') || this.defense.find((d) => d.slot === 'FS');
@@ -262,6 +269,8 @@ export class Play {
     a.yaw = u.runYaw; // the way your body faces (a look over your shoulder doesn't turn it)
     a.recordPos(dt);
     a.hasBall = u.hasBall;
+    u.releaseNear = false; // (pressAI sets it while a press corner is on you)
+    if (u.cutN !== this.seenCut) { this.seenCut = u.cutN; if (!u.hasBall && !this.userDef) this.cutBite(a, u.lastCut); }
     // a blocker on you: you're slowed until you shed him. Swim (juke) or spin to get off fast.
     if (a.engaged) {
       const o = a.engaged;
@@ -276,6 +285,33 @@ export class Play {
       }
       if (move) a.moveTried = true;
     } else a.moveTried = false;
+  }
+
+  // You broke off your route: whoever's on you reads it late. Sell the stem and he's a step
+  // behind; fake him the other way first and he bites hard, maybe slipping.
+  cutBite(a, cut) {
+    if (!cut.stem && !cut.sold) return;
+    for (const d of this.defense) {
+      if (d.isUser || d.down || !d.job) continue;
+      const mine = d.job.type === 'man' && d.job.target === a;
+      const dist = Math.hypot(d.pos.x - a.pos.x, d.pos.z - a.pos.z);
+      if (dist > (mine ? 5.5 : 3.5) || (d.press && !d.jamDone)) continue;
+      // the quicker he reads (lower react), the less he bites
+      const k = clamp(d.react / 0.25, 0.5, 1.6);
+      if (!chance(cut.sold ? clamp(0.55 + 0.35 * k, 0, 1) : mine ? 0.85 : 0.5)) continue;
+      // he keeps driving the way he was going, or (sold) toward your fake
+      const av = Math.hypot(a.vel.x, a.vel.z) || 1;
+      const wx = cut.dir * a.vel.z / av, wz = -cut.dir * a.vel.x / av; // away from your break
+      const sp = d.speed();
+      let bx = sp > 1 ? d.vel.x / sp : 0, bz = sp > 1 ? d.vel.z / sp : 0;
+      if (cut.sold || sp <= 1) { bx += wx; bz += wz; }
+      const bl = Math.hypot(bx, bz) || 1;
+      d.biteX = bx / bl; d.biteZ = bz / bl;
+      d.biteT = ((cut.stem ? 0.18 : 0.08) + (cut.sold ? 0.3 : 0)) * k * rand(0.8, 1.2);
+      const slip = cut.sold && dist < 3 && chance(0.2 * k);
+      if (slip) d.stumble = 0.5;
+      if (mine && cut.sold) { this.g.bit = true; this.emit('bite', { slip }); }
+    }
   }
 
   // ---------- hot routes (before the snap) ----------
@@ -390,6 +426,7 @@ export class Play {
       if (j.type === 'man' && j.target) {
         const t = j.target;
         const press = (a.role === 'CB' && (this.coverage === 'blitz' || chance(0.35)));
+        a.press = press; // up in his face to jam him at the snap
         const depth = a.role === 'CB' ? (press ? 1.4 : 6) : a.role === 'S' ? 7 : 4.5;
         const inSh = Math.sign(this.ballX - t.pos.x) * 0.6;
         a.place(t.pos.x + inSh, this.losZ - depth * YD, 0);
@@ -912,7 +949,16 @@ export class Play {
   manAI(d, dt, qbMoved) {
     const t = d.job.target;
     if (!t || t.down) { this.zoneAI(d, dt, qbMoved, { x: d.pos.x, z: this.losZ - 8 * YD, deep: false, r: 8 }); return; }
-    t.delayed(d.react * 0.6, v1);
+    if (d.press && !d.jamDone && this.pressAI(d, t, dt)) return;
+    // bit on your fake or your break: still driving the wrong way
+    if (d.biteT > 0) {
+      d.biteT -= dt;
+      d.steer(d.pos.x + d.biteX * 4, d.pos.z + d.biteZ * 4, 1, dt, false);
+      d.mode = 'run';
+      return;
+    }
+    // lost at the line: turned around, a step behind and reading late
+    t.delayed(d.react * 0.6 + (d.beaten > 0 ? 0.4 : 0), v1);
     // Mirror where he's going, not where he is: aim at his spot half a second from now, a step on
     // top of anyone running vertically (so a receiver running at me pushes me back, not past me),
     // and underneath anyone settling or coming back to the ball.
@@ -921,14 +967,88 @@ export class Play {
     const overTop = d.job.over && !this.passThrown ? -4 * YD : vertical ? (depth > 10 ? -1.3 : -0.8) : 0.5;
     const inSh = Math.sign(this.ballX - t.pos.x) * 0.5;
     const tx = v1.x + t.vel.x * 0.45 + inSh;
-    const tz = v1.z + t.vel.z * 0.45 + overTop;
+    let tz = v1.z + t.vel.z * 0.45 + overTop;
+    // off coverage: keep a cushion and let it shrink as he comes (about 5 m off the line, 1.3 m
+    // by 12 m downfield), instead of charging his starting spot at the snap
+    if ((d.role === 'CB' || d.role === 'S') && !d.press && !d.job.over && !this.passThrown) {
+      const cushion = clamp(5.5 - 0.35 * (this.losZ - t.pos.z), 1.3, 5.5);
+      tz = Math.min(tz, t.pos.z - cushion);
+    }
     // beaten over the top: open up and close the gap with everything he has
     const trail = d.pos.z - t.pos.z;
-    d.steer(tx, tz, trail > 1.5 ? 1.06 : 1, dt, false);
+    d.steer(tx, tz, d.beaten > 0 ? 0.82 : trail > 1.5 ? 1.06 : 1, dt, false);
     d.mode = 'run';
     if (d.speed() < 2.5) d.face(t.pos.x, t.pos.z);
     // spy the scrambling QB if he leaves the pocket and my man is far
     if (qbMoved && this.qbPos().z < this.losZ + 1 && d.role === 'LB') this.pursue(d, this.qbTarget(), dt, 0.9);
+  }
+
+  // Press corner on you at the snap: he steps up and gets his hands on you. Beat him with a
+  // release move (a jab step, sold the other way, a swim or a spin) before or while he's on you;
+  // run straight into him and he jams you, slowing you and pushing you off your line.
+  // Returns true while he's busy pressing.
+  pressAI(d, t, dt) {
+    const u = this.user;
+    const dist = Math.hypot(t.pos.x - d.pos.x, t.pos.z - d.pos.z);
+    if (!t.isUser || this.passThrown || this.liveT > 1.8 || (d.jamT <= 0 && this.liveT > 0.5 && dist > 2.8)) {
+      d.jamDone = true; d.jamT = 0; return false; // a free release
+    }
+    u.releaseNear = dist < 3;
+    if (d.relCut === undefined) { d.relCut = u.cutN; d.jabT = -1; d.relCool = 0; }
+    d.relCool = Math.max(0, d.relCool - dt);
+    let move = null, sold = false;
+    if (u.moveActive('swim')) move = 'swim';
+    else if (u.moveActive('spin')) move = 'spin';
+    else if (u.cutN !== d.relCut && u.lastCut.sold) { move = 'jab'; sold = true; d.relCut = u.cutN; }
+    // a jab step: give him a beat to see if you go the other way off it (sold) or not
+    if (!move && d.jabT < 0 && d.relCool <= 0 && u.moveActive('juke')) { d.jabT = 0; d.jabX = u.fakeWX || 0; }
+    if (d.jabT >= 0) {
+      d.jabT += dt;
+      if (!move && u.vel.x * d.jabX < -1.2) { move = 'jab'; sold = true; } // broke off it the other way
+      else if (!move && d.jabT > 0.35) move = 'jab';
+      if (move) d.jabT = -1;
+    }
+    if (move && d.relCool <= 0 && dist < 2.6) {
+      d.relCool = 0.6;
+      const ag = (this.ctx.profile.stats.agility - 80) / 200;
+      // the best corners (quick to react) are harder to beat
+      let p = { swim: 0.72, jab: sold ? 0.9 : 0.6, spin: 0.55 }[move] + ag + (d.react - 0.25) * 0.6;
+      if (move === 'swim' && d.jamT > 0) p += 0.08; // swimming over hands already on you
+      if (chance(clamp(p, 0.15, 0.95))) {
+        d.jamDone = true; d.jamT = 0; d.beaten = 1.0 + (sold ? 0.4 : 0);
+        if (move === 'swim' || (sold && chance(0.4))) d.stumble = 0.35;
+        u.jamT = 0;
+        this.g.release = 'won';
+        this.emit('release', { won: true, move, sold });
+        return false;
+      }
+      d.jamT = Math.max(d.jamT, 0.55);
+      this.g.release = 'jammed';
+      this.emit('release', { won: false, move });
+    }
+    if (d.jamT > 0) {
+      // hands on: stay square in front of him and ride him toward the sideline
+      d.jamT -= dt;
+      const out = Math.sign(t.pos.x - this.ballX) || 1;
+      d.steer(t.pos.x + out * 0.2, t.pos.z - 0.75, 1, dt, false);
+      d.face(t.pos.x, t.pos.z); d.mode = 'block';
+      u.jam(0.08, out * 1.3, 0.5);
+      if (d.jamT <= 0) { d.jamDone = true; d.jamT = 0; }
+      return true;
+    }
+    // he's patient: lets you take your first step before he punches (unless you run right into
+    // him), and a jab step freezes him while he reads it
+    if (dist < 1.15 && d.jabT < 0 && (this.liveT > 0.3 || dist < 0.7)) {
+      // he got his hands on you clean
+      d.jamT = 0.45 + clamp((90 - d.react * 100) / 200, 0, 0.35);
+      if (!this.g.release) { this.g.release = 'jammed'; this.emit('jammed'); }
+      return true;
+    }
+    if (d.jabT >= 0) { d.steer(t.pos.x, t.pos.z - 1.0, 0.7, dt, false); d.face(t.pos.x, t.pos.z); d.mode = 'reach'; return true; } // mirroring, hands back
+    // square up, then step into him
+    d.steer(t.pos.x, t.pos.z - 0.6, this.liveT < 0.3 ? 0.4 : 0.9, dt, false);
+    d.face(t.pos.x, t.pos.z); d.mode = 'reach';
+    return true;
   }
 
   zoneAI(d, dt, qbMoved, zoneOverride) {
@@ -1252,6 +1372,7 @@ export class Play {
       tkl: u.tkl, sacks: u.sacks, ints: u.ints, pbu: u.pbu, ff: u.ff || 0, fr: u.fr || 0,
       missed: g.missed, wrapShook: g.wrapShook, evades: g.evades, shed: g.shed, pressure: g.pressure, thrown: g.thrown || this.passThrown,
       manSep: g.manSep, blitz: g.crossed, early: g.early, pass: this.play.type === 'pass' || this.play.type === 'pa',
+      release: g.release || null, bit: !!g.bit,
       runPlay: this.play.type === 'run' || this.play.type === 'option' || this.play.type === 'qbrun',
     };
     if (this.userDef) {
