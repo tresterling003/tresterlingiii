@@ -50,6 +50,16 @@ The source file is only read, never changed. Keep originals in `assets/source/`.
    the same colour, only shaded); `"rgb"` by plain colour; `"single"` for skin. `erase` lists boxes
    (u0, v0, u1, v1 in the source texture, 0 to 1) to paint out: logos, numbers, lettering. The
    game draws numbers and wordmarks itself, and real brands must not end up in the game.
+   `atlas.fabric` (optional, `lib/fabric.mjs`) finishes one cell's cloth, here the jersey: the
+   source's fine rib knit (which turns into stripes in game) is taken out and its diamond mesh
+   kept faint, trims come out clean, and folds are sculpted in the way a jersey hangs on pads
+   (sag under the pads, pulls from the armpits, a curtain down the back, bunching above the
+   belt). The folds are laid out on the body in 3D, so they run straight across UV seams; their
+   valleys are shaded a little in the albedo too. `flatten` lists atlas boxes (pixels) of print
+   leftovers, such as a nameplate's stitched outline, to fill with plain fabric.
+4b. `roundShoulders` (optional): rounds the hard outer corner of the shoulder pads in the front
+   view (`r` radius in metres, `corner` its offset from the shoulder joint). Pads, jersey, sleeves
+   and arm move by the same smooth warp, so nothing pokes through.
 5. `anatomy` (optional): a body config (see `configs/athlete_body.json`). The model then wears its
    uniform on an anatomical athletic body instead of its own (step 3b, `lib/anatomy.mjs`):
    - The body is made from MakeHuman's CC0 base mesh and shape targets

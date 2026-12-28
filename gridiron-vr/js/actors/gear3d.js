@@ -241,30 +241,53 @@ function mouthpiece(M, ctx, d) {
 
 // A padded muff strapped round the front of the waist, hand openings at each end.
 function handWarmer(M, ctx, d) {
-  const RINGS = [7, 9, 11][d], SIDES = [8, 10, 12][d], W = 0.128, yc = ctx.warmY, ry = 0.052, rz = 0.024;
+  // a puffy muff: fat in the middle, rounded down to gathered openings at the ends, pinched in
+  // by two stitched channels (the quilting the shader draws lines up with them)
+  const RINGS = [13, 19, 25][d], SIDES = [10, 12, 16][d], W = 0.126, yc = ctx.warmY, ry = 0.056, rz = 0.03;
   const wf = () => [B.pelvis, B.spine, 0.25];
-  const rows = [];
+  const prof = (u) => {
+    const q = Math.abs(2 * u - 1);
+    const end = 0.58 + 0.42 * Math.sqrt(Math.max(0, 1 - q ** 2.6));
+    let pinch = 0; for (const k of [1 / 3, 2 / 3]) pinch += Math.exp(-(((u - k) / 0.028) ** 2));
+    return end * (1 - 0.12 * pinch);
+  };
+  const P = [];
   for (let i = 0; i < RINGS; i++) {
-    const u = i / (RINGS - 1), x = -W + 2 * W * u, e = 1 - 0.22 * Math.abs(2 * u - 1) ** 6;
-    const zb = ctx.front(x, yc), cz = (zb === zb ? zb : ctx.warmZ) + rz * e * 0.95, row = [];
+    const u = i / (RINGS - 1), x = -W + 2 * W * u, e = prof(u), q = Math.abs(2 * u - 1);
+    const zb = ctx.front(x, yc), cz = (zb === zb ? zb : ctx.warmZ) + rz * e * 0.9, row = [];
     for (let j = 0; j <= SIDES; j++) {
       const ang = (j / SIDES) * Math.PI * 2, sa = Math.sin(ang), ca = Math.cos(ang);
-      const y = yc + sa * ry * e;
-      let z = cz + ca * rz * e, nn = norm([0, sa / ry, ca / rz]);
+      // the elastic at each opening gathers the fabric into small ripples
+      const g = 1 + 0.05 * Math.sin(ang * 9) * ss(0.82, 1, q);
+      const y = yc + sa * ry * e * g;
+      let z = cz + ca * rz * e * g;
       const body = ctx.front(x, y);
-      if (body === body && z < body + 0.002) { z = body + 0.002; nn = [0, 0, -1]; }
-      row.push(M.vert(x, y, z, nn[0], nn[1], nn[2], S.warmer, ...wf(), 'gear', VAR.warmer, [u, (j / SIDES + 0.5) % 1.0001, NUMZ.warmer]));
+      const flat = body === body && z < body + 0.002;
+      if (flat) z = body + 0.002;
+      row.push([x, y, z, flat]);
     }
-    rows.push({ row, x, y: yc, z: cz });
+    P.push({ row, x, cz, e });
   }
+  // normals from the surface itself, so the puffs and channels shade
+  const at = (i, j) => P[Math.max(0, Math.min(RINGS - 1, i))].row[(j + SIDES) % SIDES];
+  const rows = P.map((r, i) => r.row.map((p, j) => {
+    if (p[3]) return M.vert(p[0], p[1], p[2], 0, 0, -1, S.warmer, ...wf(), 'gear', VAR.warmer, [i / (RINGS - 1), (j / SIDES + 0.5) % 1.0001, NUMZ.warmer]);
+    const a = at(i + 1, j), b = at(i - 1, j), c = at(i, j + 1), e = at(i, j - 1);
+    const tu = sub(a, b), tv = sub(c, e);
+    let n = norm(cross(tu, tv));
+    // outward: away from the muff's axis
+    const out = [0, p[1] - yc, p[2] - r.cz];
+    if (n[1] * out[1] + n[2] * out[2] < 0) n = mul(n, -1);
+    return M.vert(p[0], p[1], p[2], n[0], n[1], n[2], S.warmer, ...wf(), 'gear', VAR.warmer, [i / (RINGS - 1), (j / SIDES + 0.5) % 1.0001, NUMZ.warmer]);
+  }));
   for (let i = 1; i < RINGS; i++) for (let j = 0; j < SIDES; j++) {
-    const a = rows[i - 1].row[j], b = rows[i - 1].row[j + 1], c = rows[i].row[j], e = rows[i].row[j + 1];
+    const a = rows[i - 1][j], b = rows[i - 1][j + 1], c = rows[i][j], e = rows[i][j + 1];
     M.tri(a, c, e); M.tri(a, e, b);
   }
   // the openings: a dark, recessed fleece lining
   for (const [k, sx] of [[0, -1], [RINGS - 1, 1]]) {
-    const r = rows[k], ci = M.vert(r.x - sx * 0.018, r.y, r.z, sx, 0, 0, S.warmer, ...wf(), 'gear', VAR.warmer, [k ? 1 : 0, 2.5, NUMZ.warmer]);
-    for (let j = 0; j < SIDES; j++) M.tri(ci, r.row[j], r.row[j + 1]);
+    const r = P[k], ci = M.vert(r.x - sx * 0.022, yc, r.cz, sx, 0, 0, S.warmer, ...wf(), 'gear', VAR.warmer, [k ? 1 : 0, 2.5, NUMZ.warmer]);
+    for (let j = 0; j < SIDES; j++) M.tri(ci, rows[k][j], rows[k][j + 1]);
   }
 }
 

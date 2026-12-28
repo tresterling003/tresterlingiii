@@ -24,7 +24,9 @@
     {
       "mesh": "^Body_3_2_Mat\\.2_0",
       "group": "belt",
-      "slot": "white"
+      "slot": "trim",
+      "flatColor": "#6f1f25",
+      "comment": "belt loops and buckle: the belt's trim colour too (flat: the colour of the source's trim, so the team's trim comes out as is)"
     },
     {
       "mesh": "^Eyes",
@@ -139,10 +141,12 @@
   ],
   "heightToHelmetTop": 1.9,
   "anatomy": "configs/athlete_body.json",
+  "roundShoulders": { "_comment": "round the hard outer corner of the pads (front view): radius r (m), corner = offset of the corner from the shoulder joint (x, y)", "r": 0.06, "corner": [0.05, 0.005] },
   "atlas": {
     "_comment": "Texture atlas from the model's own textures (lib/atlas.mjs): albedo, normal, roughness/metal and a team-colour mask. rect = [x, y, w, h] in atlas pixels; classes = the source's colours (base takes the part's team colour, trim1/trim2 the team's trim colours, accent stays white); erase = [u0, v0, u1, v1] boxes (source texture, 0..1) of logos, numbers and lettering to clone out. Untextured materials get flat cells in the flat region.",
     "size": 2048,
     "pad": 4,
+    "fabric": { "_comment": "lib/fabric.mjs: the jersey cell's weave turned down and cloth folds sculpted in; flatten = [x0, y0, x1, y1] atlas boxes of print leftovers to fill with plain fabric", "material": "shirt_0", "flatten": [[1605, 705, 1905, 845], [1270, 675, 1345, 745]] },
     "cells": [
       {
         "material": "shirt_0",

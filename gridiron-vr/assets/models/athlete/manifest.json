@@ -12,27 +12,27 @@
   "lods": [
     {
       "file": "athlete_lod0.glb",
-      "triangles": 4987,
-      "vertices": 3867,
-      "bytes": 345840
+      "triangles": 4949,
+      "vertices": 3849,
+      "bytes": 344172
     },
     {
       "file": "athlete_lod1.glb",
-      "triangles": 9877,
-      "vertices": 7371,
-      "bytes": 655500
+      "triangles": 9885,
+      "vertices": 7389,
+      "bytes": 656992
     },
     {
       "file": "athlete_lod2.glb",
-      "triangles": 19459,
-      "vertices": 14055,
-      "bytes": 1247732
+      "triangles": 19463,
+      "vertices": 13989,
+      "bytes": 1242476
     },
     {
       "file": "athlete_lod3.glb",
-      "triangles": 34271,
-      "vertices": 24734,
-      "bytes": 2190924
+      "triangles": 34273,
+      "vertices": 24649,
+      "bytes": 2184136
     }
   ],
   "atlas": {
@@ -60,13 +60,13 @@
         ],
         "trim1": [
           0.159,
-          0.0137,
-          0.0194
+          0.0144,
+          0.0203
         ],
         "trim2": [
           0.6795,
-          0.3325,
-          0.0262
+          0.3231,
+          0.0212
         ]
       },
       "pants": {
@@ -90,7 +90,7 @@
         "base": [
           0.552,
           0.2502,
-          0.1746
+          0.1714
         ]
       },
       "cleats": {
@@ -114,7 +114,7 @@
     "skin": [
       0.552,
       0.2502,
-      0.1746
+      0.1714
     ],
     "flatRegion": [
       0.75,
@@ -206,7 +206,7 @@
       "x": 0.2179,
       "z": 0.0087,
       "y0": 0.9078,
-      "y1": 1.4733
+      "y1": 1.4714
     },
     "brand": {
       "x": -0.072,

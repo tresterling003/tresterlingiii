@@ -534,7 +534,10 @@ function modelGeometry(data, d, far = false) {
   g.setAttribute('aNumUv', new THREE.BufferAttribute(cat(A._NUMUV, M.num, 3), 3));
   g.setAttribute('aAO', new THREE.BufferAttribute(cat(A._AO, new Float32Array(m).fill(0.9), 1), 1));
   g.setAttribute('aVar', new THREE.BufferAttribute(cat(A._VAR, M.vr, 1), 1));
-  g.setAttribute('aTrim', new THREE.BufferAttribute(cat(A._TRIM, new Float32Array(m).fill(9), 1), 1));
+  const trimA = cat(A._TRIM, new Float32Array(m).fill(9), 1);
+  // the low-detail meshes' pants cross texture seams (ragged dark marks): 8 = plain shaded colour there
+  if (far) for (let i = 0; i < n; i++) if (A._SLOT[i] === S.pants) trimA[i] = 8;
+  g.setAttribute('aTrim', new THREE.BufferAttribute(trimA, 1));
   // texture atlas coordinates; the game's own extra pieces (coach cap, towel, logos) are marked
   // with -1: they take their palette colour
   g.setAttribute('aUv', new THREE.BufferAttribute(cat(A.TEXCOORD_0 || new Float32Array(n * 2).fill(-1), new Float32Array(m * 2).fill(-1), 2), 2));
@@ -828,13 +831,21 @@ const eyeBlackGLSL = (C, cov) => `
                 vec2 e = vec2(abs(q.x) - ${C.eyeDX}, q.y);
                 float wide = eb > 1.5 && eb < 2.5 ? 1.0 : 0.0;
                 vec2 c = vec2(0.002 + 0.004 * wide, 0.0068 - 0.002 * wide), hs = vec2(0.012 + 0.006 * wide, 0.0048 + 0.003 * wide);  // upper cheekbone, under the lower lid
-                vec2 dd = abs(e - c) - hs;
-                float m = 1.0 - smoothstep(-0.0012, 0.0012, max(dd.x, dd.y));
+                // a half-moon under each eye: an almost flat top along the lower lid, a rounded
+                // bottom (deeper toward the nose), drawn to points at both ends
+                vec2 r = e - c;
+                float xn = clamp(r.x / hs.x, -1.0, 1.0), w2 = max(0.0, 1.0 - xn * xn);
+                float top = hs.y * 0.9 * (1.0 - 0.3 * xn * xn) + hs.y * 0.12 * xn;
+                float bot = top - 2.0 * hs.y * 0.9 * pow(w2, 0.55) * (1.0 - 0.18 * xn);
+                float dist = max(max(r.y - top, bot - r.y), abs(r.x) - hs.x);
+                // hand-applied: the edge wanders a little
+                dist += 0.00022 * (sin(e.x * 1130.0 + 1.7) + 0.6 * sin(e.x * 2710.0 + e.y * 830.0));
+                float m = 1.0 - smoothstep(-0.0007, 0.0007, dist);
                 if (eb > 2.5 && eb < 3.5) { float dw = mix(0.0016, 0.0005, smoothstep(0.004, -0.03, e.y)); m = max(m, (1.0 - smoothstep(dw, dw + 0.0008, abs(e.x - 0.003 + (e.y - 0.004) * 0.12))) * smoothstep(-0.034, -0.02, e.y) * step(e.y, 0.006)); }
                 vec3 ec = vec3(0.012);
                 if (eb > 3.5) ec = mix(ec, vTrimCol, 1.0 - smoothstep(0.0012, 0.0022, abs(e.y - c.y)));
                 diffuseColor.rgb = mix(diffuseColor.rgb, ec, m * (1.0 - ${cov}));
-                if (m > 0.5) { gRough = 0.8; gMetal = 0.0; }
+                if (m > 0.5) { gRough = 0.55; gMetal = 0.0; }
               }`;
 
 // iridescent visor, mouthpiece designs, the hand warmer's quilting, the back plate, terry towels,
@@ -1111,7 +1122,7 @@ function makeMaterial(palette, bones, digits, C, LU) {
         else if (sl == 5) vLook.x = texelFetch(uPal, ivec2(${COL_BAND}, pl), 0).a;
         else if (sl == 12) vLook.y = texelFetch(uPal, ivec2(${COL_ACCENT}, pl), 0).a;
         else if (sl == 22) vLook.x = texelFetch(uPal, ivec2(${COL_LOOK}, pl), 0).a;
-        else if (sl == 23) { vBrand = gear.a; vBrandUv = vec3((aNumUv.x - 0.5) * 0.256 / 0.024, (aNumUv.y - 0.5) * 0.25 / 0.024, 1.0); }
+        else if (sl == 23) { vBrand = gear.a; vBrandUv = vec3((aNumUv.x - 0.5) * 0.252 / 0.016, (aNumUv.y - 0.5) * 0.25 / 0.016, 1.0); }
         else if (sl == 24) vLook.x = texelFetch(uPal, ivec2(${COL_PLATE}, pl), 0).a;
         else if (sl == 11 || sl == 20) { vLook = vec4(texelFetch(uPal, ivec2(${COL_TOWEL}, pl), 0).a, sl == 11 ? 1.0 : 2.0, 0.0, 0.0); vAux = texelFetch(uPal, ivec2(${COL_BAND}, pl), 0).rgb; }
         else if (sl == 8) { vLook.x = texelFetch(uPal, ivec2(${COL_MOUTH}, pl), 0).a; vAux = texelFetch(uPal, ivec2(${COL_ACCENT}, pl), 0).rgb; }
@@ -1229,13 +1240,13 @@ function makeMaterial(palette, bones, digits, C, LU) {
           int md = int(vMode + 0.5);
           if (md == 1 || md == 2) {
             vec3 cb = md == 1 ? SHIRT_BASE : PANTS_BASE;
-            if (vNat.x < 0.5) {
+            if (vNat.x < 0.5 && abs(vTrim.x - 8.0) > 0.5) {
               vec3 m = texture2D(uMask, vAUv).rgb;
               float w0 = clamp(1.0 - m.r - m.g - m.b, 0.0, 1.0);
               c = recol(o, vPal, cb) * w0 + recol(o, vTrimCol, md == 1 ? SHIRT_T1 : PANTS_T1) * m.r
                 + recol(o, vTrim2Col, md == 1 ? SHIRT_T2 : PANTS_T2) * m.g + o * m.b;
-            }
-            shade = clamp(lumL(o) / lumL(cb), 0.7, 1.15);
+            } else if (vNat.x < 0.5) c = vPal * 0.94;
+            shade = abs(vTrim.x - 8.0) > 0.5 ? clamp(lumL(o) / lumL(cb), 0.7, 1.15) : 1.0;
           }
           else if (md == 3) c = o * vSkinTone / SKIN_BASE;
           else if (md == 4) c = vPal * clamp(lumL(o) / lumL(SKIN_BASE), 0.55, 1.3);
@@ -1335,7 +1346,7 @@ function makeMaterial(palette, bones, digits, C, LU) {
         #ifdef USE_NORMALMAP_TANGENTSPACE
         // textured cells only (flat colour cells and the game's pieces have no usable UV slope)
         vec2 duv = abs(dFdx(vNormalMapUv)) + abs(dFdy(vNormalMapUv));
-        if (vAUv.x >= 0.0 && !inFlat(vAUv) && duv.x + duv.y > 1e-6) {
+        if (vAUv.x >= 0.0 && !inFlat(vAUv) && duv.x + duv.y > 1e-6 && abs(vTrim.x - 8.0) > 0.5) {
           vec3 mapN = texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0;
           mapN.xy *= normalScale;
           vec3 nm = tbn * mapN;

@@ -33,6 +33,7 @@ import { PNG } from 'pngjs';
 import { BONE, PARENT, NB } from '../../js/actors/rig.js';
 import { S } from '../../js/actors/slots.js';
 import { buildAtlas, writeAtlas, atlasUv, toLin } from './lib/atlas.mjs';
+import { finishShirt } from './lib/fabric.mjs';
 import { makeBody, bodySkeleton, retarget, bindBody, fitParts, writeBodyGLB } from './lib/anatomy.mjs';
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
@@ -282,6 +283,34 @@ if (CFG.anatomy) {
   log('triangles turned to face their normals', turned);
 }
 
+// Rounded shoulder pads: the source's pads meet the arm at a hard outer corner, which reads as a
+// box from the front. Everything near that corner (pads, jersey, sleeves, arm) is pulled onto a
+// quarter circle in the front view, by the same smooth warp, so nothing pokes through; the warp
+// fades out a little further away. Normals follow the warp (inverse transpose of its Jacobian).
+if (CFG.roundShoulders) {
+  const R = CFG.roundShoulders.r ?? 0.06, [dx, dy] = CFG.roundShoulders.corner ?? [0.05, 0.005];
+  const cx = armX + dx - R, cy = tJ.armL.y + dy - R;
+  const warp = (x, y) => {
+    const sd = Math.sign(x) || 1, vx = x * sd - cx, vy = y - cy;
+    if (vx <= 0 || vy <= 0) return [x, y];
+    const L = Math.hypot(vx, vy), k0 = Math.max(vx, vy) / L, k = k0 + (1 - k0) * ss(R * 1.25, R * 2.2, L);
+    return [sd * (cx + vx * k), cy + vy * k];
+  };
+  let moved = 0;
+  for (const p of parts) for (let i = 0; i < p.n; i++) {
+    const x = p.BP[i * 3], y = p.BP[i * 3 + 1], [x2, y2] = warp(x, y);
+    if (x2 === x && y2 === y) continue;
+    const e = 1e-4, [ax, ay] = warp(x + e, y), [bx, by] = warp(x, y + e);
+    const j00 = (ax - x2) / e, j10 = (ay - y2) / e, j01 = (bx - x2) / e, j11 = (by - y2) / e, det = j00 * j11 - j01 * j10;
+    const nx = p.BN[i * 3], ny = p.BN[i * 3 + 1], nz = p.BN[i * 3 + 2];
+    const mx = (j11 * nx - j10 * ny) / det, my = (-j01 * nx + j00 * ny) / det, l = Math.hypot(mx, my, nz) || 1;
+    p.BP[i * 3] = x2; p.BP[i * 3 + 1] = y2;
+    p.BN[i * 3] = mx / l; p.BN[i * 3 + 1] = my / l; p.BN[i * 3 + 2] = nz / l;
+    moved++;
+  }
+  log('shoulder pads rounded', moved);
+}
+
 // ---------------------------------------------------------------- 4. palette slots
 const isArm = (b, sd) => (sd > 0 ? [BONE.armL, BONE.foreL] : [BONE.armR, BONE.foreR]).includes(b);
 const HAND = [BONE.handL, BONE.handR];
@@ -444,8 +473,36 @@ function escapes(o, n, bvh, need) {
   }
   return false;
 }
+// Skin under the jersey: the collar, arm holes and sleeve hems let rays out, so the test above
+// keeps a band of it, and the lighter meshes (simplified apart from the jersey) then poke it
+// through the jersey's flatter panels. Skin with the uniform close in front of it in every
+// direction goes. Torso skin is tested against the torso's uniform (over the shoulders also the
+// pads and sleeve caps; not at the armpits, which a raised arm opens), an upper arm only against
+// its own sleeve (never the torso it hangs next to).
+const COVER = new Set([S.jersey, S.trim, S.pants, S.white, S.dark]);
+const UNDER = new Set([S.skin, S.neck, S.sleeve, S.sleeveR]);
+const coverBVH = [[0], [1], [2], [0, 1, 2]].map((rs) => {
+  const pos = [];
+  for (const p of parts) for (let t = 0; t < p.idx.length; t += 3) {
+    const a = p.idx[t], b = p.idx[t + 1], c = p.idx[t + 2];
+    if (!rs.includes(regionOf(p.dom[a])) || !COVER.has(p.slot[a])) continue;
+    for (const k of [a, b, c]) pos.push(p.BP[k * 3], p.BP[k * 3 + 1], p.BP[k * 3 + 2]);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  return new MeshBVH(g, { maxLeafTris: 8 });
+});
+function covered(o, n, bvh) {
+  const t1 = new THREE.Vector3(Math.abs(n.y) < 0.9 ? 0 : 1, Math.abs(n.y) < 0.9 ? 1 : 0, 0).cross(n).normalize(), t2 = n.clone().cross(t1);
+  for (const [a, b] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    ray.origin.copy(o).addScaledVector(n, 0.001);
+    ray.direction.copy(n).addScaledVector(t1, a * 0.6).addScaledVector(t2, b * 0.6).normalize();
+    const h = bvh.raycastFirst(ray, THREE.DoubleSide, 0, 0.15);
+    if (!h) return false;
+  }
+  return true;
+}
 {
-  let culled = 0, total = 0;
+  let culled = 0, total = 0, underUniform = 0;
   const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), O = new THREE.Vector3(), Nn = new THREE.Vector3();
   for (const p of parts) {
     if (p.rule.keep) continue; // thin see-through parts (the visor behind the facemask bars)
@@ -462,12 +519,14 @@ function escapes(o, n, bvh, need) {
       if (sn.dot(Nn) < 0) Nn.negate();
       total++;
       const bvh = BVH[regionOf(p.dom[a])];
-      if (escapes(O, Nn, bvh, 2) || escapes(O, Nn.clone().negate(), bvh, 3)) keep.push(a, b, c);
-      else culled++;
+      if (!(escapes(O, Nn, bvh, 2) || escapes(O, Nn.clone().negate(), bvh, 3))) { culled++; continue; }
+      const rg = regionOf(p.dom[a]);
+      if (UNDER.has(p.slot[a]) && rg <= 2 && covered(O, Nn, coverBVH[rg === 0 && O.y > shY - 0.05 ? 3 : rg])) { underUniform++; continue; }
+      keep.push(a, b, c);
     }
     p.idx = Uint32Array.from(keep);
   }
-  log('hidden triangles dropped', culled, 'of', total, `(${((Date.now() - t0) / 1000).toFixed(0)} s)`);
+  log('hidden triangles dropped', culled, 'of', total, `+ ${underUniform} skin under the uniform`, `(${((Date.now() - t0) / 1000).toFixed(0)} s)`);
 }
 
 // ---------------------------------------------------------------- 6. simplify per part and LOD
@@ -745,11 +804,13 @@ if (wristTop > armHem - 0.1) wristTop = tJ.handL.y + 0.06;
 
 // jersey number panels, scaled from the game's original athlete (shoulders at 1.435)
 const front = { w: 0.25, y0: shY - 0.3, h: 0.2 }, back = { w: 0.3, y0: shY - 0.345, h: 0.27 };
-function numUv(x, y, z, nx, nz, slot) {
+const shoulderUv = (x, y, z, kind) => [((Math.sign(x) || 1) * -(z - tJ.armL.z) + 0.068) / 0.136, (y - (shY - 0.11)) / 0.1, kind];
+function numUv(x, y, z, nx, nz, slot, dom) {
   if (slot !== S.jersey) return [0, 0, 0];
   const sd = Math.sign(x) || 1;
-  if (Math.abs(x) > armX - 0.06 && nx * sd > 0.35 && y > shY - 0.12 && y < shY + 0.04)
-    return [(sd * -(z - tJ.armL.z) + 0.068) / 0.136, (y - (shY - 0.11)) / 0.1, 2];
+  // the sleeve number goes on the sleeve only: not on the chest or pads beside it
+  if (Math.abs(x) > armX - 0.06 && nx * sd > 0.35 && y > shY - 0.12 && y < shY + 0.04 && (dom === BONE.armL || dom === BONE.armR))
+    return shoulderUv(x, y, z, 2);
   return nz >= 0 ? [(x + front.w / 2) / front.w, (y - front.y0) / front.h, 1] : [(-x + back.w / 2) / back.w, (y - back.y0) / back.h, -1];
 }
 function bakeAO(P, Nrm, dom) {
@@ -788,6 +849,26 @@ if (ATL) {
     return { color, rough: part.rule.rough ?? part.rough, metal: part.rule.metal ?? part.metal, key };
   });
   const atlas = buildAtlas(ATL, sources, flats, log);
+  // the jersey's cloth: weave turned down, folds sculpted in (lib/fabric.mjs)
+  const fab = ATL.fabric && ATL.cells.find((c) => c.material === ATL.fabric.material);
+  if (fab) {
+    const Pt = [], Ut = [], Rt = [];
+    const armBone = new Set([BONE.armL, BONE.armR, BONE.foreL, BONE.foreR]);
+    for (const p of parts) {
+      if (p.mat !== fab.material || p.rule.flatColor) continue;
+      for (let t = 0; t < p.idx.length; t += 3) {
+        let arm = 0;
+        for (let k = 0; k < 3; k++) {
+          const i = p.idx[t + k];
+          Pt.push(p.BP[i * 3], p.BP[i * 3 + 1], p.BP[i * 3 + 2]); Ut.push(p.auv[i * 2], p.auv[i * 2 + 1]);
+          arm += armBone.has(p.dom[i]);
+        }
+        Rt.push(arm >= 2 ? 1 : 0);
+      }
+    }
+    let waist = -Infinity; for (const p of parts) if (p.group === 'pants') for (let i = 1; i < p.BP.length; i += 3) waist = Math.max(waist, p.BP[i]);
+    finishShirt(atlas, fab, { P: Float32Array.from(Pt), UV: Float32Array.from(Ut), R: Uint8Array.from(Rt) }, { yS: shY, armX, armZ: tJ.armL.z, waist }, log, ATL.fabric.flatten || []);
+  }
   atlasFiles = writeAtlas(atlas, outDir, ATL.files, log);
   if (skinCell) atlasFiles.skin = atlas.classes[skinCell.key || skinCell.material].base;
   atlasFiles.flatRegion = [ATL.flat[0] / ATL.size, ATL.flat[1] / ATL.size, (ATL.flat[0] + ATL.flat[2]) / ATL.size, (ATL.flat[1] + ATL.flat[3]) / ATL.size];
@@ -829,7 +910,20 @@ for (let li = 0; li < CFG.lods.length; li++) {
   }
   const P = Float32Array.from(pos), Nn = Float32Array.from(nor);
   const nv = P.length / 3;
-  for (let i = 0; i < nv; i++) num.push(...numUv(P[i * 3], P[i * 3 + 1], P[i * 3 + 2], Nn[i * 3], Nn[i * 3 + 2], slot[i]));
+  for (let i = 0; i < nv; i++) num.push(...numUv(P[i * 3], P[i * 3 + 1], P[i * 3 + 2], Nn[i * 3], Nn[i * 3 + 2], slot[i], dom[i]));
+  // a triangle that joins the sleeve number to the chest or back would blend two projections and
+  // smear pieces of the digits across it: its other corners take the sleeve's projection, numberless
+  for (let t = 0; t < idx.length; t += 3) {
+    const k = [idx[t], idx[t + 1], idx[t + 2]];
+    if (!k.some((i) => num[i * 3 + 2] === 2)) continue;
+    for (const i of k) {
+      if (num[i * 3 + 2] === 2 || slot[i] !== S.jersey) continue;
+      // a corner inside its own front or back number keeps it (big low-detail triangles reach in)
+      const u = num[i * 3], v = num[i * 3 + 1];
+      if (u > -0.15 && u < 1.15 && v > -0.15 && v < 1.15) continue;
+      num.splice(i * 3, 3, ...shoulderUv(P[i * 3], P[i * 3 + 1], P[i * 3 + 2], 0));
+    }
+  }
   const ao = bakeAO(P, Nn, dom);
   for (let i = 0; i < nv; i++) if (slot[i] === S.face) ao[i] *= 0.85;
 
