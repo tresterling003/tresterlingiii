@@ -18,7 +18,7 @@ const SERIF = 'Georgia,"Times New Roman",serif', SANS = '"Helvetica Neue",Arial,
 const HOME = { x: -5.2, z: 0.35 }, TROLLEY = { x: 2.9, z: 20.3 }, POST = { x: 2.5, z: 19.3 }, JACKS = ['zero', 'bar', 'desk', '614', 'laundry'] as const, JACK_NAME = ['', 'BLUE ROOM', 'FRONT DESK', '614', 'LAUNDRY'];
 const PHONE: Record<string, [number, number, number]> = { bar: [-12.62, 1.14, 19.25], desk: [-3.6, 1.08, 16.45], '614': [-5.2, 1, 2.6], laundry: [5.6, 1.2, -14.6] };
 /** Where he walks when nothing disturbs him, with how long he stands there. */
-const ROUND: [number, number, number][][] = [[[-6.9, 0, 4.5], [0.5, 0, 0], [6.6, 0, 6]], [[POST.x, POST.z, 99]], [[6.4, -16, 3], [-3.4, -16, 3], [-8.6, -16.2, 3], [-3.6, -19.4, 2], [-3.4, -16, 0], [2.6, -13.6, 4]]];
+const ROUND: [number, number, number][][] = [[[-6.9, 0, 4.5], [0.5, 0, 0], [6.6, 0, 6]], [[POST.x, POST.z, 99]], [[6.4, -16, 3], [-3.4, -16, 3], [-8.6, -16.2, 3], [-5.2, -19.2, 2], [-4.8, -16, 0], [2.6, -13.6, 4]]];
 type Mode = 'away' | 'round' | 'go' | 'listen' | 'hunt';
 
 /** A tall man in uniform who has not been able to see for a long time. */

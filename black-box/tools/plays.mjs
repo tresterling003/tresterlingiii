@@ -95,7 +95,7 @@ PLAYS.ward = {
 };
 
 // The hotel outside Room 614. The porter is kept deaf here so that every step can be checked; tools/porter.mjs is about him.
-const deaf = x => x.E(() => { __game.grace = 1e6; }), wheel = async (x, id, n) => { for (let i = 0; i < n; i++) { await x.use(id); await x.step(0.1); } };
+const deaf = x => x.E(() => { Object.defineProperty(__game, 'grace', { get: () => 1e6, set() {}, configurable: true }); /* he would get his hearing back when he appears */ }), wheel = async (x, id, n) => { for (let i = 0; i < n; i++) { await x.use(id); await x.step(0.1); } };
 const ride = async (x, from, to) => { await deaf(x); await x.use(`go${from}.${to}`); await x.step(6.4); x.check(await x.E(f => __game.floor === f && __game.riding < 0 && Math.abs(__game.mover(`lift${f}a`).value) > 0.4, to), `the lift goes to floor ${to} and its doors open`); await deaf(x); };
 PLAYS.hotel = {
   async common(x) {

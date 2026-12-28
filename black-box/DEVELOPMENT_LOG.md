@@ -12,6 +12,7 @@ The owner asked for bigger rooms that are more intense. Room 614 used to end in 
 - The last chase could not be won: the porter appeared across the only way out. After a catch he could start on top of the player.
 - The numbers on the doors were inside the wood and could not be seen.
 - Two events had sounds but no caption.
+- On hard, the porter's ordinary round brushed past the crate that is meant for hiding behind.
 
 
 ## 2026-12-27: the story, step 1
