@@ -86,6 +86,25 @@ export function makeBody(ROOT, acfg) {
       else J[k].x *= kx(J[k].y);
     }
   }
+  // Shoulder slope (acfg.slope, metres): the shoulder girdle and arms drop, so the trapezius runs
+  // down from the neck to the shoulder instead of a flat, square shelf.
+  const drop = acfg.slope ?? 0;
+  if (drop) {
+    const ARMS = [BONE.armL, BONE.foreL, BONE.handL, BONE.armR, BONE.foreR, BONE.handR];
+    const ax = Math.abs(J.armL.x);
+    const lat = (x) => ss(0.05, ax * 0.85, Math.abs(x));
+    const up = (y) => ss(J.chest.y, J.armL.y - 0.03, y);
+    for (let i = 0; i < n; i++) {
+      let wa = 0;
+      for (const b of ARMS) wa += w[i * NB + b];
+      const x = m.P[i * 3], y = m.P[i * 3 + 1];
+      m.P[i * 3 + 1] -= drop * Math.max(wa, lat(x) * up(y));
+    }
+    for (const k of Object.keys(J)) {
+      if (/^(arm|fore|hand|finger)[LR]$/.test(k)) J[k].y -= drop;
+      else J[k].y -= drop * lat(J[k].x) * up(J[k].y);
+    }
+  }
   return { P: m.P, N: vertexNormals(m.P, m.idx), idx: m.idx, w, J, n };
 }
 

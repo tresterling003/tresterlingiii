@@ -1,6 +1,6 @@
 {
   "makehuman": "assets/source/makehuman",
-  "shoulders": 0.93,
+  "shoulders": 0.9, "slope": 0.025,
   "body": {
     "muscle": 0.92,
     "weight": 0.62,
