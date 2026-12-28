@@ -94,12 +94,12 @@ PLAYS.ward = {
   },
 };
 
-// The hotel outside Room 614. The porter is kept deaf here so that every step can be checked; tools/porter.mjs is about him.
-const deaf = x => x.E(() => { Object.defineProperty(__game, 'grace', { get: () => 1e6, set() {}, configurable: true }); /* he would get his hearing back when he appears */ }), wheel = async (x, id, n) => { for (let i = 0; i < n; i++) { await x.use(id); await x.step(0.1); } };
-const ride = async (x, from, to) => { await deaf(x); await x.use(`go${from}.${to}`); await x.step(6.4); x.check(await x.E(f => __game.floor === f && __game.riding < 0 && Math.abs(__game.mover(`lift${f}a`).value) > 0.4, to), `the lift goes to floor ${to} and its doors open`); await deaf(x); };
+// The hotel outside Room 614. The porter behaves himself here so that every step can be checked; tools/porter.mjs is about him and the stairs.
+const calm = x => x.E(() => { __game.pranks.update = () => {}; }), wheel = async (x, id, n) => { for (let i = 0; i < n; i++) { await x.use(id); await x.step(0.1); } };
+const ride = async (x, from, to) => { await x.use(`go${from}.${to}`); await x.step(6.4); x.check(await x.E(f => __game.floor === f && __game.riding < 0 && Math.abs(__game.mover(`lift${f}a`).value) > 0.4, to), `the lift goes to floor ${to} and its doors open`); };
 PLAYS.hotel = {
   async common(x) {
-    await deaf(x); await x.step(6); await x.snap('hall'); await x.use('rules'); await x.use('door614'); await x.use('photo611'); await x.take('postcard', false); await x.press('KeyG');
+    await calm(x); await x.step(6); await x.snap('hall'); await x.use('rules'); await x.use('door614'); await x.use('photo611'); await x.take('postcard', false); await x.press('KeyG');
     const r = await x.face('wardrobe'); x.check(r.ok, 'can reach the wardrobe'); await x.click(); await x.step(2.5); if (!(await x.done('wardrobe.push'))) { await x.E(() => { __game.mover('wardrobe').goal = 1.2; }); await x.step(2); } await x.did('wardrobe.push'); await x.step(1.5); x.check(await x.E(() => walkable()(-1.6, -2.6)), 'the hole behind the wardrobe can be walked through'); await x.snap('hole');
     await x.take('notebook', false); await x.press('KeyG'); await x.use('case'); x.check(!(await x.has('open:case')), 'the case starts locked'); await x.use('birds'); await x.did('birds.look');
     for (const [i, n] of [4, 1, 7].entries()) await wheel(x, 'dial' + i, n); await x.did('case.open'); await x.step(1.5); await x.snap('case'); await x.take('handle'); await x.take('ticket');
@@ -108,17 +108,17 @@ PLAYS.hotel = {
   },
   async key(x) {
     await x.use('jack.zero'); // the page was closed in the middle of the call, so ring him again
-    for (let i = 0; i < 60 && !(await x.done('call.talk')); i++) await x.step(1); await x.did('call.talk'); await x.step(8); await x.use('jack.bar'); await x.did('porter.lure'); await x.take('staffkey'); await x.did('take.staffkey');
+    for (let i = 0; i < 60 && !(await x.done('call.talk')); i++) await x.step(1); await x.did('call.talk'); await x.step(8); await x.use('jack.bar'); await x.did('porter.lure'); await x.step(1); await x.take('staffkey'); await x.did('take.staffkey');
   },
   async walked(x) {
-    await PLAYS.hotel.key(x); await x.use('gate'); x.check(!(await x.has('open:desk')), 'the desk is locked'); await x.use('frontL'); x.check(!(await x.has('paid')), 'the front doors are chained'); await x.hold('staffkey'); await x.use('flap'); await x.did('flap.open'); await x.press('KeyQ'); await x.step(1.5); await x.take('bill'); await x.snap('bill'); await x.hold('bill'); await x.use('stamp'); await x.did('bill.stamp'); await deaf(x); await x.step(4); await x.snap('open'); await x.walk(0, 22.6, 0, 26, 1.6); await x.did('leave.walked');
+    await PLAYS.hotel.key(x); await x.use('gate'); x.check(!(await x.has('open:desk')), 'the desk is locked'); await x.use('frontL'); x.check(!(await x.has('paid')), 'the front doors are chained'); await x.hold('staffkey'); await x.use('flap'); await x.did('flap.open'); await x.press('KeyQ'); await x.step(1.5); await x.take('bill'); await x.snap('bill'); await x.hold('bill'); await x.use('stamp'); await x.did('bill.stamp'); await x.step(4); await x.snap('open'); await x.walk(0, 22.6, 0, 26, 1.6); await x.did('leave.walked');
   },
   async answered(x) {
     await PLAYS.hotel.key(x); await x.hold('staffkey'); await x.use('liftKey'); await x.did('below.unlock'); await x.stow(); await ride(x, 1, 2); await x.snap('basement');
     await x.use('bag0'); await x.use('bag2'); await x.did('bag.open'); await x.step(0.5); await x.snap('bag'); await x.take('crow'); await x.use('boardLook'); await x.use('valve0'); await wheel(x, 'valve1', 2); await wheel(x, 'valve2', 1); await x.did('steam.off'); await x.step(1); await x.snap('boards');
-    await x.hold('crow'); for (let i = 0; i < 3; i++) { await x.use('planks'); await deaf(x); await x.step(1.2); } await x.did('planks.off'); await x.stow(); await x.step(0.5); x.check(await x.E(() => walkable()(-5.2, -22.4)), 'the doorway is open'); await x.snap('zero');
+    await x.hold('crow'); for (let i = 0; i < 3; i++) { await x.use('planks'); await x.step(1.2); } await x.did('planks.off'); await x.stow(); await x.step(0.5); x.check(await x.E(() => walkable()(-5.2, -22.4)), 'the doorway is open'); await x.snap('zero');
     const r = await x.face('booth'); x.check(r.ok, 'can reach the telephone box'); await x.click(); await x.step(1.5); await x.did('finch.free'); await x.step(9); await x.snap('finch');
-    await x.E(() => { __game.desktop.pos.set(-6.2, 0, -21.8); }); await x.step(0.3); await x.walk(-6.2, -21.6, -4.2, -16, 1.4); x.check(await x.E(() => __game.mode === 'hunt'), 'the porter comes running'); await x.snap('chase'); await deaf(x);
-    await x.E(() => { __game.leave(); __game.outT = 1.5; }); await x.use('go2.1'); await x.step(6.4); x.check(await x.E(() => __game.floor === 1 && __game.mode === 'hunt'), 'and he is in the lobby as well'); x.check(await x.E(() => __game.finch.position.z > 14 && Math.hypot(__game.finch.position.x - __game.pos.x, __game.finch.position.z - __game.pos.z) < 3), 'Finch came along in the lift'); await deaf(x); await x.snap('last'); await x.walk(0, 22.6, 0, 26, 1.6); await x.did('leave.answered');
+    await x.E(() => { __game.desktop.pos.set(-6.2, 0, -21.8); }); await x.step(0.3); await x.walk(-6.2, -21.6, -4.2, -16, 1.4); x.check(await x.E(() => __game.guests.some(q => q.p.on && /STAY/.test(q.p.sign))), 'the porter asks them to stay'); await x.snap('stay');
+    await x.use('go2.1'); await x.step(9); x.check(await x.E(() => __game.floor === 1 && __game.guests.filter(q => q.p.on).length === 4), 'and the whole staff is in the lobby to say goodbye'); x.check(await x.E(() => __game.finch.position.z > 14 && Math.hypot(__game.finch.position.x - __game.pos.x, __game.finch.position.z - __game.pos.z) < 3), 'Finch came along in the lift'); await x.snap('last'); await x.walk(0, 22.6, 0, 26, 1.6); await x.did('leave.answered');
   },
 };

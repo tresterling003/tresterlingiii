@@ -67,7 +67,7 @@ export class XRInput {
     if (this.nav) this.nav.safe = { x, z };
   }
   /** Stands on whatever floor is under the head. */
-  private floor() { const h = this.head; this.rig.position.y = (this.seated ? 0.42 : 0) + (this.nav?.height(h.x, h.z) ?? 0); this.rig.updateMatrixWorld(true); }
+  floor() { const h = this.head; this.rig.position.y = (this.seated ? 0.42 : 0) + (this.nav?.height(h.x, h.z) ?? 0); this.rig.updateMatrixWorld(true); }
   private turn(a: number) { const h = this.head; this.rig.rotation.y += a; this.placeAt(h.x, h.z); }
 
   update(dt: number) {
@@ -111,7 +111,7 @@ export class XRInput {
       s.line.visible = !h.held && !!h.hover && h.hoverPoint.distanceTo(h.pos) > 0.1; if (s.line.visible) this.stretch(s.line, h, h.hoverPoint.distanceTo(h.origin));
     });
     this.hands.forEach((h, k) => { if (!this.src.some(s => s.input?.handedness === (k ? 'right' : 'left'))) h.active = false; });
-    this.marker.visible = this.arc.visible = this.aim.from >= 0; if (this.aim.from >= 0) { const c = this.aim.ok ? '#ffd08a' : '#a33a30'; (this.arc.material as THREE.LineBasicMaterial).color.set(c); this.marker.visible = this.aim.ok; this.marker.position.copy(this.aim.at).setY(0.02); }
+    this.marker.visible = this.arc.visible = this.aim.from >= 0; if (this.aim.from >= 0) { const c = this.aim.ok ? '#ffd08a' : '#a33a30'; (this.arc.material as THREE.LineBasicMaterial).color.set(c); this.marker.visible = this.aim.ok; this.marker.position.copy(this.aim.at); }
     const t = this.tunnel.material; t.opacity += ((moving && this.vignette ? 0.92 : 0) - t.opacity) * Math.min(1, dt * 8); this.tunnel.visible = t.opacity > 0.01;
     // belt tray floats at waist height in front of the player
     if (this.ix.tray.visible) { const yaw = new THREE.Euler().setFromQuaternion(this.cam.getWorldQuaternion(q), 'YXZ').y, to = new THREE.Vector3(-Math.sin(yaw) * 0.42, 0, -Math.cos(yaw) * 0.42).add(head); to.y = head.y - 0.42; if (this.ix.tray.position.distanceTo(to) > 0.35) this.ix.tray.position.lerp(to, Math.min(1, dt * 6)); this.ix.tray.rotation.set(0, yaw, 0); }
@@ -120,7 +120,7 @@ export class XRInput {
   private stretch(l: THREE.Line, h: Hand, d: number) { l.position.copy(h.origin); l.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), h.dir); l.scale.set(1, 1, d); }
   private point(h: Hand, head: THREE.Vector3) {
     const p = h.origin.clone(), v = h.dir.clone().multiplyScalar(5.2), a = this.arc.geometry.attributes.position as THREE.BufferAttribute; let end = false;
-    for (let i = 0; i <= 30; i++) { a.setXYZ(i, p.x, Math.max(p.y, 0.01), p.z); if (!end) { p.addScaledVector(v, 0.04); v.y -= 9.8 * 0.04; if (p.y <= 0) { end = true; p.y = 0.01; } } }
+    for (let i = 0; i <= 30; i++) { a.setXYZ(i, p.x, end ? p.y : Math.max(p.y, this.nav.height(p.x, p.z) + 0.01), p.z); if (!end) { p.addScaledVector(v, 0.04); v.y -= 9.8 * 0.04; const f = this.nav.height(p.x, p.z); if (p.y <= f) { end = true; p.y = f + 0.01; } } }
     a.needsUpdate = true; this.aim.at.copy(p); this.aim.ok = end && this.nav.free(p.x, p.z) && this.nav.clear(head.x, head.z, p.x, p.z);
   }
   private jump() { if (!this.aim.ok) return; this.placeAt(this.aim.at.x, this.aim.at.z); this.aim.ok = false; this.onStep(); }

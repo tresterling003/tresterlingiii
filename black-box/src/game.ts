@@ -147,7 +147,7 @@ export class Game extends Shell {
   /** The door locks behind the player and the lights fail. When they come back, the whole hotel is there. */
   private onward() {
     if (this.phase !== 'hall') return; this.phase = 'over'; const s = this.snapshot(); delete s.extra.chapter;
-    this.save.saveGame(this.slot, { ...s, done: [], items: {}, player: [], hintsPaid: [], extra: { chapter: 'hotel', fresh: true, seed: s.seed } }); void this.app.go('hotel', null, this.night, ['The lights are out. Somebody is walking in the hall.']);
+    this.save.saveGame(this.slot, { ...s, done: [], items: {}, player: [], hintsPaid: [], extra: { chapter: 'hotel', fresh: true, seed: s.seed } }); void this.app.go('hotel', null, this.night, ['The lights go out. Somebody in the hall says: oops.']);
   }
   private leaveBy(route: string, delay: number) { this.ringing = false; this.finish(route, delay); }
   protected override epilogue(_route: string) { return ['You climbed down. It was a long way. At the bottom there was a door, and the light under it was the colour of an arcade.']; }

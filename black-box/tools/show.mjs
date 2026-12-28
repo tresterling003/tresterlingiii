@@ -1,5 +1,5 @@
 // Sets off everything a room can do by itself and checks that it is seen or heard, ends, and leaves the room as it was.
-// node tools/show.mjs <room> [--shots dir]      node tools/show.mjs sounds: measures the generated sounds
+// node tools/show.mjs <room>, but the hotel has tools/porter.mjs [--shots dir]      node tools/show.mjs sounds: measures the generated sounds
 import { check, drive, finish, open } from './lib.mjs';
 const args = process.argv.slice(2), sa = args.indexOf('--shots'), shots = sa >= 0 ? args.splice(sa, 2)[1] : null, room = args[0];
 const g = await open(5900 + [...room].reduce((s, c) => (s * 31 + c.charCodeAt(0)) % 97, 0), { query: '&room=' + (room === 'sounds' ? 'western' : room), size: shots ? [960, 560] : [320, 200] }), { page } = g, E = (f, a) => page.evaluate(f, a), D = await drive(page, { draw: !!shots });
@@ -17,7 +17,7 @@ if (room === 'sounds') {
   if (room === 'train') await E(() => { __game.engine.restore(['call.answer']); });
   await D.step(9); const ids = await E(() => __game.beats().map(b => b.id));
   for (const id of ids) {
-    const r = await E(id => { const G = __game; if (id === 'slabs') { G.engine.restore(['morgue.open']); G.pos.set(1.7, 0, -4.2); } if (G.id === 'hotel') { const f = { glass: 1, clock: 1, drum: 2, above: 2 }[id.slice(2)] ?? 0; G.mode = 'away'; G.spawnT = -1; G.stamps = 0; G.floor = f; G.pos.set([-5.2, 7, 4][f], 0, [0, 16, -16][f]); G.last.copy(G.pos); } if ('grace' in G) G.grace = 9; G.hud.clearCaptions(); window.heard = []; const b = G.beats().find(x => x.id === id), fits = b.when?.() ?? true; if (fits) G.show.fire(b); return fits; }, id); if (!r) { check(false, `${id}: conditions can be met`); continue; }
+    const r = await E(id => { const G = __game; if (id === 'slabs') { G.engine.restore(['morgue.open']); G.pos.set(1.7, 0, -4.2); } if ('grace' in G) G.grace = 9; G.hud.clearCaptions(); window.heard = []; const b = G.beats().find(x => x.id === id), fits = b.when?.() ?? true; if (fits) G.show.fire(b); return fits; }, id); if (!r) { check(false, `${id}: conditions can be met`); continue; }
     let said = '', dark = 1; for (let t = 0; t < 12; t += 0.5) { await D.step(0.5); if (shots && t === 2) { await D.step(0.02, true); await page.screenshot({ path: `${shots}/${room}-${id}-a.png` }); } if (shots && t === 3.5) { await D.step(0.02, true); await page.screenshot({ path: `${shots}/${room}-${id}-b.png` }); } const q = await E(() => ({ c: document.getElementById('cap').classList.contains('on') ? document.getElementById('cap').innerText : '', p: __game.place?.power ?? 1 })); said ||= q.c; dark = Math.min(dark, q.p); if (id === 'power' && t === 3) check(await E(() => { const m = __game.matron.position, p = __game.pos; return Math.hypot(m.x - p.x, m.z - p.z) < 2.6; }), 'the nurse is right there when the light comes back'); }
     const end = await E(() => ({ h: heard.length, p: __game.place?.power ?? 1, ok: __game.phase === 'play' })); check((said || id === 'weed' || id === 'power' || id === 'thunder') && end.h > 0 && end.p > 0.98 && end.ok, `${id}: ${end.h} sounds${dark < 0.2 ? ', lights out and back' : ''}, "${said.replace(/\s+/g, ' ').slice(0, 70)}"`);
   }

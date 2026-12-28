@@ -19,7 +19,7 @@
 | 11 | Creator: share cases as data, never as code | Not started |
 
 ## Next: High Noon, the whole street
-Same recipe as the hotel: the room that exists stays as the first chapter and its door opens onto the rest. Saloon, sheriff's office, stable, bank, undertaker. One threat that behaves by rules the player can learn, somebody to bring out, and a last run. Then the people saved so far should stand in his arcade.
+Same recipe as the hotel: the room that exists stays as the first chapter and its door opens onto the rest. Saloon, sheriff's office, stable, bank, undertaker. Somebody who teases, more and more, and never hunts (the owner does not want to be chased). Part of the story to find in the place itself, somebody to bring out. Then the people saved so far should stand in his arcade.
 
 Still missing in the hotel, if the owner wants it longer: other guests to question, and clues that contradict each other.
 

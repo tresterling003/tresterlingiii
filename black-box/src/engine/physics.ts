@@ -9,14 +9,16 @@ export class Physics {
   private world: RAPIER.World;
   private acc = 0;
   private fixed: RAPIER.RigidBody;
-  static async create(solids: AABB[], ceiling = 2.8, reach = 28) { await RAPIER.init(); return new Physics(solids, ceiling, reach); }
+  static async create(solids: AABB[], ceiling = 2.8, reach = 28, pits: number[][] = []) { await RAPIER.init(); return new Physics(solids, ceiling, reach, pits); }
   dispose() { this.world.free(); }
-  private constructor(solids: AABB[], ceiling: number, reach: number) {
+  private constructor(solids: AABB[], ceiling: number, reach: number, pits: number[][]) {
     this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
     this.world.timestep = 1 / 72;
     this.fixed = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
     for (const s of solids) this.addSolid(s);
-    this.addSolid({ min: [-reach, -0.2, -reach], max: [reach, 0, reach] });
+    // the ground, with a hole [x0, z0, x1, z1] wherever a stairwell goes further down
+    let from = -reach; for (const [x0, z0, x1, z1] of [...pits].sort((a, b) => a[1] - b[1])) { this.addSolid({ min: [-reach, -0.2, from], max: [reach, 0, z0] }); this.addSolid({ min: [-reach, -0.2, z0], max: [x0, 0, z1] }); this.addSolid({ min: [x1, -0.2, z0], max: [reach, 0, z1] }); from = z1; }
+    if (from < reach) this.addSolid({ min: [-reach, -0.2, from], max: [reach, 0, reach] });
     this.addSolid({ min: [-reach, ceiling, -reach], max: [reach, ceiling + 0.2, reach] });
     this.world.step();
   }

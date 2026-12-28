@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-28 (later): nobody hunts you, and there are stairs
+The owner played it: too scary, no hunting, tease me instead and more and more, a stairwell to the lobby, the story told inside the game, and "I kept going outside the map".
+
+**Changed**
+- *The porter* no longer hears, hunts or catches. He has 23 tricks that come more often and get stranger with time. Rules in `GAME_DESIGN.md`. The hotel is lit warmer.
+- *Stairs* from the sixth floor to the lobby and on to the basement.
+- *The story*: seven things to find out, listed in the pause menu.
+- *Outside the map*: the rule that frees somebody who is stuck ignored walls close by, and in the headset a head could lean through one. Both rewritten. Gaps beside doors closed in Room 614, the train, the ward, High Noon, the hotel and the opening. `tools/outside.mjs` tries to get out of every place.
+
 ## 2026-12-28: the story, step 2: the Vale Hotel
 The owner asked for bigger rooms that are more intense. Room 614 used to end in the hall. Now the lights go out there and the hotel begins: three floors, about twenty new steps, somebody to rescue and somebody hunting you.
 

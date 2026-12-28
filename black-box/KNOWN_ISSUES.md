@@ -8,6 +8,7 @@
 
 ## Known shortcomings
 - The hotel is shorter than the 30 to 45 minutes aimed at, as far as can be judged without watching somebody play it. There are no other guests to question yet.
+- The Night Ward still has a nurse who moves when nobody looks and can catch the player. The owner does not like being chased; ask before changing her.
 - The porter and Finch are simple figures made in code.
 - `New variation` changes Room 614 itself. The rest of the hotel has the same answers every time.
 - In the story, the people saved do not yet stand in his arcade or help later. The machines show who got out and who was left. This comes with the bigger rooms.

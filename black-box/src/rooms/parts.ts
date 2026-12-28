@@ -58,7 +58,7 @@ export function sky(p: Place, stops: [number, string][], r = 42) {
 export function woodBarrel(r: number, h: number, color = '#c79a6a'): Bit[] { const b = (y: number) => r * (0.84 + 0.16 * Math.sin(y / h * PI)); const pts: [number, number][] = [[0, h - 0.03], [b(h) - 0.02, h - 0.03], [b(h) - 0.02, h], [b(h), h]]; for (let i = 10; i >= 0; i--) pts.push([b(h * i / 10), h * i / 10]); return [['planks', lathe(pts.reverse(), 26), color], ...[0.08, 0.3, 0.7, 0.92].map((k): Bit => ['rust', xf(cyl(b(h * k) + 0.004, b(h * k) + 0.004, 0.035, 26), [0, h * k, 0]), '#6d665f'])]; }
 /** An iron bar between two points. */
 export const bar = (a: number[], b: number[], r = 0.012, color = '#6a6866', look: Look = 'metal'): Bit => { const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), l = d.length(), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()), g = cyl(r, r, l, 10); g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2), q, new THREE.Vector3(1, 1, 1))); return [look, g, color]; };
-export interface Look2 { coat: string; skin?: string; hat?: 'cowboy' | 'cap' | 'nurse' | 'none'; hatColor?: string; legs?: string; skirt?: boolean; badge?: boolean; h?: number; arms?: 'down' | 'folded' | 'reach' }
+export interface Look2 { coat: string; skin?: string; hat?: 'cowboy' | 'cap' | 'nurse' | 'none'; hatColor?: string; legs?: string; skirt?: boolean; badge?: boolean; h?: number; arms?: 'down' | 'folded' | 'reach' | 'none' }
 /** A simple standing person, facing +z, feet at the origin. */
 export function person(o: Look2): Bit[] {
   const c = o.coat, sk = o.skin ?? '#c08d6b', out: Bit[] = [], L = o.legs ?? '#33302e';
@@ -67,7 +67,7 @@ export function person(o: Look2): Bit[] {
   const y = 1.4, arm = (s: number, p: number[][]): Bit => [o.skirt ? 'linen' : 'weave', tube(p.map(q => [q[0] * s, q[1], q[2]]), 0.048, 16, 10), c], hand = (x: number, yy: number, z: number): Bit => ['paint', xf(sphere(0.045, 12, 10), [x, yy, z], [0, 0, 0], [0.8, 1.2, 0.8]), sk];
   if (o.arms === 'folded') out.push(arm(1, [[0.17, y, 0], [0.25, 1.15, 0.05], [0.1, 1.12, 0.17], [-0.08, 1.14, 0.17]]), arm(-1, [[0.17, y, 0], [0.25, 1.17, 0.05], [0.1, 1.17, 0.2], [-0.08, 1.18, 0.18]]), hand(-0.1, 1.14, 0.17), hand(0.1, 1.18, 0.18));
   else if (o.arms === 'reach') for (const s of [-1, 1]) out.push(arm(s, [[0.16, y, 0], [0.21, 1.25, 0.12], [0.17, 1.24, 0.34], [0.12, 1.28, 0.52]]), hand(s * 0.12, 1.29, 0.56));
-  else for (const s of [-1, 1]) out.push(arm(s, [[0.17, y, 0], [0.24, 1.2, 0], [0.25, 0.98, 0.03], [0.24, 0.8, 0.06]]), hand(s * 0.24, 0.74, 0.07));
+  else if (o.arms !== 'none') for (const s of [-1, 1]) out.push(arm(s, [[0.17, y, 0], [0.24, 1.2, 0], [0.25, 0.98, 0.03], [0.24, 0.8, 0.06]]), hand(s * 0.24, 0.74, 0.07));
   out.push(['paint', xf(cyl(0.05, 0.055, 0.12, 12), [0, 1.52, 0]), sk], ['paint', xf(sphere(0.105, 22, 16), [0, 1.67, 0.01], [0, 0, 0], [0.88, 1.12, 0.98]), sk]);
   if (o.hat === 'cowboy') out.push(['leather', xf(surfBrim(0.24), [0, 1.74, 0]), o.hatColor ?? '#6b4a30'], ['leather', xf(lathe([[0.12, 0], [0.112, 0.08], [0.095, 0.13], [0.03, 0.115], [0, 0.11]], 22), [0, 1.74, 0]), o.hatColor ?? '#6b4a30'], ['paint', xf(box(0.09, 0.025, 0.03, { bevel: 0.01 }), [0, 1.635, 0.1]), '#4a3020']);
   if (o.hat === 'cap') out.push(['weave', xf(lathe([[0.105, 0], [0.13, 0.06], [0.12, 0.09], [0, 0.095]], 22), [0, 1.74, 0]), o.hatColor ?? '#26334a'], ['gloss', xf(cyl(0.1, 0.1, 0.012, 20), [0, 1.745, 0.05]), '#14181f']);

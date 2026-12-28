@@ -180,8 +180,9 @@ export abstract class Shell {
   }
   protected pauseMenu(again: () => void): Menu {
     const left = this.free ? 'unlimited' : this.difficulty === 'hard' ? 'none' : `${this.hints.left} left`;
-    return { title: 'PAUSED', sub: this.night ? `Room ${this.night.at + 1} of ${ROOMS.length} · ${mmss(this.night.seconds + this.elapsed)} so far · Saved` : 'Your progress is saved.', lines: [info(this.id)?.blurb ?? ''].filter(Boolean), rows: [{ label: 'Resume', primary: true, act: () => this.pause(false) }, { label: 'Ask for a hint', value: () => left, act: () => { this.pause(false); this.hint(); } }, { label: 'Settings', act: () => this.settingsMenu(again) }, { label: 'Controls', act: () => this.controlsMenu(again) }, ...this.vrRow(), { label: this.night ? 'Stop here, and go on another time' : 'Back to the arcade', act: () => { this.autosave(); void this.app.go('arcade'); } }] };
+    return { title: 'PAUSED', sub: this.night ? `Room ${this.night.at + 1} of ${ROOMS.length} · ${mmss(this.night.seconds + this.elapsed)} so far · Saved` : 'Your progress is saved.', lines: [info(this.id)?.blurb ?? ''].filter(Boolean), rows: [{ label: 'Resume', primary: true, act: () => this.pause(false) }, { label: 'Ask for a hint', value: () => left, act: () => { this.pause(false); this.hint(); } }, { label: 'Settings', act: () => this.settingsMenu(again) }, { label: 'Controls', act: () => this.controlsMenu(again) }, ...this.pauseRows(again), ...this.vrRow(), { label: this.night ? 'Stop here, and go on another time' : 'Back to the arcade', act: () => { this.autosave(); void this.app.go('arcade'); } }] };
   }
+  protected pauseRows(_again: () => void): Row[] { return []; }
   protected vrRow(): Row[] { return this.inXR ? [{ label: 'Leave VR', act: () => void this.r.xr.getSession()?.end() }] : this.app.xrReady ? [{ label: 'Enter VR', act: () => void this.app.enterVR() }] : []; }
 
   // ---------- starting, saving, finishing ----------
@@ -206,7 +207,7 @@ export abstract class Shell {
   autosave() { if (this.phase === 'play' && info(this.id)) this.save.saveGame(this.slot, this.snapshot()); }
   restore(g: GameSave) {
     this.engine.restore(g.done); this.elapsed = g.elapsed || 0; this.hints.used = g.hintsUsed || 0; this.hints.paid = new Set(g.hintsPaid); this.loadExtra(g.extra); if (Array.isArray(g.extra?.shown)) for (const id of g.extra.shown) this.show.fired.add(String(id));
-    if (Array.isArray(g.player) && g.player.length === 3 && this.nav.free(g.player[0], g.player[1], 0.05)) { this.pos.set(g.player[0], 0, g.player[1]); this.desktop.yaw = g.player[2]; }
+    if (Array.isArray(g.player) && g.player.length === 3 && this.nav.free(g.player[0], g.player[1], 0.05) && this.nav.reaches(g.player[0], g.player[1], this.homes())) { this.pos.set(g.player[0], 0, g.player[1]); this.desktop.yaw = g.player[2]; }
     for (const [id, s] of Object.entries(g.items)) {
       const i = this.ix.items.get(id); if (!i) continue; i.touched = true;
       if (s.at === 'inventory') this.ix.stash(i, s.slot); else if (s.at === 'used') this.ix.consume(i);
@@ -254,6 +255,7 @@ export abstract class Shell {
   update(dt: number) {
     if (this.placeXR > 0 && this.inXR && --this.placeXR === 0) { this.xr.placeAt(this.pos.x, this.pos.z, this.phase === 'title' ? this.startAt.yaw : this.desktop.yaw); this.hud.replace(); }
     if (this.inXR) { this.xr.update(this.paused ? 0 : dt); if (this.cut && !this.paused) { if (this.xr.hands.some(h => h.active && h.pressed)) this.cut.skip(); this.cut?.update(dt); } } else if (this.phase === 'title') { this.titleCam(performance.now() / 1000); } else { this.desktop.update(this.paused ? 0 : dt); if (this.cut) { if (!this.paused) this.cut.update(dt); this.cut?.camera(); } if (!this.paused) this.show.late(dt); }
+    if (this.phase !== 'title') this.moved();
     const eye = this.cam.getWorldPosition(new THREE.Vector3()), look = this.cam.getWorldQuaternion(new THREE.Quaternion()); this.ix.eye.copy(eye);
     if (this.phase === 'title') this.fadeNow = 0; else if (this.inXR && !this.placeXR) this.pos.set(eye.x, 0, eye.z); // not before they have been put where the room begins
     this.audio.listener(eye, look); this.hud.update(this.paused ? 0 : dt, this.cam);
@@ -273,6 +275,16 @@ export abstract class Shell {
     this.fadeNow += THREE.MathUtils.clamp(this.fadeTo - this.fadeNow, -dt * 0.55, dt * 0.6); let dark = this.fadeNow;
     if (this.inXR && this.stage.solids.some(s => eye.x > s.min[0] && eye.x < s.max[0] && eye.y > s.min[1] && eye.y < s.max[1] && eye.z > s.min[2] && eye.z < s.max[2])) dark = 1; // head inside a wall
     this.app.dark(dark); if (this.dev) this.drawDev();
+  }
+  /** A place in every part of the room that is certainly inside. */
+  protected homes() { return [{ x: this.startAt.x, z: this.startAt.z }]; }
+  /** Called as soon as the player has been moved for this frame, before anything looks at where they are. */
+  protected moved() {}
+  /** Moves the player, their hands and what they hold together, so that nobody notices. For places that are twins of each other. */
+  protected carry(dx: number, dz: number, dy = 0) {
+    this.pos.x += dx; this.pos.z += dz; if (this.nav.safe) { this.nav.safe.x += dx; this.nav.safe.z += dz; } const xr = this.inXR, y0 = this.xr.rig.position.y;
+    if (xr) { this.xr.rig.position.x += dx; this.xr.rig.position.z += dz; this.xr.floor(); this.ix.tray.position.add(new THREE.Vector3(dx, dy, dz)); } else { this.cam.position.x += dx; this.cam.position.z += dz; this.cam.updateMatrixWorld(); }
+    const d = new THREE.Vector3(dx, xr ? this.xr.rig.position.y - y0 : 0, dz); for (const h of xr ? this.xr.hands : [this.desktop.hand]) { h.pos.add(d); h.origin.add(d); h.tip?.add(d); if (h.held) h.held.obj.position.add(new THREE.Vector3(dx, dy, dz)); } if (xr && dy) this.hud.replace();
   }
   /** Puts the player somewhere else, on a screen or in a headset. */
   protected moveTo(x: number, z: number, yaw: number) { this.pos.set(x, 0, z); this.desktop.yaw = yaw; this.desktop.pitch = 0; if (this.inXR) this.placeXR = 1; }

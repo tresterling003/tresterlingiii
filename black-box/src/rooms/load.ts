@@ -38,7 +38,7 @@ export async function load(id: string, app: App, progress: (f: number) => void):
   }
   const s = spec(id), { place, models } = await setUp(s, app.base, progress);
   await place.stage.loadBake(`${app.base}bake/${id}.bin`); progress(0.92); place.captureEnvironment(app.r, s.env ?? [0, 1.5, 0]); void app.audio.use(Object.keys(LINES).filter(k => (s.voices ?? '?').split(' ').some(v => k.startsWith(v))));
-  return s.make({ app, spec: s, place, models, mats: place.mats, physics: await Physics.create(place.stage.solids, s.ceiling) });
+  return s.make({ app, spec: s, place, models, mats: place.mats, physics: await Physics.create(place.stage.solids, s.ceiling, undefined, s.pits) });
 }
 /** For the light baker: only the fixed part of a room. */
 export async function loadStage(id: string, base: string) {

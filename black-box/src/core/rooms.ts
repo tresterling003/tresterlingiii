@@ -19,7 +19,7 @@ export interface RoomInfo {
 /** Every cabinet in the arcade, in the order they unlock. */
 export const ROOMS: RoomInfo[] = [
   { id: 'room614', title: 'Room 614', kind: 'Mystery', where: 'The Vale Hotel, tonight', color: '#d9a05c', puzzle: ROOM_614,
-    blurb: 'You wake in a hotel room. The telephone is ringing. A note in your handwriting says you have already escaped. Outside the door is the rest of the hotel, and the night porter.',
+    blurb: 'You wake in a hotel room. The telephone is ringing. A note in your handwriting says you have already escaped. Outside the door is the rest of the hotel, and a night porter who is very, very bored.',
     routes: [{ id: 'answered', name: 'Bring the caller out' }, { id: 'walked', name: 'Pay and leave alone' }, { id: 'service', name: 'The service shaft' }],
     eggs: [{ id: 'matchbook', name: 'Matchbook from the Blue Room', nudge: 'Somebody smoked while the television was on.' }, { id: 'key613', name: 'Key to room 613', nudge: 'The desk has two drawers.' }, { id: 'polaroid', name: 'Picture of you asleep', nudge: 'Look very low, under the telephone.' }] },
   { id: 'western', title: 'High Noon', kind: 'Western', where: 'Perdition, 1881', color: '#e0803a', puzzle: WESTERN,

@@ -87,19 +87,23 @@ The player has been here before and left the clues for themselves.
 **Three ways out.** Find the caller and bring him out, pay your bill and leave alone, or enter the safe code backwards and leave by the service shaft behind the wardrobe.
 
 ### The rest of the hotel
-Three floors, joined by a lift with no handle.
+Three floors, joined by a stairwell and by a lift with no handle.
 
 | | Beat | What happens |
 |---|---|---|
-| 9 | Hall, 6th floor | Somebody with keys and a lantern is coming. The only door open is 611. |
+| 9 | Hall, 6th floor | A bored night porter says good evening. Open doors: 611 and the stairs by 618. |
 | 10 | 611 and 613 | A hole behind the wardrobe. Finch's room: count the birds, open his case. A lift handle and a laundry ticket. |
 | 11 | Lobby | The switchboard. Finch is on line zero, a room that is not on the list. He explains the porter. |
-| 12 | The staff key | It hangs on the porter's trolley. Ring the bar to move him, or creep past. |
+| 12 | The staff key | It hangs on the porter's trolley. He stands by it, and cannot resist a ringing telephone: ring the bar. |
 | 13 | Basement | The laundry ticket's bag holds a crowbar. Three steam valves that each move two gauges. |
-| 14 | Room 0 | Boards that cannot be broken quietly. Finch, in a telephone box, on hold for nine years. |
-| 15 | The run | Every telephone rings. Back to the lift, through the lobby, out of the front doors. |
+| 14 | Room 0 | Boards to break. Finch, in a telephone box, on hold for nine years. |
+| 15 | Goodbye | Every telephone rings. Up by lift or stairs. The whole staff, all of them the porter, stands in the lobby with signs, and the front doors are open. |
 
-**The night porter** is blind and hears. Creeping and standing still are safe, walking is heard close by, running and breaking things from far off. He goes to look where the noise was, listens, and goes back to his round. Each time he catches you there is a stamp on your hand and you wake at your own door with your things. The third stamp means you work here now, and you try again from your last lift ride. No blood, no weapon: a polite man who will not let you leave.
+**The night porter teases and never hunts.** He keeps his distance, vanishes in a puff of paper when somebody walks up to him, cannot touch the player, and nothing he does can end the game or undo progress. He has 23 tricks (`tricks()` in `src/rooms/hotel.ts`): waving, signs, a ball, every door saying 614, a waltz with coloured lights, a parade of himself, the third floor twice. They start about once a minute and reach three or four a minute after a quarter of an hour, and the stranger ones only come later. Every trick has a caption and ends by itself. The calm setting makes them rarer.
+
+**The stairs** join all levels, 6 to basement. Fifth to second floors are landings with shut doors. The basement flight has a staff gate until the lift is unlocked. It is one stairwell built three times and joined without a visible step. What is dropped on the stairs ends up in the lobby.
+
+**The story is found in the hotel.** Seven things to learn (`FACTS` in `src/core/story.ts`): from the porter, from Finch, from the voice on the line and from the pictures on the stairs. The pause menu keeps them under `What I know so far`.
 
 **Skipping ahead is allowed.** The safe accepts the right code from someone who remembers it. That suits the story, and nothing breaks.
 

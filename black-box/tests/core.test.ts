@@ -9,6 +9,7 @@ import { Rng } from '../src/core/rng';
 import { SaveFile, type Profile } from '../src/core/save';
 import { findDeadEnds, routes, solve, validate, validatePuzzle, withoutSecrets } from '../src/core/solver';
 import { BIRDS, GAUGES, HOTEL } from '../src/core/cases/hotel';
+import { copyOf, LEVELS, STAIR, stairHeight } from '../src/core/story';
 import { buildRoom614, ROOM_614 } from '../src/core/cases/room614';
 import { generate614, propose614 } from '../src/core/cases/generate614';
 
@@ -154,10 +155,15 @@ describe('saves', () => {
 describe('the whole game', () => {
   it('the hotel: either way out, nothing gets stuck, and the valves can always be solved', () => {
     for (const r of routes(HOTEL)) expect(r.solvable).toBe(true); expect(HOTEL.actions.filter(a => a.route).every(a => a.hints[2])).toBe(true); expect(BIRDS).toHaveLength(3);
-    expect(HOTEL.actions.find(a => a.id === 'take.staffkey')!.requires).toEqual([]); // somebody who sneaks past him may take it without ringing the bar
+    expect(HOTEL.actions.find(a => a.id === 'take.staffkey')!.requires).toEqual(['lured']); // he looks after it until a telephone rings
+    expect(HOTEL.actions.find(a => a.id === 'bill.stamp')!.requires).toContain('power:lift'); // so nobody can stroll down the stairs, pay and leave without the case in 613
     const key = (s: number[]) => s.join(), seen = new Set([key(GAUGES.start)]), q = [GAUGES.start], turn = (s: number[], i: number) => s.map((v, k) => (GAUGES.moves[i].includes(k) ? (v + 1) % GAUGES.steps : v)); while (q.length) { const s = q.pop()!; for (let i = 0; i < 3; i++) { const n = turn(s, i); if (!seen.has(key(n))) { seen.add(key(n)); q.push(n); } } }
     const goal = key([GAUGES.green, GAUGES.green, GAUGES.green]); expect(seen.has(goal)).toBe(true); for (const s0 of seen) { const s2 = new Set([s0]), q2 = [s0.split(',').map(Number)]; while (q2.length) { const s = q2.pop()!; for (let i = 0; i < 3; i++) { const n = turn(s, i); if (!s2.has(key(n))) { s2.add(key(n)); q2.push(n); } } } expect(s2.has(goal)).toBe(true); }
     let g = GAUGES.start; for (const i of [0, 1, 1, 2]) g = turn(g, i); expect(key(g)).toBe(goal);
+  });
+  it('the hotel stairs join up without a step out of place', () => {
+    const { w, d, main, mid, rise } = STAIR; for (const x of [0.5, 1.7]) { expect(stairHeight(x, main)).toBe(0); expect(Math.abs(stairHeight(x, mid))).toBeCloseTo(rise); expect(stairHeight(x, d)).toBe(stairHeight(x, mid)); for (let z = 0; z < d; z += 0.05) expect(Math.abs(stairHeight(x, z + 0.05) - stairHeight(x, z))).toBeLessThan(0.05); }
+    expect(stairHeight(w / 2 - 0.01, d) - stairHeight(w / 2 + 0.01, d)).toBeCloseTo(2 * rise); expect(LEVELS.map((_, i) => copyOf(i))).toEqual([0, 0, 0, 0, 0, 1, 2]);
   });
   it('has a memory for every room and a way out that saves somebody', () => { for (const r of ROOMS) { expect(r.routes.some(q => q.id === STUCK_THERE[r.id].route)).toBe(true); expect(MEMORY[r.id].length).toBeGreaterThan(40); } });
   it('gives every room its own hints, and losing gives nothing back', () => {

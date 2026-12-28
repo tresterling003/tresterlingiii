@@ -12,7 +12,7 @@ import type { Place, PlaceOptions } from './place';
 
 export interface RoomSpec {
   id: string; puzzle: Puzzle; textures: string[]; models?: string[]; /** Prefix of this room's lines. */ voices?: string; place: PlaceOptions;
-  start: { x: number; z: number; yaw: number; pitch?: number }; bounds: [number[], number[]]; /** Where lost things come back to. */ lost: number[]; ceiling?: number; env?: number[];
+  start: { x: number; z: number; yaw: number; pitch?: number }; bounds: [number[], number[]]; /** Where lost things come back to. */ lost: number[]; ceiling?: number; /** Stairwells, where the ground is open: x0, z0, x1, z1. */ pits?: number[][]; env?: number[];
   /** Fixed scenery and light. Runs in the light baker too, so nothing here may depend on the player. */
   build(p: Place, m: Models): void;
   make(c: RoomContext): Room;

@@ -32,7 +32,9 @@ A story: a man you once left behind runs six games against you. After each one y
 | `node tools/pro.mjs <dir> stills` or `cut 2 5 9`, `node tools/hubpic.mjs <dir> [rooms done]` | Pictures of the opening, its scene, and his arcade, with the film look |
 | `npm run holes -- <room>` | Opens every door and looks for places where the wall, floor or ceiling is missing (~30 s) |
 | `npm run nurse -- <easy, medium or hard> <careful or careless>` | How often the nurse catches a player who does or does not watch her |
-| `npm run porter -- <quiet, caught, lure, boards or chase> <easy, medium or hard>` | The hotel's night porter: what he hears, being caught, and whether a person walking with real keys can get past him and outrun him |
+| `npm run porter -- <stairs, tricks, pace, lure or bye>` | The hotel's night porter and stairs: every step walked with real keys, every trick watched to its end, how often they come, and that he never gets near anybody |
+| `node tools/xrstairs.mjs` | The hotel stairs walked with the stick in the emulated headset |
+| `node tools/outside.mjs <room> [hotel floor 0-2, stairs s0-s2]` | Tries for half a minute to get out of the map. Run it after any change to walls or doors |
 | `npm run xrrooms -- <room> <way out>` | Solves a newer room in the emulated Quest 3 with the hands (~10-60 s). `LOG=1` prints every press |
 | `npm run xrtest -- [--hands or --tour 0-5] [--shots dir]` | Emulated Quest 3: Room 614, tracked hands, or every cabinet and back |
 | `npm run build:live && npm run smoke` | Release build into `play/`, then checks it |
@@ -43,6 +45,7 @@ A story: a man you once left behind runs six games against you. After each one y
 Puzzle in `src/core/cases/<id>.ts`, entry in `src/core/rooms.ts` (order is unlocking order), voices in `src/core/lines.ts`, room in `src/rooms/<id>.ts` (copy the shape of `train.ts`), add to `src/rooms/load.ts`, `tools/views.mjs` and `tools/plays.mjs`, a cabinet screen and prizes in `src/rooms/arcade.ts`, then bake, play every way out, and run `seen`.
 
 ## Traps
+- Nobody hunts the player in the hotel, by the owner's wish. Tricks go in `tricks()`; each needs a caption and must end by itself.
 - The hotel keeps its three floors side by side (z 0, 16 and -16). `seen`, `holes` and `clues` take the floor, 0 to 2, as an extra word.
 - `after(t, fn)` runs only while the game is not paused. `busy` counts pending timers, so a timer that never ends would silence the room's own events.
 - A browser without a graphics card can stall for a minute showing a full-screen moving picture. `night.mjs` keeps the canvas hidden unless it takes pictures.
