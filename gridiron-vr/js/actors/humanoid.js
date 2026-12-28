@@ -11,6 +11,7 @@ import { loadAthleteLOD, loadAthleteTextures } from './athleteModel.js';
 import { animPose } from './anim.js';
 import { GEAR_GLSL, CUT34 } from './gearglsl.js';
 import { S } from './slots.js';
+import { addCatalogGear, VAR as GVAR, NUMZ } from './gear3d.js';
 import { logoImage, hasLogo } from '../core/logos.js';
 
 export { animPose };
@@ -18,12 +19,17 @@ export const BODY = { hip: RIG_BODY.hip, torso: RIG_BODY.shoulderY - RIG_BODY.hi
 const refreshBody = () => Object.assign(BODY, { hip: RIG_BODY.hip, torso: RIG_BODY.shoulderY - RIG_BODY.hip, eye: RIG_BODY.eye });
 
 // Palette columns (per player); the fixed slots S live in slots.js.
-const PAL_W = 21;
+const PAL_W = 31;
 const COL_BUILD = 18; // palette column: body type r = belly, g = muscle, b = neck
 const COL_TRIM2 = 19; // palette column: second trim colour (textured uniforms)
 const COL_NECK = 15, COL_SLEEVE_R = 16, COL_GEAR = 17; // palette columns; gear: r = tattoo, g/b = left/right arm bare, a = maker's mark
 const COL_NATIVE = 20; // palette column: r = the model's own uniform colours (no recolour), g = the model's own cleats
-const FLAGS = 14; // palette column: r = coach (bare head with cap + headset), g = towel, b = helmet stripe
+const FLAGS = 14; // palette column: r = coach (bare head with cap + headset), g = towels (1 left, 2 right), b = helmet stripe
+// Catalog gear (js/game/data.js, gear3d.js) palette columns:
+//   HAIR rgb + a tips on, TIP rgb tip colour + a hair style, LOOK r helmet finish / g eye black / b headwear / a mouthpiece design,
+//   MOUTH rgb + a cleat style, WARM rgb + a hand warmer on, PLATE rgb + a back plate (0 none, 1 plain, 2 chrome, 3 stripes),
+//   TOWEL rgb + a arm band sides, BAND rgb + a facemask chrome, ACCENT rgb cleat accent + a iridescent visor, HW rgb headwear colour
+const COL_HAIR = 21, COL_TIP = 22, COL_LOOK = 23, COL_MOUTH = 24, COL_WARM = 25, COL_PLATE = 26, COL_TOWEL = 27, COL_BAND = 28, COL_ACCENT = 29, COL_HW = 30;
 
 // ---------- mesh builder ----------
 class Builder {
@@ -309,18 +315,28 @@ function buildAthlete(d) {
 }
 
 // Towel tucked in the front of the pants (some players), hanging from (x, y, z).
-function towel(M, d, x, y, z) {
-  const g = new THREE.PlaneGeometry(0.085, 0.2, 1, [2, 3, 4][d]);
+// surf(x, y): the body's front at that point (or NaN); the towel drapes over it, only ever
+// hanging further out going down, as cloth does
+function towel(M, d, x, y, z, vr = 3, thigh = B.thighL, surf = null) {
+  const g = new THREE.PlaneGeometry(0.085, 0.2, 1, [3, 5, 8][d]);
   const p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) { const yy = p.getY(i); p.setZ(i, 0.004 * Math.sin(yy * 20) + Math.max(0, -yy) * 0.1); }
+  const last = [-9, -9];
+  for (let i = 0; i < p.count; i++) {
+    const xx = p.getX(i), yy = p.getY(i), col = xx < 0 ? 0 : 1;
+    let zz = Math.max(0, -yy) * 0.1;
+    if (surf) { const f = surf(x + xx, y + yy); if (f === f) zz = Math.max(zz, f + 0.007 - z); }
+    zz = Math.max(zz, last[col]); last[col] = zz;   // rows run top to bottom
+    p.setZ(i, zz + 0.003 * Math.sin(yy * 20));
+  }
   g.computeVertexNormals();
   g.translate(x, y, z);
-  const wf = (px, py) => [B.pelvis, B.thighL, ss(y + 0.05, y - 0.09, py) * 0.6];
-  M.geo(g, S.white, wf, 'towel', 3);
+  const wf = (px, py) => [B.pelvis, thigh, ss(y + 0.05, y - 0.09, py) * 0.6];
+  const numf = (px, py) => [(px - x) / 0.085 + 0.5, (y - py) / 0.2 + 0.5, NUMZ.towel];
+  M.geo(g, S.towel, wf, 'towel', vr, numf);
   const g2 = g.clone(); // back face
   const n2 = g2.attributes.normal; for (let i = 0; i < n2.count; i++) n2.setXYZ(i, -n2.getX(i), -n2.getY(i), -n2.getZ(i));
   const ix = g2.index.array; for (let i = 0; i < ix.length; i += 3) { const t = ix[i + 1]; ix[i + 1] = ix[i + 2]; ix[i + 2] = t; }
-  M.geo(g2, S.white, wf, 'towel', 3);
+  M.geo(g2, S.towel, wf, 'towel', vr, numf);
 }
 
 // How far out a helmet shell reaches at (y, z) on side sx (+1 / -1): the outermost shell point
@@ -492,18 +508,13 @@ function toGeometry(M) {
 
 // The master athlete model (athleteModel.js) in the renderer's vertex format, plus the parts the
 // file doesn't have: the coaches' cap and headset, the towel, team logos fitted to its helmet.
-function modelGeometry(data, d) {
+function modelGeometry(data, d, far = false) {
   const A = data.attrs, n = A.POSITION.length / 3, rig = data.info.rig;
   const M = new Builder();
   const SW = [10, 14, 22][d], SH = [6, 8, 14][d];
   coachHead(M, d, SW, SH, JOINT[B.head * 3 + 1] - 1.6, JOINT[B.head * 3 + 2] + 0.005);
-  // towel: on the front of the belt, left of centre
-  let ty = 0, tz = -1, cnt = 0;
-  for (let i = 0; i < n; i++) {
-    if (A._SLOT[i] !== S.dark || A._VAR[i] !== 0 || Math.abs(A.POSITION[i * 3] - 0.075) > 0.04 || A.POSITION[i * 3 + 2] < 0) continue;
-    ty += A.POSITION[i * 3 + 1]; tz = Math.max(tz, A.POSITION[i * 3 + 2]); cnt++;
-  }
-  if (cnt) towel(M, d, 0.075, ty / cnt - 0.035, tz + 0.006);
+  // the hip towels (left: variant 3, right: catalog) and the rest of the catalog gear
+  addCatalogGear(M, data, d, far, (M2, x, y, z, vr, thigh, surf) => towel(M2, far ? 0 : d, x, y, z, vr, thigh, surf));
   if (rig.helmet) {
     const h = rig.helmet, C = { y: (h.min[1] + h.max[1]) / 2, z: (h.min[2] + h.max[2]) / 2 - 0.01 };
     const shell = [];
@@ -667,7 +678,11 @@ function shaderCfg(info) {
     armY0: f(arm ? arm.y0 : 0.965), armLen: f(arm ? arm.y1 - arm.y0 : 0.345),
     brandX: f(brand ? -brand.x : 0.078), brandY: f(brand ? brand.y : 1.452),
     pel: f(J[B.pelvis * 3 + 1]), chest: f(J[B.chest * 3 + 1]), neckZ: f(J[B.neck * 3 + 2]),
-    hipX: f(J[B.thighL * 3]), hipZ: f(J[B.thighL * 3 + 2]),
+    hipX: f(J[B.thighL * 3]), hipZ: f(J[B.thighL * 3 + 2]), hipY: f(J[B.thighL * 3 + 1]), kneeY: f(J[B.shinL * 3 + 1]),
+    // catalog gear landmarks: face centre and eyes, feet, back plate, arm band (along the arm, 0 = wrist)
+    faceX: f(rig && rig.helmet ? (rig.helmet.min[0] + rig.helmet.max[0]) / 2 - 0.003 : 0), eyeY: f(rig && rig.body ? rig.body.eye : 1.68), eyeDX: f(0.031), gloveTop: f(0.92),
+    footX: f(J[B.footL * 3]), footZ: f(J[B.footL * 3 + 2]), plateY: f(J[B.pelvis * 3 + 1] + 0.03),
+    band0: f(arm ? (1.29 - arm.y0) / (arm.y1 - arm.y0) : 0.68), band1: f(arm ? (1.318 - arm.y0) / (arm.y1 - arm.y0) : 0.73),
   };
 }
 const skinGLSL = (C) => `
@@ -695,10 +710,28 @@ const skinGLSL = (C) => `
     vec4 fl = texelFetch(uPal, ivec2(${FLAGS}, INST), 0);
     if (aVar < 1.5) return fl.r > 0.5;   // helmet: hidden on coaches
     if (aVar < 2.5) return fl.r < 0.5;   // bare head + cap: coaches only
-    if (aVar < 3.5) return fl.g < 0.5;   // towel
-    float lg = texelFetch(uPal, ivec2(${COL_NATIVE}, INST), 0).a;
-    if (aVar < 4.5) return fl.r > 0.5 || lg > 0.5;   // plain helmet discs: teams without a logo
-    return fl.r > 0.5 || lg < 0.5;                   // helmet logo decal
+    int tw = int(fl.g + 0.5);
+    if (aVar < 3.5) return (tw & 1) == 0 || fl.r > 0.5;   // left hip towel
+    if (aVar < 5.5) {
+      float lg = texelFetch(uPal, ivec2(${COL_NATIVE}, INST), 0).a;
+      if (aVar < 4.5) return fl.r > 0.5 || lg > 0.5;   // plain helmet discs: teams without a logo
+      return fl.r > 0.5 || lg < 0.5;                   // helmet logo decal
+    }
+    // catalog gear: never on coaches
+    if (fl.r > 0.5) return true;
+    int v = int(aVar + 0.5);
+    if (v == ${GVAR.farHair}) { int hs = int(texelFetch(uPal, ivec2(${COL_TIP}, INST), 0).a + 0.5); return hs < 1 || hs > 3; }
+    if (v <= ${GVAR.flow}) {
+      int hs = int(texelFetch(uPal, ivec2(${COL_TIP}, INST), 0).a + 0.5);
+      // locs and long locs share strands (locs are cut short in the fragment shader)
+      int want = hs == 1 || hs == 2 ? ${GVAR.locs} : hs == 3 ? ${GVAR.braids} : hs == 4 ? ${GVAR.twists} : hs == 5 ? ${GVAR.flow} : -1;
+      return v != want;
+    }
+    if (v == ${GVAR.mouth}) return texelFetch(uPal, ivec2(${COL_LOOK}, INST), 0).a < 0.5;
+    if (v == ${GVAR.warmer}) return texelFetch(uPal, ivec2(${COL_WARM}, INST), 0).a < 0.5;
+    if (v == ${GVAR.plate}) return texelFetch(uPal, ivec2(${COL_PLATE}, INST), 0).a < 0.5;
+    if (v == ${GVAR.towelR}) return (tw & 2) == 0;
+    return false;
   }
   // Body type per player (palette column ${COL_BUILD}): r = belly, g = muscle, b = neck, applied in
   // the bind pose before skinning, blended across the vertex's two bones so joints stay smooth.
@@ -716,12 +749,19 @@ const skinGLSL = (C) => `
       vec2 ax = vec2(sign(p.x) * ${C.armX}, ${C.armZ}); p.xz = ax + (p.xz - ax) * (1.0 + mo.g * 0.22);
     } else if (b >= 13 && b <= 16) {
       vec2 ax = vec2(sign(p.x) * ${C.hipX}, ${C.hipZ}); p.xz = ax + (p.xz - ax) * (1.0 + mo.g * 0.12 + mo.r * 0.1);
+      // padded girdle (a): thigh pads on the front of the thighs
+      if (b <= 14 && mo.a > 0.5) {
+        float k = smoothstep(${C.kneeY} + 0.1, ${C.kneeY} + 0.18, p.y) * (1.0 - smoothstep(${C.hipY} - 0.13, ${C.hipY} - 0.05, p.y)) * smoothstep(0.0, 0.05, p.z - ${C.hipZ});
+        p.z += k * 0.011;
+      }
     }
+    // padded girdle: hip pads on the sides
+    if (b == 0 && mo.a > 0.5) p.x += sign(p.x) * 0.007 * smoothstep(0.1, 0.15, abs(p.x)) * smoothstep(${C.hipY} - 0.07, ${C.hipY} - 0.02, p.y) * (1.0 - smoothstep(${C.hipY} + 0.04, ${C.hipY} + 0.09, p.y));
     return p;
   }
   vec3 bindPos() {
     vec4 mo = texelFetch(uPal, ivec2(${COL_BUILD}, INST), 0);
-    if (mo.r + mo.g + mo.b < 0.001) return position;
+    if (mo.r + mo.g + mo.b + mo.a < 0.001) return position;
     vec3 p0 = morphB(position, int(aBones.x + 0.5), mo);
     return aW > 0.001 ? mix(p0, morphB(position, int(aBones.y + 0.5), mo), aW) : p0;
   }`;
@@ -778,6 +818,185 @@ const CAPS_GLSL = `
     return mix(v, v0, smoothstep(21.0, 26.0, fd));
   }`;
 
+// The catalog gear's looks in the player fragment shader (after the model's texture and the
+// uniform's details): hair strands, headwear and eye black, helmet finish, chrome facemask,
+
+// Eye black under the eyes, in the face's bind space (q: from between the eyes; eb: style; cov:
+// how much headwear covers it). Used on the face and on the no-visor shade behind the facemask.
+const eyeBlackGLSL = (C, cov) => `
+              if (eb > 0.5 && ${cov} < 0.99) {
+                vec2 e = vec2(abs(q.x) - ${C.eyeDX}, q.y);
+                float wide = eb > 1.5 && eb < 2.5 ? 1.0 : 0.0;
+                vec2 c = vec2(0.002 + 0.004 * wide, 0.0068 - 0.002 * wide), hs = vec2(0.012 + 0.006 * wide, 0.0048 + 0.003 * wide);  // upper cheekbone, under the lower lid
+                vec2 dd = abs(e - c) - hs;
+                float m = 1.0 - smoothstep(-0.0012, 0.0012, max(dd.x, dd.y));
+                if (eb > 2.5 && eb < 3.5) { float dw = mix(0.0016, 0.0005, smoothstep(0.004, -0.03, e.y)); m = max(m, (1.0 - smoothstep(dw, dw + 0.0008, abs(e.x - 0.003 + (e.y - 0.004) * 0.12))) * smoothstep(-0.034, -0.02, e.y) * step(e.y, 0.006)); }
+                vec3 ec = vec3(0.012);
+                if (eb > 3.5) ec = mix(ec, vTrimCol, 1.0 - smoothstep(0.0012, 0.0022, abs(e.y - c.y)));
+                diffuseColor.rgb = mix(diffuseColor.rgb, ec, m * (1.0 - ${cov}));
+                if (m > 0.5) { gRough = 0.8; gMetal = 0.0; }
+              }`;
+
+// iridescent visor, mouthpiece designs, the hand warmer's quilting, the back plate, terry towels,
+// bicep bands and cleat styles. gRough / gMetal (-1 = keep) feed the roughness stage; gChrome adds
+// a sky reflection that works without an environment map.
+const gearFrag = (C) => `
+        float gRough = -1.0, gMetal = -1.0, gChrome = 0.0;
+        if (vGear > 0.5) {
+          int gs = int(vSl + 0.5);
+          float lumP = dot(vPal, vec3(0.299, 0.587, 0.114));
+          if (gs == 21) {
+            float t = vNumUv.x, sid = floor(vNumUv.y), ph = fract(vNumUv.y), st = floor(vLook.x + 0.5);
+            float vis = st < 1.5 ? 0.5 : 1.0;   // locs: the first half of the long-locs strands
+            if (t > vis) discard;
+            float h1 = fract(sin(sid * 12.9898 + 4.1) * 43758.5453);
+            float pat;
+            if (st < 2.5) pat = 0.76 + 0.24 * smoothstep(0.15, 0.85, abs(fract(t * (30.0 + 10.0 * h1) + h1) - 0.5) * 2.0);
+            else if (st < 3.5) { float b = fract(t * 64.0 + step(0.5, ph) * 0.5); pat = 0.6 + 0.4 * smoothstep(0.0, 0.45, b) * (1.0 - smoothstep(0.55, 1.0, b)); }
+            else if (st < 4.5) pat = 0.68 + 0.32 * smoothstep(0.1, 0.9, abs(fract(t * 8.0 + ph) - 0.5) * 2.0);
+            else pat = 0.8 + 0.2 * sin(ph * 44.0 + h1 * 30.0 + t * 4.0);
+            vec3 hc = vPal * (0.78 + 0.44 * h1) * pat;
+            if (vLook.y > 0.5) hc = mix(hc, vAux * (0.85 + 0.3 * h1), smoothstep(0.58, 0.8, t / vis));
+            hc *= mix(0.35, 1.0, smoothstep(0.0, st > 3.5 && st < 4.5 ? 0.5 : 0.16, t));
+            if (sid > 199.5) hc *= 0.6;          // the hair mass under the strands
+            diffuseColor.rgb = hc;
+            gRough = 0.48 + 0.3 * (1.0 - pat);
+          } else if (gs == 16) {
+            // face and head: headwear over it, eye black under the eyes
+            float hw = floor(vLook.x + 0.5);
+            vec3 q = vBP - vec3(${C.faceX}, ${C.eyeY}, 0.0);
+            float cov = 0.0;
+            if (hw > 1.5 && hw < 2.5) cov = 1.0 - smoothstep(-0.068, -0.062, q.y);
+            else if (hw > 2.5 && hw < 3.5) cov = smoothstep(0.034, 0.04, q.y);
+            else if (hw > 3.5) cov = 1.0 - (1.0 - smoothstep(0.056, 0.062, abs(q.x))) * smoothstep(-0.036, -0.03, q.y) * (1.0 - smoothstep(0.03, 0.036, q.y));
+            float eb = floor(vLook.y + 0.5);
+            if (vBP.z > 0.11) { q.xy = vNumUv.xy; ${eyeBlackGLSL(C, 'cov')} }
+            if (cov > 0.001) {
+              float kn = 2600.0, aa = clamp(1.0 - fwidth(vBP.y * kn) * 0.4, 0.0, 1.0);
+              float knit = 0.93 + 0.07 * aa * sin(vBP.y * kn) * sin((vBP.x + vBP.z) * kn);
+              diffuseColor.rgb = mix(diffuseColor.rgb, vAux * knit, cov);
+              if (cov > 0.5) gRough = 0.86;
+            }
+          } else if (gs == ${S.dark} && vNumUv.z < -6.5) {
+            // eyes: sclera, iris and pupil, shaded under the upper lid (only seen with the visor off)
+            vec2 e = vec2(vNumUv.x - (vNumUv.x < 0.0 ? -0.0346 : 0.0314), vNumUv.y - 0.0245);
+            float ell = length(e / vec2(0.0125, 0.0072)), r = length(e * vec2(1.0, 1.08));
+            vec3 ec = vec3(0.74, 0.70, 0.66) * (0.5 + 0.5 * smoothstep(0.006, -0.003, e.y)) * (1.0 - 0.55 * smoothstep(0.55, 1.0, ell));
+            ec = mix(ec, vec3(0.11, 0.065, 0.035), 1.0 - smoothstep(0.0046, 0.0054, r));
+            ec = mix(ec, vec3(0.008), 1.0 - smoothstep(0.0018, 0.0024, r));
+            diffuseColor.rgb = ec; gRough = 0.12; gMetal = 0.0;
+          } else if (gs == ${S.gloves} && abs(vLook.x - 1.0) > 0.5 && vArmP.y > 0.0) {
+            // glove styles over the plain glove: 0 team panel on the back of the hand, 2 two-tone
+            // fingers, 3 lineman (padded knuckle bars, a thick dark cuff)
+            float st = floor(vLook.x + 0.5), t = vArmP.y, bk = smoothstep(0.05, 0.4, vArmP.x);
+            float sh = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)) / max(dot(vPal, vec3(0.299, 0.587, 0.114)), 0.03);
+            vec3 tc = vAux * clamp(sh, 0.6, 1.25);
+            float aw = fwidth(t) + 0.001;
+            if (st < 0.5) {
+              float bp2 = smoothstep(0.25, 0.6, vArmP.x);
+              float pan = bp2 * smoothstep(0.07 - aw, 0.07 + aw, t) * (1.0 - smoothstep(0.135 - aw, 0.135 + aw, t));
+              float pipe = bp2 * (1.0 - smoothstep(0.0, aw + 0.0015, abs(t - 0.07)));
+              diffuseColor.rgb = mix(diffuseColor.rgb, tc, pan);
+              diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9) * sh, pipe * 0.8);
+            } else if (st < 2.5) {
+              diffuseColor.rgb = mix(diffuseColor.rgb, tc, smoothstep(0.125 - aw, 0.125 + aw, t));
+            } else {
+              float bars = bk * smoothstep(0.11 - aw, 0.11 + aw, t) * (1.0 - smoothstep(0.2 - aw, 0.2 + aw, t));
+              float rib = smoothstep(0.25, 0.6, abs(fract(t / 0.022) - 0.5) * 2.0);
+              vec3 padC = lumP > 0.4 ? diffuseColor.rgb * 0.62 : diffuseColor.rgb * 0.55 + vec3(0.11);
+              diffuseColor.rgb = mix(diffuseColor.rgb, padC, bars * (0.45 + 0.55 * rib));
+              float cuff = 1.0 - smoothstep(0.05 - aw, 0.05 + aw, t);
+              diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.06) * clamp(sh, 0.6, 1.3), cuff);
+              gRough = 0.82;
+            }
+          } else if (gs == 4 && vNumUv.z < 3.5) {
+            float fin = floor(vLook.x + 0.5);
+            if (fin > 0.5 && fin < 1.5) gRough = 0.6;
+            else if (fin > 1.5 && fin < 2.5) { diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92), 0.32); gRough = 0.1; gMetal = 0.92; gChrome = 1.0; }  // candy chrome: even black reads as smoked silver
+            else if (fin > 2.5) {
+              float fl = fract(sin(dot(floor(vBP * 2200.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+              diffuseColor.rgb *= 0.9 + 0.2 * fl;
+              gRough = 0.18 + 0.12 * fl; gMetal = 0.45;
+            }
+          } else if (gs == 5 && vLook.x > 0.5) {
+            gRough = 0.14; gMetal = 0.92; gChrome = 1.0;
+          } else if (gs == 12 && vLook.y > 0.5 && vLook.y < 1.5) {
+            float nv = abs(dot(normalize(vNormal), normalize(vViewPosition)));
+            vec3 iri = 0.5 + 0.5 * cos(6.2832 * (nv * 1.7 + vec3(0.0, 0.33, 0.67)));
+            diffuseColor.rgb = mix(diffuseColor.rgb, iri * 0.55, 0.7);
+          } else if (gs == 22) {
+            float ds = floor(vLook.x + 0.5);
+            vec2 m = vNumUv.xy;
+            gRough = 0.2;
+            if (ds < 1.5) { diffuseColor.rgb = vPal * 0.6; gRough = 0.06; }
+            else if (ds > 4.5 && ds < 6.5) {
+              // teeth along the top (fangs: two long ones); gold grill: gold teeth on a dark plate
+              float tx = fract(m.x * 8.0), ti = floor(m.x * 8.0);
+              float tip = 0.5 - 0.07 * (1.0 - pow(abs(tx - 0.5) * 2.0, 2.0));
+              if (ds < 5.5 && (ti == 2.0 || ti == 5.0)) tip = 0.12 + 0.4 * pow(abs(tx - 0.5) * 2.0, 1.4);
+              float tooth = smoothstep(tip - 0.03, tip + 0.03, m.y) * smoothstep(0.0, 0.1, min(tx, 1.0 - tx)) * (1.0 - smoothstep(0.9, 0.97, m.y));
+              vec3 tc = ds < 5.5 ? vec3(0.9, 0.89, 0.84) : vPal;
+              diffuseColor.rgb = mix(ds < 5.5 ? vPal : vec3(0.03), tc, tooth);
+              if (ds > 5.5 && tooth > 0.5) { gMetal = 0.95; gRough = 0.2; gChrome = 1.0; }
+            }
+            else if (ds > 6.5) { gMetal = 0.95; gRough = 0.12; gChrome = 1.0; }
+          } else if (gs == 23) {
+            vec2 m = vNumUv.xy;
+            if (m.y > 2.0) { diffuseColor.rgb = vPal * 0.25 + 0.02; gRough = 0.95; }
+            else {
+              float qu = abs(fract(m.x * 3.0) - 0.5) * 2.0, aa = fwidth(m.x * 3.0) * 1.5;
+              float seam = smoothstep(0.93 - aa, 0.97, qu);
+              float pip = 1.0 - smoothstep(0.012, 0.02, min(abs(m.y - 0.25), abs(m.y - 0.75)));
+              diffuseColor.rgb = vPal * (0.78 + 0.22 * (1.0 - qu * qu)) * (1.0 - 0.35 * seam) * (1.0 - 0.25 * pip);
+              gRough = 0.8;
+            }
+          } else if (gs == 24) {
+            float fin = floor(vLook.x + 0.5);
+            vec2 m = vNumUv.xy;
+            vec3 pc = vPal;
+            if (fin > 2.5) pc = mix(pc, vec3(0.93), (1.0 - smoothstep(-0.0008, 0.0008, abs(abs(vBP.x) - 0.03) - 0.006)) * step(m.x, 0.97));
+            // a raised border just inside the edge, and the rim darker where it turns in
+            float bord = smoothstep(0.78, 0.82, m.x) * (1.0 - smoothstep(0.86, 0.9, m.x));
+            pc *= (1.0 - 0.22 * bord) * (1.0 - 0.25 * smoothstep(0.92, 1.0, m.x)) * (m.x > 1.05 ? 0.55 : 1.0);
+            diffuseColor.rgb = pc;
+            bool chrome = fin > 1.5 && fin < 2.5;
+            gRough = chrome ? 0.1 : 0.3; gMetal = chrome ? 0.92 : 0.0; gChrome = chrome ? 1.0 : 0.0;
+          } else if (gs == 25) {
+            vec2 m = vNumUv.xy;
+            float terry = fract(sin(dot(floor(vBP.xy * 900.0 + vBP.z * 300.0), vec2(12.9898, 78.233))) * 43758.5453);
+            float aa = clamp(1.0 - fwidth(vBP.y * 900.0) * 0.5, 0.0, 1.0);
+            float band = smoothstep(0.76, 0.78, m.y) * (1.0 - smoothstep(0.85, 0.87, m.y));
+            diffuseColor.rgb = mix(vPal * (1.0 - 0.2 * terry * aa), lumP > 0.6 ? vTrimCol : vec3(0.92), band * 0.85);
+            gRough = 0.95;
+          } else if (gs == 11 || gs == 20) {
+            int bits = int(vLook.x + 0.5), arm = int(vLook.y + 0.5);
+            if ((bits & arm) != 0) {
+              float y = vArmP.y, aa = fwidth(y) * 1.5 + 0.002;
+              float k = smoothstep(${C.band0} - aa, ${C.band0} + aa, y) * (1.0 - smoothstep(${C.band1} - aa, ${C.band1} + aa, y));
+              float rib = 0.9 + 0.1 * sin(atan(vArmP.z, vArmP.x) * 60.0);
+              diffuseColor.rgb = mix(diffuseColor.rgb, vAux * rib, k);
+              if (k > 0.5) gRough = 0.7;
+            }
+          } else if (gs == 8 || gs == 6) {
+            float cs = floor(vLook.x + 0.5);
+            vec3 f = vec3(abs(vBP.x) - ${C.footX}, vBP.y, vBP.z - (${C.footZ}));
+            if (gs == 8 && cs > 0.5 && cs < 1.5) {
+              float k = max(1.0 - smoothstep(0.03, 0.034, f.y), (1.0 - smoothstep(-0.032, -0.028, f.z)) * (1.0 - smoothstep(0.085, 0.09, f.y)));
+              diffuseColor.rgb = mix(diffuseColor.rgb, vAux, k * step(0.012, f.y));
+            } else if (gs == 8 && cs > 1.5 && cs < 2.5) {
+              float sp = (f.z + 0.06) / 0.28, line = 0.032 + 0.05 * (1.0 - sp);
+              float k = (1.0 - smoothstep(0.005, 0.008, abs(f.y - line))) * step(0.0, sp) * step(sp, 1.0) * step(0.028, abs(f.x));
+              diffuseColor.rgb = mix(diffuseColor.rgb, vAux, k);
+            } else if (cs > 2.5) {
+              // spats: tape over the cleat and up over the ankle, in the cleat colour
+              float k = gs == 8 ? smoothstep(0.024, 0.03, f.y) : 1.0 - smoothstep(0.17, 0.18, f.y);
+              float wrap = 0.9 + 0.1 * smoothstep(0.3, 0.5, abs(fract(f.y * 55.0 + f.z * 22.0 + f.x * 22.0) - 0.5) * 2.0);
+              diffuseColor.rgb = mix(diffuseColor.rgb, (gs == 8 ? vPal : vAux) * wrap, k);
+              if (k > 0.5) gRough = 0.6;
+            }
+          }
+        }`;
+
 // Standard (PBR) material whose colour, roughness and metalness come from the palette.
 function makeMaterial(palette, bones, digits, C, LU) {
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0 });
@@ -823,12 +1042,16 @@ function makeMaterial(palette, bones, digits, C, LU) {
         varying vec3 vBrandUv;
         varying float vWord;
         //                   jersey trim  skin  pants helm  mask  socks glove cleat nFill nLine sleeve visor dig  white dark  face  sole  cap   neck  sleeveR
-        const float ROUGH[21] = float[21](0.78, 0.66, 0.55, 0.5, 0.16, 0.3, 0.86, 0.6, 0.34, 0.66, 0.66, 0.55, 0.05, 0.6, 0.62, 0.8, 0.72, 0.85, 0.75, 0.66, 0.55);
-        const float METAL[21] = float[21](0.0, 0.0, 0.0, 0.0, 0.06, 0.5, 0.0, 0.0, 0.05, 0.0, 0.0, 0.0, 0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
-        const float RIM[21] = float[21](1.0, 0.9, 0.5, 0.75, 0.15, 0.1, 0.8, 0.6, 0.2, 0.9, 0.9, 0.6, 0.0, 0.0, 0.6, 0.2, 0.0, 0.0, 0.8, 0.6, 0.6);
+        const float ROUGH[26] = float[26](0.78, 0.66, 0.55, 0.5, 0.16, 0.3, 0.86, 0.6, 0.34, 0.66, 0.66, 0.55, 0.05, 0.6, 0.62, 0.8, 0.72, 0.85, 0.75, 0.66, 0.55, 0.55, 0.22, 0.8, 0.32, 0.95);
+        const float METAL[26] = float[26](0.0, 0.0, 0.0, 0.0, 0.06, 0.5, 0.0, 0.0, 0.05, 0.0, 0.0, 0.0, 0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+        const float RIM[26] = float[26](1.0, 0.9, 0.5, 0.75, 0.15, 0.1, 0.8, 0.6, 0.2, 0.9, 0.9, 0.6, 0.0, 0.0, 0.6, 0.2, 0.0, 0.0, 0.8, 0.6, 0.6, 0.5, 0.2, 0.9, 0.3, 1.0);
         // cloth: how much it shines (fabric scatters light instead of mirroring it) and its least roughness
-        const float SPEC[21] = float[21](0.42, 0.5, 0.75, 0.6, 1.0, 1.0, 0.3, 0.55, 0.85, 0.42, 0.42, 0.5, 1.0, 0.42, 0.5, 0.45, 0.7, 0.6, 0.45, 0.5, 0.5);
-        const float RMIN[21] = float[21](0.58, 0.5, 0.4, 0.42, 0.0, 0.0, 0.66, 0.5, 0.25, 0.55, 0.55, 0.5, 0.0, 0.55, 0.5, 0.6, 0.45, 0.6, 0.6, 0.5, 0.5);
+        const float SPEC[26] = float[26](0.42, 0.5, 0.75, 0.6, 1.0, 1.0, 0.3, 0.55, 0.85, 0.42, 0.42, 0.5, 1.0, 0.42, 0.5, 0.45, 0.7, 0.6, 0.45, 0.5, 0.5, 0.55, 1.0, 0.35, 1.0, 0.25);
+        const float RMIN[26] = float[26](0.58, 0.5, 0.4, 0.42, 0.0, 0.0, 0.66, 0.5, 0.25, 0.55, 0.55, 0.5, 0.0, 0.55, 0.5, 0.6, 0.45, 0.6, 0.6, 0.5, 0.5, 0.3, 0.0, 0.7, 0.0, 0.85);
+        flat varying float vSl;
+        flat varying vec4 vLook;
+        flat varying float vGear;
+        flat varying vec3 vAux;
         varying vec2 vCloth;`)
       .replace('#include <beginnormal_vertex>', `
         mat4 skinM = skinMat();
@@ -849,6 +1072,11 @@ function makeMaterial(palette, bones, digits, C, LU) {
         else if (sl == 18) vPal = texelFetch(uPal, ivec2(0, pl), 0).rgb;
         else if (sl == 19) vPal = texelFetch(uPal, ivec2(${COL_NECK}, pl), 0).rgb;
         else if (sl == 20) vPal = texelFetch(uPal, ivec2(${COL_SLEEVE_R}, pl), 0).rgb;
+        else if (sl == 21) vPal = texelFetch(uPal, ivec2(${COL_HAIR}, pl), 0).rgb;
+        else if (sl == 22) vPal = texelFetch(uPal, ivec2(${COL_MOUTH}, pl), 0).rgb;
+        else if (sl == 23) vPal = texelFetch(uPal, ivec2(${COL_WARM}, pl), 0).rgb;
+        else if (sl == 24) vPal = texelFetch(uPal, ivec2(${COL_PLATE}, pl), 0).rgb;
+        else if (sl == 25) vPal = texelFetch(uPal, ivec2(${COL_TOWEL}, pl), 0).rgb;
         else vPal = texelFetch(uPal, ivec2(sl, pl), 0).rgb;
         // tattoos on a bare arm (bind-pose position around the arm), the maker's mark on the chest
         vec4 gear = texelFetch(uPal, ivec2(${COL_GEAR}, pl), 0);
@@ -863,6 +1091,31 @@ function makeMaterial(palette, bones, digits, C, LU) {
           vArmP = vec3((bp.x - sd * ${C.armX}) * sd, (bp.y - ${C.armY0}) / ${C.armLen}, bp.z - (${C.armZ}));
         }
         if (sl == 0) { vBrand = gear.a; vBrandUv = vec3((bp.x + ${C.brandX}) / 0.026, (bp.y - ${C.brandY}) / 0.026, bp.z); }
+        // catalog gear: what the fragment shader needs per piece (style numbers in vLook, a colour in vAux)
+        vSl = float(sl); vLook = vec4(0.0); vAux = vec3(0.0);
+        if (sl == 21) { vec4 tp = texelFetch(uPal, ivec2(${COL_TIP}, pl), 0); vLook = vec4(tp.a, texelFetch(uPal, ivec2(${COL_HAIR}, pl), 0).a, 0.0, 0.0); vAux = tp.rgb; }
+        else if (sl == 16) { vec4 lk = texelFetch(uPal, ivec2(${COL_LOOK}, pl), 0); vLook = vec4(lk.b, lk.g, 0.0, 0.0); vAux = texelFetch(uPal, ivec2(${COL_HW}, pl), 0).rgb; }
+        else if (sl == 4) vLook.x = texelFetch(uPal, ivec2(${COL_LOOK}, pl), 0).r;
+        ${C.tex ? `else if (sl == ${S.gloves}) {
+          // glove styles: x = style, aux = a team colour that stands out from the glove
+          vec3 gc = texelFetch(uPal, ivec2(${S.gloves}, pl), 0).rgb, sk = texelFetch(uPal, ivec2(${S.skin}, pl), 0).rgb;
+          if (distance(gc, sk) > 0.01) {
+            vec3 jc = texelFetch(uPal, ivec2(${S.jersey}, pl), 0).rgb, tr = texelFetch(uPal, ivec2(${S.trim}, pl), 0).rgb;
+            vec3 tc = dot(jc, vec3(0.299, 0.587, 0.114)) > 0.7 ? tr : jc;
+            if (distance(tc, gc) < 0.15) tc = dot(gc, vec3(0.299, 0.587, 0.114)) > 0.5 ? vec3(0.07) : vec3(0.9);
+            vLook.x = texelFetch(uPal, ivec2(${COL_HW}, pl), 0).a; vAux = tc;
+            // x: +1 back of the hand .. -1 palm; y: down from the top of the cuff (unmorphed)
+            vArmP = vec3(dot(normal, vec3(sign(position.x), 0.0, 0.0)), ${C.gloveTop} - position.y, 0.0);
+          }
+        }` : ''}
+        else if (sl == 5) vLook.x = texelFetch(uPal, ivec2(${COL_BAND}, pl), 0).a;
+        else if (sl == 12) vLook.y = texelFetch(uPal, ivec2(${COL_ACCENT}, pl), 0).a;
+        else if (sl == 22) vLook.x = texelFetch(uPal, ivec2(${COL_LOOK}, pl), 0).a;
+        else if (sl == 23) { vBrand = gear.a; vBrandUv = vec3((aNumUv.x - 0.5) * 0.256 / 0.024, (aNumUv.y - 0.5) * 0.25 / 0.024, 1.0); }
+        else if (sl == 24) vLook.x = texelFetch(uPal, ivec2(${COL_PLATE}, pl), 0).a;
+        else if (sl == 11 || sl == 20) { vLook = vec4(texelFetch(uPal, ivec2(${COL_TOWEL}, pl), 0).a, sl == 11 ? 1.0 : 2.0, 0.0, 0.0); vAux = texelFetch(uPal, ivec2(${COL_BAND}, pl), 0).rgb; }
+        else if (sl == 8) { vLook.x = texelFetch(uPal, ivec2(${COL_MOUTH}, pl), 0).a; vAux = texelFetch(uPal, ivec2(${COL_ACCENT}, pl), 0).rgb; }
+        else if (sl == 6) { vLook.x = texelFetch(uPal, ivec2(${COL_MOUTH}, pl), 0).a; vAux = texelFetch(uPal, ivec2(8, pl), 0).rgb; }
         // stripes drawn from the baked distance to the stripe line (master model only)
         float hStripe = texelFetch(uPal, ivec2(${FLAGS}, pl), 0).b;
         vTrim = vec2(aTrim, sl == 0 ? 1.0 : sl == 3 ? 2.0 : (sl == 4 && hStripe > 0.5) ? 3.0 : 0.0);
@@ -889,6 +1142,17 @@ function makeMaterial(palette, bones, digits, C, LU) {
         vRM = vec3(ROUGH[sl], METAL[sl], RIM[sl]);
         vCloth = vec2(SPEC[sl], RMIN[sl]);
         vNumUv = aNumUv;
+        // the face: its unmorphed position from between the eyes, so eye black sits under the mesh's own eyes whatever the build does
+        if (sl == 16) vNumUv = vec3(position.x - (${C.faceX}), position.y - (${C.eyeY}), 0.0);
+        ${C.tex ? `// the model's eyes (dark under its visor): flagged -7 so they can be drawn when the visor is off
+        else if (sl == ${S.dark} && position.z > 0.14 && position.z < 0.17 && position.y > 1.74 && position.y < 1.775 && abs(position.x - (${C.faceX})) < 0.06)
+          vNumUv = vec3(position.x - (${C.faceX}), position.y - (${C.eyeY}), -7.0);` : ''}
+        // only pieces that wear catalog gear run the gear shading (most of each player is plain uniform)
+        if (sl >= 21) vGear = 1.0;
+        else if (sl == 11 || sl == 20) vGear = (int(vLook.x + 0.5) & int(vLook.y + 0.5)) != 0 ? 1.0 : 0.0;
+        else if (sl == ${S.gloves}) vGear = vArmP.y > 0.0 && abs(vLook.x - 1.0) > 0.5 ? 1.0 : 0.0;
+        else if (sl == ${S.visor}) vGear = vLook.y > 0.5 && vLook.y < 1.5 ? 1.0 : 0.0;
+        else vGear = vNumUv.z < -6.5 || vLook.x > 0.5 || vLook.y > 0.5 ? 1.0 : 0.0;
         vNumFill = texelFetch(uPal, ivec2(9, pl), 0).rgb;
         vNumLine = texelFetch(uPal, ivec2(10, pl), 0).rgb;
         vDigits = texelFetch(uPal, ivec2(13, pl), 0).rgb;
@@ -908,6 +1172,10 @@ function makeMaterial(palette, bones, digits, C, LU) {
             gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
             return;
           }
+          // gear this player isn't wearing (other hairstyles, coach caps, towels...): skip it the same way
+          if (hiddenVariant()) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
+          ${C.tex ? `// no visor: drop the shade piece so the athlete's own eyes (and eye black) show through the facemask
+          if (int(aSlot + 0.5) == ${S.visor} && texelFetch(uPal, ivec2(${COL_ACCENT}, cpl), 0).a > 1.5) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }` : ''}
         }
         #include <uv_vertex>
         ${C.tex ? '#ifdef USE_NORMALMAP\n vNormalMapUv = aUv;\n#endif' : ''}`);
@@ -938,6 +1206,10 @@ function makeMaterial(palette, bones, digits, C, LU) {
         varying vec3 vBP;
         varying float vLogo;
         uniform sampler2D uLogos;
+        flat varying float vSl;
+        flat varying vec4 vLook;
+        flat varying float vGear;
+        flat varying vec3 vAux;
         ${C.tex ? `uniform sampler2D uAlbedo; uniform sampler2D uMR; uniform sampler2D uMask; uniform vec4 uFlat;
         varying vec2 vAUv; varying vec3 vTrim2Col; varying vec3 vSkinTone; varying float vMode; varying vec2 vNat;
         ${C.glsl}
@@ -1014,6 +1286,7 @@ function makeMaterial(palette, bones, digits, C, LU) {
           float ink = tattooInk(atan(vArmP.z, vArmP.x) / 6.2832 + 0.5, vArmP.y, floor(vInk + 0.5));
           diffuseColor.rgb = mix(diffuseColor.rgb, INK, ink * 0.78 * bareK);
         }
+        ${gearFrag(C)}
         if (vBrand > 0.5 && vBrandUv.z > 0.04) {
           float bm = brandMark(vBrandUv.xy, floor(vBrand + 0.5));
           vec3 mc = dot(vPal, vec3(0.299, 0.587, 0.114)) > 0.6 ? vec3(0.06) : vec3(0.95);
@@ -1054,8 +1327,10 @@ function makeMaterial(palette, bones, digits, C, LU) {
           vec2 rm = atlasTex(uMR, vAUv).gb;
           roughnessFactor = rm.x; metalnessFactor = rm.y;
         }
-        roughnessFactor = max(roughnessFactor, vCloth.y);` : 'float roughnessFactor = max(vRM.x, vCloth.y);')
-      .replace('#include <metalnessmap_fragment>', C.tex ? '' : 'float metalnessFactor = vRM.y;')
+        roughnessFactor = max(roughnessFactor, vCloth.y);
+        if (gRough >= 0.0) roughnessFactor = gRough;
+        if (gMetal >= 0.0) metalnessFactor = gMetal;` : 'float roughnessFactor = max(vRM.x, vCloth.y); if (gRough >= 0.0) roughnessFactor = gRough;')
+      .replace('#include <metalnessmap_fragment>', C.tex ? '' : 'float metalnessFactor = gMetal >= 0.0 ? gMetal : vRM.y;')
       .replace('#include <normal_fragment_maps>', C.tex ? `
         #ifdef USE_NORMALMAP_TANGENTSPACE
         // textured cells only (flat colour cells and the game's pieces have no usable UV slope)
@@ -1071,6 +1346,13 @@ function makeMaterial(palette, bones, digits, C, LU) {
         {
           float nv = saturate(dot(normal, normalize(vViewPosition)));
           totalEmissiveRadiance += diffuseColor.rgb * vRM.z * uRimI * pow(1.0 - nv, 3.0) * vAO;
+          if (gChrome > 0.5) {
+            // chrome: a soft sky-over-turf reflection, so it shines without an environment map too
+            vec3 rv = reflect(-normalize(vViewPosition), normal);
+            float up = dot(rv, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
+            vec3 sky = mix(vec3(0.05, 0.07, 0.05), vec3(0.75, 0.8, 0.88), smoothstep(-0.15, 0.35, up)) + 0.6 * smoothstep(0.02, 0.0, abs(up - 0.08));
+            totalEmissiveRadiance += diffuseColor.rgb * sky * 0.45 * uBal.y * vAO;
+          }
         }`)
       .replace('#include <aomap_fragment>', `
         reflectedLight.directDiffuse *= vSunVis * uBal.x;
@@ -1082,7 +1364,7 @@ function makeMaterial(palette, bones, digits, C, LU) {
         reflectedLight.directDiffuse *= mix(1.0, vAO, 0.55);
         reflectedLight.directSpecular *= mix(1.0, vAO, 0.4);`);
   };
-  mat.customProgramCacheKey = () => 'gridiron-athlete-v11-' + C.key;
+  mat.customProgramCacheKey = () => 'gridiron-athlete-v12-' + C.key;
   return mat;
 }
 
@@ -1098,7 +1380,7 @@ function makeDepthMaterial(palette, bones, C) {
         vec3 transformed = (skinMat() * vec4(bindPos(), 1.0)).xyz;
         if (hiddenVariant()) transformed = vec3(0.0, -100.0, 0.0);`);
   };
-  mat.customProgramCacheKey = () => 'gridiron-athlete-depth-v5-' + C.key;
+  mat.customProgramCacheKey = () => 'gridiron-athlete-depth-v6-' + C.key;
   return mat;
 }
 
@@ -1329,9 +1611,9 @@ export class HumanoidRenderer {
   // Use the master athlete model (far and near levels of detail, shaders for its landmarks).
   applyModel(far, near) {
     const ex = Math.min(2, this.detail);
-    for (const [m, data, attr] of [[this.mesh, far, this.instFar], [this.near, near, this.instNear]]) {
+    for (const [m, data, attr, isFar] of [[this.mesh, far, this.instFar, true], [this.near, near, this.instNear, false]]) {
       const old = m.geometry;
-      m.geometry = this.withInst(modelGeometry(data, ex), attr);
+      m.geometry = this.withInst(modelGeometry(data, ex, isFar), attr);
       old.dispose();
     }
     this.refreshShadowGeo();
@@ -1446,7 +1728,11 @@ export class HumanoidRenderer {
     const sl = c.sleeveL ?? c.sleeve, sr = c.sleeveR ?? c.sleeve;
     put(S.sleeve, sl ?? c.skin);
     putCol(COL_SLEEVE_R, sr ?? c.skin);
-    putCol(COL_NECK, c.neck ?? c.skin);
+    // headwear: 1 turtleneck, 2 neck gaiter, 3 skull cap (bare neck), 4 balaclava
+    const hw = c.headwear ?? (c.neck != null ? 1 : 0);
+    putCol(COL_NECK, hw === 3 ? c.skin : c.neck ?? c.skin);
+    putCol(COL_HW, c.neck ?? 0x15171c);
+    P[o + COL_HW * 4 + 3] = c.gloveStyle ?? 1; // glove style (GLOVE_STYLES)
     const gq = o + COL_GEAR * 4;
     // arm: 1 = bare, 0 = full sleeve, 2 = 3/4 sleeve (skin and ink below the hem)
     // arm: 1 = bare, 0 = full sleeve, 2 = 3/4 sleeve (skin and ink below the hem), 3 = forearm sleeve
@@ -1462,7 +1748,7 @@ export class HumanoidRenderer {
       P[d] = Math.floor(v / 10); P[d + 1] = v % 10; P[d + 2] = v >= 10 ? 2 : 1;
     }
     const f = o + FLAGS * 4;
-    P[f] = c.coach ? 1 : 0; P[f + 1] = c.towel ? 1 : 0; P[f + 2] = c.helmetStripe === false ? 0 : 1;
+    P[f] = c.coach ? 1 : 0; P[f + 1] = c.towel === true ? 1 : (c.towel | 0); P[f + 2] = c.helmetStripe === false ? 0 : 1;
     P[f + 3] = c.wordmark && !c.coach ? wordRow(c.wordmark) + 1 : 0;
     // second trim colour (textured uniforms): given, or the helmet colour, or white/black
     putCol(COL_TRIM2, c.trim2 ?? (c.helmet !== trim && c.helmet !== c.jersey ? c.helmet : lum(c.jersey) > 0.6 ? 0x15171c : 0xf2f2f2));
@@ -1472,7 +1758,18 @@ export class HumanoidRenderer {
     { const li = c.logoTeam ? logoCell(c.logoTeam) : -1; P[nq + 3] = li < 0 ? 0 : li + 1; }
     // body type: belly, muscle, neck (0..1 each; see body.js)
     const bt = c.build || {}, q = o + COL_BUILD * 4;
-    P[q] = bt.belly || 0; P[q + 1] = bt.muscle || 0; P[q + 2] = bt.neck || 0; P[q + 3] = 1;
+    P[q] = bt.belly || 0; P[q + 1] = bt.muscle || 0; P[q + 2] = bt.neck || 0; P[q + 3] = c.girdle ? 1 : 0;
+    // catalog gear (see the COL_ constants)
+    const put4 = (k, hex, a) => { col.set(hex); const i4 = o + k * 4; P[i4] = col.r; P[i4 + 1] = col.g; P[i4 + 2] = col.b; P[i4 + 3] = a; };
+    put4(COL_HAIR, c.hairHex ?? 0x120e0c, c.hairTip != null ? 1 : 0);
+    put4(COL_TIP, c.hairTip ?? 0xd2a02a, c.hair | 0);
+    { const l = o + COL_LOOK * 4; P[l] = c.helmetFinish | 0; P[l + 1] = c.eyeBlack | 0; P[l + 2] = hw; P[l + 3] = c.mouth | 0; }
+    put4(COL_MOUTH, c.mouthHex ?? 0xdfe6ea, c.cleatStyle | 0);
+    put4(COL_WARM, c.warmerHex ?? 0x15171c, c.handWarmer ? 1 : 0);
+    put4(COL_PLATE, c.plateHex ?? 0x141518, c.backPlate ? (c.plateChrome ? 2 : c.plateStripes ? 3 : 1) : 0);
+    put4(COL_TOWEL, c.towelHex ?? 0xf0f0f0, c.armBands | 0);
+    put4(COL_BAND, c.bandHex ?? 0x15171c, c.facemaskChrome ? 1 : 0);
+    put4(COL_ACCENT, c.cleatAccent ?? trim, c.visorIri ? 1 : c.visorHex == null && !c.visor ? 2 : 0);
     this.palTex.needsUpdate = true;
   }
 

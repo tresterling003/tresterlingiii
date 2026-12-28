@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { NB } from '../actors/rig.js';
 import { animPose, THROW_RELEASE } from '../actors/anim.js';
 import { FIELD, clamp } from '../core/util.js';
-import { bodyFromSize } from './body.js';
+import { profileBody } from './body.js';
 
 const HZ = 30, STEP = 1 / HZ;
 const MAXF = HZ * 14;   // keep the last 14 s of a play
@@ -340,7 +340,7 @@ export class Replay {
     if (down) { a.mode = 'fallen'; a.down = true; a.fall = this.tackleT !== null ? clamp((t - this.tackleT) / 0.6, 0, 1) : 1; a.fallDir = 1; }
     a.t = t; a.dt = this.step || 0;
     const p = app.profile || {};
-    const bd = bodyFromSize((p.heightCm || 188) / 2.54, p.weightLb || 215, 'QB');
+    const bd = profileBody(p, 'QB');
     a.scale = bd.scale; a.width = bd.width;
     a.role = 'QB'; a.id = 7; a.look = null; a.hideHead = false; a.hideArms = false;
     const P = animPose(a, this.upose);

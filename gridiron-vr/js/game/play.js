@@ -13,7 +13,7 @@ const CARD_POS = {
 };
 import { GRAVITY } from '../actors/ball.js';
 import { THROW_RELEASE } from '../actors/anim.js';
-import { FORMATIONS, OL_SLOTS, ROUTES, teamBrand, uniformColors, PASTE_MODEL_LOOK, modelLook } from './data.js';
+import { FORMATIONS, OL_SLOTS, ROUTES, teamBrand, uniformColors, PASTE_MODEL_LOOK, modelLook, cpuGear } from './data.js';
 import { YD, FIELD, zOfYard, yardOfZ, clamp, rand, chance, launchAngle, shade } from '../core/util.js';
 const END_ROOM = 1.6;
 const tmpV = new THREE.Vector3();
@@ -142,7 +142,7 @@ export class Play {
       },
     });
     if (a.colors.visor && team.uniform && team.uniform.visorTint) a.colors.visorHex = team.uniform.visorTint;
-    if (PASTE_MODEL_LOOK) Object.assign(a.colors, modelLook(team, a.colors.skin), { towel: false });
+    if (PASTE_MODEL_LOOK) Object.assign(a.colors, modelLook(team, a.colors.skin), cpuGear(`${team.id}-${role}-${slot}`, role, team));
     Object.assign(a, extra);
     a.react = side === 1 ? (this.userDef ? 0.22 : this.ctx.diff.react) * rand(0.8, 1.25) : 0.15;
     a.place(x, z, yaw);

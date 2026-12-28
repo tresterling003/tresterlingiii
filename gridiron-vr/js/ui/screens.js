@@ -3,7 +3,9 @@ import { Panel, COLORS, FONT, DISPLAY, LOGO, THEME, roundRect, disp, plate, team
 import { drawLogo } from '../core/logos.js';
 import { TEAMS, HS_TEAMS, teamById, teamName, ARCHETYPES, STATS, STAT_MIN, STAT_MAX, STAT_BUDGET, SKIN_TONES, GEAR_COLORS, FIRST_NAMES, LAST_NAMES,
   PLAYS, PLAY_CATS, FORMATIONS, ROUTES, OL_SLOTS, HOT_ROUTES, ROUTE_LABEL, DIFFICULTY, QUARTER_OPTIONS, WEATHER, WEATHER_LABEL, DEF_PLAY, DEF_PLAY_LABEL,
-  BRANDS, VISORS, SLEEVE_ARMS, SLEEVE_ARMS_LABEL, WEAR, WEAR_LABEL, NECKS, NECK_LABEL, TATTOOS, GEAR_COLOR_NAMES } from '../game/data.js';
+  BRANDS, VISORS, SLEEVE_ARMS, SLEEVE_ARMS_LABEL, WEAR, WEAR_LABEL, TATTOOS, GEAR_COLOR_NAMES,
+  HAIR, HAIR_COLORS, BUILDS, HELMET_FINISH, FACEMASKS, EYE_BLACK, MOUTHPIECES, HEADWEAR, HEADWEAR_LABEL, BACK_PLATES, HAND_WARMERS,
+  TOWELS, TOWEL_LABEL, ARM_BANDS, ARM_BAND_LABEL, GIRDLES, CLEAT_STYLES, CLEAT_ACCENTS, GLOVE_STYLES } from '../game/data.js';
 import { hex, spotText, clamp } from '../core/util.js';
 import { RTG_POS, RTG_ATTR_LABEL, RTG_ATTR_HELP, posInfo, overall, xpToNext, nextGame, statLine, DEPTH, TRUST_MAX, depthInfo, classLabel, goalValue, recruitStars, schoolsInterested } from '../game/rtg.js';
 import { fmtHeight } from '../game/body.js';
@@ -254,7 +256,7 @@ export class Screens {
           } else p.text(b, 560, y + (rh - 5) / 2, 24, '#fff', 'left', '600');
         });
         p.button('up', 50, 900, 330, 100, r.points > 0 ? `UPGRADES (${r.points})` : 'UPGRADES', { selected: r.points > 0, size: 34, onClick: () => this.open('rtgUp') });
-        p.button('look', 400, 900, 330, 100, 'LOCKER ROOM', { sub: 'Sleeves, visor, tattoos, brand', size: 30, onClick: () => this.open('locker', { profile: r.profile, onDone: () => this.open('rtg'), onCopy: () => app.copyLookToRtg() }, { leftHalf: true }) });
+        p.button('look', 400, 900, 330, 100, 'LOCKER ROOM', { sub: 'Hair, helmet, gloves, cleats & more', size: 30, onClick: () => this.open('locker', { profile: r.profile, onDone: () => this.open('rtg'), onCopy: () => app.copyLookToRtg() }, { leftHalf: true }) });
         p.button('new', 750, 900, 300, 100, 'NEW CAREER', { size: 28, onClick: () => this.open('rtgNew', { cfg: { pos: r.pos, team: pr.team } }) });
         p.button('back', 1070, 900, 320, 100, 'MAIN MENU', { size: 30, onClick: () => this.open('title') });
       },
@@ -267,34 +269,78 @@ export class Screens {
         const team = teamById(pr.team);
         p.bg('LOCKER ROOM', `${pr.first} ${pr.last} · #${pr.number} · ${teamName(team)}`);
         const ch = () => app.updatePreview();
-        const X1 = 40, X2 = 520, W = 440, H = 60;
-        const swatch = (x, y, hexv) => { g.fillStyle = hex(hexv); roundRect(g, x, y, 34, 34, 7); g.fill(); g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,0.5)'; g.stroke(); };
-        p.stepper('visor', X1, 196, W, H, 'Visor', VISORS[pr.visor | 0] ? VISORS[pr.visor | 0].label : 'Clear', (k) => { pr.visor = ((pr.visor | 0) + k + VISORS.length) % VISORS.length; ch(); });
-        p.stepper('neck', X2, 196, W, H, 'Neck', NECK_LABEL[pr.neck || 'none'], (k) => { pr.neck = cycle(NECKS, pr.neck || 'none', k); ch(); });
-        p.stepper('sleeves', X1, 300, W, H, 'Arm sleeves', SLEEVE_ARMS_LABEL[pr.sleeves || 'none'], (k) => { pr.sleeves = cycle(SLEEVE_ARMS, pr.sleeves || 'none', k); ch(); });
-        p.stepper('sleeveC', X2, 300, W, H, 'Sleeve colour', WEAR_LABEL[pr.sleeveColor || 'black'], (k) => { pr.sleeveColor = cycle(WEAR, pr.sleeveColor || 'black', k); if (!pr.sleeves || pr.sleeves === 'none') pr.sleeves = 'right'; ch(); });
-        p.stepper('tattoo', X1, 404, W, H, 'Tattoos (bare arms)', TATTOOS[pr.tattoo | 0], (k) => { pr.tattoo = ((pr.tattoo | 0) + k + TATTOOS.length) % TATTOOS.length; ch(); });
-        p.stepper('skin', X2, 404, W, H, 'Skin tone', `Tone ${(pr.skin | 0) + 1}`, (k) => { pr.skin = ((pr.skin | 0) + k + SKIN_TONES.length) % SKIN_TONES.length; ch(); });
-        p.stepper('gloves', X1, 508, W, H, 'Gloves', GEAR_COLOR_NAMES[pr.gloves | 0], (k) => { pr.gloves = ((pr.gloves | 0) + k + GEAR_COLORS.length) % GEAR_COLORS.length; ch(); });
-        swatch(X1 + W - H - 50, 521, GEAR_COLORS[pr.gloves | 0]);
-        p.stepper('cleats', X2, 508, W, H, 'Cleats', GEAR_COLOR_NAMES[pr.cleats | 0], (k) => { pr.cleats = ((pr.cleats | 0) + k + GEAR_COLORS.length) % GEAR_COLORS.length; ch(); });
-        swatch(X2 + W - H - 50, 521, GEAR_COLORS[pr.cleats | 0]);
-        // apparel: pick a maker; its mark goes on your chest and the back of your gloves
-        p.section('Apparel', X1, 600, 920, 34);
-        BRANDS.forEach((B, i) => {
-          const x = X1 + i * 155, y = 644, on = (pr.brand | 0) === i;
-          p.button('brand' + i, x, y, 145, 128, '', { selected: on, onClick: () => { pr.brand = i; ch(); } });
-          if (i) brandArt(g, i, x + 72, y + 50, 30, on ? '#14161b' : '#ffffff');
-          else p.text('—', x + 72, y + 50, 40, on ? '#14161b' : '#ffffff', 'center', '700');
-          p.text(B.name, x + 72, y + 106, i ? 21 : 18, on ? '#14161b' : '#ffffff', 'center', '800');
+        const X1 = 40, X2 = 520, W = 440, H = 56;
+        const swatch = (x, y, hexv) => { g.fillStyle = hex(hexv); roundRect(g, x, y, 30, 30, 7); g.fill(); g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,0.5)'; g.stroke(); };
+        // steppers over a list (by index or by value)
+        const stepI = (key, list, k) => { pr[key] = (((pr[key] | 0) + k) % list.length + list.length) % list.length; ch(); };
+        const stepV = (key, list, dflt, k) => { pr[key] = cycle(list, pr[key] ?? dflt, k); ch(); };
+        const wearL = (v) => WEAR_LABEL[v] || 'Black';
+        const tabs = [['head', 'HEAD'], ['body', 'BODY'], ['arms', 'ARMS'], ['feet', 'FEET'], ['brand', 'APPAREL']];
+        const tab = d.tab || 'head';
+        tabs.forEach(([id, label], i) => p.button('tab-' + id, 40 + i * 186, 150, 176, 58, label, { selected: tab === id, size: 26, onClick: () => { d.tab = id; } }));
+        // rows of two steppers
+        const rows = [];
+        const row = (id, label, value, onStep, sw) => rows.push({ id, label, value, onStep, sw });
+        if (tab === 'head') {
+          row('finish', 'Helmet finish', HELMET_FINISH[pr.helmetFinish | 0], (k) => stepI('helmetFinish', HELMET_FINISH, k));
+          row('mask', 'Facemask', FACEMASKS[pr.facemask | 0].label, (k) => stepI('facemask', FACEMASKS, k));
+          row('visor', 'Visor', (VISORS[pr.visor | 0] || VISORS[0]).label, (k) => stepI('visor', VISORS, k));
+          row('eyeBlack', 'Eye black', EYE_BLACK[pr.eyeBlack | 0], (k) => stepI('eyeBlack', EYE_BLACK, k));
+          row('mouth', 'Mouthpiece', MOUTHPIECES[pr.mouth | 0].label, (k) => stepI('mouth', MOUTHPIECES, k));
+          row('hair', 'Hair', (HAIR.find((h) => h.id === pr.hair) || HAIR[0]).label, (k) => { pr.hair = cycle(HAIR.map((h) => h.id), pr.hair || 'short', k); ch(); });
+          row('hairC', 'Hair colour', HAIR_COLORS[pr.hairColor | 0].label, (k) => stepI('hairColor', HAIR_COLORS, k), ((c) => (c.tip === 'team' ? team.primary : c.tip ?? c.hex))(HAIR_COLORS[pr.hairColor | 0]));
+          const hw = pr.headwear || (pr.neck && pr.neck !== 'none' ? 'turtle' : 'none');
+          row('headwear', 'Under the helmet', HEADWEAR_LABEL[hw], (k) => { pr.headwear = cycle(HEADWEAR, hw, k); ch(); });
+          row('neck', 'Headwear colour', wearL(pr.neck), (k) => { pr.neck = cycle(WEAR, pr.neck && pr.neck !== 'none' ? pr.neck : 'black', k); if (hw === 'none') pr.headwear = 'skull'; ch(); });
+        } else if (tab === 'body') {
+          row('build', 'Build', (BUILDS.find((b) => b.id === pr.build) || BUILDS[0]).label, (k) => { pr.build = cycle(BUILDS.map((b) => b.id), pr.build || 'auto', k); ch(); });
+          row('skin', 'Skin tone', `Tone ${(pr.skin | 0) + 1}`, (k) => stepI('skin', SKIN_TONES, k), SKIN_TONES[pr.skin | 0]);
+          row('plate', 'Back plate', BACK_PLATES[pr.backPlate | 0].label, (k) => stepI('backPlate', BACK_PLATES, k));
+          row('girdle', 'Girdle', GIRDLES[pr.girdle | 0], (k) => stepI('girdle', GIRDLES, k));
+          row('towel', 'Towel', TOWEL_LABEL[pr.towel || 'none'], (k) => stepV('towel', TOWELS, 'none', k));
+          row('towelC', 'Towel colour', wearL(pr.towelColor || 'white'), (k) => { stepV('towelColor', WEAR, 'white', k); if (!pr.towel || pr.towel === 'none') pr.towel = 'left'; ch(); });
+          row('tattoo', 'Tattoos (bare arms)', TATTOOS[pr.tattoo | 0], (k) => stepI('tattoo', TATTOOS, k));
+        } else if (tab === 'arms') {
+          row('sleeves', 'Arm sleeves', SLEEVE_ARMS_LABEL[pr.sleeves || 'none'], (k) => stepV('sleeves', SLEEVE_ARMS, 'none', k));
+          row('sleeveC', 'Sleeve colour', wearL(pr.sleeveColor || 'black'), (k) => { stepV('sleeveColor', WEAR, 'black', k); if (!pr.sleeves || pr.sleeves === 'none') pr.sleeves = 'right'; ch(); });
+          row('gloves', 'Gloves', GEAR_COLOR_NAMES[pr.gloves | 0], (k) => stepI('gloves', GEAR_COLORS, k), GEAR_COLORS[pr.gloves | 0]);
+          row('gloveS', 'Glove style', GLOVE_STYLES[pr.gloveStyle | 0], (k) => stepI('gloveStyle', GLOVE_STYLES, k));
+          row('warmer', 'Hand warmer', pr.handWarmer && pr.handWarmer !== 'none' ? wearL(pr.handWarmer) : 'None', (k) => stepV('handWarmer', HAND_WARMERS, 'none', k));
+          row('bands', 'Bicep bands', ARM_BAND_LABEL[pr.armBands || 'none'], (k) => stepV('armBands', ARM_BANDS, 'none', k));
+          row('bandC', 'Band colour', wearL(pr.bandColor || 'black'), (k) => { stepV('bandColor', WEAR, 'black', k); if (!pr.armBands || pr.armBands === 'none') pr.armBands = 'left'; ch(); });
+        } else if (tab === 'feet') {
+          row('cleats', 'Cleats', GEAR_COLOR_NAMES[pr.cleats | 0], (k) => stepI('cleats', GEAR_COLORS, k), GEAR_COLORS[pr.cleats | 0]);
+          row('cleatS', 'Cleat style', CLEAT_STYLES[pr.cleatStyle | 0], (k) => stepI('cleatStyle', CLEAT_STYLES, k));
+          const ac = pr.cleatAccent ?? 2;
+          row('accent', 'Cleat accent', ac === 'team' ? 'Team colour' : ac === 'alt' ? 'Alt colour' : GEAR_COLOR_NAMES[ac | 0],
+            (k) => { pr.cleatAccent = cycle(CLEAT_ACCENTS, ac, k); ch(); }, ac === 'team' ? team.primary : ac === 'alt' ? team.secondary : GEAR_COLORS[ac | 0]);
+        }
+        rows.forEach((r, i) => {
+          const x = i % 2 ? X2 : X1, y = 272 + Math.floor(i / 2) * 98;
+          p.stepper(r.id, x, y, W, H, r.label, r.value, r.onStep);
+          if (r.sw != null) swatch(x + W - H - 44, y + 13, r.sw);
         });
-        const B = BRANDS[pr.brand | 0];
-        p.text(B && B.tag ? `${B.name}: ${B.tag}` : 'No maker\u2019s mark', X1, 800, 22, COLORS.dim, 'left', '600');
-        p.button('turnL', X1, 830, 110, 70, '\u27f2', { size: 40, onClick: () => app.turnPreview(-1) });
-        p.button('turnR', X1 + 120, 830, 110, 70, '\u27f3', { size: 40, onClick: () => app.turnPreview(1) });
-        p.text('TURN', X1 + 244, 865, 22, COLORS.dim, 'left', '700');
-        if (d.onCopy) p.button('copy', 340, 830, 260, 70, 'COPY MY PLAYER', { size: 21, sub: 'Name, number & gear', onClick: () => { d.onCopy(); ch(); } });
-        p.button('done', 620, 818, 340, 88, 'DONE', { selected: true, display: true, size: 44, onClick: () => { app.persist(); if (d.onDone) d.onDone(); } });
+        if (tab === 'feet') p.wrap('Accents show on the two-tone, speed stripe and spatted styles.', X1, 520, 900, 22, COLORS.dim);
+        if (tab === 'brand') {
+          // apparel: pick a maker; its mark goes on your chest and the back of your gloves
+          p.section('Apparel', X1, 246, 920, 34);
+          BRANDS.forEach((B, i) => {
+            const x = X1 + i * 155, y = 300, on = (pr.brand | 0) === i;
+            p.button('brand' + i, x, y, 145, 128, '', { selected: on, onClick: () => { pr.brand = i; ch(); } });
+            if (i) brandArt(g, i, x + 72, y + 50, 30, on ? '#14161b' : '#ffffff');
+            else p.text('\u2014', x + 72, y + 50, 40, on ? '#14161b' : '#ffffff', 'center', '700');
+            p.text(B.name, x + 72, y + 106, i ? 21 : 18, on ? '#14161b' : '#ffffff', 'center', '800');
+          });
+          const B = BRANDS[pr.brand | 0];
+          p.text(B && B.tag ? `${B.name}: ${B.tag}` : 'No maker\u2019s mark', X1, 470, 22, COLORS.dim, 'left', '600');
+        }
+        // turn and zoom the preview, copy, done
+        p.button('turnL', X1, 818, 92, 76, '\u27f2', { size: 38, onClick: () => app.turnPreview(-1) });
+        p.button('turnR', X1 + 100, 818, 92, 76, '\u27f3', { size: 38, onClick: () => app.turnPreview(1) });
+        const zl = app.preview.zoom | 0;
+        p.button('zoom', X1 + 200, 818, 130, 76, 'ZOOM', { size: 24, sub: ['Full', 'Closer', 'Close-up'][zl], onClick: () => app.zoomPreview() });
+        if (d.onCopy) p.button('copy', 386, 818, 220, 76, 'COPY MY PLAYER', { size: 19, sub: 'Name, number & gear', onClick: () => { d.onCopy(); ch(); } });
+        p.button('done', 620, 808, 340, 92, 'DONE', { selected: true, display: true, size: 44, onClick: () => { app.persist(); if (d.onDone) d.onDone(); } });
         app.updatePreview();
       },
     });
@@ -500,7 +546,7 @@ export class Screens {
         });
         p.wrap((ARCHETYPES.find((a) => a.id === pr.archetype) || ARCHETYPES[0]).blurb, X2, 606, 380, 24, COLORS.accent2);
         p.button('models', X, 800, 400, 54, 'BODY TYPES', { sub: '', size: 24, onClick: () => this.open('showcase', {}, { y: app.input.xr ? -0.55 : -0.3, dist: app.input.xr ? 1.3 : undefined }) });
-        p.button('locker', X2, 736, 380, 90, 'LOCKER ROOM', { sub: 'Sleeves, visor, tattoos, brand', size: 32, onClick: () => this.open('locker', { profile: pr, onDone: () => { app.applyProfile(); this.open('creator'); } }, { leftHalf: true }) });
+        p.button('locker', X2, 736, 380, 90, 'LOCKER ROOM', { sub: 'Hair, helmet, gloves, cleats & more', size: 32, onClick: () => this.open('locker', { profile: pr, onDone: () => { app.applyProfile(); this.open('creator'); } }, { leftHalf: true }) });
         // Stats column
         const X3 = 910;
         const used = STATS.reduce((s, st) => s + pr.stats[st.key], 0);

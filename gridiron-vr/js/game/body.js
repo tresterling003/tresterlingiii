@@ -16,19 +16,33 @@ const ROLE_SHAPE = {
   S: { muscle: 0.4, neck: 0.2 }, K: { muscle: 0, neck: 0 }, P: { muscle: 0, neck: 0 }, ST: { muscle: 0.4, neck: 0.2 },
 };
 
-export function bodyFromSize(heightIn, weightLb, role = null) {
+// Builds you can pick in the locker room: offsets on top of height, weight and position.
+export const BUILD_SHAPE = {
+  lean: { muscle: -0.3, neck: -0.2, belly: -0.4, width: -0.04 },
+  athletic: { muscle: 0.05, neck: 0, belly: -0.2, width: 0 },
+  muscular: { muscle: 0.4, neck: 0.25, belly: -0.2, width: 0.03 },
+  power: { muscle: 0.55, neck: 0.5, belly: 0.1, width: 0.06 },
+  heavy: { muscle: 0.05, neck: 0.35, belly: 0.45, width: 0.08 },
+};
+
+export function bodyFromSize(heightIn, weightLb, role = null, buildId = null) {
   const h = clamp(heightIn, ...HEIGHT_RANGE), w = clamp(weightLb, ...WEIGHT_RANGE);
   const bmi = 703 * w / (h * h);
   const shape = ROLE_SHAPE[role] || { muscle: 0.35, neck: 0.2 };
+  const B = BUILD_SHAPE[buildId] || { muscle: 0, neck: 0, belly: 0, width: 0 };
   return {
     scale: (h * 0.0254 + 0.06) / 1.9,
-    width: clamp(1 + (bmi - 26.5) * 0.03, 0.88, 1.42),
+    width: clamp(1 + (bmi - 26.5) * 0.03 + B.width, 0.86, 1.46),
     build: {
-      belly: clamp((bmi - 32) / 8, 0, 1),
-      muscle: clamp(shape.muscle + (bmi - 27) * 0.02, 0, 1),
-      neck: clamp(shape.neck + (bmi - 28) * 0.04, 0, 1),
+      belly: clamp((bmi - 32) / 8 + B.belly, 0, 1),
+      muscle: clamp(shape.muscle + (bmi - 27) * 0.02 + B.muscle, 0, 1),
+      neck: clamp(shape.neck + (bmi - 28) * 0.04 + B.neck, 0, 1),
     },
   };
+}
+// Your own player's body from a profile (height, weight, chosen build).
+export function profileBody(pr, role = null) {
+  return bodyFromSize((pr.heightCm || 188) / 2.54, pr.weightLb || 215, role, pr.build && pr.build !== 'auto' ? pr.build : null);
 }
 
 // Typical size by position (the 21 position labels map onto the game's roles), for generated

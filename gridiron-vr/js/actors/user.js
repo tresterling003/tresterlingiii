@@ -9,7 +9,7 @@ import { RouteMoves } from './routemoves.js';
 import { GEAR_GLSL, CUT34 } from './gearglsl.js';
 import { HAND } from './handmesh.js';
 import { gearColors, uniformColors } from '../game/data.js';
-import { bodyFromSize } from '../game/body.js';
+import { profileBody } from '../game/body.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const tv = new THREE.Vector3(), tv2 = new THREE.Vector3(), tq = new THREE.Quaternion();
@@ -76,9 +76,11 @@ export function buildGlove(color, skin, sleeve, side, gear = {}) {
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, {
       uGlove: { value: base }, uPalm: { value: palmC }, uTeam: { value: tc }, uAccent: { value: accent },
-      uKnuckle: { value: base.clone().multiplyScalar(0.8) }, uTape: { value: col(0xeeeeea) }, uArm: { value: armC },
+      // lineman pads on a dark glove are a lighter rubber, so they show
+      uKnuckle: { value: (gear.style | 0) === 3 && lum < 0.35 ? col(0x3c4048) : base.clone().multiplyScalar(0.8) }, uTape: { value: col(0xeeeeea) }, uArm: { value: armC },
       uBrand: { value: brand }, uTattoo: { value: bare ? gear.tattoo | 0 : 0 }, uMark: { value: markC },
       uCut: { value: three ? CUT34 : -1 }, uSleeveC: { value: three ? col(gear.forearm) : new THREE.Color() },
+      uStyle: { value: gear.style | 0 },   // GLOVE_STYLES: 0 team panel, 1 solid, 2 two-tone fingers, 3 lineman
     });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
@@ -91,7 +93,7 @@ export function buildGlove(color, skin, sleeve, side, gear = {}) {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform vec3 uGlove, uPalm, uTeam, uAccent, uKnuckle, uTape, uArm, uMark, uSleeveC;
-        uniform float uBrand, uTattoo, uCut;
+        uniform float uBrand, uTattoo, uCut, uStyle;
         varying vec4 vCs;
         varying vec3 vLocal;
         varying vec3 vBN;
@@ -121,6 +123,7 @@ export function buildGlove(color, skin, sleeve, side, gear = {}) {
           // --- the glove: grip palm and fingers, fabric back
           float grip = 1.0 - smoothstep(-0.26, -0.18, back);
           c = mix(uGlove, uPalm, grip);
+          if (uStyle > 1.5 && uStyle < 2.5) c = mix(c, mix(uTeam, uTeam * 0.8, grip), smoothstep(0.3, 0.6, fw));
           gH += (gN3(vLocal * 420.0) - 0.5) * 2.2 * weave * (1.0 - grip);
           {
             // tacky grip: smooth and a little glossy, a fine pebble and the maker's mark (or a team
@@ -142,8 +145,8 @@ export function buildGlove(color, skin, sleeve, side, gear = {}) {
           c *= 1.0 - 0.3 * st;
           gH -= st;
           // ribbed knuckle pads on the back of the first finger bones
-          if (vCs.w > 0.5) {
-            float k = gBand(-vCs.z, 0.004, 0.03) * smoothstep(0.45, 0.62, back);
+          if (vCs.w > 0.5 || uStyle > 2.5) {
+            float k = (uStyle > 2.5 ? smoothstep(0.3, 0.6, fw) : gBand(-vCs.z, 0.004, 0.03)) * smoothstep(0.45, 0.62, back);
             float r = abs(fract(-vCs.z / 0.0055) - 0.5) * 2.0;
             float rib = smoothstep(0.15, 0.55, r);
             c = mix(c, uKnuckle * (0.82 + 0.18 * rib), k);
@@ -155,6 +158,13 @@ export function buildGlove(color, skin, sleeve, side, gear = {}) {
           float pd = length(max(abs(pp) - 0.72, 0.0)) / 0.28;              // rounded rectangle: 1 at the edge
           float pw = fwidth(pd) + 1e-4;
           float panel = (1.0 - smoothstep(1.0 - pw, 1.0 + pw, pd)) * smoothstep(0.3, 0.45, back) * (1.0 - smoothstep(0.25, 0.5, fw));
+          if (uStyle > 2.5) {
+            // lineman: a padded shell over the back of the hand instead of the team panel
+            float r = smoothstep(0.15, 0.55, abs(fract(vLocal.z / 0.009) - 0.5) * 2.0);
+            c = mix(c, uKnuckle * (0.7 + 0.2 * r), panel);
+            gH += panel * (2.5 + r * 3.0);
+            panel = 0.0;
+          } else if (uStyle > 0.5) panel = 0.0;
           c = mix(c, uTeam, panel);
           float bst = (1.0 - smoothstep(0.04, 0.09, abs(pd - 0.82))) * step(0.45, fract((abs(pp.x) > abs(pp.y) ? vLocal.z : vLocal.y) / 0.0034)) * panel;
           c *= 1.0 - 0.35 * bst;
@@ -300,8 +310,8 @@ export class UserPlayer {
       if (old) { if (old.parent) old.parent.remove(old); disposeObject(old); }
     }
     const G = gear || {};
-    this.gloves.left = buildGlove(color, skin, sleeve, -1, { forearm: G.sleeveL, three: G.sleeve34, tattoo: G.tattoo, brand: G.brand });
-    this.gloves.right = buildGlove(color, skin, sleeve, 1, { forearm: G.sleeveR, three: G.sleeve34, tattoo: G.tattoo, brand: G.brand });
+    this.gloves.left = buildGlove(color, skin, sleeve, -1, { forearm: G.sleeveL, three: G.sleeve34, tattoo: G.tattoo, brand: G.brand, style: G.gloveStyle });
+    this.gloves.right = buildGlove(color, skin, sleeve, 1, { forearm: G.sleeveR, three: G.sleeve34, tattoo: G.tattoo, brand: G.brand, style: G.gloveStyle });
     this.attachGloves();
   }
 
@@ -339,7 +349,7 @@ export class UserPlayer {
     const gear = gearColors(profile, team);
     this.buildGloves(gloveHex, skinHex, team.primary, gear);
     if (this.bodySlot < 0) this.bodySlot = this.humanoids.alloc(this);
-    this.body = bodyFromSize((profile.heightCm || 188) / 2.54, profile.weightLb || 215);
+    this.body = profileBody(profile);
     this.humanoids.setColors(this.bodySlot, { ...uniformColors(team), skin: skinHex, gloves: gloveHex, number: profile.number, build: this.body.build, ...gear });
     this.ballHand = profile.hand === 'left' ? 'left' : 'right';
   }

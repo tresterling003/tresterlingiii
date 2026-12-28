@@ -3,7 +3,7 @@
 // Animated at a reduced rate to save CPU.
 import { animPose } from '../actors/humanoid.js';
 import { FIELD } from '../core/util.js';
-import { uniformColors, PASTE_MODEL_LOOK, modelLook } from '../game/data.js';
+import { uniformColors, PASTE_MODEL_LOOK, modelLook, cpuGear } from '../game/data.js';
 
 export class Sideline {
   constructor(humanoids) {
@@ -29,7 +29,7 @@ export class Sideline {
         this.h.setColors(slot, coach
           ? { jersey: s.team.primary, trim: s.team.secondary, helmet: 0x222222, pants: 0x2b2b2b, socks: 0x111111, cleats: 0x111111, skin: skins[i % skins.length], gloves: skins[i % skins.length], sleeve: s.team.primary, number: -1, coach: true }
           : { ...uniformColors(s.team), skin: skins[(i * 7) % skins.length], gloves: 0xf0f0f0, number: 1 + ((i * 37 + si * 11) % 98), visor: i % 3 === 0, towel: i % 4 === 1,
-            ...(PASTE_MODEL_LOOK ? modelLook(s.team, skins[(i * 7) % skins.length]) : {}) });
+            ...(PASTE_MODEL_LOOK ? modelLook(s.team, skins[(i * 7) % skins.length]) : {}), ...cpuGear(`${s.team.id}-bench-${i}`, i % 3 ? 'WR' : 'OL', s.team) });
         const r = Math.random();
         this.people.push({ slot, side: si, x, z, yaw: s.face + (Math.random() - 0.5) * 0.6, phase: Math.random() * 10, mode: coach ? 'coach' : r < 0.3 ? 'handsOnHips' : 'idle', pose: {}, coach, id: i * 7 + si * 3 });
       }

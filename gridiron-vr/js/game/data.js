@@ -78,8 +78,12 @@ export const VISORS = [
   { label: 'Gold mirror', hex: 0xc8961e },
   { label: 'Ice mirror', hex: 0x6fb6e0 },
   { label: 'Rose mirror', hex: 0xc0587a },
+  { label: 'Amber', hex: 0xa8601e },
+  { label: 'Dark smoke', hex: 0x040506 },
+  { label: 'Iridescent', hex: 0x6a58b8, iri: true },
 ];
-export const GEAR_KEYS = ['sleeves', 'sleeveColor', 'neck', 'tattoo', 'brand'];
+export const GEAR_KEYS = ['sleeves', 'sleeveColor', 'neck', 'tattoo', 'brand', 'visor', 'hair', 'hairColor', 'build', 'helmetFinish', 'facemask',
+  'eyeBlack', 'mouth', 'headwear', 'backPlate', 'handWarmer', 'towel', 'towelColor', 'armBands', 'bandColor', 'girdle', 'cleatStyle', 'cleatAccent', 'gloveStyle'];
 export const GEAR_COLOR_NAMES = ['White', 'Black', 'Red', 'Blue', 'Yellow', 'Green', 'Orange', 'Purple', 'Teal', 'Gold'];
 export const SLEEVE_ARMS = ['none', 'left', 'right', 'both', 'left34', 'right34', 'both34'];
 export const SLEEVE_ARMS_LABEL = { none: 'No sleeves', left: 'Left arm', right: 'Right arm', both: 'Both arms', left34: 'Left arm 3/4', right34: 'Right arm 3/4', both34: 'Both arms 3/4' };
@@ -88,6 +92,52 @@ export const WEAR_LABEL = { black: 'Black', white: 'White', team: 'Team colour',
 export const NECKS = ['none', 'black', 'white', 'team', 'alt'];
 export const NECK_LABEL = { none: 'Bare neck', black: 'Black turtleneck', white: 'White turtleneck', team: 'Team turtleneck', alt: 'Alt turtleneck' };
 export const TATTOOS = ['None', 'Tribal band', 'Forearm script', 'Full sleeve'];
+// ---------- gear catalog (locker room) ----------
+// Hair shows where it comes out from under the helmet. Locs and Long locs share one set of
+// strands (Locs are cut shorter).
+export const HAIR = [
+  { id: 'short', label: 'Short / fade' }, { id: 'locs', label: 'Locs' }, { id: 'longlocs', label: 'Long locs' },
+  { id: 'braids', label: 'Braids' }, { id: 'twists', label: 'Twists' }, { id: 'flow', label: 'Flow' },
+];
+export const HAIR_COLORS = [
+  { label: 'Black', hex: 0x120e0c }, { label: 'Dark brown', hex: 0x2a1b12 }, { label: 'Brown', hex: 0x553620 },
+  { label: 'Dirty blonde', hex: 0x8f6f45 }, { label: 'Blonde', hex: 0xc4a05f }, { label: 'Ginger', hex: 0x86391a },
+  { label: 'Platinum', hex: 0xd9d2c2 }, { label: 'Gold tips', hex: 0x120e0c, tip: 0xd2a02a }, { label: 'Red tips', hex: 0x120e0c, tip: 0xb0241c },
+  { label: 'Team tips', hex: 0x120e0c, tip: 'team' },
+];
+// Builds shape the body on top of height and weight (see body.js BUILD_SHAPE).
+export const BUILDS = [
+  { id: 'auto', label: 'By position' }, { id: 'lean', label: 'Lean' }, { id: 'athletic', label: 'Athletic' },
+  { id: 'muscular', label: 'Muscular' }, { id: 'power', label: 'Power' }, { id: 'heavy', label: 'Heavy' },
+];
+export const HELMET_FINISH = ['Gloss', 'Matte', 'Chrome', 'Pearl'];
+// hex: null = picked to suit the shell, 'team' / 'alt' = the team's colours
+export const FACEMASKS = [
+  { label: 'Match shell', hex: null }, { label: 'White', hex: 0xeceef0 }, { label: 'Black', hex: 0x16171a }, { label: 'Grey', hex: 0x7a8089 },
+  { label: 'Team colour', hex: 'team' }, { label: 'Alt colour', hex: 'alt' }, { label: 'Chrome', hex: 0xdfe3e8, chrome: true }, { label: 'Gold', hex: 0xc69a2e, chrome: true },
+];
+export const EYE_BLACK = ['None', 'Classic', 'Wide', 'Drip', 'Team stripe'];
+export const MOUTHPIECES = [
+  { label: 'None' }, { label: 'Clear', hex: 0xdfe6ea }, { label: 'Black', hex: 0x121316 }, { label: 'White', hex: 0xf0f0f0 },
+  { label: 'Team colour', hex: 'team' }, { label: 'Fangs', hex: 0x121316 }, { label: 'Gold grill', hex: 0xd2a640 }, { label: 'Chrome', hex: 0xdfe3e8 },
+];
+export const HEADWEAR = ['none', 'turtle', 'gaiter', 'skull', 'bala'];
+export const HEADWEAR_LABEL = { none: 'Nothing', turtle: 'Turtleneck', gaiter: 'Neck gaiter', skull: 'Skull cap', bala: 'Balaclava' };
+export const BACK_PLATES = [
+  { label: 'None' }, { label: 'Black', hex: 0x141518 }, { label: 'White', hex: 0xeeeeee }, { label: 'Team colour', hex: 'team' },
+  { label: 'Chrome', hex: 0xdfe3e8, chrome: true }, { label: 'Gold chrome', hex: 0xd6aa3c, chrome: true }, { label: 'Team stripes', hex: 'team', stripes: true },
+];
+export const HAND_WARMERS = ['none', 'black', 'white', 'team', 'alt', 'grey'];
+export const TOWELS = ['none', 'left', 'right', 'both'];
+export const TOWEL_LABEL = { none: 'No towel', left: 'Left hip', right: 'Right hip', both: 'Both hips' };
+export const ARM_BANDS = ['none', 'left', 'right', 'both'];
+export const ARM_BAND_LABEL = { none: 'No bands', left: 'Left bicep', right: 'Right bicep', both: 'Both biceps' };
+export const GIRDLES = ['Standard', 'Padded'];
+export const CLEAT_STYLES = ['Classic', 'Two-tone', 'Speed stripe', 'Spatted'];
+export const GLOVE_STYLES = ['Team panel', 'Solid', 'Two-tone', 'Lineman'];
+// cleat accent: the team's colours, or one of the gear colours (index into GEAR_COLORS)
+export const CLEAT_ACCENTS = ['team', 'alt', 0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+const SIDE_BITS = { none: 0, left: 1, right: 2, both: 3 };
 // Every team has an apparel deal with one of the makers.
 // A team's uniform for HumanoidRenderer.setColors. Teams may define `uniform` with any of:
 // jersey, trim, trim2 (second trim colour), pants, socks, helmet, facemask, numFill, numLine,
@@ -123,15 +173,59 @@ export function wearHex(key, team) {
   return key === 'white' ? 0xf0f0f0 : key === 'team' ? team.primary : key === 'alt' ? team.secondary : key === 'grey' ? 0x8a8f98 : 0x15171c;
 }
 // A profile's gear as colours for HumanoidRenderer.setColors.
+const pickHex = (h, team, dflt) => (h === 'team' ? team.primary : h === 'alt' ? team.secondary : h ?? dflt);
+const idx = (list, i) => list[Math.max(0, Math.min(list.length - 1, i | 0))];
 export function gearColors(pr, team) {
   const sl = pr.sleeves || 'none', arms = sl.replace('34', ''), sc = wearHex(pr.sleeveColor || 'black', team);
   const v = VISORS[pr.visor | 0] || VISORS[0];
-  return {
+  // headwear: old saves only have a turtleneck colour
+  const hw = pr.headwear || (pr.neck && pr.neck !== 'none' ? 'turtle' : 'none');
+  const nk = pr.neck && pr.neck !== 'none' ? pr.neck : 'black';
+  const hc = idx(HAIR_COLORS, pr.hairColor), fm = idx(FACEMASKS, pr.facemask), mp = idx(MOUTHPIECES, pr.mouth), bp = idx(BACK_PLATES, pr.backPlate);
+  const out = {
     sleeveL: arms === 'left' || arms === 'both' ? sc : undefined,
     sleeveR: arms === 'right' || arms === 'both' ? sc : undefined,
-    neck: pr.neck && pr.neck !== 'none' ? wearHex(pr.neck, team) : undefined,
+    neck: hw !== 'none' ? wearHex(nk, team) : undefined, headwear: Math.max(0, HEADWEAR.indexOf(hw)),
     sleeve34: sl.endsWith('34'),
-    tattoo: pr.tattoo | 0, brand: pr.brand | 0, visorHex: v.hex, visor: v.hex != null,
+    tattoo: pr.tattoo | 0, brand: pr.brand | 0, visorHex: v.hex, visor: v.hex != null, visorIri: !!v.iri,
+    hair: Math.max(0, HAIR.findIndex((h) => h.id === (pr.hair || 'short'))), hairHex: hc.hex, hairTip: hc.tip ? pickHex(hc.tip, team) : null,
+    helmetFinish: pr.helmetFinish | 0, eyeBlack: pr.eyeBlack | 0,
+    mouth: pr.mouth | 0, mouthHex: pickHex(mp.hex, team, 0xdfe6ea),
+    backPlate: pr.backPlate ? 1 : 0, plateHex: pickHex(bp.hex, team, 0x141518), plateChrome: !!bp.chrome, plateStripes: !!bp.stripes,
+    handWarmer: pr.handWarmer && pr.handWarmer !== 'none' ? 1 : 0, warmerHex: wearHex(pr.handWarmer && pr.handWarmer !== 'none' ? pr.handWarmer : 'black', team),
+    towel: SIDE_BITS[pr.towel || 'none'] || 0, towelHex: wearHex(pr.towelColor || 'white', team),
+    armBands: SIDE_BITS[pr.armBands || 'none'] || 0, bandHex: wearHex(pr.bandColor || 'black', team),
+    girdle: pr.girdle | 0, cleatStyle: pr.cleatStyle | 0,
+    cleatAccent: typeof pr.cleatAccent === 'string' ? pickHex(pr.cleatAccent, team) : GEAR_COLORS[pr.cleatAccent ?? 2] ?? team.secondary,
+    gloveStyle: pr.gloveStyle | 0,
+  };
+  if (fm.hex != null) { out.facemask = pickHex(fm.hex, team); out.facemaskChrome = !!fm.chrome; }
+  return out;
+}
+
+// Catalog gear for a computer player: steady for one team, position and depth slot (seed), so
+// the same player looks the same from snap to snap.
+export function cpuGear(seed, role, team) {
+  let h = 2166136261;
+  for (const ch of String(seed)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  const r = () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; };
+  const skill = ['QB', 'RB', 'WR', 'CB', 'S', 'TE'].includes(role), big = ['OL', 'DL'].includes(role);
+  const hr = r();
+  const hair = hr < 0.22 ? 1 : hr < 0.34 ? 2 : hr < 0.48 ? 3 : hr < 0.6 ? 4 : hr < 0.66 ? 5 : 0;
+  const hcr = r();
+  const hc = hair === 5 ? HAIR_COLORS[1 + Math.floor(r() * 5)] : hcr < 0.07 ? HAIR_COLORS[7] : hcr < 0.1 ? HAIR_COLORS[8] : hcr < 0.84 ? HAIR_COLORS[0] : HAIR_COLORS[1];
+  const towelR = r();
+  return {
+    hair, hairHex: hc.hex, hairTip: hc.tip ? pickHex(hc.tip, team) : null,
+    eyeBlack: r() < 0.3 ? 1 + Math.floor(r() * 3) : 0,
+    mouth: r() < 0.45 ? [1, 2, 2, 3, 4, 5][Math.floor(r() * 6)] : 0, mouthHex: [0xdfe6ea, 0x121316, 0x121316, 0xf0f0f0, team.primary, 0x121316][Math.floor(r() * 6)],
+    towel: skill && towelR < 0.4 ? (towelR < 0.08 ? 3 : towelR < 0.25 ? 1 : 2) : 0, towelHex: r() < 0.7 ? 0xf0f0f0 : team.primary,
+    handWarmer: role === 'QB' && r() < 0.35 ? 1 : 0, warmerHex: r() < 0.5 ? 0x15171c : team.primary,
+    backPlate: skill && r() < 0.18 ? 1 : 0, plateHex: r() < 0.5 ? 0x141518 : 0xdfe3e8, plateChrome: r() < 0.4,
+    armBands: r() < 0.14 ? 1 + Math.floor(r() * 3) : 0, bandHex: r() < 0.6 ? 0x15171c : 0xf0f0f0,
+    cleatStyle: big ? (r() < 0.25 ? 3 : 0) : Math.floor(r() * 3), cleatAccent: team.secondary,
+    headwear: r() < 0.06 ? 3 : 0,
+    gloveStyle: big ? (r() < 0.55 ? 3 : 1) : r() < 0.3 ? 0 : r() < 0.15 ? 2 : 1,
   };
 }
 export const FIRST_NAMES = ['Trey', 'Marcus', 'Jalen', 'Devin', 'Caleb', 'Malik', 'Tyler', 'Andre', 'Isaiah', 'Cole', 'Xavier', 'Bryce', 'Darius', 'Zion', 'Jace', 'Micah'];
@@ -150,6 +244,9 @@ export function defaultProfile() {
     cleats: 1,
     visor: 1,           // index into VISORS
     sleeves: 'none', sleeveColor: 'black', neck: 'none', tattoo: 0, brand: 1,
+    hair: 'short', hairColor: 0, build: 'auto', helmetFinish: 0, facemask: 0, eyeBlack: 0, mouth: 0, headwear: 'none',
+    backPlate: 0, handWarmer: 'none', towel: 'none', towelColor: 'white', armBands: 'none', bandColor: 'black', girdle: 0,
+    cleatStyle: 0, cleatAccent: 'team', gloveStyle: 0,
     hand: 'right',
     heightCm: 188,
     weightLb: 215,

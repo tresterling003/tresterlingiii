@@ -17,7 +17,7 @@ import { Voices, VOICES_ON } from './core/voices.js';
 import { Officials } from './world/officials.js';
 import { HumanoidRenderer, animPose, useAthleteModel, setViewer } from './actors/humanoid.js';
 import { PerfGovernor } from './core/perf.js';
-import { bodyFromSize, SHOWCASE, fmtHeight } from './game/body.js';
+import { bodyFromSize, profileBody, SHOWCASE, fmtHeight } from './game/body.js';
 import { Ball } from './actors/ball.js';
 import { BallMarker, TargetCue } from './world/landmark.js';
 import { UserPlayer } from './actors/user.js';
@@ -288,6 +288,7 @@ class App {
       P.pos.copy(head).addScaledVector(toPanel, dist).addScaledVector(right, side); P.pos.y = 0;
       P.yaw = Math.atan2(head.x - P.pos.x, head.z - P.pos.z);
       if (opts.at) { P.pos.set(opts.at.x, 0, opts.at.z); P.yaw = opts.at.yaw; } // a set spot (game day: in front of your locker)
+      P.base = P.pos.clone(); P.eye = head.clone(); P.zoom = 0; P.zf = 1;
       P.sway = opts.sway ?? 0.5;
       this.updatePreview();
     } else if (P.slot >= 0) this.humanoids.hideSlot(P.slot);
@@ -350,20 +351,26 @@ class App {
     const P = this.preview, pr = P.profile || this.profile;
     if (!P.on || P.slot < 0) return;
     const team = teamById(pr.team);
-    const bd = bodyFromSize((pr.heightCm || 188) / 2.54, pr.weightLb || 215, P.role || null);
+    const bd = profileBody(pr, P.role || null);
     this.humanoids.setColors(P.slot, { ...uniformColors(team), cleats: GEAR_COLORS[pr.cleats] ?? 0x16171a, skin: SKIN_TONES[pr.skin], gloves: GEAR_COLORS[pr.gloves], number: pr.number, build: bd.build, ...gearColors(pr, team) });
   }
 
   // turn the preview player around (locker room: see the back and the sleeves)
   turnPreview(k) { this.preview.turn = (this.preview.turn || 0) + k * Math.PI / 4; }
+  // step the preview player closer to you and back (full body, closer, close-up)
+  zoomPreview() { this.preview.zoom = ((this.preview.zoom | 0) + 1) % 3; }
 
   tickPreview() {
     const P = this.preview;
     if (!P.on || P.slot < 0) return;
     const pr = P.profile || this.profile;
-    const bd = bodyFromSize((pr.heightCm || 188) / 2.54, pr.weightLb || 215);
+    const bd = profileBody(pr);
     const s = bd.scale;
     P.turnS = (P.turnS || 0) + ((P.turn || 0) - (P.turnS || 0)) * 0.12;
+    if (P.base) {
+      P.zf += ([1, 0.6, 0.4][P.zoom | 0] - P.zf) * 0.12;
+      P.pos.set(P.eye.x + (P.base.x - P.eye.x) * P.zf, 0, P.eye.z + (P.base.z - P.eye.z) * P.zf);
+    }
     animPose({ x: P.pos.x, z: P.pos.z, yaw: P.yaw + P.turnS + Math.sin(this.time * 0.6) * (P.sway ?? 0.5), speed: 0, mode: 'idle', t: this.time, scale: s, width: bd.width }, P.pose);
     this.humanoids.setPose(P.slot, P.pose);
   }

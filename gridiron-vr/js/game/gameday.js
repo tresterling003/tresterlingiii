@@ -4,7 +4,7 @@
 // a player card and a kickoff countdown run along the top. Skippable at any time.
 import * as THREE from 'three';
 import { animPose } from '../actors/humanoid.js';
-import { uniformColors, PASTE_MODEL_LOOK, modelLook, teamName, SKIN_TONES } from './data.js';
+import { uniformColors, PASTE_MODEL_LOOK, modelLook, cpuGear, teamName, SKIN_TONES } from './data.js';
 import { posInfo, overall, nextGame } from './rtg.js';
 import { randomName } from '../core/names.js';
 import { FIELD } from '../core/util.js';
@@ -71,7 +71,7 @@ export class GameDay {
       const t = o.team;
       app.humanoids.setColors(slot, coach
         ? { jersey: t.primary, trim: t.secondary, helmet: 0x222222, pants: 0x2b2b2b, socks: 0x111111, cleats: 0x111111, skin, gloves: skin, sleeve: t.primary, number: -1, coach: true }
-        : { ...uniformColors(t), skin, gloves: 0xf0f0f0, number: this.roster[i < 3 ? i : i + 1].number, ...(PASTE_MODEL_LOOK ? modelLook(t, skin) : {}) });
+        : { ...uniformColors(t), skin, gloves: 0xf0f0f0, number: this.roster[i < 3 ? i : i + 1].number, ...(PASTE_MODEL_LOOK ? modelLook(t, skin) : {}), ...cpuGear(`${t.id}-mate-${i}`, i % 2 ? 'WR' : 'LB', t) });
       this.mates.push({ slot, coach, x: 0, z: 0, yaw: 0, speed: 0, vx: 0, vz: 0, mode: 'idle', pose: {}, id: 11 + i * 7, tx: null, tz: null, run: 0, then: 'idle', faceYaw: 0 });
     }
     this.jhud.show(true);
