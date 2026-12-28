@@ -11,7 +11,7 @@ import path from 'node:path';
 import * as THREE from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
 import { BONE, NB } from '../../../js/actors/rig.js';
-import { readBase, applyTargets, maleTargets, groupMesh, jointPositions, vertexNormals } from './makehuman.mjs';
+import { readBase, applyTargets, humanTargets, groupMesh, jointPositions, vertexNormals } from './makehuman.mjs';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const ss = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -38,7 +38,7 @@ function gameBone(n) {
 export function makeBody(ROOT, acfg) {
   const dir = path.resolve(ROOT, acfg.makehuman);
   const base = readBase(path.join(dir, 'base.obj'));
-  const pos = applyTargets(base, path.join(dir, 'targets'), maleTargets(acfg.body, acfg.local));
+  const pos = applyTargets(base, path.join(dir, 'targets'), humanTargets(acfg.body, acfg.local, acfg.sex || 'male'));
   const m = groupMesh(base, pos, 'body');
   const skel = JSON.parse(fs.readFileSync(path.join(dir, 'default.mhskel'), 'utf8'));
   const { bone } = jointPositions(skel, pos);

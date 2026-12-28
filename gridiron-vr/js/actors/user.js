@@ -7,215 +7,227 @@ import { animPose, BODY } from './humanoid.js';
 import { RunDir } from './rundir.js';
 import { RouteMoves } from './routemoves.js';
 import { GEAR_GLSL, CUT34 } from './gearglsl.js';
+import { HAND } from './handmesh.js';
 import { gearColors, uniformColors } from '../game/data.js';
 import { bodyFromSize } from '../game/body.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const tv = new THREE.Vector3(), tv2 = new THREE.Vector3(), tq = new THREE.Quaternion();
 
-// Rounded box (for the palm and cuff pads).
-function roundedBox(w, h, d, r, seg = 3) {
-  const g = new THREE.BoxGeometry(w, h, d, seg, seg, seg);
-  const p = g.attributes.position, n = g.attributes.normal;
-  const hx = w / 2 - r, hy = h / 2 - r, hz = d / 2 - r;
-  const v = new THREE.Vector3(), c = new THREE.Vector3();
-  for (let i = 0; i < p.count; i++) {
-    v.fromBufferAttribute(p, i);
-    c.set(Math.max(-hx, Math.min(hx, v.x)), Math.max(-hy, Math.min(hy, v.y)), Math.max(-hz, Math.min(hz, v.z)));
-    v.sub(c).normalize();
-    n.setXYZ(i, v.x, v.y, v.z);
-    p.setXYZ(i, c.x + v.x * r, c.y + v.y * r, c.z + v.z * r);
-  }
-  return g;
-}
-
-// A finger segment: tapered capsule from the pivot (z = 0) to z = -len, slightly flattened
-// front-to-back like a real finger.
-function segment(r0, r1, len, flat = 0.88) {
-  const g = new THREE.CapsuleGeometry(1, 1, 4, 10).rotateX(Math.PI / 2);
-  const p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const z = p.getZ(i);                       // -1.5 .. 1.5 (radius 1 + half length 0.5)
-    const t = clamp((z + 0.5) / 1, 0, 1);      // 0 at the tip end, 1 at the pivot end
-    const r = r1 + (r0 - r1) * t;
-    const zz = z < -0.5 ? -len + (z + 0.5) * r1 : z > 0.5 ? (z - 0.5) * r0 : -len * (1 - t);
-    p.setXYZ(i, p.getX(i) * r * flat, p.getY(i) * r, zz);
-  }
-  g.computeVertexNormals();
-  return g;
-}
-
 // First-person glove in controller grip space: fingers point -Z, palm faces -X on the right
-// hand (+X on the left). One skinned mesh (a single draw call): every part is rigidly bound
-// to a bone; each finger has three phalanges and the thumb two, all curling with the grip.
-// Modern receiver-glove look: tacky palm, padded knuckle bars, a team-colour back panel with
-// a contrasting stripe, a strapped cuff, then wrist tape, the forearm and the sleeve.
+// hand (+X on the left). The hand and forearm are the athlete's own (MakeHuman's CC0 hand,
+// baked by tools/assets/hand-bake.mjs into handmesh.js), skinned to three bones per finger and
+// three for the thumb: one draw call that curls with the grip.
+// Modern receiver-glove look, all drawn by the shader so the edges stay smooth: a tacky grip palm
+// and fingers with a stitched seam where they meet the back, ribbed knuckle pads, a team-colour
+// back panel with a stitched border and the maker's mark, a ribbed cuff with a team strap, then
+// wrist tape, the forearm (skin, a sleeve or a 3/4 sleeve; tattoos on bare skin).
 // gear: { forearm (sleeve colour, or none for a bare arm), tattoo (style, bare arms only), brand }
-export function buildGlove(color, skin, sleeve, side, gear = {}) {
-  const g = new THREE.Group();
-  const root = new THREE.Bone();
-  const bones = [root];
-  const bone = (parent, x, y, z, rx = 0, ry = 0, rz = 0) => { const b = new THREE.Bone(); b.position.set(x, y, z); b.rotation.set(rx, ry, rz); parent.add(b); bones.push(b); return b; };
-  const parts = [];
-  const base = new THREE.Color(color);
-  const lum = base.r * 0.3 + base.g * 0.59 + base.b * 0.11;
-  const col = (c, k = 1) => new THREE.Color(c).multiplyScalar(k);
-  // palm grip material: a darker, slightly desaturated version of the glove colour
-  const palmC = base.clone().lerp(new THREE.Color(lum < 0.5 ? 0x2a2a2a : 0x9a9a9a), 0.35).multiplyScalar(0.82);
-  const glove = col(color), team = col(sleeve), skinC = col(skin), tape = col(0xeeeeea);
-  const accent = lum > 0.6 ? col(0x1a1a1a) : col(0xf4f4f4);
-  const knuckleC = base.clone().multiplyScalar(0.78);
-  // shade: darken toward a bone's pivot end (knuckle creases) and the palm side
-  // part: 1 = back panel (maker's mark), 2 = bare forearm (tattoos)
-  const add = (geo, c, b, x = 0, y = 0, z = 0, crease = 0, part = 0) => { geo.translate(x, y, z); parts.push({ geo, c, b, crease, part }); };
-  // a 3/4 sleeve leaves the forearm bare (skin, tattoos) up to its hem below the elbow
-  const three = !!gear.three && gear.forearm != null;
-  const brand = gear.brand | 0, armC = gear.forearm != null && !three ? col(gear.forearm) : skinC, bare = gear.forearm == null || three;
-  const capC = three ? col(gear.forearm) : armC;
-  const S = side;
-  // palm: tapered from the knuckles (wide) to the wrist (narrow), back slightly domed
-  const palm = roundedBox(0.028, 0.086, 0.094, 0.011, 4);
-  { const p = palm.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const z = p.getZ(i), y = p.getY(i), x = p.getX(i);
-      const t = clamp((z + 0.047) / 0.094, 0, 1);          // 0 knuckles .. 1 wrist
-      const w = 1 - 0.16 * t;
-      const dome = x * S > 0 ? 1 + 0.25 * (1 - (y / 0.043) ** 2) : 1;
-      p.setXYZ(i, x * dome, y * w, z);
-    }
-    palm.computeVertexNormals(); }
-  add(palm, glove, root, S * 0.008, -0.006, -0.004);
-  // tacky palm face and a thenar pad at the base of the thumb
-  add(roundedBox(0.005, 0.078, 0.084, 0.0024, 2), palmC, root, S * -0.0062, -0.006, -0.006);
-  add(new THREE.SphereGeometry(0.019, 12, 9).scale(0.42, 0.85, 1.35), palmC, root, S * -0.0055, 0.019, 0.016);
-  // back panel (team colour) with an accent chevron pointing at the knuckles
-  add(roundedBox(0.006, 0.066, 0.066, 0.003, 2), team, root, S * 0.0245, -0.004, -0.004, 0, 1);
-  if (!brand) for (const k of [-1, 1]) add(roundedBox(0.003, 0.0055, 0.036, 0.0014, 1).rotateX(k * 0.62), accent, root, S * 0.0278, -0.004 + k * 0.0105, -0.012);
-  // fingers: index, middle, ring, pinky. Phalanx lengths in metres; slight splay.
-  const fingers = [];
-  const F = [[0.041, 0.025, 0.021, 0.0094], [0.045, 0.028, 0.022, 0.0097], [0.042, 0.027, 0.021, 0.0092], [0.033, 0.02, 0.019, 0.0083]];
-  const splay = [0.05, 0.0, -0.05, -0.11];
-  for (let i = 0; i < 4; i++) {
-    const [l0, l1, l2, r] = F[i];
-    const p0 = bone(root, S * 0.006, 0.0305 - i * 0.0204, -0.049 + (i === 1 ? -0.003 : i === 3 ? 0.004 : 0), splay[i]);
-    add(segment(r, r * 0.95, l0), glove, p0, 0, 0, 0, 1);
-    // padded knuckle bar on the back of the proximal phalanx
-    add(roundedBox(0.006, r * 1.9, l0 * 0.62, 0.0028, 2), knuckleC, p0, S * r * 0.8, 0, -l0 * 0.45);
-    const p1 = bone(p0, 0, 0, -l0);
-    add(segment(r * 0.95, r * 0.9, l1), glove, p1, 0, 0, 0, 0.6);
-    const p2 = bone(p1, 0, 0, -l1);
-    add(segment(r * 0.9, r * 0.84, l2), glove, p2, 0, 0, 0, 0.5);
-    // grippy fingertip pad on the palm side
-    add(new THREE.SphereGeometry(r * 0.7, 8, 6).scale(0.5, 1, 1.6), palmC, p2, S * -r * 0.5, 0, -l2 * 0.55);
-    p0.userData.mid = p1; p0.userData.tip = p2;
-    fingers.push(p0);
-  }
-  // thumb: metacarpal pad, then two phalanges angled forward and in toward the palm
-  const thumbPivot = bone(root, S * -0.01, 0.036, -0.014, 0.38, S * 0.62);
-  add(segment(0.0125, 0.0112, 0.032), glove, thumbPivot, 0, 0, 0, 1);
-  const thumbTip = bone(thumbPivot, 0, 0, -0.032, 0, S * 0.3);
-  add(segment(0.0112, 0.0098, 0.027), glove, thumbTip, 0, 0, 0, 0.5);
-  add(new THREE.SphereGeometry(0.0078, 8, 6).scale(0.5, 1, 1.6), palmC, thumbTip, S * -0.006, 0, -0.016);
-  // cuff with a strap, wrist tape and a short forearm (kept short so it never reaches the eyes)
-  add(new THREE.CylinderGeometry(0.043, 0.04, 0.05, 18, 1, true).rotateX(Math.PI / 2).scale(0.82, 1, 1), glove, root, S * 0.009, -0.008, 0.068);
-  add(new THREE.CylinderGeometry(0.0445, 0.0445, 0.022, 18).rotateX(Math.PI / 2).scale(0.84, 1, 1), team, root, S * 0.009, -0.008, 0.07);
-  add(roundedBox(0.012, 0.024, 0.024, 0.004, 2), accent, root, S * 0.046, -0.008, 0.07);
-  add(new THREE.CylinderGeometry(0.041, 0.043, 0.06, 18).rotateX(Math.PI / 2).scale(0.86, 1, 1), tape, root, S * 0.009, -0.008, 0.118);
-  add(new THREE.CylinderGeometry(0.043, 0.05, 0.13, 24, 4).rotateX(Math.PI / 2).scale(0.88, 1, 1), armC, root, S * 0.009, -0.008, 0.212, 0, bare ? 2 : 0);
-  add(new THREE.SphereGeometry(0.05, 18, 6, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2).scale(0.88, 1, 0.35), capC, root, S * 0.009, -0.008, 0.277);
+const fromB64 = (s, T) => { const bin = atob(s), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); return new T(u8.buffer); };
+let handData = null;
+function hand() {
+  if (!handData) handData = {
+    pos: fromB64(HAND.position, Float32Array), nor: fromB64(HAND.normal, Float32Array), cs: fromB64(HAND.cs, Float32Array),
+    si: fromB64(HAND.skinIndex, Uint8Array), sw: fromB64(HAND.skinWeight, Float32Array), idx: fromB64(HAND.index, Uint16Array),
+  };
+  return handData;
+}
+// the back panel on the back of the hand: centre (y, z) and half size, glove space
+const PANEL = [-0.006, 0.004, 0.027, 0.033];
 
-  // bake every part into bind-pose mesh space and merge
-  root.updateMatrixWorld(true);
-  let nv = 0, ni = 0;
-  for (const p of parts) { nv += p.geo.attributes.position.count; ni += p.geo.index ? p.geo.index.count : p.geo.attributes.position.count; }
-  const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), cols = new Float32Array(nv * 3), part = new Float32Array(nv);
-  const si = new Uint16Array(nv * 4), sw = new Float32Array(nv * 4), idx = new Uint32Array(ni);
-  let vo = 0, io = 0;
-  for (const p of parts) {
-    const n = p.geo.attributes.position.count, bi = bones.indexOf(p.b);
-    const lp = p.geo.attributes.position;
-    // creases: darker toward the segment's pivot end and on the palm side (fake AO)
-    for (let i = 0; i < n; i++) {
-      let k = 1;
-      if (p.crease) {
-        const z = lp.getZ(i);
-        k *= 1 - 0.22 * p.crease * clamp(1 - (-z) / 0.012, 0, 1);
-        k *= 1 - 0.12 * clamp(-lp.getX(i) * S / 0.01, 0, 1);
-      }
-      cols.set([p.c.r * k, p.c.g * k, p.c.b * k], (vo + i) * 3);
-      part[vo + i] = p.part;
-      si[(vo + i) * 4] = bi; sw[(vo + i) * 4] = 1;
-    }
-    p.geo.applyMatrix4(p.b.matrixWorld);
-    pos.set(p.geo.attributes.position.array, vo * 3);
-    nor.set(p.geo.attributes.normal.array, vo * 3);
-    if (p.geo.index) { const src = p.geo.index.array; for (let i = 0; i < src.length; i++) idx[io + i] = src[i] + vo; io += src.length; }
-    else { for (let i = 0; i < n; i++) idx[io + i] = vo + i; io += n; }
-    vo += n;
-    p.geo.dispose();
+export function buildGlove(color, skin, sleeve, side, gear = {}) {
+  const S = side, D = hand(), n = HAND.count;
+  const g = new THREE.Group();
+  // geometry: the baked right hand, mirrored for the left
+  const pos = Float32Array.from(D.pos), nor = Float32Array.from(D.nor), cs = Float32Array.from(D.cs);
+  const idx = Uint16Array.from(D.idx);
+  if (S < 0) {
+    for (let i = 0; i < n; i++) { pos[i * 3] *= -1; nor[i * 3] *= -1; cs[i * 4] *= -1; }
+    for (let t = 0; t < idx.length; t += 3) { const a = idx[t + 1]; idx[t + 1] = idx[t + 2]; idx[t + 2] = a; }
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-  geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-  geo.setAttribute('aPart', new THREE.BufferAttribute(part, 1));
-  geo.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4));
-  geo.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
+  geo.setAttribute('aCs', new THREE.BufferAttribute(cs, 4));
+  geo.setAttribute('skinIndex', new THREE.BufferAttribute(Uint16Array.from(D.si), 4));
+  geo.setAttribute('skinWeight', new THREE.BufferAttribute(Float32Array.from(D.sw), 4));
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0 });
-  // soft sheen so the synthetic leather reads in VR lighting; the maker's mark on the back of the
-  // hand and tattoo ink on a bare forearm are drawn from the bind-pose position
+  // bones at the hand's joints (no bind rotation: each joint bends about its own flex axis)
+  const bones = HAND.bones.map(() => new THREE.Bone());
+  const flex = HAND.flex.map(([x, y, z]) => (S < 0 ? new THREE.Vector3(x, -y, -z) : new THREE.Vector3(x, y, z)));
+  HAND.bones.forEach((b, i) => {
+    const p = b.parent >= 0 ? HAND.bones[b.parent].at : [0, 0, 0];
+    bones[i].position.set((b.at[0] - p[0]) * S, b.at[1] - p[1], b.at[2] - p[2]);
+    if (b.parent >= 0) bones[b.parent].add(bones[i]);
+  });
+  // colours
+  const base = new THREE.Color(color);
+  const lum = base.r * 0.3 + base.g * 0.59 + base.b * 0.11;
+  const col = (c) => new THREE.Color(c);
+  const palmC = base.clone().lerp(new THREE.Color(lum < 0.5 ? 0x2a2a2a : 0x9a9a9a), 0.35).multiplyScalar(0.82);
+  const accent = lum > 0.6 ? col(0x1a1a1a) : col(0xf4f4f4);
+  const three = !!gear.three && gear.forearm != null;
+  const brand = gear.brand | 0, bare = gear.forearm == null || three;
+  const armC = gear.forearm != null && !three ? col(gear.forearm) : col(skin);
   const tc = new THREE.Color(sleeve);
   const markC = (tc.r * 0.3 + tc.g * 0.59 + tc.b * 0.11) > 0.6 ? new THREE.Color(0x111111) : new THREE.Color(0xf6f6f6);
+
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.74, metalness: 0 });
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uBrand = { value: brand };
-    sh.uniforms.uTattoo = { value: bare ? gear.tattoo | 0 : 0 };
-    sh.uniforms.uMark = { value: markC };
-    sh.uniforms.uCut = { value: three ? CUT34 : -1 };
-    sh.uniforms.uSleeveC = { value: three ? col(gear.forearm) : new THREE.Color() };
+    Object.assign(sh.uniforms, {
+      uGlove: { value: base }, uPalm: { value: palmC }, uTeam: { value: tc }, uAccent: { value: accent },
+      uKnuckle: { value: base.clone().multiplyScalar(0.8) }, uTape: { value: col(0xeeeeea) }, uArm: { value: armC },
+      uBrand: { value: brand }, uTattoo: { value: bare ? gear.tattoo | 0 : 0 }, uMark: { value: markC },
+      uCut: { value: three ? CUT34 : -1 }, uSleeveC: { value: three ? col(gear.forearm) : new THREE.Color() },
+    });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
-        attribute float aPart;
-        varying float vPart;
-        varying vec3 vLocal;`)
+        attribute vec4 aCs;
+        varying vec4 vCs;
+        varying vec3 vLocal;
+        varying vec3 vBN;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vPart = aPart; vLocal = position;`);
+        vCs = aCs; vLocal = position; vBN = normal;`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform float uBrand;
-        uniform float uTattoo;
-        uniform vec3 uMark;
-        uniform float uCut;
-        uniform vec3 uSleeveC;
-        varying float vPart;
+        uniform vec3 uGlove, uPalm, uTeam, uAccent, uKnuckle, uTape, uArm, uMark, uSleeveC;
+        uniform float uBrand, uTattoo, uCut;
+        varying vec4 vCs;
         varying vec3 vLocal;
-        ${GEAR_GLSL}`)
+        varying vec3 vBN;
+        ${GEAR_GLSL}
+        float gN3(vec3 p) {
+          vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          vec2 o = vec2(0.0, 1.0);
+          float a = mix(gHash(i.xy + i.z * 17.0), gHash(i.xy + o.yx + i.z * 17.0), f.x);
+          float b = mix(gHash(i.xy + o.xy + i.z * 17.0), gHash(i.xy + o.yy + i.z * 17.0), f.x);
+          float c = mix(gHash(i.xy + (i.z + 1.0) * 17.0), gHash(i.xy + o.yx + (i.z + 1.0) * 17.0), f.x);
+          float d = mix(gHash(i.xy + o.xy + (i.z + 1.0) * 17.0), gHash(i.xy + o.yy + (i.z + 1.0) * 17.0), f.x);
+          return mix(mix(a, b, f.y), mix(c, d, f.y), f.z);
+        }
+        // a band 0..1 with anti-aliased edges
+        float gBand(float x, float a, float b) { float w = fwidth(x) + 1e-5; return smoothstep(a - w, a + w, x) * (1.0 - smoothstep(b - w, b + w, x)); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-        if (vPart > 0.5 && vPart < 1.5 && uBrand > 0.5 && vLocal.x * ${S.toFixed(1)} > 0.026) {
-          vec2 lp = vec2((vLocal.y + 0.004) * ${S.toFixed(1)}, -(vLocal.z + 0.006)) / 0.022;
-          diffuseColor.rgb = mix(diffuseColor.rgb, uMark, brandMark(lp, uBrand));
+        const float S = ${S.toFixed(1)};
+        float zz = vLocal.z - ${HAND.wristZ.toFixed(4)};    // past the wrist, toward the elbow
+        float back = vBN.x * S;                              // +1 back of the hand .. -1 palm
+        float fw = abs(vCs.w);
+        float gH = 0.0, gRough = 0.74;                       // bump height (tenths of a millimetre), roughness
+        float weave = 1.0 - smoothstep(0.4, 0.9, fwidth(vLocal.z * 420.0));
+        vec3 c = uGlove;
+        float aw = fwidth(zz) + 1e-5;
+        float inArm = smoothstep(0.012 - aw, 0.012 + aw, zz);
+        if (zz < 0.02) {
+          // --- the glove: grip palm and fingers, fabric back
+          float grip = 1.0 - smoothstep(-0.26, -0.18, back);
+          c = mix(uGlove, uPalm, grip);
+          gH += (gN3(vLocal * 420.0) - 0.5) * 2.2 * weave * (1.0 - grip);
+          {
+            // tacky grip: smooth and a little glossy, a fine pebble and the maker's mark (or a team
+            // stripe) printed big across the palm
+            float pb = gN3(vLocal * 1400.0) * (1.0 - smoothstep(0.4, 0.9, fwidth(vLocal.z * 1400.0)));
+            gH += (pb - 0.5) * 0.8 * grip;
+            gRough = mix(0.74, 0.42 + pb * 0.08, grip);
+            vec2 lp = vec2((vLocal.y - ${PANEL[0]}) * -S, -(vLocal.z - 0.008)) / 0.03;
+            float pm = (uBrand > 0.5 ? brandMark(lp, uBrand) : gBand(lp.y + abs(lp.x) * 0.3, -0.16, 0.08) * step(abs(lp.x), 0.8));
+            pm *= (1.0 - smoothstep(-0.5, -0.38, back)) * (1.0 - smoothstep(0.15, 0.35, fw));
+            c = mix(c, uTeam, pm);
+            gH += pm * 0.6;
+          }
+          // stitched seam where the grip meets the back, a row of stitches beside it
+          float seam = 1.0 - smoothstep(0.0, 0.05, abs(back + 0.2));
+          gH -= seam * 3.0;
+          c *= 1.0 - 0.3 * seam;
+          float st = (1.0 - smoothstep(0.012, 0.03, abs(back + 0.1))) * step(0.45, fract(vLocal.z / 0.0034));
+          c *= 1.0 - 0.3 * st;
+          gH -= st;
+          // ribbed knuckle pads on the back of the first finger bones
+          if (vCs.w > 0.5) {
+            float k = gBand(-vCs.z, 0.004, 0.03) * smoothstep(0.45, 0.62, back);
+            float r = abs(fract(-vCs.z / 0.0055) - 0.5) * 2.0;
+            float rib = smoothstep(0.15, 0.55, r);
+            c = mix(c, uKnuckle * (0.82 + 0.18 * rib), k);
+            gH += k * (2.0 + rib * 3.0);
+            gRough = mix(gRough, 0.6, k);
+          }
+          // team back panel with a stitched border and the maker's mark
+          vec2 pp = (vLocal.yz - vec2(${PANEL[0]}, ${PANEL[1]})) / vec2(${PANEL[2]}, ${PANEL[3]});
+          float pd = length(max(abs(pp) - 0.72, 0.0)) / 0.28;              // rounded rectangle: 1 at the edge
+          float pw = fwidth(pd) + 1e-4;
+          float panel = (1.0 - smoothstep(1.0 - pw, 1.0 + pw, pd)) * smoothstep(0.3, 0.45, back) * (1.0 - smoothstep(0.25, 0.5, fw));
+          c = mix(c, uTeam, panel);
+          float bst = (1.0 - smoothstep(0.04, 0.09, abs(pd - 0.82))) * step(0.45, fract((abs(pp.x) > abs(pp.y) ? vLocal.z : vLocal.y) / 0.0034)) * panel;
+          c *= 1.0 - 0.35 * bst;
+          gH += panel * 1.2 - bst * 1.2;
+          if (uBrand > 0.5) c = mix(c, uMark, brandMark(vec2((vLocal.y - ${PANEL[0]}) * S, -(vLocal.z - ${PANEL[1]})) / 0.019, uBrand) * panel);
+          else c = mix(c, uAccent, gBand(pp.y + abs(pp.x) * 0.35, -0.12, 0.05) * step(abs(pp.x), 0.55) * panel);
+          if (inArm < 0.5) gRough = mix(gRough, 0.66, panel);
         }
-        float bareK = 1.0;
-        if (vPart > 1.5 && uCut > 0.0) {
-          bareK = 1.0 - smoothstep(uCut - 0.01, uCut + 0.01, (vLocal.z - 0.14) / 0.345);
-          diffuseColor.rgb = mix(uSleeveC, diffuseColor.rgb, bareK);
+        if (inArm > 0.0) {
+          // --- past the wrist: ribbed cuff with a team strap, tape, then the forearm
+          float ang = atan(vCs.y, vCs.x * S);                // 0 on the back of the wrist
+          vec3 a = uGlove;
+          float ah = (gN3(vLocal * 420.0) - 0.5) * 2.2 * weave;
+          float rib = smoothstep(0.2, 0.7, abs(fract(ang * 9.549) - 0.5) * 2.0);
+          ah += rib * 1.6;
+          float ar = 0.8;
+          float strap = gBand(zz, 0.021, 0.04);
+          a = mix(a, uTeam, strap);
+          a = mix(a, uAccent, strap * (1.0 - smoothstep(0.32, 0.38, abs(ang))) * gBand(zz, 0.024, 0.037));
+          ah += strap * 2.0;
+          float tape = gBand(zz, 0.052, 0.105);
+          float w = fract((zz + vLocal.y * 0.32) / 0.0105);
+          float e = smoothstep(0.0, 0.08, w);
+          a = mix(a, uTape * (0.9 + 0.1 * e), tape);
+          ah = mix(ah, e * 1.6 + (gN3(vLocal * 900.0) - 0.5) * 0.8, tape);
+          ar = mix(ar, 0.86, tape);
+          float fore = smoothstep(0.105 - aw, 0.105 + aw, zz);
+          float t = (zz - 0.09) / 0.345;
+          float bareK = 1.0;
+          vec3 arm = uArm;
+          if (uCut > 0.0) { bareK = 1.0 - smoothstep(uCut - 0.01, uCut + 0.01, t); arm = mix(uSleeveC, arm, bareK); }
+          if (uTattoo > 0.5) arm = mix(arm, INK, tattooInk(ang / 6.2832 + 0.5, t, uTattoo) * 0.78 * bareK);
+          a = mix(a, arm, fore);
+          ah *= 1.0 - fore;
+          ar = mix(ar, 0.6, fore);
+          c = mix(c, a, inArm);
+          gH = mix(gH, ah, inArm);
+          gRough = mix(gRough, ar, inArm);
         }
-        if (vPart > 1.5 && uTattoo > 0.5) {
-          float u = atan(vLocal.y + 0.008, (vLocal.x - ${(S * 0.009).toFixed(4)}) * ${S.toFixed(1)}) / 6.2832 + 0.5;
-          float ink = tattooInk(u, (vLocal.z - 0.14) / 0.345, uTattoo);
-          diffuseColor.rgb = mix(diffuseColor.rgb, INK, ink * 0.78 * bareK);
-        }`)
+        diffuseColor.rgb = min(c, vec3(0.86));             // white synthetic leather, not paper`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      {
+        // bump from the procedural height (three.js's perturbNormalArb, with the height in metres)
+        vec2 dH = vec2(dFdx(gH), dFdy(gH)) * 1e-4;
+        vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
+        vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
+        float det = dot(sx, r1) * faceDirection;
+        vec3 bn = abs(det) * normal - sign(det) * (dH.x * r1 + dH.y * r2);
+        if (dot(bn, bn) > 1e-20) normal = normalize(bn);
+      }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       { float fr = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
-        totalEmissiveRadiance += diffuseColor.rgb * pow(fr, 3.0) * 0.28; }`);
+        totalEmissiveRadiance += diffuseColor.rgb * pow(fr, 3.0) * 0.1; }`);
   };
-  mat.customProgramCacheKey = () => `fp-glove-v4-${S}`;
+  mat.customProgramCacheKey = () => `fp-glove-v6-${S}`;
   const mesh = new THREE.SkinnedMesh(geo, mat);
   mesh.frustumCulled = false;
-  mesh.add(root);
+  mesh.add(bones[0]);
   mesh.bind(new THREE.Skeleton(bones));
   g.add(mesh);
-  g.userData = { fingers, thumbPivot, thumbTip, mats: { mat } };
+  // pose: curls[0..3] (index .. pinky) and the thumb, 0 relaxed .. 1 a fist
+  // (the left hand's axes are mirrored as axial vectors, so the same angle bends it the same way)
+  const bend = (i, a) => bones[i].quaternion.setFromAxisAngle(flex[i], a);
+  const pose = (curls, thumb) => {
+    for (let f = 0; f < 4; f++) {
+      const a = curls[f] * 1.15;
+      bend(1 + f * 3, a); bend(2 + f * 3, a * 1.12); bend(3 + f * 3, a * 0.72);
+    }
+    bend(13, thumb * 0.3); bend(14, 0.1 + thumb * 0.45); bend(15, 0.15 + thumb * 0.6);
+  };
+  pose([0, 0, 0, 0], 0);
+  g.userData = { pose, curls: [0, 0, 0, 0], mats: { mat } };
   return g;
 }
 
@@ -301,7 +313,8 @@ export class UserPlayer {
       if (xr && h.grip) { h.grip.add(g); g.position.set(0, 0, 0); g.rotation.set(0, 0, 0); }
       else {
         this.handsDesk.add(g);
-        g.rotation.set(0.35, k === 'right' ? 0.2 : -0.2, 0);
+        // palms in and a little down, so the back of the glove shows
+        g.rotation.set(0.45, k === 'right' ? 0.25 : -0.25, k === 'right' ? 1.2 : -1.2);
       }
     }
     this.handsDesk.visible = !xr;
@@ -313,7 +326,7 @@ export class UserPlayer {
     const cam = this.camera;
     const halfH = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2) * 0.42, halfW = halfH * cam.aspect;
     const x = Math.min(0.24, halfW * 0.62);
-    const y = cam.aspect < 1 ? -halfH * 0.9 : -0.26;
+    const y = cam.aspect < 1 ? -halfH * 0.9 : -0.235;
     for (const k of ['left', 'right']) {
       const g = this.gloves[k];
       if (g && g.parent === this.handsDesk) g.position.set(k === 'right' ? x : -x, y, -0.42);
@@ -803,17 +816,10 @@ export class UserPlayer {
       const h = input.hands[k];
       // wrap the ball when carrying it; otherwise follow the grip button (relaxed, never ruler-straight)
       const holding = this.hasBall && k === this.ballHand;
-      const curl = holding ? 0.52 : xr ? (h.held('grip') ? 1 : 0.14) : 0.3;
-      const sd = k === 'right' ? 1 : -1, ease = Math.min(1, dt * 18);
-      const fs = g.userData.fingers;
-      for (let i = 0; i < fs.length; i++) {
-        const f = fs[i], c = Math.min(1, curl * (0.92 + i * 0.07) + (holding ? i * 0.04 : 0));
-        f.rotation.y += (sd * c * 1.15 - f.rotation.y) * ease;
-        f.userData.mid.rotation.y = f.rotation.y * 1.12;
-        f.userData.tip.rotation.y = f.rotation.y * 0.72;
-      }
-      g.userData.thumbPivot.rotation.z = sd * curl * 0.35;
-      g.userData.thumbTip.rotation.y = sd * (0.3 + curl * 0.55);
+      const curl = holding ? 0.52 : xr ? (h.held('grip') ? 1 : 0.14) : 0.16;
+      const ease = Math.min(1, dt * 18), cs = g.userData.curls;
+      for (let i = 0; i < 4; i++) cs[i] += (Math.min(1, curl * (0.92 + i * 0.07) + (holding ? i * 0.04 : 0)) - cs[i]) * ease;
+      g.userData.pose(cs, curl);
     }
 
     this.renderBody(dt);

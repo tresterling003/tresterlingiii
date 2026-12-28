@@ -781,7 +781,7 @@ function makeMaterial(palette, bones, digits, C, LU) {
     sh.uniforms.uPal = { value: palette };
     sh.uniforms.uBones = { value: bones };
     sh.uniforms.uDigits = { value: digits };
-    sh.uniforms.uRimI = { value: 0.22 };
+    sh.uniforms.uRimI = { value: 0.07 };
     sh.uniforms.uWords = { value: wordAtlas().tex };
     sh.uniforms.uLogos = { value: logoAtlas().tex };
     Object.assign(sh.uniforms, LU);
@@ -820,7 +820,11 @@ function makeMaterial(palette, bones, digits, C, LU) {
         //                   jersey trim  skin  pants helm  mask  socks glove cleat nFill nLine sleeve visor dig  white dark  face  sole  cap   neck  sleeveR
         const float ROUGH[21] = float[21](0.78, 0.66, 0.55, 0.5, 0.16, 0.3, 0.86, 0.6, 0.34, 0.66, 0.66, 0.55, 0.05, 0.6, 0.62, 0.8, 0.72, 0.85, 0.75, 0.66, 0.55);
         const float METAL[21] = float[21](0.0, 0.0, 0.0, 0.0, 0.06, 0.5, 0.0, 0.0, 0.05, 0.0, 0.0, 0.0, 0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
-        const float RIM[21] = float[21](1.0, 0.9, 0.5, 0.75, 0.15, 0.1, 0.8, 0.6, 0.2, 0.9, 0.9, 0.6, 0.0, 0.0, 0.6, 0.2, 0.0, 0.0, 0.8, 0.6, 0.6);`)
+        const float RIM[21] = float[21](1.0, 0.9, 0.5, 0.75, 0.15, 0.1, 0.8, 0.6, 0.2, 0.9, 0.9, 0.6, 0.0, 0.0, 0.6, 0.2, 0.0, 0.0, 0.8, 0.6, 0.6);
+        // cloth: how much it shines (fabric scatters light instead of mirroring it) and its least roughness
+        const float SPEC[21] = float[21](0.42, 0.5, 0.75, 0.6, 1.0, 1.0, 0.3, 0.55, 0.85, 0.42, 0.42, 0.5, 1.0, 0.42, 0.5, 0.45, 0.7, 0.6, 0.45, 0.5, 0.5);
+        const float RMIN[21] = float[21](0.58, 0.5, 0.4, 0.42, 0.0, 0.0, 0.66, 0.5, 0.25, 0.55, 0.55, 0.5, 0.0, 0.55, 0.5, 0.6, 0.45, 0.6, 0.6, 0.5, 0.5);
+        varying vec2 vCloth;`)
       .replace('#include <beginnormal_vertex>', `
         mat4 skinM = skinMat();
         vec3 objectNormal = (skinM * vec4(normal, 0.0)).xyz;
@@ -877,6 +881,7 @@ function makeMaterial(palette, bones, digits, C, LU) {
         else if (sl == 8) vMode = 7.0;                   // cleats
         else vMode = 8.0;                                // helmet, facemask, socks, visor: team colour, the model's material` : ''}
         vRM = vec3(ROUGH[sl], METAL[sl], RIM[sl]);
+        vCloth = vec2(SPEC[sl], RMIN[sl]);
         vNumUv = aNumUv;
         vNumFill = texelFetch(uPal, ivec2(9, pl), 0).rgb;
         vNumLine = texelFetch(uPal, ivec2(10, pl), 0).rgb;
@@ -895,6 +900,7 @@ function makeMaterial(palette, bones, digits, C, LU) {
         varying float vSunVis;
         varying vec3 vPal;
         varying vec3 vRM;
+        varying vec2 vCloth;
         varying vec3 vNumUv;
         varying vec3 vNumFill;
         varying vec3 vNumLine;
@@ -1026,7 +1032,8 @@ function makeMaterial(palette, bones, digits, C, LU) {
           // the model's own material (gloves and sleeves keep the game's fabric)
           vec2 rm = atlasTex(uMR, vAUv).gb;
           roughnessFactor = rm.x; metalnessFactor = rm.y;
-        }` : 'float roughnessFactor = vRM.x;')
+        }
+        roughnessFactor = max(roughnessFactor, vCloth.y);` : 'float roughnessFactor = max(vRM.x, vCloth.y);')
       .replace('#include <metalnessmap_fragment>', C.tex ? '' : 'float metalnessFactor = vRM.y;')
       .replace('#include <normal_fragment_maps>', C.tex ? `
         #ifdef USE_NORMALMAP_TANGENTSPACE
@@ -1046,14 +1053,15 @@ function makeMaterial(palette, bones, digits, C, LU) {
         }`)
       .replace('#include <aomap_fragment>', `
         reflectedLight.directDiffuse *= vSunVis * uBal.x;
-        reflectedLight.directSpecular *= vSunVis * uBal.x;
+        reflectedLight.directSpecular *= vSunVis * uBal.x * vCloth.x;
+        reflectedLight.indirectSpecular *= mix(1.0, vCloth.x, 0.7);
         reflectedLight.indirectDiffuse *= uBal.y;
         reflectedLight.indirectDiffuse *= vAO;
         reflectedLight.indirectSpecular *= mix(1.0, vAO, 0.8);
         reflectedLight.directDiffuse *= mix(1.0, vAO, 0.55);
         reflectedLight.directSpecular *= mix(1.0, vAO, 0.4);`);
   };
-  mat.customProgramCacheKey = () => 'gridiron-athlete-v10-' + C.key;
+  mat.customProgramCacheKey = () => 'gridiron-athlete-v11-' + C.key;
   return mat;
 }
 

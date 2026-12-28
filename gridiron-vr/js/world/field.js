@@ -101,6 +101,15 @@ function turfShader(mat, detailTex, anis) {
           vec3 vdir = normalize(cameraPosition - vTurfW);
           float graze = pow(1.0 - clamp(vdir.y, 0.0, 1.0), 5.0) * uGraze;
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.22, 1.2, 1.0) + vec3(0.012, 0.014, 0.0), graze);
+          // mowed stripes: each 5-yard band's blades lean the other way, so a band looks light or
+          // dark depending on which way you look along the field (strongest looking downfield)
+          {
+            float band = floor((vTurfW.z + ${FIELD.backZ.toFixed(3)}) / ${(5 * YD).toFixed(4)});
+            float lean = mod(band, 2.0) < 0.5 ? 1.0 : -1.0;
+            vec2 vh = vdir.xz / max(length(vdir.xz), 1e-4);
+            float inPlay = 1.0 - step(${FIELD.goalZ.toFixed(3)}, abs(vTurfW.z));
+            diffuseColor.rgb *= 1.0 + 0.11 * lean * vh.y * inPlay * (0.6 + 0.4 * (1.0 - clamp(vdir.y * 2.0, 0.0, 1.0)));
+          }
           // the stands' shadow (open-air games with a low sun): only sky light reaches it
           float lit = texture2D(uSunMask, (vTurfW.xz - uSunRect.xy) / uSunRect.zw).r;
           diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.42, 0.52, 0.66), vec3(1.0), lit), uSunOn);

@@ -53,14 +53,19 @@ const split3 = (v) => ({ min: Math.max(0, 1 - 2 * v), average: 1 - Math.abs(2 * 
 
 // The target list for a young adult male. s: { muscle, weight, height, proportions } (0..1, MakeHuman's
 // slider values) and local: { 'torso/torso-vshape-incr': 0.6, ... } (folder/name: weight).
-export function maleTargets(s, local = {}) {
+export function maleTargets(s, local = {}) { return humanTargets(s, local, 'male'); }
+
+// The same for either sex ('male' or 'female'); a target file that is not in the folder is
+// skipped by applyTargets' caller only if its weight is 0, so the config must ask for shapes
+// whose files are there.
+export function humanTargets(s, local = {}, sex = 'male') {
   const mus = split3(s.muscle), wgt = split3(s.weight);
   const list = [];
-  for (const e of ['african', 'asian', 'caucasian']) list.push([`macrodetails__${e}-male-young.target`, 1 / 3]);
+  for (const e of ['african', 'asian', 'caucasian']) list.push([`macrodetails__${e}-${sex}-young.target`, 1 / 3]);
   for (const m of ['average', 'max']) for (const w of ['average', 'max']) {
     const k = mus[m] * wgt[w];
     if (k < 1e-4) continue;
-    const tag = `male-young-${m}muscle-${w}weight`;
+    const tag = `${sex}-young-${m}muscle-${w}weight`;
     list.push([`macrodetails__universal-${tag}.target`, k]);
     if (s.height > 0.5) list.push([`macrodetails__height__${tag}-maxheight.target`, k * (2 * s.height - 1)]);
     if (s.proportions > 0.5) list.push([`macrodetails__proportions__${tag}-idealproportions.target`, k * (2 * s.proportions - 1)]);

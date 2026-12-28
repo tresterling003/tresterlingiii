@@ -13,7 +13,7 @@ const PRESETS = {
   day: {
     top: 0x2a6bd1, horizon: 0xb9d6f1, glow: 0xffffff, glowAmt: 0.0, hemiSky: 0xdcebff, hemiGround: 0x3d5a2a, hemi: 0.72,
     key: 0xfff4e4, keyI: 3.1, keyPos: [-60, 90, 40], amb: 0.06, stars: false, moon: false, clouds: 1, crowdBright: 1.0,
-    haze: 0xb1b4bf, hazeMul: 0.8, env: { sky: 0x5a8fd8, ground: 0x2f6a2c, stands: 0.25, lights: 0, sun: 40 }, envI: 0.55, exposure: 1.15,
+    haze: 0xb1b4bf, hazeMul: 1.5, env: { sky: 0x5a8fd8, ground: 0x2f6a2c, stands: 0.25, lights: 0, sun: 40 }, envI: 0.55, exposure: 1.15,
     // a real sky photo; the sun light comes from where the sun is in it (az: compass angle we turn it
     // to), but a little lower (32 degrees, not 48): an afternoon game, long shadows, and the press
     // box side's stands shading the far sideline

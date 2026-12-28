@@ -68,6 +68,18 @@ The source file is only read, never changed. Keep originals in `assets/source/`.
 6. Run the import and look at the result in the game (My Player → Body Types shows eight body
    types side by side).
 
+## Other bakes from the same MakeHuman data
+
+- `node crowd-bake.mjs [outdir]` renders the stadium crowd atlas (`assets/textures/crowd_a.png`,
+  `crowd_b.png`): eight fans (men and women, several builds, hair styles, caps and beanies) in
+  eight cheering poses (clapping, arms up, fist pump, signs, foam fingers, towels...), posed on
+  the game skeleton, lit with ambient occlusion and a soft sun shadow and rasterised in software.
+  Colour channels are masks (shirt, skin, hair, second colour, white, shade), so the crowd shader
+  dresses every fan in team colours. About a minute.
+- `node hand-bake.mjs [out.js]` bakes the first-person glove hand (`js/actors/handmesh.js`): the
+  athletic body's right hand and forearm, re-rigged onto three bones per finger and the thumb,
+  with the coordinates the glove shader uses for seams, knuckle pads, cuff, tape and tattoos.
+
 ## Licence
 
 Credit every model you use. The current one: "American Football Player" by blakeallen25

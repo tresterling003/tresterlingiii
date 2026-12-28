@@ -1,112 +1,32 @@
 // 100,000-fan crowd in a single draw call.
-// Each instance is one quad showing TWO fans from a procedurally painted atlas.
-// Colours are decoded in the shader from mask channels, so every fan gets their own
-// shirt, skin and hair colour, and poses animate with crowd excitement, the wave and
-// camera flashes.
+// Each instance is one quad showing TWO fans. The fans are real 3D people (men and women of
+// different builds, hair, caps and beanies, signs, foam fingers and towels) rendered offline by
+// tools/assets/crowd-bake.mjs into two atlases: what each pixel wears (shirt, skin, hair, team
+// colour, white, dark) and how it is lit. The shader dresses every fan in their own shirt, skin
+// and hair colour, and poses animate with crowd excitement, the wave and camera flashes.
 import * as THREE from 'three';
 import { SKIN_TONES } from '../game/data.js';
 
-// Atlas mask colours: R = shirt, G = skin, B = hair, RG = white (signs/towels),
-// RB = team secondary (hats/foam fingers), GB = dark (pants/seat back). Black = empty.
 const DARK = [0x16181c, 0x2a2d33, 0x1c2a44, 0x3b3f46, 0x4a3a2c];
-const C = { shirt: '#ff0000', skin: '#00ff00', hair: '#0000ff', white: '#ffff00', sec: '#ff00ff', dark: '#00ffff' };
 
-function drawFan(g, ox, pose, variant, P = C) {
-  // 64x128 cell. Head centre at (32, 42).
-  const hx = ox + 32, hy = 44;
-  const C = typeof P.shirt === 'function' ? { shirt: P.shirt(hx), skin: P.skin(hx, hy), hair: P.hair, white: P.white, sec: P.sec, dark: P.dark } : P;
-  const arm = (x0, y0, x1, y1, w = 9) => {
-    g.strokeStyle = C.shirt; g.lineWidth = w; g.lineCap = 'round';
-    g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
-    g.fillStyle = C.skin; g.beginPath(); g.arc(x1, y1, 4.5, 0, Math.PI * 2); g.fill();
+// Atlas layout (see crowd-bake.mjs): 8 poses across, 4 rows of different people, two fans per
+// cell; each fan is 0.5 m x 1.25 m.
+const POSES = 8, PEOPLE_ROWS = 4, FAN_H = 1.25;
+let ATLAS = null;
+function atlas() {
+  if (ATLAS) return ATLAS;
+  const L = new THREE.TextureLoader();
+  const load = (f) => {
+    const t = L.load(`assets/textures/${f}`);
+    t.colorSpace = THREE.NoColorSpace;
+    t.premultiplyAlpha = false;
+    t.generateMipmaps = true;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.anisotropy = 4;
+    return t;
   };
-  // torso
-  g.fillStyle = C.shirt;
-  g.beginPath();
-  g.moveTo(hx - 22, 128); g.lineTo(hx - 21, 66); g.quadraticCurveTo(hx - 20, 58, hx - 10, 57);
-  g.lineTo(hx + 10, 57); g.quadraticCurveTo(hx + 20, 58, hx + 21, 66); g.lineTo(hx + 22, 128);
-  g.closePath(); g.fill();
-  // neck + head
-  g.fillStyle = C.skin;
-  g.fillRect(hx - 5, 50, 10, 9);
-  g.beginPath(); g.ellipse(hx, hy, 11, 13, 0, 0, Math.PI * 2); g.fill();
-  // hair or hat
-  if (variant % 3 === 0) {
-    g.fillStyle = C.sec;
-    g.beginPath(); g.ellipse(hx, hy - 7, 12, 8, 0, Math.PI, 0); g.fill();
-    g.fillRect(hx - 13, hy - 8, 26, 4);
-  } else {
-    g.fillStyle = C.hair;
-    g.beginPath(); g.ellipse(hx, hy - 6, 11.5, 8, 0, Math.PI, 0); g.fill();
-    if (variant % 3 === 2) { g.fillRect(hx - 12, hy - 6, 4, 14); g.fillRect(hx + 8, hy - 6, 4, 14); }
-  }
-  // eyes (dark dots) to read as faces up close
-  g.fillStyle = C.dark;
-  g.fillRect(hx - 5, hy, 3, 3); g.fillRect(hx + 2, hy, 3, 3);
-
-  const sL = [hx - 18, 64], sR = [hx + 18, 64];
-  switch (pose) {
-    case 0: // seated, hands in lap
-      arm(sL[0], sL[1], hx - 12, 100); arm(sR[0], sR[1], hx + 12, 100); break;
-    case 1: // clap
-      arm(sL[0], sL[1], hx - 2, 80); arm(sR[0], sR[1], hx + 2, 80); break;
-    case 2: // both arms up
-      arm(sL[0], sL[1], hx - 26, 10); arm(sR[0], sR[1], hx + 26, 10); break;
-    case 3: // fist pump
-      arm(sL[0], sL[1], hx - 14, 96); arm(sR[0], sR[1], hx + 22, 6); break;
-    case 4: // sign over head
-      arm(sL[0], sL[1], hx - 22, 16); arm(sR[0], sR[1], hx + 22, 16);
-      g.fillStyle = C.white; g.fillRect(hx - 30, 2, 60, 22);
-      g.fillStyle = C.sec; g.fillRect(hx - 26, 9, 52, 7); break;
-    case 5: // foam finger
-      arm(sL[0], sL[1], hx - 14, 96); arm(sR[0], sR[1], hx + 20, 22);
-      g.fillStyle = C.sec; g.fillRect(hx + 13, 8, 15, 18); g.fillRect(hx + 17, 0, 6, 10); break;
-    case 6: // towel wave
-      arm(sL[0], sL[1], hx - 14, 96); arm(sR[0], sR[1], hx + 16, 8);
-      g.fillStyle = C.white; g.beginPath(); g.moveTo(hx + 16, 8); g.lineTo(hx + 32, 2); g.lineTo(hx + 30, 22); g.closePath(); g.fill(); break;
-    case 7: // hands on head (oh no!)
-      arm(sL[0], sL[1], hx - 12, 30); arm(sR[0], sR[1], hx + 12, 30); break;
-  }
-}
-
-// shade = true paints the same fans as a grey light/shadow pass instead of colour masks.
-function buildAtlas(shade = false) {
-  const cv = document.createElement('canvas');
-  cv.width = 512; cv.height = 256;
-  const g = cv.getContext('2d');
-  g.fillStyle = shade ? '#fff' : '#000'; g.fillRect(0, 0, 512, 256);
-  const paint = shade ? {
-    shirt: (hx) => { const gr = g.createLinearGradient(hx, 56, hx, 128); gr.addColorStop(0, '#fff'); gr.addColorStop(0.18, '#e6e6e6'); gr.addColorStop(1, '#8a8a8a'); return gr; },
-    skin: (hx, hy) => { const gr = g.createRadialGradient(hx - 3, hy - 5, 1, hx, hy, 15); gr.addColorStop(0, '#fff'); gr.addColorStop(1, '#9a9a9a'); return gr; },
-    hair: '#c8c8c8', white: '#f4f4f4', sec: '#dcdcdc', dark: '#9a9a9a',
-  } : C;
-  for (let pose = 0; pose < 8; pose++) {
-    const col = pose % 4, row = Math.floor(pose / 4);
-    g.save();
-    g.translate(col * 128, row * 128);
-    g.beginPath(); g.rect(0, 0, 128, 128); g.clip();
-    drawFan(g, 0, pose, pose, paint);
-    drawFan(g, 64, pose === 3 ? 5 : pose === 5 ? 3 : pose, pose + 1, paint);
-    if (shade) {
-      // soft shadow under each head and darker silhouette edges
-      g.globalCompositeOperation = 'multiply';
-      for (const ox of [0, 64]) {
-        const gr = g.createLinearGradient(ox, 0, ox + 64, 0);
-        gr.addColorStop(0, '#b0b0b0'); gr.addColorStop(0.5, '#ffffff'); gr.addColorStop(1, '#b0b0b0');
-        g.fillStyle = gr; g.fillRect(ox, 0, 64, 128);
-        const sh = g.createRadialGradient(ox + 32, 62, 2, ox + 32, 62, 16);
-        sh.addColorStop(0, '#9a9a9a'); sh.addColorStop(1, '#ffffff');
-        g.fillStyle = sh; g.fillRect(ox, 46, 64, 32);
-      }
-      g.globalCompositeOperation = 'source-over';
-    }
-    g.restore();
-  }
-  const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.NoColorSpace;
-  tex.generateMipmaps = true;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  return tex;
+  ATLAS = { a: load('crowd_a.png'), b: load('crowd_b.png') };
+  return ATLAS;
 }
 
 const VERT = /* glsl */`
@@ -149,9 +69,9 @@ const VERT = /* glsl */`
     if (ex >= 0.62) pose = 2.0 + floor(h1(ph*91.0 + floor(uTime*0.45 + ph*3.0)) * 5.0);
     if (ex < -0.2) pose = 7.0; // dejected
     if (wave > 0.5) pose = 2.0;
-    float col = mod(pose, 4.0);
-    float row = floor(pose / 4.0);
-    vCell = vec3(col, 1.0 - (row + 1.0 - uv.y) / 2.0, uv.x * aWide);
+    // which of the baked people this seat holds (the same person in every pose)
+    float who = floor(h1(ph * 57.0 + 3.0) * ${PEOPLE_ROWS}.0);
+    vCell = vec3(pose, 1.0 - (who + 1.0 - uv.y) / ${PEOPLE_ROWS}.0, uv.x * aWide);
     vec3 right = vec3(aDir.y, 0.0, -aDir.x);
     float y = position.y + stand*0.42 + bounce + idle + wave*0.2;
     vec3 wp = aOffset + right*position.x*aWide + vec3(0.0, y, 0.0);
@@ -190,26 +110,26 @@ const FRAG = /* glsl */`
     // a wide quad repeats the two-fan cell; derivatives come from the unwrapped coordinate
     float lx = fract(vCell.z);
     float pair = floor(vCell.z);
-    vec2 vUv = vec2((vCell.x + lx) / 4.0, vCell.y);
-    vec2 cont = vec2((vCell.x + vCell.z) / 4.0, vCell.y);
+    vec2 vUv = vec2((vCell.x + lx) / ${POSES}.0, vCell.y);
+    vec2 cont = vec2((vCell.x + vCell.z) / ${POSES}.0, vCell.y);
     vec2 gx = dFdx(cont), gy = dFdy(cont);
-    vec4 t = textureGrad(uAtlas, vUv, gx, gy);
-    float cov = max(t.r, max(t.g, t.b));
-    if (cov < 0.12) discard;
-    float r = t.r, g = t.g, b = t.b;
+    // a: shirt, skin, hair, coverage; b: team colour, white, light. Shares of the pixel.
+    vec4 a = textureGrad(uAtlas, vUv, gx, gy);
+    vec4 b = textureGrad(uShade, vUv, gx, gy);
+    float cov = a.a;
+    if (cov < 0.1) discard;
     bool left = (lx < 0.5) != (pair > 0.5);
     vec3 shirt = left ? vShirt1 : vShirt2;
     vec3 skin = left ? vSkin1 : vSkin2;
     if (pair > 0.5) { shirt *= 0.86; skin = left ? vSkin2 : vSkin1; }
-    float w1 = r*(1.0-g)*(1.0-b), w2 = g*(1.0-r)*(1.0-b), w3 = b*(1.0-r)*(1.0-g);
-    float w4 = r*g*(1.0-b), w5 = r*b*(1.0-g), w6 = g*b*(1.0-r);
-    vec3 c = shirt*w1 + skin*w2 + vHair*w3 + vec3(0.95)*w4 + vSec*w5 + vec3(0.1)*w6;
-    c /= max(w1+w2+w3+w4+w5+w6, 0.001);
-    c *= uBright * min(vLight, 1.7) * textureGrad(uShade, vUv, gx, gy).r;
+    float dark = max(cov - a.r - a.g - a.b - b.r - b.g, 0.0);
+    vec3 c = (shirt * a.r + skin * a.g + vHair * a.b + vSec * b.r + vec3(0.92) * b.g + vec3(0.07) * dark) / cov;
+    // the baked light: sky, sun, ambient occlusion and the shadows of arms, hats and props
+    c *= uBright * min(vLight, 1.7) * (b.b / cov) * 1.4;
     float fogF = 1.0 - exp(-uFogD * uFogD * vDist * vDist);
     c = mix(c, uFogColor, fogF);
     if (vLight > 2.0) c = vec3(1.4);
-    gl_FragColor = vec4(c, smoothstep(0.25, 0.6, cov));
+    gl_FragColor = vec4(c, smoothstep(0.2, 0.55, cov));
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
@@ -221,8 +141,8 @@ export class Crowd {
     const n = seats.length;
     this.count = n;
     const geo = new THREE.InstancedBufferGeometry();
-    const quad = new THREE.PlaneGeometry(1.0, 1.0);
-    quad.translate(0, 0.5, 0);
+    const quad = new THREE.PlaneGeometry(1.0, FAN_H);
+    quad.translate(0, FAN_H / 2 + 0.05, 0);
     geo.index = quad.index;
     geo.setAttribute('position', quad.attributes.position);
     geo.setAttribute('uv', quad.attributes.uv);
@@ -310,8 +230,8 @@ export class Crowd {
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 400);
 
     this.uniforms = {
-      uAtlas: { value: buildAtlas() },
-      uShade: { value: buildAtlas(true) },
+      uAtlas: { value: atlas().a },
+      uShade: { value: atlas().b },
       uFogColor: { value: new THREE.Color(0x1c2333) },
       uFogD: { value: 0 },
       uTime: { value: 0 },
