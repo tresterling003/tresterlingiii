@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { regressVelocity, clamp, angleWrap } from '../core/util.js';
 import { animPose, BODY } from './humanoid.js';
+import { RunDir } from './rundir.js';
 import { GEAR_GLSL, CUT34 } from './gearglsl.js';
 import { gearColors, uniformColors } from '../game/data.js';
 import { bodyFromSize } from '../game/body.js';
@@ -231,6 +232,8 @@ export class UserPlayer {
     this.body = { x: 0, z: 0 };
     this.vel = new THREE.Vector3();
     this.fwd = new THREE.Vector3(0, 0, -1);
+    this.runDir = new RunDir(); // VR: the way you run, which a look over your shoulder doesn't change
+    this.runYaw = Math.PI;
     this.head = new THREE.Vector3();
     this.lastHead = null;
     this.locoVel = new THREE.Vector3();
@@ -344,6 +347,7 @@ export class UserPlayer {
     r.position.set(x - tv.x, this.baseY(), z - tv.z);
     this.lastHead = null;
     this.locoVel.set(0, 0, 0); this.burst.set(0, 0, 0); this.vel.set(0, 0, 0);
+    this.runDir.reset(yaw + Math.PI);
     this.jumpY = 0; this.vy = 0;
     this.wrap = null; this.wrapResult = null; this.tackled = false; this.fallT = 0; this.stumbleT = 0;
     this.throwEvent = null; this.handoffReq = false; this.handoffBuf = 0; this.fairCatch = false;
@@ -613,10 +617,19 @@ export class UserPlayer {
     const pace = dead ? 0 : Math.max(0.16, tiltK ** 1.4);
     // direction basis: head (default) or left controller
     let bx = this.fwd.x, bz = this.fwd.z;
+    const headYaw = Math.atan2(bx, bz);
     if (xr && this.app.settings.moveDir === 'hand' && L.connected) {
       L.ray.getWorldQuaternion(tq); tv.set(0, 0, -1).applyQuaternion(tq); tv.y = 0;
       if (tv.lengthSq() > 1e-4) { tv.normalize(); bx = tv.x; bz = tv.z; }
+      this.runDir.reset(headYaw);
+    } else if (xr) {
+      // head steering, but a look back over your shoulder (for the ball, at the QB) keeps your line
+      const running = !dead && mag > 0.3 && Math.hypot(this.locoVel.x, this.locoVel.z) > 2.2;
+      const y = this.runDir.update(dt, headYaw, running);
+      bx = Math.sin(y); bz = Math.cos(y);
     }
+    this.runYaw = Math.atan2(bx, bz);
+    this.lookingBack = this.runDir.locked;
     const rx = -bz, rz = bx;
     const fresh = this.stamina > 0.05, vmax = this.sprintSpeed();
     const armSwing = xr && this.app.settings.armSwing !== false;
@@ -787,6 +800,7 @@ export class UserPlayer {
     tv.applyAxisAngle(UP, a);
     r.position.x = this.head.x + tv.x; r.position.z = this.head.z + tv.z;
     r.rotation.y += a;
+    this.runDir.rotate(a);
   }
 
   detectGestures() {
@@ -914,10 +928,16 @@ export class UserPlayer {
     if (!show) { this.humanoids.hideSlot(this.bodySlot); return; }
     // Fit the body to your real standing eye height: shoulder pads ~28 cm below the eyes.
     const scale = clamp(this.standH / BODY.eye, 0.7, 1.25);
-    const yaw = Math.atan2(this.fwd.x, this.fwd.z);
+    // your body faces where you run; your head turns on top of it
+    const yaw = this.locoSpeed > 2 ? this.runYaw : Math.atan2(this.fwd.x, this.fwd.z);
     const sink = Math.min(0, this.camera.position.y - this.standH) + (this.rig.position.y);
     this._t = (this._t || 0) + dt;
-    const a = { x: this.head.x - this.fwd.x * 0.26, y: sink, z: this.head.z - this.fwd.z * 0.26, yaw, speed: this.speedNow(), vx: this.locoVel.x, vz: this.locoVel.z, mode: this.hasBall ? 'carry' : 'run', t: this._t, dt, scale, width: this.body ? this.body.width : 1, hideHead: true, hideArms: true };
+    // the body sits behind your head along the way it faces (not the way you look: a look back
+    // over your shoulder mustn't swing your body out in front of you)
+    const a = this._bodyA || (this._bodyA = { x: 0.5, y: 0.5, z: 0.5, yaw: 0.5, speed: 0.5, vx: 0.5, vz: 0.5, mode: 'run', t: 0.5, dt: 0.5, scale: 1.5, width: 1.5, hideHead: true, hideArms: true });
+    a.x = this.head.x - Math.sin(yaw) * 0.26; a.y = sink; a.z = this.head.z - Math.cos(yaw) * 0.26; a.yaw = yaw;
+    a.speed = this.speedNow(); a.vx = this.locoVel.x; a.vz = this.locoVel.z; a.mode = this.hasBall ? 'carry' : 'run';
+    a.t = this._t; a.dt = dt; a.scale = scale; a.width = this.body ? this.body.width : 1;
     this.humanoids.setPose(this.bodySlot, animPose(a, this._pose || (this._pose = {})));
   }
 }

@@ -15,7 +15,16 @@ import { GRAVITY } from '../actors/ball.js';
 import { THROW_RELEASE } from '../actors/anim.js';
 import { FORMATIONS, OL_SLOTS, ROUTES, teamBrand, uniformColors, PASTE_MODEL_LOOK, modelLook } from './data.js';
 import { YD, FIELD, zOfYard, yardOfZ, clamp, rand, chance, launchAngle, shade } from '../core/util.js';
-const END_ROOM = 1.6; // metres inside the end line where routes and throws stop
+const END_ROOM = 1.6;
+const tmpV = new THREE.Vector3();
+
+// distance from point p to the segment (ax,ay,az)-(bx,by,bz)
+function segDist(p, ax, ay, az, bx, by, bz) {
+  const sx = bx - ax, sy = by - ay, sz = bz - az, L = sx * sx + sy * sy + sz * sz;
+  let t = L > 1e-9 ? ((p.x - ax) * sx + (p.y - ay) * sy + (p.z - az) * sz) / L : 0;
+  t = t < 0 ? 0 : t > 1 ? 1 : t;
+  return Math.hypot(p.x - (ax + sx * t), p.y - (ay + sy * t), p.z - (az + sz * t));
+} // metres inside the end line where routes and throws stop
 
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
 
@@ -57,6 +66,7 @@ export class Play {
     this.ustats = { rec: 0, recYds: 0, recTD: 0, car: 0, rushYds: 0, rushTD: 0, tkl: 0, sacks: 0, ints: 0, pbu: 0, ff: 0, fr: 0, targets: 0 };
     this.userTackleCD = 0;
     this.hold = null; // you've wrapped someone up (startHold)
+    this.uw = null;   // the ball on its way past you (userReach)
     // what you did this snap, for the play grade (grade.js) and the other team's scouting (scout.js)
     this.g = { missed: 0, wrapShook: false, evades: 0, shed: false, crossed: false, early: false, pressure: false, thrown: false, sepAtThrow: null, manSep: null, bd: 99, arrSep: null, userNearest: false, carrierMin: 99, startZ: null };
     // difficulty always favours your side: when you're on defense, the opponent is the offense
@@ -249,10 +259,8 @@ export class Play {
     a.stumble = 0; a.down = false;
     a.pos.set(up.x, 0, up.z);
     a.vel.set(u.vel.x, 0, u.vel.z);
-    a.yaw = Math.atan2(u.fwd.x, u.fwd.z);
-    a.histT += dt;
-    a.hist.push({ t: a.histT, x: a.pos.x, z: a.pos.z });
-    while (a.hist.length > 2 && a.histT - a.hist[0].t > 1.0) a.hist.shift();
+    a.yaw = u.runYaw; // the way your body faces (a look over your shoulder doesn't turn it)
+    a.recordPos(dt);
     a.hasBall = u.hasBall;
     // a blocker on you: you're slowed until you shed him. Swim (juke) or spin to get off fast.
     if (a.engaged) {
@@ -1081,7 +1089,7 @@ export class Play {
       } else if (m.type === 'truck') {
         a.vel.multiplyScalar(1 - dt * 0.6); // drop the pad level, brace for contact
       }
-      if (k >= 1) { a.cmove = null; a.spinYaw = undefined; }
+      if (k >= 1) { a.cmove = null; a.spinYaw = NaN; }
       return;
     }
     if (a.cmoveCD > 0 || a.stumble > 0 || a.held > 0 || this.liveT - (this.carrierT || 0) < 0.4) return;
@@ -1283,7 +1291,7 @@ export class Play {
   startHold(c, qb) {
     const str = c.strength || 70;
     this.hold = { c, qb, t: 0, dur: qb ? rand(0.5, 0.75) : clamp(0.75 + (str - 70) / 90 + rand(0, 0.35), 0.65, 1.45), drive: 0, pk: -1, x0: c.pos.x, z0: c.pos.z };
-    c.held = 0.3; c.cmove = null; c.spinYaw = undefined;
+    c.held = 0.3; c.cmove = null; c.spinYaw = NaN;
     this.userTackleCD = 0.7;
     this.user.input.pulseBoth(0.9, 110);
     this.emit('wrapUp', { qb, by: c });
@@ -1667,21 +1675,25 @@ export class Play {
   }
 
   // The ball reaches you: catch it on offense; pick it off or knock it away on defense.
-  userBallContact(a, dh, high) {
+  // info (from userReach): { hands: a hand met the ball, minHand: closest a hand got (m) }
+  userBallContact(a, dh, high, info = null) {
     const u = this.user, ball = this.ball, st = this.ctx.profile.stats;
     const hands = st.hands || 75;
     const xr = u.input.xr;
-    const handCatch = xr && u.tryCatch(ball);
+    const handCatch = info ? info.hands : xr && u.tryCatch(ball);
+    // VR without a hand on it: a body catch, likelier the closer your hands got
+    const reachK = !xr ? 1 : !info ? 0.55 : info.minHand < 0.6 ? 0.75 : info.minHand < 1.0 ? 0.35 : 0.1;
     if (a.side === 0) {
       let contest = 1;
       for (const d of this.defense) if (!d.down && !d.isUser && d.pos.distanceTo(a.pos) < 1.3) contest = 0.7;
       const p = clamp((0.35 + hands / 100 * 0.6 - dh * 0.25) * contest * (high ? 0.85 : 1), 0.15, 0.96);
-      if ((handCatch && chance(0.5 + p * 0.5)) || chance(xr ? p * 0.55 : p)) { this.userCatch(a); return true; }
+      if ((handCatch && chance(0.5 + p * 0.5)) || chance(p * reachK)) { this.userCatch(a); return true; }
       if (contest < 1 && chance(0.3)) { this.tip(a); return true; }
-      this.emit('drop', { by: a, user: true });
+      // only your drop if it got to you
+      if (handCatch || !info || (xr ? info.minHand < 0.6 : dh < 0.8)) this.emit('drop', { by: a, user: true });
       return false;
     }
-    const pInt = clamp(0.18 + hands / 100 * 0.35 - dh * 0.2, 0.08, 0.6);
+    const pInt = clamp(0.18 + hands / 100 * 0.35 - dh * 0.2, 0.08, 0.6) * (xr && info && !info.hands ? Math.min(1, reachK + 0.05) : 1);
     if ((handCatch && chance(0.75)) || chance(pInt)) {
       this.intercept(a);
       this.carrier = 'user'; u.giveBall(); this.ball.hold();
@@ -1692,15 +1704,82 @@ export class Play {
     return false;
   }
 
-  // VR: one of your hands is right at the ball
-  userHandsAtBall() {
-    const inp = this.user.input, b = this.ball.pos;
-    if (!inp.xr) return false;
-    for (const k of ['left', 'right']) {
-      const h = inp.hands[k];
-      if (h.connected && h.pos.distanceTo(b) < (h.held('grip') || h.held('trigger') ? 0.42 : 0.32)) return true;
+  // The ball's flight past you, followed every frame. Your hands get the whole pass through your
+  // reach to find it, not one look when it first comes near: an over-the-shoulder ball comes from
+  // behind you and only gets to your hands at the very end. Returns a contact to resolve, or null.
+  userReach(ball) {
+    const a = this.userAth, u = this.user;
+    if (!a || a.down || a.triedCatch || a === this.lastTipper || u.hasBall) { this.uw = null; return null; }
+    const xr = u.input.xr, b = ball.pos;
+    const dh = Math.hypot(b.x - a.pos.x, b.z - a.pos.z);
+    const top = 2.25 * a.scale + (a.side === 0 ? 0.55 : 0.45) + (u.jumpY || 0);
+    let w = this.uw;
+    if (w && ball.airTime < w.at) w = this.uw = null; // a new flight (tipped, rethrown)
+    if (!(dh <= 1.6 && b.y >= 0.2 && b.y <= top)) {
+      if (!w) return null;
+      this.uw = null; // it went by
+      if (w.minDh > 1.15) return null;
+      a.triedCatch = true;
+      return { dh: w.minDh, high: w.high, hands: false, minHand: w.minHand };
     }
-    return false;
+    if (!w) w = this.uw = { minDh: 9, minHand: 9, high: false, px: b.x, py: b.y, pz: b.z, at: 0 };
+    w.at = ball.airTime;
+    if (dh < w.minDh) { w.minDh = dh; w.high = b.y > 2.2 * a.scale; }
+    if (xr) {
+      // either hand anywhere along the ball's path since last frame (a fast ball can't skip past)
+      for (const k of ['left', 'right']) {
+        const h = u.input.hands[k];
+        if (!h.connected) continue;
+        const d = segDist(h.pos, w.px, w.py, w.pz, b.x, b.y, b.z);
+        if (d < w.minHand) w.minHand = d;
+        if (d < (h.held('grip') || h.held('trigger') ? 0.44 : 0.34)) {
+          this.uw = null; a.triedCatch = true;
+          u.ballHand = k; u.input.pulse(k, 0.8, 90);
+          return { dh: Math.min(dh, 0.6), high: b.y > 2.2 * a.scale, hands: true, minHand: d };
+        }
+      }
+      // Over the shoulder: a ball dropping in from behind while your hands are up (above your chin,
+      // or grip / trigger held) comes down past your helmet into them. Reaching up behind your head
+      // is where headset cameras lose the controllers, so it's your upper body (helmet to chest)
+      // the ball has to find.
+      const L = u.input.hands.left, R = u.input.hands.right;
+      const up = [L, R].some((h) => h.connected && (h.pos.y > u.head.y - 0.25 || h.held('grip') || h.held('trigger')));
+      const v = ball.vel, vl = Math.hypot(v.x, v.z) || 1;
+      const behind = (v.x * Math.sin(u.runYaw) + v.z * Math.cos(u.runYaw)) / vl > 0.35 && v.y < 0;
+      if (up && behind) {
+        let hd = 9;
+        for (let dy = 0; dy <= 0.66; dy += 0.22) { // helmet, chin, shoulders, chest
+          tmpV.set(u.head.x, u.head.y - dy, u.head.z);
+          hd = Math.min(hd, segDist(tmpV, w.px, w.py, w.pz, b.x, b.y, b.z));
+        }
+        if (hd < 0.5) {
+          const k = [L, R].reduce((p, h) => (h.connected && (!p || h.pos.y > p.pos.y) ? h : p), null);
+          const kn = k === L ? 'left' : 'right';
+          this.uw = null; a.triedCatch = true;
+          u.ballHand = kn; u.input.pulse(kn, 0.8, 90);
+          return { dh: Math.min(dh, 0.6), high: b.y > 2.2 * a.scale, hands: true, minHand: hd, shoulder: true };
+        }
+      }
+      // well past you and moving away: it's gone
+      if (dh > w.minDh + 0.7 && w.minDh <= 1.15) { this.uw = null; a.triedCatch = true; return { dh: w.minDh, high: w.high, hands: false, minHand: w.minHand }; }
+    } else if ((dh > w.minDh + 0.05 || dh < 0.3) && w.minDh <= 1.15) {
+      // no hands to track: it's as close as it gets
+      this.uw = null; a.triedCatch = true;
+      return { dh: w.minDh, high: w.high, hands: false, minHand: w.minDh };
+    }
+    w.px = b.x; w.py = b.y; w.pz = b.z;
+    return null;
+  }
+
+  // A defender trailing the man the ball is going to, running the same way it's flying: his back
+  // is to the ball.
+  trailing(d) {
+    const it = this.intended, v = this.ball.vel;
+    if (!it || it === d || it.side !== 0 || it.down) return false;
+    const bl = Math.hypot(v.x, v.z) || 1, bx = v.x / bl, bz = v.z / bl;
+    const ahead = (it.pos.x - d.pos.x) * bx + (it.pos.z - d.pos.z) * bz;
+    const gap = Math.hypot(it.pos.x - d.pos.x, it.pos.z - d.pos.z);
+    return ahead > 0.4 && gap < 3.5 && d.vel.x * bx + d.vel.z * bz > 2;
   }
 
   // In bounds? A catch needs a foot down inside the sideline and in front of the end line.
@@ -2096,9 +2175,12 @@ export class Play {
       // catches / interceptions / deflections
       if (ball.airTime < 0.12) return;
       if (this.userDef && this.user.swatting() && this.userSwat()) return;
+      // you: the ball is followed all the way through your reach (userReach)
+      const ur = this.userReach(ball);
+      if (ur && this.userBallContact(this.userAth, ur.dh, ur.high, ur)) return;
       const cand = [];
       for (const a of this.athletes) {
-        if (a.down || a.triedCatch || a.role === 'OL' || a === this.lastTipper) continue;
+        if (a.isUser || a.down || a.triedCatch || a.role === 'OL' || a === this.lastTipper) continue;
         const dh = Math.hypot(ball.pos.x - a.pos.x, ball.pos.z - a.pos.z);
         if (dh > 1.15) continue;
         const reachTop = 2.25 * a.scale + (a.side === 0 ? 0.55 : 0.45);
@@ -2106,14 +2188,10 @@ export class Play {
         cand.push({ a, dh });
       }
       cand.sort((p, q) => p.dh - q.dh);
-      // VR: your hands got there first, so you get the first shot at it
-      const ui = cand.findIndex((c) => c.a.isUser);
-      if (ui > 0 && this.userHandsAtBall()) cand.unshift(cand.splice(ui, 1)[0]);
       for (const { a, dh } of cand) {
         a.triedCatch = true;
         const sp = ball.vel.length();
         const high = ball.pos.y > 2.2 * a.scale;
-        if (a.isUser) { if (this.userBallContact(a, dh, high)) return; continue; }
         if (a === this.qb && !this.qbHolding) continue;
         if (a.side === 0) {
           let contest = 1;
@@ -2123,9 +2201,11 @@ export class Play {
           if (contest < 1 && chance(0.35)) return this.tip(a);
           this.emit('drop', { by: a });
         } else {
-          const p = clamp((a.hands / 100) * 0.4 * this.dmul.int * (1 - dh * 0.4) * (a === this.closestDef() ? 1 : 0.8), 0.02, 0.7);
+          // trailing the receiver with his back to the ball, he never sees it coming over his shoulder
+          const blind = this.trailing(a) ? 0.35 : 1;
+          const p = clamp((a.hands / 100) * 0.4 * this.dmul.int * (1 - dh * 0.4) * (a === this.closestDef() ? 1 : 0.8) * blind, 0.02, 0.7);
           if (chance(p)) return this.intercept(a);
-          if (chance(0.45)) return this.tip(a);
+          if (chance(blind < 1 ? 0.2 : 0.45)) return this.tip(a);
         }
       }
     } else if (ball.state === 'ground' || ball.state === 'held' || ball.state === 'carried') {

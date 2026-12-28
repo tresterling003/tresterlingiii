@@ -762,10 +762,13 @@ class App {
 
     // timers
     if (this.timers.length) {
-      for (const tm of this.timers) tm.t -= dt;
-      const due = this.timers.filter((tm) => tm.t <= 0);
-      this.timers = this.timers.filter((tm) => tm.t > 0);
-      for (const tm of due) tm.fn();
+      let any = false;
+      for (const tm of this.timers) { tm.t -= dt; if (tm.t <= 0) any = true; }
+      if (any) { // (only build new lists on a frame where something is due)
+        const due = this.timers.filter((tm) => tm.t <= 0);
+        this.timers = this.timers.filter((tm) => tm.t > 0);
+        for (const tm of due) tm.fn();
+      }
     }
 
     // pause: tap Y (left controller) in VR, P or Esc on the keyboard. Holding Y recenters.

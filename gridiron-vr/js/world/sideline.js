@@ -61,7 +61,8 @@ export class Sideline {
         // turn to whoever is talking; players get loud, coaches put their hands on their hips
         yaw = p.reactYaw; mode = p.coach ? 'handsOnHips' : 'celebrate';
       }
-      const a = { x: p.x, z: p.z, yaw, speed: 0, mode, t: this.t + p.phase, dt: step, id: p.id, look };
+      const a = p.a || (p.a = { x: 0.5, z: 0.5, yaw: 0.5, speed: 0, mode: '', t: 0.5, dt: 0.5, id: 0, look: null });
+      a.x = p.x; a.z = p.z; a.yaw = yaw; a.mode = mode; a.t = this.t + p.phase; a.dt = step; a.id = p.id; a.look = look;
       this.h.setPose(p.slot, animPose(a, p.pose));
     }
   }

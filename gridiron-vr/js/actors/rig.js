@@ -84,32 +84,39 @@ function mul3(a, b, o) { // o = a * b (o may not alias a or b)
   }
   return o;
 }
-const TA = new Float32Array(9), TB = new Float32Array(9), TC = new Float32Array(9), TD = new Float32Array(9);
-// R = rotA(a) * rotB(b) * rotC(c)
-function euler3(fa, a, fb, b, fc, c, o) {
-  fa(a, TA); fb(b, TB); mul3(TA, TB, TC); fc(c, TA); return mul3(TC, TA, o);
-}
-function euler2(fa, a, fb, b, o) { fa(a, TA); fb(b, TB); return mul3(TA, TB, o); }
+const TA = new Float32Array(9), TB = new Float32Array(9), TC = new Float32Array(9), TD = new Float32Array(9), TP = new Float32Array(9);
+// R = rot1(a) * rot2(b) * rot3(c), spelled out per axis order. The bone versions take the channel
+// array, channel indices and ±1 signs rather than the angles themselves: whole numbers pass
+// between functions for free, while a fractional angle passed to a function that isn't inlined
+// gets boxed into a new heap object, per bone, per player, per frame.
+function eYXZ(a, b, c, o) { rotY(a, TA); rotX(b, TB); mul3(TA, TB, TC); rotZ(c, TA); return mul3(TC, TA, o); }
+function cYXZ(ch, i, si, j, sj, k, sk, o) { rotY(si * ch[i], TA); rotX(sj * ch[j], TB); mul3(TA, TB, TC); rotZ(sk * ch[k], TA); return mul3(TC, TA, o); }
+function cXZY(ch, i, si, j, sj, k, sk, o) { rotX(si * ch[i], TA); rotZ(sj * ch[j], TB); mul3(TA, TB, TC); rotY(sk * ch[k], TA); return mul3(TC, TA, o); }
+function cYX(ch, i, si, j, sj, o) { rotY(si * ch[i], TA); rotX(sj * ch[j], TB); return mul3(TA, TB, o); }
+function cYZ(ch, i, si, j, sj, o) { rotY(si * ch[i], TA); rotZ(sj * ch[j], TB); return mul3(TA, TB, o); }
+function cXY(ch, i, si, j, sj, o) { rotX(si * ch[i], TA); rotY(sj * ch[j], TB); return mul3(TA, TB, o); }
+function cXZ(ch, i, si, j, sj, o) { rotX(si * ch[i], TA); rotZ(sj * ch[j], TB); return mul3(TA, TB, o); }
+function cX(ch, i, si, o) { const a = si * ch[i]; return rotX(a, o); }
 
 // Local rotation of each bone from the channels.
 function localRot(j, c, o) {
   switch (j) {
-    case 0: return euler3(rotY, c[CH.twist], rotX, c[CH.pitch], rotZ, -c[CH.roll], o);
-    case 1: return euler3(rotY, c[CH.spTwist], rotX, c[CH.spFlex], rotZ, -c[CH.spSide], o);
-    case 2: return euler3(rotY, c[CH.chTwist], rotX, c[CH.chFlex], rotZ, -c[CH.chSide], o);
-    case 3: return euler2(rotY, c[CH.nkTurn], rotX, c[CH.nkFlex], o);
-    case 4: return euler3(rotY, c[CH.hdTurn], rotX, c[CH.hdFlex], rotZ, -c[CH.hdTilt], o);
+    case 0: return cYXZ(c, CH.twist, 1, CH.pitch, 1, CH.roll, -1, o);
+    case 1: return cYXZ(c, CH.spTwist, 1, CH.spFlex, 1, CH.spSide, -1, o);
+    case 2: return cYXZ(c, CH.chTwist, 1, CH.chFlex, 1, CH.chSide, -1, o);
+    case 3: return cYX(c, CH.nkTurn, 1, CH.nkFlex, 1, o);
+    case 4: return cYXZ(c, CH.hdTurn, 1, CH.hdFlex, 1, CH.hdTilt, -1, o);
     default: {
       const left = (j & 1) === 1; // odd bones from 5 up are the left side
       const sd = left ? 1 : -1, b = left ? L0 : R0;
       switch (j) {
-        case 5: case 6: return euler2(rotY, -sd * c[b + 1], rotZ, sd * c[b], o);                       // clavicle: protraction, elevation
-        case 7: case 8: return euler3(rotX, -c[b + 2], rotZ, sd * c[b + 3], rotY, -sd * c[b + 4], o);   // shoulder: flex, abduction, internal rotation
-        case 9: case 10: return euler2(rotX, -c[b + 5], rotY, -sd * c[b + 6], o);                      // elbow: flex, pronation
-        case 11: case 12: return euler2(rotX, -c[b + 7], rotZ, sd * c[b + 8], o);                      // wrist
-        case 13: case 14: return euler3(rotX, -c[b + 9], rotZ, sd * c[b + 10], rotY, -sd * c[b + 11], o); // hip: flex, abduction, rotation
-        case 15: case 16: return rotX(c[b + 12], o);                                                    // knee
-        default: return rotX(-c[b + 13], o);                                                            // ankle (dorsiflex)
+        case 5: case 6: return cYZ(c, b + 1, -sd, b, sd, o);                       // clavicle: protraction, elevation
+        case 7: case 8: return cXZY(c, b + 2, -1, b + 3, sd, b + 4, -sd, o);       // shoulder: flex, abduction, internal rotation
+        case 9: case 10: return cXY(c, b + 5, -1, b + 6, -sd, o);                  // elbow: flex, pronation
+        case 11: case 12: return cXZ(c, b + 7, -1, b + 8, sd, o);                  // wrist
+        case 13: case 14: return cXZY(c, b + 9, -1, b + 10, sd, b + 11, -sd, o);   // hip: flex, abduction, rotation
+        case 15: case 16: return cX(c, b + 12, 1, o);                              // knee
+        default: return cX(c, b + 13, -1, o);                                      // ankle (dorsiflex)
       }
     }
   }
@@ -136,7 +143,7 @@ const OFF = new Float32Array(3);
 export function solvePose(P, out, o, info) {
   const c = P.ch, s = P.scale || 1, w = P.width || 1;
   // root: base point on the ground -> yaw -> whole-body lean -> scale
-  euler3(rotY, P.yaw || 0, rotX, P.leanF || 0, rotZ, -(P.leanS || 0), RR);
+  eYXZ(P.yaw || 0, P.leanF || 0, -(P.leanS || 0), RR);
   for (let i = 0; i < 9; i++) RR[i] *= s;
   localRot(0, c, LR);
   mul3(RR, LR, TD); WR.set(TD, 0);
@@ -154,15 +161,17 @@ export function solvePose(P, out, o, info) {
     const pr = p * 9, pt = p * 3;
     for (let r = 0; r < 3; r++) WT[j * 3 + r] = WT[pt + r] + WR[pr + r * 3] * OFF[0] + WR[pr + r * 3 + 1] * OFF[1] + WR[pr + r * 3 + 2] * OFF[2];
     localRot(j, c, LR);
-    mul3(WR.subarray(pr, pr + 9), LR, TD); WR.set(TD, j * 9);
+    for (let i = 0; i < 9; i++) TP[i] = WR[pr + i]; // (a subarray view here was a new object per bone per frame)
+    mul3(TP, LR, TD); WR.set(TD, j * 9);
   }
   // keep the lowest point of the feet on the ground, and/or centre the feet over the base point
   const G = c[CH.ground], CT = c[CH.center];
   if (G > 0.001 || CT > 0.001) {
     let minY = Infinity, mx = 0, mz = 0;
-    for (const f of [17, 18]) {
+    for (let f = 17; f <= 18; f++) {
       const r = f * 9, t = f * 3;
-      for (const [hx, hy, hz] of SOLE) {
+      for (let q = 0; q < SOLE.length; q++) {
+        const hx = SOLE[q][0], hy = SOLE[q][1], hz = SOLE[q][2];
         const y = WT[t + 1] + (WR[r + 3] * hx + WR[r + 4] * hy + WR[r + 5] * hz);
         if (y < minY) minY = y;
       }
@@ -206,18 +215,18 @@ function bonePoint(j, x, y, z, out, k) {
 // Anchor points in body-local space (relative to the base point, un-yawed), so the game can
 // attach the ball to a player's arm without a frame of lag.
 const AP = new Float32Array(9);
+function anchorLocal(P, cy, sy, k, dst) {
+  const dx = AP[k] - P.x, dz = AP[k + 2] - P.z;
+  dst[0] = dx * cy + dz * sy; dst[1] = AP[k + 1] - (P.y || 0); dst[2] = -dx * sy + dz * cy;
+}
 function anchors(P, s, info) {
   bonePoint(9, 0.012, -0.2, 0.03, AP, 0);     // left forearm, near the wrist: carried ball
   bonePoint(11, 0, -0.08, 0.03, AP, 3);       // left hand
   bonePoint(12, 0, -0.08, 0.03, AP, 6);       // right hand
   const cy = Math.cos(-(P.yaw || 0)), sy = Math.sin(-(P.yaw || 0));
-  const loc = (k, dst) => {
-    const dx = AP[k] - P.x, dz = AP[k + 2] - P.z;
-    dst[0] = dx * cy + dz * sy; dst[1] = AP[k + 1] - (P.y || 0); dst[2] = -dx * sy + dz * cy;
-  };
-  info.carry = info.carry || [0, 0, 0]; loc(0, info.carry);
-  info.handL = info.handL || [0, 0, 0]; loc(3, info.handL);
-  info.handR = info.handR || [0, 0, 0]; loc(6, info.handR);
+  info.carry = info.carry || [0, 0, 0]; anchorLocal(P, cy, sy, 0, info.carry);
+  info.handL = info.handL || [0, 0, 0]; anchorLocal(P, cy, sy, 3, info.handL);
+  info.handR = info.handR || [0, 0, 0]; anchorLocal(P, cy, sy, 6, info.handR);
   info.pelvis = info.pelvis || [0, 0, 0];
   info.pelvis[0] = WT[0]; info.pelvis[1] = WT[1]; info.pelvis[2] = WT[2];
   info.headY = WT[4 * 3 + 1];

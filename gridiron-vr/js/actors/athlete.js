@@ -3,7 +3,17 @@ import * as THREE from 'three';
 import { randomName } from '../core/names.js';
 export { randomName };
 import { animPose } from './humanoid.js';
-import { clamp, turnToward, rand } from '../core/util.js';
+import { clamp, rand, angleWrap } from '../core/util.js';
+
+const HN = 160; // position history slots: a second and a bit at up to 144 fps
+
+// Turn yaw toward target: eases into the new heading (no dead stop on arrival), never faster
+// than maxRate (rad/s).
+function easeTurn(yaw, target, maxRate, dt, k = 14) {
+  const d = angleWrap(target - yaw);
+  const step = d * (1 - Math.exp(-dt * k)), cap = maxRate * dt;
+  return yaw + (step > cap ? cap : step < -cap ? -cap : step);
+}
 import { randomBody } from '../game/body.js';
 
 let NEXT_ID = 1;
@@ -46,8 +56,11 @@ export class Athlete {
     this.route = null; this.routeIdx = 0; this.settled = false;
     this.job = null;             // assignment object, set by the play
     this.react = 0.25;
-    this.hist = [];              // recent positions for delayed reactions
+    // recent positions for delayed reactions, in a fixed ring (nothing allocated per frame)
+    this.hT = new Float64Array(HN); this.hX = new Float32Array(HN); this.hZ = new Float32Array(HN);
+    this.hHead = 0; this.hLen = 0;
     this.histT = 0;
+    this.faceYaw = NaN; this.spinYaw = NaN; // NaN = none (a number field the engine updates in place)
     this.slotIdx = -1;
     this.pose = {};
     this.celebrate = 0;
@@ -56,21 +69,22 @@ export class Athlete {
 
   place(x, z, yaw) {
     this.pos.set(x, 0, z); this.vel.set(0, 0, 0); this.yaw = yaw;
-    this.hist.length = 0; this.down = false; this.fall = 0; this.fallTimer = 0;
+    this.hLen = 0; this.down = false; this.fall = 0; this.fallTimer = 0;
     this.engaged = null; this.beaten = 0; this.shed = 0; this.stumble = 0; this.dive = 0; this.held = 0;
     this.hasBall = false; this.settled = false; this.routeIdx = 0; this.cooldown = 0; this.celebrate = 0;
-    this.cmove = null; this.cmoveCD = 0; this.spinYaw = undefined; this.catchT = 0; this.lookBall = false;
+    this.cmove = null; this.cmoveCD = 0; this.spinYaw = NaN; this.catchT = 0; this.lookBall = false;
   }
 
   // Position `delay` seconds ago (for reaction lag in coverage).
   delayed(delay, out) {
-    const h = this.hist;
-    if (!h.length) return out.copy(this.pos);
+    if (!this.hLen) return out.copy(this.pos);
     const target = this.histT - delay;
-    for (let i = h.length - 1; i >= 0; i--) {
-      if (h[i].t <= target) return out.set(h[i].x, 0, h[i].z);
+    let k = 0;
+    for (let i = 0; i < this.hLen; i++) { // newest to oldest
+      k = (this.hHead - 1 - i + HN) % HN;
+      if (this.hT[k] <= target) return out.set(this.hX[k], 0, this.hZ[k]);
     }
-    return out.set(h[0].x, 0, h[0].z);
+    return out.set(this.hX[k], 0, this.hZ[k]);
   }
 
   // Steer toward (tx, tz). frac = fraction of max speed. arrive = slow near target.
@@ -123,14 +137,20 @@ export class Athlete {
     const sp = Math.hypot(this.vel.x, this.vel.z);
     this.phase += dt * (2.5 + sp * 1.55);
     if (!this.down) {
-      if ((this.rushMove && this.rushMove.type === 'spin') || this.spinYaw !== undefined) { if (this.spinYaw !== undefined) this.yaw = this.spinYaw; }
-      else if (sp > 0.6 && !this.engaged && this.faceYaw === undefined) this.yaw = turnToward(this.yaw, Math.atan2(this.vel.x, this.vel.z), dt * 9);
-      else if (this.faceYaw !== undefined) this.yaw = turnToward(this.yaw, this.faceYaw, dt * 8);
+      const spin = this.spinYaw === this.spinYaw; // not NaN
+      if ((this.rushMove && this.rushMove.type === 'spin') || spin) { if (spin) this.yaw = this.spinYaw; }
+      else if (sp > 0.6 && !this.engaged && this.faceYaw !== this.faceYaw) this.yaw = easeTurn(this.yaw, Math.atan2(this.vel.x, this.vel.z), 9, dt, 6 + Math.min(sp, 8));
+      else if (this.faceYaw === this.faceYaw) this.yaw = easeTurn(this.yaw, this.faceYaw, 8, dt, 10);
     }
-    this.faceYaw = undefined;
+    this.faceYaw = NaN;
+    this.recordPos(dt);
+  }
+
+  // remember where I am now (for delayed())
+  recordPos(dt) {
     this.histT += dt;
-    this.hist.push({ t: this.histT, x: this.pos.x, z: this.pos.z });
-    while (this.hist.length > 2 && this.histT - this.hist[0].t > 1.0) this.hist.shift();
+    this.hT[this.hHead] = this.histT; this.hX[this.hHead] = this.pos.x; this.hZ[this.hHead] = this.pos.z;
+    this.hHead = (this.hHead + 1) % HN; if (this.hLen < HN) this.hLen++;
   }
 
   speed() { return Math.hypot(this.vel.x, this.vel.z); }

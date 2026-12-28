@@ -349,7 +349,8 @@ function carryMove(T, type, k, dir) {
 
 function newState() {
   return {
-    t: 0, mode: '', blend: 1, dur: 0.2, ph: Math.random(), vf: 1, vl: 0, sp: 0, acc: 0, yaw: null,
+    // numbers start as numbers (yaw with a flag, not null) so the engine updates them in place
+    t: 0.5, mode: '', blend: 1, dur: 0.2, ph: Math.random(), vf: 1.5, vl: 0.5, sp: 0.5, acc: 0.5, yaw: 0.5, hasYaw: false,
     leanF: 0, leanS: 0, lkY: 0, lkP: 0, fromDive: false, swim: 0, seed: Math.random() * 100,
     tgt: neutral(), cur: neutral(), from: neutral(), tmp: neutral(), tmp2: neutral(),
   };
@@ -358,9 +359,10 @@ function newState() {
 // smooth pseudo-random in [-1, 1]
 function noise(t, seed) { return Math.sin(t * 1.13 + seed) * 0.6 + Math.sin(t * 2.31 + seed * 1.7) * 0.3 + Math.sin(t * 0.53 + seed * 2.3) * 0.4; }
 
-function seq(keys, f) { // interpolate an array of poses by f in 0..1 with eased segments
+// blend into o from an array of poses by f in 0..1, with eased segments
+function seqInto(o, keys, f) {
   const n = keys.length - 1, x = clamp(f, 0, 1) * n, i = Math.min(n - 1, Math.floor(x));
-  return [keys[i], keys[i + 1], smooth(x - i)];
+  blendInto(o, keys[i], keys[i + 1], smooth(x - i));
 }
 
 // a: { x, y, z, yaw, speed, vx, vz, mode, t, dt?, fall, fallDir, down, dive, scale, width, role, id,
@@ -476,8 +478,8 @@ export function animPose(a, out = {}) {
     }
     case 'kick': {
       let i = 0; while (i < KICK.length - 2 && KICK[i + 1][0] < t) i++;
-      const [t0, p0] = KICK[i], [t1, p1] = KICK[i + 1];
-      blendInto(T, p0, p1, smooth(clamp((t - t0) / (t1 - t0), 0, 1)));
+      const t0 = KICK[i][0], t1 = KICK[i + 1][0];
+      blendInto(T, KICK[i][1], KICK[i + 1][1], smooth(clamp((t - t0) / (t1 - t0), 0, 1)));
       lookW = 0.3;
       break;
     }
@@ -490,11 +492,10 @@ export function animPose(a, out = {}) {
       const f = clamp(a.fall || 0, 0, 1), fwd = (a.fallDir || 1) > 0;
       if (a.down) {
         if (st.fromDive && fwd) blendInto(T, DIVE1, FALL_F[3], smooth(f));
-        else { const [p0, p1, k] = seq(fwd ? FALL_F : FALL_B, Math.sqrt(f)); blendInto(T, p0, p1, k); }
+        else seqInto(T, fwd ? FALL_F : FALL_B, Math.sqrt(f));
         st.lastFwd = fwd;
       } else {
-        const [p0, p1, k] = seq(st.lastFwd === false ? RISE_B : RISE_F, 1 - f);
-        blendInto(T, p0, p1, k);
+        seqInto(T, st.lastFwd === false ? RISE_B : RISE_F, 1 - f);
       }
       lookW = 0;
       break;
@@ -513,8 +514,8 @@ export function animPose(a, out = {}) {
   const acc = dt > 0 ? (sp - st.sp) / dt : 0;
   st.sp = sp;
   st.acc += (clamp(acc, -20, 20) - st.acc) * (1 - Math.exp(-dt * 5));
-  const yr = st.yaw === null || dt <= 0 ? 0 : wrap(yaw - st.yaw) / dt;
-  st.yaw = yaw;
+  const yr = !st.hasYaw || dt <= 0 ? 0 : wrap(yaw - st.yaw) / dt;
+  st.yaw = yaw; st.hasYaw = true;
   const kl = 1 - Math.exp(-dt * 6);
   const lf = moving ? clamp(st.acc * 0.03, -0.1, 0.28) * Math.min(1, sp / 2 + 0.3) : 0;
   const ls = moving ? clamp(yr * sp * 0.045, -0.32, 0.32) : 0;
