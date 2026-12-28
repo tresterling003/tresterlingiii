@@ -195,12 +195,14 @@ export class Stadium {
   build() {
     const { home, away } = this;
     const pos = [], col = [];
-    const concrete = new THREE.Color(0x3b3f47);
-    const concreteDark = new THREE.Color(0x24272d);
+    // the open day bowl is pale, sun-bleached concrete (its aisles and the gaps between fans read
+    // grey, as in daylight); the night bowl is dark under its canopy
+    const concrete = new THREE.Color(this.open ? 0x8e9299 : 0x3b3f47);
+    const concreteDark = new THREE.Color(this.open ? 0x6f737a : 0x24272d);
     const seatC = new THREE.Color(shade(home.primary, 0.55));
     const seats = [];
     const density = this.gfx.crowdStep; // low: every other row
-    const stairC = new THREE.Color(0x5a5f69);
+    const stairC = new THREE.Color(this.open ? 0xaaaeb4 : 0x5a5f69);
     const tmpC = new THREE.Color();
     const ao = (c, k) => tmpC.copy(c).multiplyScalar(k);
     const smoothstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
