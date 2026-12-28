@@ -57,7 +57,7 @@ export class Desktop {
       if (this.stride > 0.72) { this.stride = 0; this.onStep(); }
     }
     const want = k('KeyC') || k('ControlLeft') ? 0.95 : 1.62; this.eye += (want - this.eye) * Math.min(1, dt * 9);
-    this.cam.position.set(this.pos.x, this.eye + Math.sin(this.bob * 8.7) * 0.008, this.pos.z); this.cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ'); this.cam.updateMatrixWorld();
+    this.cam.position.set(this.pos.x, this.nav.height(this.pos.x, this.pos.z) + this.eye + Math.sin(this.bob * 8.7) * 0.008, this.pos.z); this.cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ'); this.cam.updateMatrixWorld();
     const h = this.hand; h.active = this.enabled; h.pos.copy(this.cam.position); h.quat.copy(this.cam.quaternion); h.origin.copy(h.pos); this.cam.getWorldDirection(h.dir);
     const d = this.down && this.enabled; h.pressed = d && !this.wasDown; h.released = !d && this.wasDown; h.down = d; this.wasDown = d; h.use = this.useEdge; this.useEdge = false;
   }

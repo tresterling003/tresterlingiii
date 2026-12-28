@@ -48,6 +48,7 @@ function build(p: Place, m: Models) {
   // drawer cavities, jambs, lintels
   s.wall('main', 'metal', COLD.x0, COLD.z0 - 0.5, COLD.x1, COLD.z0 - 0.5, 0.2, 1.8, '#1a1e20', [], false); for (let i = 0; i < 3; i++) { T('metal', 0.84, 0.04, 0.06, 0.9 + i * 0.9, 1.0, COLD.z0, STEEL); }
   for (const [x, w] of [[CD.x0, 0.05], [CD.x1, 0.05]]) T('metal', w, 2.12, 0.3, x, 1.06, -Z - 0.12, STEEL); T('metal', CD.x1 - CD.x0 + 0.05, 0.05, 0.3, (CD.x0 + CD.x1) / 2, 2.12, -Z - 0.12, STEEL);
+  s.block(X, LIFT.z0 - 1, X + 0.16, LIFT.z0, true); s.block(X, LIFT.z1, X + 0.16, LIFT.z1 + 1, true); s.block(OUT.x0 - 1, Z, OUT.x0, Z + 0.18, true); s.block(OUT.x1, Z, OUT.x1 + 1, Z + 0.18, true); s.block(-1.5, Z, -1.3, 7, true); s.block(1.3, Z, 1.5, 7, true);
   for (const z of [LIFT.z0, LIFT.z1]) T('metal', 0.18, 2.12, 0.05, X + 0.06, 1.06, z, STEEL); T('metal', 0.18, 0.05, LIFT.z1 - LIFT.z0 + 0.05, X + 0.06, 2.12, (LIFT.z0 + LIFT.z1) / 2, STEEL);
   for (const x of [OUT.x0, OUT.x1]) T('paint', 0.06, 2.22, 0.2, x, 1.11, Z + 0.08, '#55695c'); T('paint', OUT.x1 - OUT.x0 + 0.06, 0.06, 0.2, 0, 2.22, Z + 0.08, '#55695c');
   // dado, curtain rail, pipes

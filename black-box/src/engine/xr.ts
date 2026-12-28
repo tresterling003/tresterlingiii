@@ -63,13 +63,16 @@ export class XRInput {
   /** Puts the player's head over a floor spot, facing yaw. */
   placeAt(x: number, z: number, yaw?: number) {
     if (yaw !== undefined) { const d = new THREE.Euler().setFromQuaternion(this.cam.quaternion, 'YXZ').y; this.rig.rotation.y = yaw - d; }
-    this.rig.position.set(0, 0, 0); this.rig.updateMatrixWorld(true); const h = this.head; this.rig.position.set(x - h.x, this.seated ? 0.42 : 0, z - h.z); this.rig.updateMatrixWorld(true);
+    this.rig.position.set(0, 0, 0); this.rig.updateMatrixWorld(true); const h = this.head; this.rig.position.set(x - h.x, 0, z - h.z); this.rig.updateMatrixWorld(true); this.floor();
+    if (this.nav) this.nav.safe = { x, z };
   }
+  /** Stands on whatever floor is under the head. */
+  private floor() { const h = this.head; this.rig.position.y = (this.seated ? 0.42 : 0) + (this.nav?.height(h.x, h.z) ?? 0); this.rig.updateMatrixWorld(true); }
   private turn(a: number) { const h = this.head; this.rig.rotation.y += a; this.placeAt(h.x, h.z); }
 
   update(dt: number) {
-    this.rig.position.y = this.seated ? 0.42 : 0; this.rig.updateMatrixWorld(true);
-    let moving = 0; const head = this.head; this.aim.from = -1;
+    this.rig.updateMatrixWorld(true); let moving = 0; const head = this.head, back = this.nav.hold(head.x, head.z); // whoever steps through a wall in their own room stays on this side of it here
+    if (back) { this.rig.position.x += back.x - head.x; this.rig.position.z += back.z - head.z; head.x = back.x; head.z = back.z; } this.floor(); head.copy(this.head); this.aim.from = -1;
     const q = new THREE.Quaternion();
     this.src.forEach((s, i) => {
       const inp = s.input; if (!inp || inp.handedness === 'none') return;

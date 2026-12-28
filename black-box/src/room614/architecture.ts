@@ -128,6 +128,7 @@ export function buildArchitecture(s: Stage) {
   for (const z of [w.z0, w.z1]) s.add('corridor', 'walnut', xf(box(w.x1 - w.x0 + 0.06, w.h, 0.02, { bevel: 0.001, grain: 'y', seg: 0.1 }), [wm + 0.03, w.h / 2, z + (z === w.z0 ? -0.006 : 0.006)]), '#a89078', true);
   s.add('corridor', 'walnut', xf(box(w.x1 - w.x0 + 0.06, 0.02, wd, { bevel: 0.001, seg: 0.1 }), [wm + 0.03, w.h + 0.006, wc]), '#a89078');
   s.add('corridor', 'walnut', xf(box(w.x1 - w.x0 + 0.02, 0.06, wd, { bevel: 0.002, seg: 0.1 }), [wm + 0.03, 0.03, wc]), '#a89078');
+  for (const [a, b, c2, d] of [[w.x0, w.z0 - 0.3, w.x1 + 0.1, w.z0], [w.x0, w.z1, w.x1 + 0.1, w.z1 + 0.3], [w.x1, w.z0 - 0.3, w.x1 + 1.1, sh.z0], [w.x1, sh.z1, w.x1 + 1.1, w.z1 + 0.3], [w.x1 + sh.d, w.z0, w.x1 + 1.1, w.z1]]) s.block(a, b, c2, d, true); // nobody gets behind the wardrobe
   s.block(w.x0 + 0.05, 4.18, w.x1, w.z1); s.block(sx - 0.25, w.z0, sx + 0.3, w.z1);
   s.add('corridor', 'walnut', xf(box(0.55, 0.02, wd, { bevel: 0.003, seg: 0.1 }), [wm + 0.03, 1.93, wc]), '#a89078');
   s.add('corridor', 'chrome', xf(cyl(0.012, 0.012, wd, 14), [wm, 1.8, wc], [Math.PI / 2, 0, 0]), C.steel);
@@ -173,6 +174,7 @@ function buildHall(s: Stage) {
   s.shell('hall', 'hallCarpet', [h.x0, 0, h.z0], [0, 0, h.z1 - h.z0], [len, 0, 0]);
   s.shell('hall', 'plaster', [h.x0, h.h, h.z0], [len, 0, 0], [0, 0, h.z1 - h.z0], '#c9bfa8');
   s.wall('hall', 'wallpaper', h.x0, h.z0, h.x1, h.z0, 0, h.h, WP, [{ a: e.x0 - h.x0, b: e.x1 - h.x0, y0: 0, y1: e.h }]);
+  s.block(h.x0, L.corr.z1, e.x0, h.z0, true); s.block(e.x1, L.corr.z1, h.x1, h.z0, true);
   s.wall('hall', 'wallpaper', h.x1, h.z1, h.x0, h.z1, 0, h.h, WP);
   s.wall('hall', 'wallpaper', h.x1, h.z0, h.x1, h.z1, 0, h.h, WP);
   s.wall('hall', 'wallpaper', h.x0, h.z1, h.x0, h.z0, 0, h.h, WP);
