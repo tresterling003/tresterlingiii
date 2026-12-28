@@ -84,19 +84,25 @@ export class GameDay {
     const a = this.app, env = a.env;
     if (!on) {
       if (this.saved) return;
-      this.saved = { sky: env.sky.visible, photo: env.photoSky.visible, stars: env.stars.visible, weather: env.weather ? env.weather.visible : false, fog: a.scene.fog };
+      this.saved = { sky: env.sky.visible, photo: env.photoSky.visible, stars: env.stars.visible, weather: env.weather ? env.weather.visible : false, fog: a.scene.fog,
+        sun: a.humanoids.sunK ? env.sunDir.clone() : null };
+      for (const h of [a.humanoids, a.sideHumanoids]) h.setSun(null); // no sunlight indoors
       a.scene.fog = null;
       env.sky.visible = false; env.photoSky.visible = false; env.stars.visible = false; if (env.weather) env.weather.visible = false;
     } else if (this.saved) {
       env.sky.visible = this.saved.sky; env.photoSky.visible = this.saved.photo; env.stars.visible = this.saved.stars;
-      if (env.preset && (this.saved.sky || this.saved.photo)) env.showPhoto(env.preset.photo); // (it may have loaded meanwhile) if (env.weather) env.weather.visible = this.saved.weather;
+      if (env.preset && (this.saved.sky || this.saved.photo)) env.showPhoto(env.preset.photo); // (it may have loaded meanwhile)
+      if (env.weather) env.weather.visible = this.saved.weather;
       a.scene.fog = this.saved.fog;
-      this.saved = null;
     }
     a.field.group.visible = on; a.stadium.group.visible = on;
     if (a.stadium.crowd && a.stadium.crowd.mesh) a.stadium.crowd.mesh.visible = on;
     const sh = a.sideHumanoids;
     for (const m of [sh.mesh, sh.near, sh.shadows, sh.spread]) if (m) m.visible = on;
+    if (on && this.saved) {
+      for (const h of [a.humanoids, a.sideHumanoids]) h.setSun(this.saved.sun); // back in the sun
+      this.saved = null;
+    }
   }
 
   enterLocker() {

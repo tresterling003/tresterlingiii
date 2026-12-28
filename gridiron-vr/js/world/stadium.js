@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { FIELD, hex, shade } from '../core/util.js';
 import { Crowd } from './crowd.js';
+import { buildTrees } from './trees.js';
 
 // Rounded-rectangle footprint around the field. Long axis (a) runs along Z.
 export const BASE = { a: 66, b: 40, r: 24 };
@@ -80,15 +81,32 @@ export const TIERS = [
 // ---- Sunlight: which parts of the bowl (and the field) the open-air stands shade ----
 // Height of the bowl's top surface at ring offset o (metres out from the base ring), 0 outside.
 const T_END = TIERS.map((T) => ({ o0: T.off0, o1: T.off0 + T.rows * T.depth, y0: T.y0 + T.rise, y1: T.y0 + (T.rows + 1) * T.rise }));
-function bowlHeight(o) {
+// The stadium's shape. Open-air (day) games are played in the open bowl, like a big college
+// stadium: one deck all the way round, upper decks only along the sidelines (and a press box on
+// one), so the sky and the trees show over the end zones. Night games keep the three-deck bowl
+// under its canopy.
+const SHAPE = { open: false, box: null, top: 0 };
+const UPPER_NX = 0.55; // the upper deck runs round the corners while the ring faces this much sideways
+// |x| of the outward normal of the base ring nearest (x, z): 1 along the sidelines, 0 behind the end zones
+function ringNx(x, z) {
+  const qx = Math.abs(x) - (BASE.b - BASE.r), qz = Math.abs(z) - (BASE.a - BASE.r);
+  if (qx > 0 && qz > 0) return qx / Math.hypot(qx, qz);
+  if (qz <= 0 && qx > 0) return 1;
+  if (qx <= 0 && qz > 0) return 0;
+  return qx > qz ? 1 : 0;
+}
+function bowlHeight(o, upper = true) {
   if (o < 0) return 0;
   let h = 2.4;
-  for (const T of T_END) {
+  const n = SHAPE.open ? (upper ? 2 : 1) : 3;
+  for (let k = 0; k < n; k++) {
+    const T = T_END[k];
     if (o < T.o0 - 0.2) return h; // the concourse in front of this tier
     if (o <= T.o1) return T.y0 + (o - T.o0) / (T.o1 - T.o0) * (T.y1 - T.y0);
     h = T.y1;
   }
-  return o < T_END[T_END.length - 1].o1 + 0.6 ? h + 6 : 0; // the rear wall, then outside
+  if (SHAPE.open) return o < T_END[n - 1].o1 + (upper ? 0.6 : 4.2) ? h + 1.2 : 0; // a parapet, then outside
+  return o < T_END[n - 1].o1 + 0.6 ? h + 6 : 0; // the rear wall, then outside
 }
 // Distance out from the base ring (negative inside it).
 function ringOffset(x, z) {
@@ -96,14 +114,18 @@ function ringOffset(x, z) {
   return Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - BASE.r;
 }
 const TOP_Y = TIERS[2].y0 + (TIERS[2].rows + 1) * TIERS[2].rise + 6.5;
+const topY = () => (SHAPE.open ? SHAPE.top : TOP_Y);
 // Can the point see the sun (S: unit vector toward it), or do the stands block it?
 export function bowlSunLit(x, y, z, S, t0 = 0.8) {
   if (S.y <= 0.01) return 0;
+  const TY = topY(), Bx = SHAPE.box;
   for (let t = t0; t < 600;) {
     const py = y + S.y * t;
-    if (py > TOP_Y) return 1;
-    const o = ringOffset(x + S.x * t, z + S.z * t);
-    if (o > 0 && py < bowlHeight(o) - 0.05) return 0;
+    if (py > TY) return 1;
+    const px = x + S.x * t, pz = z + S.z * t;
+    const o = ringOffset(px, pz);
+    if (o > 0 && py < bowlHeight(o, !SHAPE.open || ringNx(px, pz) >= UPPER_NX) - 0.05) return 0;
+    if (Bx && px > Bx.x0 && px < Bx.x1 && pz > Bx.z0 && pz < Bx.z1 && py > Bx.y0 && py < Bx.y1) return 0; // the press box
     t += 0.6 + t * 0.035;
   }
   return 1;
@@ -116,7 +138,8 @@ function addQuad(pos, col, a, b, c, d, color) {
 
 // Build a band (vertical or sloped) between two rings: inner (offA, yA) -> outer (offB, yB).
 // hole: leave a gap this many metres either side of centre in the +Z end wall (the tunnel)
-function band(pos, col, offA, yA, offB, yB, color, hole = 0) {
+// keep(p, q): only the stretches of ring it returns true for (the open bowl's upper decks)
+function band(pos, col, offA, yA, offB, yB, color, hole = 0, keep = null) {
   const A = ringPoly(offA);
   const d = offB - offA;
   const quad = (p, q) => addQuad(pos, col,
@@ -124,6 +147,7 @@ function band(pos, col, offA, yA, offB, yB, color, hole = 0) {
     { x: q.x + q.nx * d, y: yB, z: q.z + q.nz * d }, { x: p.x + p.nx * d, y: yB, z: p.z + p.nz * d }, color);
   for (let i = 0; i < A.length; i++) {
     const p = A[i], q = A[(i + 1) % A.length];
+    if (keep && !keep(p, q)) continue;
     if (hole && p.nz > 0.999 && q.nz > 0.999 && p.x > hole && q.x < -hole) {
       quad(p, { ...p, x: hole }); quad({ ...q, x: -hole }, q);
     } else quad(p, q);
@@ -156,11 +180,14 @@ function drawRibbon(home, away, text) {
 }
 
 export class Stadium {
-  constructor(scene, home, away, gfx) {
+  // opts.open: the open bowl for day games (see SHAPE)
+  constructor(scene, home, away, gfx, opts = {}) {
     this.scene = scene;
     this.group = new THREE.Group();
     scene.add(this.group);
     this.gfx = gfx;
+    this.open = !!opts.open;
+    this.staffX = BASE.b - 1.1; // where the game staff stand, just inside the field wall
     this.home = home; this.away = away;
     this.build();
   }
@@ -178,9 +205,15 @@ export class Stadium {
     const ao = (c, k) => tmpC.copy(c).multiplyScalar(k);
     const smoothstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
     const VOM = { from: 13, to: 19 }; // tier-1 rows taken by tunnel entrances
+    const open = this.open;
+    SHAPE.open = open; SHAPE.box = null; SHAPE.top = 0;
+    const sideK = (p) => !open || Math.abs(p.nx) >= UPPER_NX;
+    const keepUp = open ? (p, q) => sideK(p) && sideK(q) : null;    // where the upper deck stands
+    const keepEnd = open ? (p, q) => !(sideK(p) && sideK(q)) : null; // where it doesn't
     let tierIdx = 0;
-    for (const T of TIERS) {
+    for (const T of open ? TIERS.slice(0, 2) : TIERS) {
       tierIdx++;
+      const keep = tierIdx === 2 ? keepUp : null;
       for (let row = 0; row < T.rows; row++) {
         const off = T.off0 + row * T.depth;
         const y = T.y0 + row * T.rise;
@@ -188,13 +221,14 @@ export class Stadium {
         // darker toward the back, most of all under the deck above and the roof
         const k = tierIdx === 1 ? 1 - 0.38 * smoothstep(0.55, 1, f) : tierIdx === 2 ? 0.9 - 0.25 * f : 1 - 0.5 * smoothstep(0.35, 1, f);
         // riser (vertical) then tread (horizontal)
-        band(pos, col, off, y, off, y + T.rise, ao(concreteDark, k));
-        band(pos, col, off, y + T.rise, off + T.depth, y + T.rise, ao(seatC, k * (row % 2 ? 0.92 : 1))); // one seat colour, like a real bowl
+        band(pos, col, off, y, off, y + T.rise, ao(concreteDark, k), 0, keep);
+        band(pos, col, off, y + T.rise, off + T.depth, y + T.rise, ao(seatC, k * (row % 2 ? 0.92 : 1)), 0, keep); // one seat colour, like a real bowl
         // stair strip on every aisle, one step per row
         const segs = ringSegs(off), segs2 = ringSegs(off + T.depth);
         for (const A of AISLES) {
           if (tierIdx === 1 && A.vom && row >= VOM.from && row <= VOM.to) continue;
           const p = segs[A.si].f(A.t), q = segs2[A.si].f(A.t);
+          if (keep && !sideK(p)) continue;
           const tx = -p.nz, tz = p.nx, w = 0.6;
           const yy = y + T.rise + 0.015;
           addQuad(pos, col, { x: p.x - tx * w, y: yy, z: p.z - tz * w }, { x: p.x + tx * w, y: yy, z: p.z + tz * w },
@@ -206,6 +240,7 @@ export class Stadium {
         const ring = sampleRing(off + T.depth * 0.45, wide);
         for (let i = 0; i < ring.length; i++) {
           const p = ring[i];
+          if (keep && Math.abs(p.nx) < 0.6) continue; // (the deck's last quad ends at 52.5 degrees)
           let skip = false;
           for (const A of AISLES) {
             if (A.si !== p.si) continue;
@@ -248,7 +283,7 @@ export class Stadium {
     this.fanCount = seats.reduce((a, q) => a + q.wide * 2, 0);
 
     // Field-level wall, front of each tier, back walls between tiers, suites
-    const wallC = new THREE.Color(shade(home.primary, 0.45));
+    const wallC = open ? new THREE.Color(0x7d8189) : new THREE.Color(shade(home.primary, 0.45));
     band(pos, col, -0.2, 0, -0.2, TIERS[0].y0, wallC, 2.6); // (a gap for the tunnel, behind its dark mouth)
     band(pos, col, -0.2, TIERS[0].y0, 0, TIERS[0].y0, concrete);
     const t1 = TIERS[0], t2 = TIERS[1], t3 = TIERS[2];
@@ -256,10 +291,31 @@ export class Stadium {
     const t2top = t2.y0 + t2.rows * t2.rise, t2back = t2.off0 + t2.rows * t2.depth;
     const t3top = t3.y0 + t3.rows * t3.rise, t3back = t3.off0 + t3.rows * t3.depth;
     band(pos, col, t1back, t1top + t1.rise, t2.off0 - 0.2, t1top + t1.rise, concrete); // concourse floor
-    band(pos, col, t2.off0 - 0.2, t1top + t1.rise, t2.off0 - 0.2, t2.y0, concreteDark); // back wall to tier 2 front
-    band(pos, col, t2back, t2top + t2.rise, t3.off0 - 0.2, t2top + t2.rise, concrete);
-    band(pos, col, t3.off0 - 0.2, t2top + t2.rise, t3.off0 - 0.2, t3.y0, concreteDark); // wall up to tier 3 front
-    band(pos, col, t3back, t3top + t3.rise, t3back, t3top + 6, concreteDark); // rear wall
+    if (open) {
+      const fl = t1top + t1.rise;
+      band(pos, col, t2.off0 - 0.2, fl, t2.off0 - 0.2, fl + 1.1, concrete, 0, keepEnd); // parapet behind the end zone stands
+      band(pos, col, t2.off0 - 0.2, fl, t2.off0 - 0.2, t2.y0, concreteDark, 0, keepUp); // up to the upper deck
+      band(pos, col, t2back, t2top + t2.rise, t2back, t2top + t2.rise + 1.2, concrete, 0, keepUp); // its rear parapet
+      // the upper decks end round the corners: close each end with a wall that follows the steps
+      const R = ringPoly(0), sideC = ao(concrete, 0.92);
+      for (let k = 0; k < R.length; k++) {
+        const a = R[k], b = R[(k + 1) % R.length];
+        if (sideK(a) === sideK(b)) continue;
+        const p = sideK(a) ? a : b;
+        const at = (o, y) => ({ x: p.x + p.nx * o, y, z: p.z + p.nz * o });
+        addQuad(pos, col, at(t2.off0 - 0.2, fl), at(t2.off0, fl), at(t2.off0, t2.y0), at(t2.off0 - 0.2, t2.y0), sideC);
+        for (let r = 0; r < t2.rows; r++) {
+          const o0 = t2.off0 + r * t2.depth, o1 = o0 + t2.depth, yt = t2.y0 + (r + 1) * t2.rise;
+          addQuad(pos, col, at(o0, fl), at(o1, fl), at(o1, yt), at(o0, yt), sideC);
+        }
+        addQuad(pos, col, at(t2back, fl), at(t2back + 0.3, fl), at(t2back + 0.3, t2top + t2.rise + 1.2), at(t2back, t2top + t2.rise + 1.2), sideC);
+      }
+    } else {
+      band(pos, col, t2.off0 - 0.2, t1top + t1.rise, t2.off0 - 0.2, t2.y0, concreteDark); // back wall to tier 2 front
+      band(pos, col, t2back, t2top + t2.rise, t3.off0 - 0.2, t2top + t2.rise, concrete);
+      band(pos, col, t3.off0 - 0.2, t2top + t2.rise, t3.off0 - 0.2, t3.y0, concreteDark); // wall up to tier 3 front
+      band(pos, col, t3back, t3top + t3.rise, t3back, t3top + 6, concreteDark); // rear wall
+    }
     // Roof canopy (sloped ring reaching in over the upper deck). Its own mesh: day games are
     // played open-air, under the sky.
     const roofC = new THREE.Color(0x1a1c22);
@@ -278,8 +334,8 @@ export class Stadium {
     this.bowl = mk(pos, col);
     this.bowlBase = Float32Array.from(col);
     this.group.add(this.bowl);
-    this.roof = mk(rpos, rcol);
-    this.group.add(this.roof);
+    this.roof = open ? null : mk(rpos, rcol);
+    if (this.roof) this.group.add(this.roof);
 
     // Fascia LED ribbon boards (front of tier 2 and tier 3)
     this.ribbonTex = new THREE.CanvasTexture(drawRibbon(home, away));
@@ -303,7 +359,29 @@ export class Stadium {
       t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4;
       return new THREE.MeshLambertMaterial({ map: t, side: THREE.DoubleSide });
     })();
-    for (const [off, y0, h, mat, uLen] of [[t2.off0 - 0.25, t2.y0 - 2.6, 2.4, ribbonMat, 40], [t3.off0 - 0.25, t3.y0 - 2.8, 2.6, fasciaMat, 90], [-0.25, 0.25, 1.8, ribbonMat, 40]]) {
+    // the open bowl's field wall: painted concrete with a padded team-colour cap, no LED
+    const fieldWallMat = (() => {
+      const cv = document.createElement('canvas');
+      cv.width = 1024; cv.height = 64;
+      const g = cv.getContext('2d');
+      const gr = g.createLinearGradient(0, 0, 0, 64);
+      gr.addColorStop(0, '#d4d6da'); gr.addColorStop(1, '#b4b7bd');
+      g.fillStyle = gr; g.fillRect(0, 0, 1024, 64);
+      g.fillStyle = 'rgba(0,0,0,0.10)';
+      for (let x = 0; x < 1024; x += 64) g.fillRect(x, 8, 2, 56); // panel joints
+      g.fillStyle = hex(home.primary); g.fillRect(0, 0, 1024, 7); g.fillRect(0, 56, 1024, 5);
+      g.fillStyle = '#f2f2f2'; g.fillRect(0, 7, 1024, 3); g.fillRect(0, 53, 1024, 3);
+      g.font = '800 30px "Jost", Impact, "Arial Black", sans-serif';
+      g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillStyle = hex(home.primary);
+      g.fillText(home.name.toUpperCase(), 512, 32);
+      const t = new THREE.CanvasTexture(cv);
+      t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4;
+      return new THREE.MeshLambertMaterial({ map: t, side: THREE.DoubleSide });
+    })();
+    const strips = open
+      ? [[t2.off0 - 0.25, t2.y0 - 2.6, 2.4, ribbonMat, 40, keepUp], [-0.25, 0.0, 2.4, fieldWallMat, 34, null]]
+      : [[t2.off0 - 0.25, t2.y0 - 2.6, 2.4, ribbonMat, 40, null], [t3.off0 - 0.25, t3.y0 - 2.8, 2.6, fasciaMat, 90, null], [-0.25, 0.25, 1.8, ribbonMat, 40, null]];
+    for (const [off, y0, h, mat, uLen, keepS] of strips) {
       const ring = ringPoly(off);
       const p = [], u = [];
       let perim = 0;
@@ -316,6 +394,7 @@ export class Stadium {
         const seg = Math.hypot(b.x - a.x, b.z - a.z);
         const u0 = perim / uLen, u1 = (perim + seg) / uLen;
         perim += seg;
+        if (keepS && !keepS(a, b)) continue;
         // the field-level board leaves a gap at the tunnel in the +Z end (the team walks out there)
         if (off === -0.25 && a.nz > 0.999 && b.nz > 0.999 && a.x > 2.6 && b.x < -2.6) {
           const f0 = (a.x - 2.6) / seg, f1 = (a.x + 2.6) / seg;
@@ -355,6 +434,7 @@ export class Stadium {
         const seg = Math.hypot(b.x - a.x, b.z - a.z);
         const u0 = perim / 32, u1 = (perim + seg) / 32;
         perim += seg;
+        if (keepUp && !keepUp(a, b)) continue;
         p.push(a.x, y0, a.z, b.x, y0, b.z, b.x, y0 + h, b.z, a.x, y0, a.z, b.x, y0 + h, b.z, a.x, y0 + h, a.z);
         u.push(u0, 0, u1, 0, u1, 1, u0, 0, u1, 1, u0, 1);
       }
@@ -419,19 +499,27 @@ export class Stadium {
       glows.renderOrder = 5;
       // open-air games: no roof to hang the lights from, so light towers stand on the rim
       {
+        // { p: where, base: height it stands on, h: pole height }
         const rim = [];
-        for (const [si, t] of [[0, 0.2], [0, 0.5], [0, 0.8], [4, 0.2], [4, 0.5], [4, 0.8], [1, 0.5], [3, 0.5], [5, 0.5], [7, 0.5]]) {
-          rim.push(ringSegs(t3back - 3)[si].f(t));
+        if (open) {
+          // on the upper decks' rims (not in front of the press box), and tall towers on the
+          // corners behind the end zones
+          for (const [si, t] of [[0, 0.2], [0, 0.5], [0, 0.8], [4, 0.2], [4, 0.8]]) rim.push({ p: ringSegs(t2back - 1.5)[si].f(t), base: t2top + t2.rise + 1.2, h: 14 });
+          for (const [si, t] of [[1, 0.78], [3, 0.22], [5, 0.78], [7, 0.22]]) rim.push({ p: ringSegs(t1back + 2.5)[si].f(t), base: t1top + t1.rise, h: 27 });
+        } else {
+          for (const [si, t] of [[0, 0.2], [0, 0.5], [0, 0.8], [4, 0.2], [4, 0.5], [4, 0.8], [1, 0.5], [3, 0.5], [5, 0.5], [7, 0.5]]) {
+            rim.push({ p: ringSegs(t3back - 3)[si].f(t), base: t3top + 6, h: 20 });
+          }
         }
-        const baseY = t3top + 6, poleH = 20;
         const poleMat = new THREE.MeshLambertMaterial({ color: 0x8f959e });
-        const poles = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.45, 0.7, poleH, 8).translate(0, poleH / 2, 0), poleMat, rim.length);
+        const poles = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.45, 0.7, 1, 8).translate(0, 0.5, 0), poleMat, rim.length);
         const heads = new THREE.InstancedMesh(new THREE.BoxGeometry(11, 6.2, 0.9), new THREE.MeshLambertMaterial({ color: 0x2a2d33 }), rim.length);
         const lamps = new THREE.InstancedMesh(new THREE.PlaneGeometry(10.4, 5.6), new THREE.MeshBasicMaterial({ map: fixtureTex, color: 0xd8d8d8, side: THREE.DoubleSide, toneMapped: false, fog: false }), rim.length);
         const walk = new THREE.InstancedMesh(new THREE.BoxGeometry(11.6, 0.25, 1.6), poleMat, rim.length);
-        rim.forEach((p, i) => {
+        const psc = new THREE.Vector3();
+        rim.forEach(({ p, base: baseY, h: poleH }, i) => {
           const yaw = Math.atan2(-p.x, -p.z);
-          v.set(p.x, baseY, p.z); q.setFromEuler(new THREE.Euler(0, yaw, 0)); m.compose(v, q, sc); poles.setMatrixAt(i, m);
+          v.set(p.x, baseY, p.z); q.setFromEuler(new THREE.Euler(0, yaw, 0)); m.compose(v, q, psc.set(1, poleH, 1)); poles.setMatrixAt(i, m);
           // the lamp face tilts down toward the field (pitch +0.42 turns the face's normal downward)
           const pitch = 0.42, hy = baseY + poleH + 2.6;
           q.setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'));
@@ -449,6 +537,21 @@ export class Stadium {
       this.group.add(backs, panels, glows);
       this.beams = this.buildBeams(aims, this.gfx.beams);
       if (this.beams) this.group.add(this.beams);
+    }
+
+    if (open) this.buildPressBox(t2back, t2top + t2.rise + 1.2);
+    if (open) {
+      // trees outside, over the end zone stands (unseen behind the upper decks)
+      let sd = 0; for (const ch of home.id) sd = (sd * 31 + ch.charCodeAt(0)) >>> 0;
+      const rnd = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
+      const spots = [];
+      for (let i = 0; i < 240 && spots.length < 130; i++) {
+        const si = [1, 2, 3, 5, 6, 7][Math.floor(rnd() * 6)];
+        const p = ringSegs(t1back + 9 + rnd() * 36)[si].f(rnd());
+        if (Math.abs(p.nx) >= 0.5) continue;
+        spots.push({ x: p.x + (rnd() - 0.5) * 5, z: p.z + (rnd() - 0.5) * 5, s: 1.45 + rnd() * 0.65 });
+      }
+      this.group.add(...buildTrees(spots, rnd));
     }
 
     // Crowd
@@ -475,7 +578,8 @@ export class Stadium {
       strip.position.set(0, -h / 2 - 2.4, 1.05);
       g.add(frame, screen, strip);
       g.userData.screen = { w, h }; // instant replays play here, under the score bar
-      g.position.set(0, t2top + 9, sz * (BASE.a + t2.off0 + 6));
+      if (open) g.position.set(0, t1top + t1.rise + 2.2 + h / 2, sz * (BASE.a + t1back + 5));
+      else g.position.set(0, t2top + 9, sz * (BASE.a + t2.off0 + 6));
       // face the field (-Z board faces +Z, +Z board faces -Z), tilted slightly down
       g.rotation.set(0.12, sz > 0 ? Math.PI : 0, 0, 'YXZ');
       // support cables up to the canopy
@@ -520,6 +624,58 @@ export class Stadium {
     this.group.add(tunnelLabel);
 
     this.ribbonOffset = 0;
+  }
+
+  // The press box: a long glass-fronted block on the -X upper deck's rim, across the field from
+  // your bench. Floors of tinted windows (they reflect the sky), white mullions, a team-colour
+  // cornice with the home name, a camera deck on the roof.
+  buildPressBox(t2back, yb) {
+    const home = this.home;
+    const L = 70, H = 11, D = 9;
+    const front = -(BASE.b + t2back - 0.6);
+    const cv = document.createElement('canvas');
+    cv.width = 2048; cv.height = 352;
+    const g = cv.getContext('2d');
+    g.fillStyle = '#c9ccd2'; g.fillRect(0, 0, 2048, 352);
+    g.fillStyle = hex(home.primary); g.fillRect(0, 0, 2048, 58);
+    g.fillStyle = 'rgba(255,255,255,0.3)'; g.fillRect(0, 54, 2048, 4);
+    g.font = '800 44px "Jost", Impact, "Arial Black", sans-serif';
+    g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillStyle = '#ffffff';
+    g.fillText(`${home.city.toUpperCase()}  ${home.name.toUpperCase()}`, 1024, 30);
+    const rowsY = [74, 166, 258];
+    for (const y0 of rowsY) {
+      const gr = g.createLinearGradient(0, y0, 0, y0 + 78);
+      gr.addColorStop(0, '#8fa8bf'); gr.addColorStop(0.45, '#4d6378'); gr.addColorStop(1, '#1c2733');
+      g.fillStyle = gr; g.fillRect(8, y0, 2032, 78);
+      g.fillStyle = '#eef0f3';
+      for (let x = 8; x <= 2040; x += 40) g.fillRect(x - 2, y0, 4, 78);
+      g.fillRect(8, y0 + 50, 2032, 3);
+      g.fillStyle = 'rgba(0,0,0,0.18)'; g.fillRect(8, y0 + 78, 2032, 6);
+    }
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    const wallMat = new THREE.MeshLambertMaterial({ color: 0xbfc3c9 });
+    const roofMat = new THREE.MeshLambertMaterial({ color: 0x5b6068 });
+    const grp = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(D, H, L), wallMat);
+    body.position.set(front - D / 2, yb + H / 2, 0);
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(L, H), new THREE.MeshLambertMaterial({ map: tex }));
+    face.rotation.y = Math.PI / 2; // faces +X, the field
+    face.position.set(front + 0.03, yb + H / 2, 0);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(D + 2.2, 0.7, L + 2), roofMat);
+    roof.position.set(front - D / 2 + 0.6, yb + H + 0.35, 0);
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(D * 0.6, 3.6, L * 0.45), wallMat);
+    deck.position.set(front - D * 0.45, yb + H + 0.7 + 1.8, 0);
+    const deckGlass = new THREE.Mesh(new THREE.PlaneGeometry(L * 0.45, 2.2), new THREE.MeshLambertMaterial({ color: 0x3a4b5c }));
+    deckGlass.rotation.y = Math.PI / 2;
+    deckGlass.position.set(front - D * 0.15 + 0.02, yb + H + 0.7 + 2.0, 0);
+    const deckRoof = new THREE.Mesh(new THREE.BoxGeometry(D * 0.7, 0.4, L * 0.48), roofMat);
+    deckRoof.position.set(front - D * 0.45, yb + H + 0.7 + 3.8, 0);
+    grp.add(body, face, roof, deck, deckGlass, deckRoof);
+    this.group.add(grp);
+    this.pressBox = grp;
+    SHAPE.box = { x0: front - D, x1: front, y0: yb, y1: yb + H + 4.5, z0: -L / 2, z1: L / 2 };
+    SHAPE.top = yb + H + 4.5;
   }
 
   // Faint cones of light from the banks to the field. Additive, brightest near the lamps,

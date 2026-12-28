@@ -1,5 +1,6 @@
-// Helmet cam: the view from inside your helmet. Facemask bars across the bottom of your view
-// in your team's facemask colour, the brow pad along the top and the shell darkening the edges.
+// Helmet cam: the view from inside your helmet. The facemask's top bar across the upper part of
+// your view with the centre post rising to the brow, the side bars curving down the edges (in your
+// team's facemask colour, glossy), the padded liner along the top and the shell darkening the edges.
 // Settings: Helmet cam. In a headset it sits a little farther out (past the near clip plane),
 // at the same size in your view.
 import * as THREE from 'three';
@@ -15,14 +16,20 @@ function shellTexture(helmet) {
   const gr = g.createRadialGradient(256, 290, 150, 256, 290, 380);
   gr.addColorStop(0, dark + '0)'); gr.addColorStop(0.62, dark + '0)'); gr.addColorStop(0.86, dark + '0.75)'); gr.addColorStop(1, dark + '0.98)');
   g.fillStyle = gr; g.fillRect(0, 0, 512, 512);
-  // brow pad across the top, with the shell's rim catching the light
+  // the shell's inside across the top, then the padded liner (light, lit from below)
   g.beginPath();
-  g.moveTo(0, 0); g.lineTo(512, 0); g.lineTo(512, 70);
-  g.quadraticCurveTo(256, 10, 0, 70); g.closePath();
-  g.fillStyle = 'rgba(20,21,24,0.97)'; g.fill();
-  g.beginPath(); g.moveTo(512, 70); g.quadraticCurveTo(256, 10, 0, 70);
-  g.lineWidth = 7; g.strokeStyle = `rgba(${Math.min(255, r * 1.1) | 0},${Math.min(255, gg * 1.1) | 0},${Math.min(255, b * 1.1) | 0},0.95)`; g.stroke();
-  g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,0.25)'; g.beginPath(); g.moveTo(512, 66); g.quadraticCurveTo(256, 6, 0, 66); g.stroke();
+  g.moveTo(0, 0); g.lineTo(512, 0); g.lineTo(512, 74);
+  g.quadraticCurveTo(256, 14, 0, 74); g.closePath();
+  g.fillStyle = 'rgba(14,15,17,0.98)'; g.fill();
+  g.save();
+  g.beginPath(); g.moveTo(512, 74); g.quadraticCurveTo(256, 14, 0, 74); g.lineTo(0, 54); g.quadraticCurveTo(256, -4, 512, 54); g.closePath(); g.clip();
+  const pad = g.createLinearGradient(0, 10, 0, 74);
+  pad.addColorStop(0, '#6f6a60'); pad.addColorStop(0.55, '#cfc8b8'); pad.addColorStop(1, '#ece6d8');
+  g.fillStyle = pad; g.fillRect(0, 0, 512, 80);
+  g.fillStyle = 'rgba(0,0,0,0.12)'; for (let x = 0; x < 512; x += 64) g.fillRect(x, 0, 2, 80); // padding seams
+  g.restore();
+  g.lineWidth = 3; g.strokeStyle = `rgba(${Math.min(255, r * 1.1) | 0},${Math.min(255, gg * 1.1) | 0},${Math.min(255, b * 1.1) | 0},0.9)`;
+  g.beginPath(); g.moveTo(512, 75); g.quadraticCurveTo(256, 15, 0, 75); g.stroke();
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
@@ -43,17 +50,20 @@ export class HelmetCam {
     this.key = key;
     this.clear();
     const col = facemask ?? (lum(helmet) > 0.55 ? 0x2b2f36 : 0xc4c8ce);
-    const mat = new THREE.MeshLambertMaterial({ color: col, emissive: new THREE.Color(col).multiplyScalar(0.25) });
-    const R = 0.0026;
+    // powder-coated steel: glossy, catching the sun and the sky
+    const mat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.28, metalness: 0.25, emissive: new THREE.Color(col).multiplyScalar(0.12) });
+    const R = 0.0042;
     const tube = (pts) => {
       const curve = new THREE.CatmullRomCurve3(pts.map(([x, y, z]) => new THREE.Vector3(x, y, z)));
       return new THREE.Mesh(new THREE.TubeGeometry(curve, 24, R, 6, false), mat);
     };
     const bar = (y, w, z) => tube([[-w, y + 0.004, z + 0.022], [-w * 0.5, y, z + 0.004], [0, y - 0.001, z], [w * 0.5, y, z + 0.004], [w, y + 0.004, z + 0.022]]);
     const m = new THREE.Group();
-    m.add(bar(-0.036, 0.12, -0.094), bar(-0.074, 0.1, -0.09));
-    m.add(tube([[0, -0.037, -0.094], [0, -0.075, -0.091], [0, -0.11, -0.086]])); // centre bar
-    for (const sx of [-1, 1]) m.add(tube([[sx * 0.12, -0.032, -0.072], [sx * 0.125, 0.0, -0.066], [sx * 0.13, 0.03, -0.058]])); // up to the shell
+    const top = 0.04; // the top bar, a little above your eyes
+    m.add(bar(top, 0.125, -0.094));
+    m.add(tube([[0, top, -0.094], [0, top + 0.02, -0.095], [0, top + 0.05, -0.093]])); // centre post up to the brow
+    // the side bars curve down the edges of your view to the cheeks
+    for (const sx of [-1, 1]) m.add(tube([[sx * 0.125, top + 0.004, -0.072], [sx * 0.13, top - 0.04, -0.074], [sx * 0.126, top - 0.09, -0.08], [sx * 0.11, top - 0.13, -0.088]]));
     for (const o of m.children) o.renderOrder = 15;
     this.mask = m;
     this.shellTex = shellTexture(helmet);

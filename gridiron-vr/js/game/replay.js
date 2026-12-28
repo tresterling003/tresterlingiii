@@ -344,6 +344,7 @@ export class Replay {
     a.scale = bd.scale; a.width = bd.width;
     a.role = 'QB'; a.id = 7; a.look = null; a.hideHead = false; a.hideArms = false;
     const P = animPose(a, this.upose);
+    app.humanoids.setShadowOnly(app.user.bodySlot, false); // drawn in full in replays
     app.humanoids.setPose(app.user.bodySlot, P);
     // the ball rides in your replay hand
     this.userBall = null;

@@ -11,11 +11,13 @@ const PRESETS = {
     haze: 0x1c2333, hazeMul: 1, env: { sky: 0x02050d, ground: 0x123a16, stands: 0.08, lights: 14, sun: 0 }, envI: 0.75, exposure: 1.12,
   },
   day: {
-    top: 0x2a6bd1, horizon: 0xb9d6f1, glow: 0xffffff, glowAmt: 0.0, hemiSky: 0xdcebff, hemiGround: 0x3d5a2a, hemi: 0.85,
-    key: 0xfff8ee, keyI: 2.8, keyPos: [-60, 90, 40], amb: 0.08, stars: false, moon: false, clouds: 1, crowdBright: 1.0,
-    haze: 0xb1b4bf, hazeMul: 0.8, env: { sky: 0x5a8fd8, ground: 0x2f6a2c, stands: 0.25, lights: 0, sun: 40 }, envI: 0.65, exposure: 1.15,
-    // a real sky photo; the sun light comes from where the sun is in it (az: compass angle we turn it to)
-    photo: { sky: 'assets/sky/day_sky.jpg', env: 'assets/sky/day_env.jpg', sunU: 0.5952, sunEl: 0.8356, az: 2.55 },
+    top: 0x2a6bd1, horizon: 0xb9d6f1, glow: 0xffffff, glowAmt: 0.0, hemiSky: 0xdcebff, hemiGround: 0x3d5a2a, hemi: 0.72,
+    key: 0xfff4e4, keyI: 3.1, keyPos: [-60, 90, 40], amb: 0.06, stars: false, moon: false, clouds: 1, crowdBright: 1.0,
+    haze: 0xb1b4bf, hazeMul: 0.8, env: { sky: 0x5a8fd8, ground: 0x2f6a2c, stands: 0.25, lights: 0, sun: 40 }, envI: 0.55, exposure: 1.15,
+    // a real sky photo; the sun light comes from where the sun is in it (az: compass angle we turn it
+    // to), but a little lower (32 degrees, not 48): an afternoon game, long shadows, and the press
+    // box side's stands shading the far sideline
+    photo: { sky: 'assets/sky/day_sky.jpg', env: 'assets/sky/day_env.jpg', sunU: 0.5952, sunEl: 0.8356, lightEl: 0.47, az: 2.8 },
   },
   sunset: {
     top: 0x1a2658, horizon: 0xff8a3d, glow: 0xffb070, glowAmt: 0.25, hemiSky: 0xffd2a8, hemiGround: 0x3a2a22, hemi: 0.85,

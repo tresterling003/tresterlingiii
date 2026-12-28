@@ -974,7 +974,10 @@ export class UserPlayer {
   renderBody(dt) {
     if (this.bodySlot < 0) return;
     const show = this.app.settings.showBody && this.input.xr && !this.hideBody;
-    if (!show) { this.humanoids.hideSlot(this.bodySlot); return; }
+    // in the sun you see your own shadow run with you, even with your body hidden
+    const shadowOnly = !show && !this.hideBody && this.humanoids.sunOn;
+    this.humanoids.setShadowOnly(this.bodySlot, shadowOnly);
+    if (!show && !shadowOnly) { this.humanoids.hideSlot(this.bodySlot); return; }
     // Fit the body to your real standing eye height: shoulder pads ~28 cm below the eyes.
     const scale = clamp(this.standH / BODY.eye, 0.7, 1.25);
     // your body faces where you run; your head turns on top of it
@@ -987,6 +990,7 @@ export class UserPlayer {
     a.x = this.head.x - Math.sin(yaw) * 0.26; a.y = sink; a.z = this.head.z - Math.cos(yaw) * 0.26; a.yaw = yaw;
     a.speed = this.speedNow(); a.vx = this.locoVel.x; a.vz = this.locoVel.z; a.mode = this.hasBall ? 'carry' : 'run';
     a.t = this._t; a.dt = dt; a.scale = scale; a.width = this.body ? this.body.width : 1;
+    a.hideHead = a.hideArms = !shadowOnly; // the shadow has a head and arms
     this.humanoids.setPose(this.bodySlot, animPose(a, this._pose || (this._pose = {})));
   }
 }

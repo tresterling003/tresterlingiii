@@ -1,5 +1,6 @@
 // Teammates and opponents standing on the sidelines, plus coaches. They celebrate
-// your touchdowns. Animated at a reduced rate to save CPU.
+// your touchdowns. Along the wall stand the game staff (hi-vis vests) and photographers.
+// Animated at a reduced rate to save CPU.
 import { animPose } from '../actors/humanoid.js';
 import { FIELD } from '../core/util.js';
 import { uniformColors, PASTE_MODEL_LOOK, modelLook } from '../game/data.js';
@@ -12,7 +13,8 @@ export class Sideline {
     this.cel = [0, 0];
   }
 
-  setTeams(userTeam, oppTeam, skins) {
+  // opts.staffX: how far out the field wall is (where the staff stand)
+  setTeams(userTeam, oppTeam, skins, opts = {}) {
     for (const p of this.people) this.h.free(p.slot);
     this.people = [];
     // your team stands on the +X sideline (where the match puts you between drives)
@@ -31,6 +33,20 @@ export class Sideline {
         const r = Math.random();
         this.people.push({ slot, side: si, x, z, yaw: s.face + (Math.random() - 0.5) * 0.6, phase: Math.random() * 10, mode: coach ? 'coach' : r < 0.3 ? 'handsOnHips' : 'idle', pose: {}, coach, id: i * 7 + si * 3 });
       }
+    });
+    // staff along the wall outside the team areas, and photographers behind the end zones
+    const wx = opts.staffX ?? FIELD.halfWidth + 14.5, ez = FIELD.backZ + 3.5;
+    const spots = [];
+    for (const sx of [-1, 1]) for (const z of [-47, -34, 31, 45]) spots.push([sx * wx, z, -sx * Math.PI / 2]);
+    for (const sz of [-1, 1]) for (const x of [-9, 11]) spots.push([x * sz, sz * ez, sz > 0 ? Math.PI : 0]);
+    spots.forEach(([x, z, face], i) => {
+      const slot = this.h.alloc(this);
+      if (slot < 0) return;
+      const skin = skins[(i * 5 + 3) % skins.length], vest = i % 3 !== 2 && Math.abs(z) < 50;
+      this.h.setColors(slot, vest
+        ? { jersey: 0xc6ee1a, trim: 0xb9bec6, pants: 0x2a2d33, helmet: 0x1d1f24, sleeve: 0x2b2e35, socks: 0x15161a, cleats: 0x202226, skin, gloves: skin, number: -1, coach: true, wordmark: null }
+        : { jersey: 0x2b2e35, trim: 0x2b2e35, pants: 0x75694f, helmet: 0x15171c, sleeve: 0x2b2e35, socks: 0x15161a, cleats: 0x202226, skin, gloves: 0x15171c, number: -1, coach: true, wordmark: null });
+      this.people.push({ slot, side: -1, staff: true, x, z, yaw: face + (Math.random() - 0.5) * 0.8, phase: Math.random() * 10, mode: i % 2 ? 'handsOnHips' : 'idle', pose: {}, coach: true, id: 400 + i });
     });
   }
 

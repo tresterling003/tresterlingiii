@@ -38,16 +38,40 @@ function grassDetail() {
   return t;
 }
 
+// A real lawn photo (CC0, ambientCG "Grass 004"), normalised so its average is 0.5 in every
+// channel: it adds blades, clumps and yellow tips without changing the field's painted colour.
+// Until it loads (or if it fails) a flat grey stands in, which changes nothing.
+const GREY = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1);
+GREY.needsUpdate = true;
+let grassPhoto = null;
+function grassPhotoTex(anis) {
+  if (!grassPhoto) {
+    grassPhoto = { tex: GREY, users: [] };
+    new THREE.TextureLoader().load('assets/tex/turf_grass.jpg', (t) => {
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.colorSpace = THREE.NoColorSpace;
+      t.anisotropy = anis;
+      grassPhoto.tex = t;
+      for (const u of grassPhoto.users) u.value = t;
+    });
+  }
+  return grassPhoto;
+}
+
 // Adds world-space grass detail, wet and snow looks to a turf material.
 const WHITE = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
 WHITE.needsUpdate = true;
 function turfShader(mat, detailTex, anis) {
   detailTex.anisotropy = anis;
+  const photo = grassPhotoTex(anis), uGrass = { value: photo.tex };
+  photo.users.push(uGrass);
   mat.userData.turf = {
-    uDetail: { value: detailTex }, uWet: { value: 0 }, uSnow: { value: 0 },
+    uDetail: { value: detailTex }, uGrass, uWet: { value: 0 }, uSnow: { value: 0 },
     // where the stands shade the field (a low sun): a mask over a world rectangle
     uSunMask: { value: WHITE }, uSunRect: { value: new THREE.Vector4(-40, -72, 80, 144) }, uSunOn: { value: 0 },
     uGraze: { value: 0 },
+    // sunlight vs sky light on the grass (x direct, y indirect): see Field.setLightBalance
+    uLightBal: { value: new THREE.Vector2(1, 1) },
   };
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, mat.userData.turf);
@@ -55,15 +79,19 @@ function turfShader(mat, detailTex, anis) {
       .replace('#include <common>', '#include <common>\nvarying vec3 vTurfW;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvTurfW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vTurfW;\nuniform sampler2D uDetail;\nuniform float uWet;\nuniform float uSnow;\nuniform sampler2D uSunMask;\nuniform vec4 uSunRect;\nuniform float uSunOn;\nuniform float uGraze;\nfloat turfD;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTurfW;\nuniform sampler2D uDetail;\nuniform sampler2D uGrass;\nuniform float uWet;\nuniform float uSnow;\nuniform sampler2D uSunMask;\nuniform vec4 uSunRect;\nuniform float uSunOn;\nuniform float uGraze;\nuniform vec2 uLightBal;\nfloat turfD;')
       .replace('#include <map_fragment>', `#include <map_fragment>
         {
-          float d1 = texture2D(uDetail, vTurfW.xz * vec2(0.9, 0.75)).r;
+          // real grass: the lawn photo at blade scale (a 1.25 m tile), again larger and turned to
+          // break up the repeat, then soft patches from the fibre texture
+          vec3 g1 = texture2D(uGrass, vTurfW.xz * 0.8).rgb * 2.0;
+          vec3 g2 = texture2D(uGrass, vTurfW.zx * vec2(0.21, 0.19) + 0.31).rgb * 2.0;
           float d2 = texture2D(uDetail, vTurfW.zx * 0.11 + 0.37).r;
           float d3 = texture2D(uDetail, vTurfW.xz * 0.023 + 0.71).r;
           float dist = length(vTurfW - cameraPosition);
-          float near = 1.0 - smoothstep(25.0, 80.0, dist);
-          float f = mix(1.0, 0.3 + 1.4 * d1, 0.9 * near) * (0.84 + 0.32 * d2) * (0.9 + 0.2 * d3);
+          float near = 1.0 - smoothstep(40.0, 120.0, dist);
+          vec3 f = mix(vec3(1.0), g1, 0.95 * near) * mix(vec3(1.0), g2, 0.4) * (0.86 + 0.28 * d2) * (0.9 + 0.2 * d3);
+          float d1 = clamp(dot(g1, vec3(0.3, 0.5, 0.2)) * 0.5, 0.0, 1.0);
           turfD = d1;
           diffuseColor.rgb *= f;
           diffuseColor.rgb *= 1.0 - uWet * 0.18;
@@ -75,8 +103,10 @@ function turfShader(mat, detailTex, anis) {
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.22, 1.2, 1.0) + vec3(0.012, 0.014, 0.0), graze);
           // the stands' shadow (open-air games with a low sun): only sky light reaches it
           float lit = texture2D(uSunMask, (vTurfW.xz - uSunRect.xy) / uSunRect.zw).r;
-          diffuseColor.rgb *= mix(1.0, mix(0.58, 1.0, lit), uSunOn);
+          diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.42, 0.52, 0.66), vec3(1.0), lit), uSunOn);
         }`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <aomap_fragment>', `#include <aomap_fragment>
+        reflectedLight.directDiffuse *= uLightBal.x; reflectedLight.indirectDiffuse *= uLightBal.y;`);
     if (sh.fragmentShader.includes('#include <roughnessmap_fragment>')) {
       sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = clamp(roughnessFactor * (0.85 + 0.3 * turfD) - uWet * 0.45, 0.12, 1.0);`);
@@ -100,7 +130,7 @@ function drawField(home, away, size) {
     const x0 = X(i * 5), x1 = X(i * 5 + 5);
     const gr = g.createLinearGradient(x0, 0, x1, 0);
     // natural, sun-bleached grass rather than paint-green, with clear mow stripes
-    const a = i % 2 ? [0x52, 0x6a, 0x36] : [0x64, 0x7e, 0x42];
+    const a = i % 2 ? [0x42, 0x5a, 0x30] : [0x50, 0x6a, 0x3a];
     const c = (k) => `rgb(${Math.round(a[0] * k)},${Math.round(a[1] * k)},${Math.round(a[2] * k)})`;
     gr.addColorStop(0, c(0.96)); gr.addColorStop(0.5, c(1.03)); gr.addColorStop(1, c(0.96));
     g.fillStyle = gr;
@@ -294,10 +324,20 @@ export class Field {
     // Apron + boundary stripe + team-colour sideline area
     const apron = new THREE.Mesh(
       new THREE.PlaneGeometry(W + 30, L + 22).rotateX(-Math.PI / 2),
-      turfMat({ color: 0x52683a, depthWrite: false }));
+      turfMat({ color: 0x435a32, depthWrite: false }));
     apron.renderOrder = -6;
     apron.receiveShadow = true;
     this.group.add(apron);
+    // the team-colour surround, painted on the grass out to the wall (the benches stand on it)
+    {
+      const ox = (W + 30) / 2, oz = (L + 22) / 2, ix = W / 2 + 8, iz = L / 2 + 3.2;
+      const sh = new THREE.Shape([new THREE.Vector2(-ox, -oz), new THREE.Vector2(ox, -oz), new THREE.Vector2(ox, oz), new THREE.Vector2(-ox, oz)]);
+      sh.holes.push(new THREE.Path([new THREE.Vector2(-ix, -iz), new THREE.Vector2(-ix, iz), new THREE.Vector2(ix, iz), new THREE.Vector2(ix, -iz)]));
+      const surround = new THREE.Mesh(new THREE.ShapeGeometry(sh).rotateX(-Math.PI / 2), turfMat({ color: shade(home.primary, 0.62), depthWrite: false }));
+      surround.position.y = 0.003;
+      surround.renderOrder = -5.5;
+      this.group.add(surround);
+    }
     const border = new THREE.Mesh(
       new THREE.PlaneGeometry(W + 3.66, L + 3.66).rotateX(-Math.PI / 2),
       new THREE.MeshLambertMaterial({ color: 0xe6e6e2, depthWrite: false }));
@@ -387,6 +427,12 @@ export class Field {
       u.uGraze.value = mode === 'day' || mode === 'sunset' ? 1 : mode === 'night' ? 0.55 : 0.3;
     }
     this.weatherMode = mode;
+  }
+
+  // Sunlight vs sky light on the grass. With real (mapped) shadows on a sunny day the sun is
+  // stronger and the sky fill weaker, so shadows on the grass are as deep as in the sun.
+  setLightBalance(direct, indirect) {
+    for (const m of this.turfMats) if (m.userData.turf) m.userData.turf.uLightBal.value.set(direct, indirect);
   }
 
   // m: { tex, rect } from Stadium.sunMask(), or null (no shade from the stands)

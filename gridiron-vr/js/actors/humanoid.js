@@ -1017,6 +1017,103 @@ function makeDepthMaterial(palette, bones, C) {
   return mat;
 }
 
+// The shadow caster: one rounded prism per body part, built around the bind-pose joints and
+// fixed to that part's bone, so it bends and runs exactly like the player.
+function shadowProxy() {
+  const J = (b, dx = 0, dy = 0, dz = 0) => [JOINT[b * 3] + dx, JOINT[b * 3 + 1] + dy, JOINT[b * 3 + 2] + dz];
+  const P = [], BN = [], I = [];
+  const prism = (bone, a, b, rx, rz, sides = 6) => {
+    const ax = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = Math.hypot(...ax) || 1;
+    const d = ax.map((v) => v / L);
+    // a frame around the segment: u along x where possible, v = d x u
+    let u = Math.abs(d[0]) < 0.9 ? [1, 0, 0] : [0, 0, 1];
+    const k = u[0] * d[0] + u[1] * d[1] + u[2] * d[2];
+    u = [u[0] - k * d[0], u[1] - k * d[1], u[2] - k * d[2]];
+    const ul = Math.hypot(...u); u = u.map((x) => x / ul);
+    const v = [d[1] * u[2] - d[2] * u[1], d[2] * u[0] - d[0] * u[2], d[0] * u[1] - d[1] * u[0]];
+    const base = P.length / 3;
+    for (const c of [a, b]) {
+      for (let i = 0; i < sides; i++) {
+        const t = (i / sides) * Math.PI * 2, cu = Math.cos(t) * rx, sv = Math.sin(t) * rz;
+        P.push(c[0] + u[0] * cu + v[0] * sv, c[1] + u[1] * cu + v[1] * sv, c[2] + u[2] * cu + v[2] * sv);
+        BN.push(bone, bone);
+      }
+    }
+    for (let i = 0; i < sides; i++) {
+      const i1 = (i + 1) % sides;
+      I.push(base + i, base + sides + i, base + i1, base + i1, base + sides + i, base + sides + i1);
+      if (i > 0 && i < sides - 1) I.push(base, base + i1, base + i, base + sides, base + sides + i, base + sides + i1);
+    }
+  };
+  const O = B;
+  const pel = J(O.pelvis), sp = J(O.spine), ch = J(O.chest), nk = J(O.neck), hd = J(O.head);
+  prism(O.pelvis, [pel[0], pel[1] - 0.1, pel[2]], sp, 0.17, 0.13);
+  prism(O.spine, sp, ch, 0.18, 0.13);
+  prism(O.chest, ch, [nk[0], nk[1] + 0.02, nk[2]], 0.29, 0.16, 8);
+  prism(O.neck, nk, hd, 0.07, 0.07, 5);
+  prism(O.head, [hd[0], hd[1] - 0.03, hd[2] + 0.02], [hd[0], hd[1] + 0.28, hd[2] + 0.02], 0.13, 0.15, 8);
+  for (const [arm, fore, hand] of [[O.armL, O.foreL, O.handL], [O.armR, O.foreR, O.handR]]) {
+    prism(arm, J(arm), J(fore), 0.068, 0.068);
+    prism(fore, J(fore), J(hand), 0.05, 0.05);
+    prism(hand, J(hand), J(hand, 0, -0.17, 0.01), 0.045, 0.03, 5);
+  }
+  for (const [th, sh, ft] of [[O.thighL, O.shinL, O.footL], [O.thighR, O.shinR, O.footR]]) {
+    prism(th, J(th), J(sh), 0.09, 0.09);
+    prism(sh, J(sh), J(ft), 0.065, 0.065);
+    prism(ft, J(ft, 0, -0.03, -0.05), J(ft, 0, -0.045, 0.19), 0.05, 0.04, 5);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  g.setAttribute('aBones', new THREE.Float32BufferAttribute(BN, 2));
+  g.setAttribute('aW', new THREE.Float32BufferAttribute(new Float32Array(P.length / 3), 1));
+  g.setAttribute('aVar', new THREE.Float32BufferAttribute(new Float32Array(P.length / 3), 1));
+  g.setIndex(I);
+  return g;
+}
+
+// Sun shadows on the field: each player's own (skinned, animated) body flattened onto the ground
+// along the sun's rays, so the shadow has his exact pose, like a shadow map on a flat field but
+// without one. The colour multiplies what is already drawn (grass lit only by the sky); the
+// stencil lets each pixel darken once where arms and legs overlap. No shadow inside the stands'
+// shadow (the field's sun mask).
+function makeSunShadowMaterial(palette, bones, C) {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uPal: { value: palette }, uBones: { value: bones },
+      uSunD: { value: new THREE.Vector3(0, 1, 0) }, uShade: { value: new THREE.Color(0.36, 0.46, 0.58) },
+      uMask: { value: null }, uRect: { value: new THREE.Vector4(-40, -72, 80, 144) }, uMaskOn: { value: 0 },
+    },
+    vertexShader: `
+      ${skinGLSL(C)}
+      uniform vec3 uSunD;
+      varying vec2 vXZ;
+      void main() {
+        vec3 p = (skinMat() * vec4(bindPos(), 1.0)).xyz;
+        vec4 w = modelMatrix * instanceMatrix * vec4(p, 1.0);
+        if (hiddenVariant()) w.y = -100.0;
+        float h = max(w.y - 0.025, 0.0);
+        w.xyz -= uSunD * (h / uSunD.y);
+        w.y = 0.025;
+        vXZ = w.xz;
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }`,
+    fragmentShader: `
+      uniform vec3 uShade;
+      uniform sampler2D uMask;
+      uniform vec4 uRect;
+      uniform float uMaskOn;
+      varying vec2 vXZ;
+      void main() {
+        float lit = uMaskOn > 0.5 ? texture2D(uMask, (vXZ - uRect.xy) / uRect.zw).r : 1.0;
+        gl_FragColor = vec4(mix(vec3(1.0), uShade, lit), 1.0);
+      }`,
+    transparent: true, depthWrite: false, depthTest: true, premultipliedAlpha: true, blending: THREE.MultiplyBlending,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, toneMapped: false, fog: false,
+    stencilWrite: true, stencilRef: 0, stencilFunc: THREE.EqualStencilFunc, stencilZPass: THREE.IncrementStencilOp,
+    stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp,
+  });
+}
+
 // Every renderer, so the skeleton and all meshes switch to the master model in the same frame.
 const RENDERERS = new Set();
 let MODEL = null; // { info, cfg } once the master athlete model is in use
@@ -1081,6 +1178,12 @@ export class HumanoidRenderer {
     this.near = new THREE.InstancedMesh(this.withInst(new THREE.BufferGeometry(), this.instNear), mat, capacity);
     this.near.count = 0; this.near.visible = false;
     for (const m of [this.mesh, this.near]) { m.customDepthMaterial = depth; m.frustumCulled = false; scene.add(m); }
+    // day games: pose-true sun shadows of every player, drawn from the far level of detail
+    this.instAll = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(THREE.DynamicDrawUsage);
+    this.sunShadow = new THREE.InstancedMesh(this.shadowGeo(), makeSunShadowMaterial(this.palTex, this.boneTex, C), capacity);
+    this.sunShadow.count = 0; this.sunShadow.visible = false; this.sunShadow.frustumCulled = false;
+    this.sunShadow.renderOrder = 1;
+    scene.add(this.sunShadow);
     RENDERERS.add(this);
     if (MODEL) this.loadModel(detail);
     // Contact shadow under each player, plus four soft shadows thrown by the corner light banks.
@@ -1090,6 +1193,7 @@ export class HumanoidRenderer {
     this.spread = new THREE.InstancedMesh(blob, new THREE.MeshBasicMaterial({ map: shadowTexture(true), opacity: 0.55, ...shOpts }), capacity * 4);
     for (const m of [this.shadows, this.spread]) { m.frustumCulled = false; m.renderOrder = 1; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); }
     this.realShadows = false;
+    this.shadowOnly = new Set(); // slots that cast a sun shadow but aren't drawn (your own body)
     this.slots = new Array(capacity).fill(null);
     this.used = 0;
     this.zero = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -1101,6 +1205,15 @@ export class HumanoidRenderer {
   }
 
   withInst(g, attr) { g.setAttribute('aInst', attr); return g; }
+
+  // A light stand-in body for casting shadows (about 300 triangles), skinned like the real one.
+  shadowGeo() { return this.withInst(shadowProxy(), this.instAll); }
+  refreshShadowGeo() {
+    if (!this.sunShadow) return;
+    const old = this.sunShadow.geometry;
+    this.sunShadow.geometry = this.shadowGeo(); // the skeleton's proportions may have changed
+    old.dispose();
+  }
 
   loadModel(detail) {
     Promise.all([loadAthleteLOD(FAR_LOD[detail]), loadAthleteLOD(NEAR_LOD[detail])])
@@ -1114,6 +1227,7 @@ export class HumanoidRenderer {
     if (MODEL) { this.loadModel(detail); return; }
     this.mesh.geometry.dispose();
     this.mesh.geometry = this.withInst(buildAthlete(detail), this.instFar);
+    this.refreshShadowGeo();
   }
 
   // Use the master athlete model (far and near levels of detail, shaders for its landmarks).
@@ -1124,12 +1238,16 @@ export class HumanoidRenderer {
       m.geometry = this.withInst(modelGeometry(data, ex), attr);
       old.dispose();
     }
+    this.refreshShadowGeo();
     this.near.visible = true;
     if (this.modelKey !== MODEL.cfg.key) {
       this.modelKey = MODEL.cfg.key;
       this.mesh.material.dispose(); this.mesh.customDepthMaterial.dispose();
       const mat = makeMaterial(this.palTex, this.boneTex, this.digits, MODEL.cfg), depth = makeDepthMaterial(this.palTex, this.boneTex, MODEL.cfg);
       for (const m of [this.mesh, this.near]) { m.material = mat; m.customDepthMaterial = depth; }
+      const old = this.sunShadow.material, sm = makeSunShadowMaterial(this.palTex, this.boneTex, MODEL.cfg);
+      for (const k of ['uSunD', 'uShade', 'uMask', 'uRect', 'uMaskOn']) sm.uniforms[k].value = old.uniforms[k].value;
+      this.sunShadow.material = sm; old.dispose();
     }
   }
 
@@ -1138,19 +1256,38 @@ export class HumanoidRenderer {
   // With a real shadow map the four spread blobs are dropped and the contact shadow shrinks.
   setRealShadows(on) {
     this.realShadows = on;
-    this.spread.visible = !on;
+    this.spread.visible = !on && !this.sunK;
+    this.sunShadow.visible = !on && !!this.sunK;
     this.mesh.castShadow = this.near.castShadow = on;
+  }
+
+  // Where the stands shade the field (the field's sun mask), so players there throw no shadow.
+  setSunMask(m) {
+    const U = this.sunShadow.material.uniforms;
+    U.uMaskOn.value = m ? 1 : 0;
+    U.uMask.value = m ? m.tex : null;
+    if (m) U.uRect.value.set(...m.rect);
   }
 
   // dir: toward the sun in a day game, or null under the stadium lights (four soft shadows).
   setSun(dir) {
     const M = this.spread.material;
     if (!this.softTex) { this.softTex = M.map; this.sunTex = sunShadowTexture(); }
-    if (!dir || dir.y <= 0.05) { this.sunK = null; M.opacity = 0.55; M.map = this.softTex; return; }
+    if (!dir || dir.y <= 0.05) {
+      this.sunK = null; M.opacity = 0.55; M.map = this.softTex;
+      this.sunShadow.visible = false; this.spread.visible = !this.realShadows;
+      return;
+    }
     const h = Math.hypot(dir.x, dir.z) || 1;
     const dx = -dir.x / h, dz = -dir.z / h;
     this.sunK = { dx, dz, ang: Math.atan2(dx, dz), len: Math.min(5.5, 1.9 * h / dir.y) };
     M.opacity = 0.82; M.map = this.sunTex;
+    // a very low sun stretches shadows too far: clamp the ray to 22 degrees
+    const d = this.sunShadow.material.uniforms.uSunD.value.copy(dir);
+    if (d.y < 0.375) { d.y = 0; d.setLength(0.927); d.y = 0.375; }
+    d.normalize();
+    this.sunShadow.visible = !this.realShadows;
+    this.spread.visible = false; // the body's own shadow replaces the soft blobs
   }
 
   updateCounts() {
@@ -1168,8 +1305,10 @@ export class HumanoidRenderer {
     if (i >= this.used) this.updateCounts();
     return i;
   }
-  free(i) { if (i >= 0) { this.slots[i] = null; this.hideSlot(i); this.updateCounts(); } }
-  freeAll() { for (let i = 0; i < this.capacity; i++) { this.slots[i] = null; this.hideSlot(i); } this.updateCounts(); }
+  free(i) { if (i >= 0) { this.slots[i] = null; this.shadowOnly.delete(i); this.hideSlot(i); this.updateCounts(); } }
+  freeAll() { for (let i = 0; i < this.capacity; i++) { this.slots[i] = null; this.hideSlot(i); } this.shadowOnly.clear(); this.updateCounts(); }
+  setShadowOnly(i, on) { if (i >= 0) { if (on) this.shadowOnly.add(i); else this.shadowOnly.delete(i); } }
+  get sunOn() { return this.sunShadow.visible; }
 
   hideSlot(i) {
     this.bones.fill(0, i * NB * 12, (i + 1) * NB * 12);
@@ -1269,8 +1408,9 @@ export class HumanoidRenderer {
     near.length = 0;
     let nf = 0;
     const F = this.instFar.array, N = this.instNear.array;
+    const SO = this.shadowOnly;
     for (let i = 0; i < this.used; i++) {
-      if (!this.slots[i]) continue;
+      if (!this.slots[i] || (SO.size && SO.has(i))) continue;
       if (K) {
         const o = i * NB * 12 + pj * 12;
         const x = B3[o] * jx + B3[o + 1] * jy + B3[o + 2] * jz + B3[o + 3];
@@ -1288,6 +1428,11 @@ export class HumanoidRenderer {
     for (let k = 0; k < near.length; k++) N[k] = near[k][1];
     this.mesh.count = nf; this.near.count = near.length;
     this.instFar.needsUpdate = true; this.instNear.needsUpdate = true;
+    if (this.sunShadow.visible) {
+      const A = this.instAll.array; let na = 0;
+      for (let i = 0; i < this.used; i++) if (this.slots[i]) A[na++] = i;
+      this.sunShadow.count = na; this.instAll.needsUpdate = true;
+    }
   }
 
   commit() {

@@ -4,6 +4,7 @@
 // Stadium (crowd, fanCount, board canvas, ribbon text, benches, night) so the game can use
 // either one.
 import * as THREE from 'three';
+import { buildTrees } from './trees.js';
 import { FIELD, shade } from '../core/util.js';
 import { Crowd } from './crowd.js';
 
@@ -43,6 +44,7 @@ const css = (c) => '#' + c.toString(16).padStart(6, '0');
 
 export class TownStadium {
   constructor(scene, home, away, gfx) {
+    this.staffX = FENCE_X - 0.8; // the game staff stand just inside the fence
     this.scene = scene;
     this.group = new THREE.Group();
     scene.add(this.group);
@@ -235,45 +237,13 @@ export class TownStadium {
     const ground = new THREE.Mesh(new THREE.CircleGeometry(700, 48).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x3c522c }));
     ground.position.y = -0.08;
     this.group.add(ground);
-    // the tree line: pines (three stacked cones) and round broadleaf trees, each its own green,
-    // lit by the sun so they have a light and a shady side
-    const merge = (parts) => {
-      const P = [], N = [];
-      for (const g of parts) { const n = g.index ? g.toNonIndexed() : g; n.computeVertexNormals(); P.push(...n.attributes.position.array); N.push(...n.attributes.normal.array); }
-      const out = new THREE.BufferGeometry();
-      out.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
-      out.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
-      return out;
-    };
-    const pineGeo = merge([0, 1, 2].map((k) => new THREE.ConeGeometry(0.62 - k * 0.14, 0.5, 8).translate(0, 0.25 + k * 0.25, 0)));
-    const leafGeo = merge([
-      new THREE.IcosahedronGeometry(0.5, 1).scale(1, 0.8, 1).translate(0, 0.5, 0),
-      new THREE.IcosahedronGeometry(0.34, 1).translate(0.28, 0.62, 0.1),
-      new THREE.IcosahedronGeometry(0.32, 1).translate(-0.26, 0.58, -0.12),
-    ]);
-    const trees = 170;
-    const pines = new THREE.InstancedMesh(pineGeo, new THREE.MeshLambertMaterial({ color: 0xffffff }), trees);
-    const leafy = new THREE.InstancedMesh(leafGeo, new THREE.MeshLambertMaterial({ color: 0xffffff }), trees);
-    const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.25, 0.3, 1, 5), new THREE.MeshLambertMaterial({ color: 0x4a3626 }), trees);
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3(), tc = new THREE.Color();
-    let np = 0, nl = 0;
-    for (let i = 0; i < trees; i++) {
-      const a = (i / trees) * Math.PI * 2 + Math.random() * 0.03, d = 95 + Math.random() * 70;
-      const x = Math.sin(a) * d * 1.15, z = Math.cos(a) * d * 1.35;
-      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.random() * 6.28);
-      if (Math.random() < 0.55) {
-        const h = 10 + Math.random() * 9, w = 4.5 + Math.random() * 2.5;
-        v.set(x, 1.6, z); sc.set(w, h, w); m.compose(v, q, sc); pines.setMatrixAt(np, m);
-        pines.setColorAt(np++, tc.setHSL(0.3 + Math.random() * 0.06, 0.38 + Math.random() * 0.12, 0.17 + Math.random() * 0.07));
-      } else {
-        const h = 8 + Math.random() * 6, w = 7 + Math.random() * 4;
-        v.set(x, 2.2, z); sc.set(w, h, w); m.compose(v, q, sc); leafy.setMatrixAt(nl, m);
-        leafy.setColorAt(nl++, tc.setHSL(0.22 + Math.random() * 0.08, 0.4 + Math.random() * 0.15, 0.22 + Math.random() * 0.08));
-      }
-      v.set(x, 1.3, z); sc.set(1, 2.6, 1); m.compose(v, q, sc); trunk.setMatrixAt(i, m);
+    // the tree line around the town
+    const spots = [];
+    for (let i = 0; i < 170; i++) {
+      const a = (i / 170) * Math.PI * 2 + Math.random() * 0.03, d = 95 + Math.random() * 70;
+      spots.push({ x: Math.sin(a) * d * 1.15, z: Math.cos(a) * d * 1.35 });
     }
-    pines.count = np; leafy.count = nl;
-    this.group.add(pines, leafy, trunk);
+    this.group.add(...buildTrees(spots));
     const tower = new THREE.Group();
     const legMat = new THREE.MeshLambertMaterial({ color: 0x8e979f });
     for (let k = 0; k < 4; k++) {

@@ -71,7 +71,7 @@ class App {
     this.gfx = GFX[this.quality()];
 
     // ---------- renderer ----------
-    const r = this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    const r = this.renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true, powerPreference: 'high-performance' }); // stencil: players' sun shadows
     r.setPixelRatio(this.pixelRatio(this.gfx));
     r.setSize(innerWidth, innerHeight);
     // ACES film curve: rich mid-tones and rolled-off highlights, like a broadcast camera; it
@@ -119,7 +119,7 @@ class App {
     if (this.mobile) this.touch = new TouchControls(this);
     this.fitView();
     // sideline people are far away: their own low-detail renderer
-    this.sideHumanoids = new HumanoidRenderer(this.scene, 34, Math.max(0, this.gfx.playerDetail - 1));
+    this.sideHumanoids = new HumanoidRenderer(this.scene, 46, Math.max(0, this.gfx.playerDetail - 1));
     this.sideHumanoids.setRealShadows(this.gfx.shadows);
     this.sideline = new Sideline(this.sideHumanoids);
     this.officials = new Officials(this, this.sideHumanoids); // the crew in stripes (games only)
@@ -131,7 +131,7 @@ class App {
     // world for your team
     const myTeam = teamById(this.profile.team);
     this.buildWorld(myTeam, TEAMS.find((t) => t.id !== myTeam.id));
-    this.sideline.setTeams(myTeam, this.away, SKIN_TONES);
+    this.sideline.setTeams(myTeam, this.away, SKIN_TONES, { staffX: this.stadium.staffX });
     this.stadium.setBenches(myTeam, this.away);
     this.applyProfile();
     this.applySettings();
@@ -187,7 +187,10 @@ class App {
 
   buildWorld(home, away) {
     const q = this.quality();
-    const key = `${home.id}|${away.id}|${q}`;
+    // day and sunset games are played in the open bowl (upper decks on the sidelines only, sky
+    // and trees over the end zones); night, rain and snow under the big canopy
+    const open = this.settings.weather === 'day' || this.settings.weather === 'sunset';
+    const key = `${home.id}|${away.id}|${q}|${open}`;
     if (key !== this.worldKey) {
       this.worldKey = key;
       if (this.field) disposeGroup(this.scene, this.field.group);
@@ -195,7 +198,7 @@ class App {
       const gfx = GFX[q];
       this.field = new Field(this.scene, home, away, gfx, this.renderer);
       // high schools play in a small-town stadium
-      this.stadium = new (home.hs ? TownStadium : Stadium)(this.scene, home, away, gfx);
+      this.stadium = new (home.hs ? TownStadium : Stadium)(this.scene, home, away, gfx, { open });
       this.home = home; this.away = away;
       this.applyGfx(gfx);
       this.stadium.setRibbonText(home.hs ? [`WELCOME TO ${home.stadium.toUpperCase()}`, '', `GO ${home.name.toUpperCase()}!`]
@@ -221,7 +224,9 @@ class App {
         if (mask) fieldSun = mask.litShare;
       } else this.field.setSunMask(null);
       this.env.setFieldSun(sunny ? fieldSun : 1);
-      for (const h of [this.humanoids, this.sideHumanoids]) if (h && h.setSun) h.setSun(sunny && fieldSun > 0.4 ? this.env.sunDir : null);
+      this.field.setLightBalance(sunny && this.gfx.shadows ? 1.35 : 1, sunny && this.gfx.shadows ? 0.62 : 1);
+      const fm = this.field.sunMaskData || null;
+      for (const h of [this.humanoids, this.sideHumanoids]) if (h && h.setSun) { h.setSun(sunny && fieldSun > 0.4 ? this.env.sunDir : null); h.setSunMask(fm); }
     }
   }
 
@@ -496,7 +501,7 @@ class App {
       setRoadTeam(away.id); // the visitors wear their road uniform, where they have one
       this.buildWorld(home, away);
       this.stadium.setBenches(user, opp);
-      this.sideline.setTeams(user, opp, SKIN_TONES);
+      this.sideline.setTeams(user, opp, SKIN_TONES, { staffX: this.stadium.staffX });
       this.officials.build(SKIN_TONES);
       this.applyProfile(user);
       if (opts.gameDay && this.save.rtg) {
