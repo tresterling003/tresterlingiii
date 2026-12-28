@@ -9,6 +9,10 @@ The owner played it: too scary, no hunting, tease me instead and more and more, 
 - *The story*: seven things to find out, listed in the pause menu.
 - *Outside the map*: the rule that frees somebody who is stuck ignored walls close by, and in the headset a head could lean through one. Both rewritten. Gaps beside doors closed in Room 614, the train, the ward, High Noon, the hotel and the opening. `tools/outside.mjs` tries to get out of every place.
 
+**Checked**: 97 test runs over every room and way out, on screen and in the emulated headset. Two failed and pass now: a page that loaded too slowly on a busy machine, and a check of the tricks' timing that was too strict. The 19 release checks pass. The porter's 24 new or changed lines were understood by speech recognition.
+
+**Next**: the owner plays it. Then High Noon.
+
 ## 2026-12-28: the story, step 2: the Vale Hotel
 The owner asked for bigger rooms that are more intense. Room 614 used to end in the hall. Now the lights go out there and the hotel begins: three floors, about twenty new steps, somebody to rescue and somebody hunting you.
 
