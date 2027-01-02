@@ -79,8 +79,11 @@ const UNIT_TUBE = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true);
 // is stretched across the brushing (anisotropic reflection); plain metal on the Quest; Lambert
 // on Low.
 export function brushedMetal(gfx, color = 0xc3c8cf) {
-  if (gfx.name === 'high') return new THREE.MeshPhysicalMaterial({ color, metalness: 1, roughness: 0.3, anisotropy: 0.85, anisotropyRotation: 0 });
-  if (gfx.name === 'quest') return new THREE.MeshStandardMaterial({ color, metalness: 0.85, roughness: 0.38 });
+  // weathered aluminium: dimmer than a mirror, so the bright sky's reflection stays under the
+  // bloom threshold (it glowed like a neon tube at full strength)
+  const c = new THREE.Color(color).multiplyScalar(0.78);
+  if (gfx.name === 'high') return new THREE.MeshPhysicalMaterial({ color: c, metalness: 1, roughness: 0.56, anisotropy: 0.6, anisotropyRotation: 0, envMapIntensity: 0.5 });
+  if (gfx.name === 'quest') return new THREE.MeshStandardMaterial({ color: c, metalness: 0.8, roughness: 0.46, envMapIntensity: 0.6 });
   return new THREE.MeshLambertMaterial({ color: new THREE.Color(color).multiplyScalar(0.7) });
 }
 
