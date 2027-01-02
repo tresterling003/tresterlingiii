@@ -26,6 +26,7 @@ const PRESETS = {
     photo: { sky: 'assets/sky/day_sky.jpg', env: 'assets/sky/day_env.jpg', sunU: 0.5952, sunEl: 0.8356, lightEl: 0.47, az: 2.8 },
     // High: the haze thins with height, goes blue with distance and glows toward the sun (mie)
     scatter: { mie: 0.3, warm: 0.15 },
+    rays: { amt: 0.5, col: 0xfff2dc },  // High: sun shafts past the stands (world/post.js)
   },
   sunset: {
     top: 0x1a2658, horizon: 0xff8a3d, glow: 0xffb070, glowAmt: 0.25, hemiSky: 0xffd2a8, hemiGround: 0x3a2a22, hemi: 0.85,
@@ -35,6 +36,7 @@ const PRESETS = {
     // so the stands shade only the near end of the field instead of all of it)
     photo: { sky: 'assets/sky/evening_sky.jpg', env: 'assets/sky/evening_env.jpg', sunU: 0.6066, sunEl: 0.2459, lightEl: 0.42, az: -1.32 },
     scatter: { mie: 0.45, warm: 0.9 },
+    rays: { amt: 0.8, col: 0xffc27a },
   },
   snow: {
     top: 0x252a33, horizon: 0x7d8693, glow: 0xffe8cc, glowAmt: 0.35, hemiSky: 0xdfe6f0, hemiGround: 0x7a8088, hemi: 1.05,
@@ -243,6 +245,14 @@ export class Environment {
     this.hdr = on;
     const ph = this.preset && this.preset.photo;
     this.photoU.uHdr.value = on && ph && ph.sunU != null ? 1 : 0;
+  }
+
+  // The sun for the post-processing's light shafts: where it is drawn in the sky photo, while
+  // that sky is on show (not in the locker room or the tunnel); null otherwise.
+  raySun() {
+    const p = this.preset;
+    if (!p || !p.rays || !p.photo || p.photo.sunU == null || !this.photoSky.visible) return null;
+    return this.photoU.uSunP.value;
   }
 
   // Share of the field in the sun (the stands shade it when the sun is low): players in the

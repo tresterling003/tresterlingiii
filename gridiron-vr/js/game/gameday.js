@@ -153,7 +153,7 @@ export class GameDay {
       this.stage = 'tunnel';
       this.suited = true; this.touchMain = ''; this.touchGear = false;
       const town = o.venue === 'town';
-      this.walk = buildWalkout({ team: o.team, opp: o.opp, town, mouthZ: BASE.a, stadiumName: o.team.stadium });
+      this.walk = buildWalkout({ team: o.team, opp: o.opp, town, mouthZ: BASE.a, stadiumName: o.team.stadium, quest: a.gfx && a.gfx.name !== 'high' });
       this.group.add(this.walk.group);
       if (a.stadium.tunnelMouth) a.stadium.tunnelMouth.visible = false;
       this.wp = new Waypoint(this.walk.group);
@@ -395,7 +395,7 @@ export class GameDay {
       this.wp.set(0, 2.4, W.banner.z);
       a.hud.hint('RUN THROUGH THE BANNER!', '');
       if (h.z < W.banner.z + 0.2 && Math.abs(h.x - W.ox) < 3.2) {
-        W.banner.ripped = true;
+        W.banner.ripped = true; W.banner.hitX = h.x - W.ox;
         a.audio.noiseBurst(0.35, 'highpass', 1800, 0.5); a.audio.cheer(1.3, 4); a.input.pulseBoth(1, 120);
         this.check('banner');
       }
@@ -417,6 +417,31 @@ export class GameDay {
       m.rotation.y = d.side * d.fall * 1.3;
       m.rotation.x = -d.fall * 0.5;
       m.position.y = 1.35 - d.fall * 0.9;
+    }
+    // the torn-out pieces: burst away from where you hit, then flutter down like paper
+    // (strong air drag, a sideways sway, tumbling) and settle flat on the grass
+    if (W.banner && W.banner.ripped && W.banner.shards) for (const m of W.banner.shards) {
+      const d = m.userData;
+      if (d.rest) continue;
+      if (!d.vel) {
+        const dx = d.cx - (W.banner.hitX || 0), push = 1 / (0.6 + Math.hypot(dx, d.cy) * 0.8);
+        d.vel = new THREE.Vector3(dx * 1.6 + (Math.random() - 0.5), 1.2 + d.cy * 0.8 + Math.random(), -(2.5 + Math.random() * 2) * push * 1.6);
+        d.spin = new THREE.Vector3((Math.random() - 0.5) * 9, (Math.random() - 0.5) * 7, (Math.random() - 0.5) * 11);
+        d.ph = Math.random() * 6.28;
+      }
+      d.ph += dt * 5;
+      d.vel.y -= 9.81 * dt;
+      const drag = Math.exp(-(3 + 0.6 / Math.max(0.02, d.area)) * 0.5 * dt);
+      d.vel.multiplyScalar(drag);
+      m.position.addScaledVector(d.vel, dt);
+      m.position.x += Math.sin(d.ph) * 0.5 * dt;
+      m.rotation.x += d.spin.x * dt; m.rotation.y += d.spin.y * dt; m.rotation.z += d.spin.z * dt;
+      d.spin.multiplyScalar(Math.exp(-0.8 * dt));
+      if (m.position.y < 0.03) {
+        m.position.y = 0.02 + Math.random() * 0.01;
+        m.rotation.set(-Math.PI / 2, 0, m.rotation.z);
+        d.rest = true;
+      }
     }
     // smoke drifts out of the mouth
     if (this.smokeOn && W.smoke) for (const s of W.smoke) {

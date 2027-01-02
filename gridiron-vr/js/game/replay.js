@@ -291,6 +291,7 @@ export class Replay {
     this.hidden.length = 0;
     const hide = (o) => { if (o && o.visible) { o.visible = false; this.hidden.push(o); } };
     hide(app.ball.mesh); hide(app.rig); hide(app.hud.follow);
+    for (const g of app.ball.ghosts || []) hide(g);
     for (const k in app.hud.lasers) hide(app.hud.lasers[k].dot);
     hide(app.ballMarker.group); hide(app.targetCue.group);
     if (app.match && app.match.assign) hide(app.match.assign.group);

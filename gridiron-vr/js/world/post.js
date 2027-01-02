@@ -45,6 +45,43 @@ const GradeShader = {
     }`,
 };
 
+// God rays (volumetric light shafts) from the sun, in screen space: each pixel marches toward
+// the sun on screen and adds up how much open sky (depth still at the far plane) it passes,
+// weighted by that sky's brightness. Stands, light towers and the scoreboard block the sky, so
+// light streams past their edges in shafts. Runs in the HDR buffer, before the bloom.
+const GodRaysShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+    tDepth: { value: null },
+    uSun: { value: new THREE.Vector2(0.5, 0.5) },
+    uAmt: { value: 0 },
+    uCol: { value: new THREE.Color(1, 0.9, 0.75) },
+    uAspect: { value: 1.6 },
+  },
+  vertexShader: GradeShader.vertexShader,
+  fragmentShader: /* glsl */`
+    uniform sampler2D tDiffuse, tDepth;
+    uniform vec2 uSun; uniform float uAmt; uniform vec3 uCol; uniform float uAspect;
+    varying vec2 vUv;
+    float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+    void main() {
+      vec4 base = texture2D(tDiffuse, vUv);
+      vec2 d = uSun - vUv;
+      const int N = 36;
+      vec2 stp = d * (0.9 / float(N));
+      vec2 p = vUv + stp * ign(gl_FragCoord.xy);        // jittered start: noise instead of bands
+      float w = 1.0, acc = 0.0, ws = 0.0;
+      for (int i = 0; i < N; i++) {
+        float sky = step(0.99999, texture2D(tDepth, p).r);
+        float l = dot(texture2D(tDiffuse, p).rgb, vec3(0.2126, 0.7152, 0.0722));
+        acc += sky * clamp(l - 0.9, 0.0, 6.0) * w;   // only the sun and its glare cast rays
+        ws += w; w *= 0.96; p += stp;
+      }
+      float r = acc / ws * exp(-length(d * vec2(uAspect, 1.0)) * 1.6);
+      gl_FragColor = vec4(base.rgb + uCol * r * uAmt, base.a);
+    }`,
+};
+
 export class PostFX {
   constructor(renderer, scene, camera) {
     this.renderer = renderer;
@@ -73,8 +110,13 @@ export class PostFX {
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.5, 0.6, 1.2);
     this.output = new OutputPass();
     this.grade = new ShaderPass(GradeShader);
+    this.rays = new ShaderPass(GodRaysShader);
+    this.rays.enabled = false;
+    this.raysOn = true;                  // (core/perf.js turns them off on a slow device)
+    this.sunDir = null;                  // toward the sun (set by the app each frame), or null
     this.composer.addPass(this.renderPass);
     this.composer.addPass(this.ao);
+    this.composer.addPass(this.rays);
     this.composer.addPass(this.bloom);
     this.composer.addPass(this.output);
     this.composer.addPass(this.grade);
@@ -97,7 +139,35 @@ export class PostFX {
     const depth = this.composer.readBuffer.depthTexture;
     this.ao.gtaoMaterial.uniforms.tDepth.value = depth;
     this.ao.pdMaterial.uniforms.tDepth.value = depth;
+    this.updateRays(camera, depth);
     this.composer.render(dt);
+  }
+
+  // Sun shafts: on while the sun is on screen or just off it (they fade as it leaves).
+  updateRays(camera, depth) {
+    const U = this.rays.uniforms, d = this.sunDir;
+    let amt = 0;
+    if (d && this.raysOn && d.y > -0.05) {
+      const v = this._v || (this._v = new THREE.Vector3());
+      v.copy(d).transformDirection(camera.matrixWorldInverse);    // view space
+      if (v.z < -0.05) {                                          // in front of the camera
+        v.copy(camera.position).addScaledVector(d, 1000).project(camera);
+        U.uSun.value.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5);
+        const off = Math.max(Math.abs(v.x), Math.abs(v.y));       // 1 = at the screen's edge
+        amt = this.raysAmt * (1 - THREE.MathUtils.smoothstep(off, 1.0, 1.9));
+      }
+    }
+    this.rays.enabled = amt > 0.002;
+    U.uAmt.value = amt;
+    U.tDepth.value = depth;
+    U.uAspect.value = camera.aspect || 1.6;
+  }
+
+  // the light for the shafts: direction toward the sun (or null), their strength and colour
+  setSun(dir, amt = 0.35, col = null) {
+    this.sunDir = dir;
+    this.raysAmt = amt;
+    if (col) this.rays.uniforms.uCol.value.copy(col);
   }
 
   dispose() {
@@ -107,5 +177,6 @@ export class PostFX {
     this.ao.dispose();
     this.output.dispose && this.output.dispose();
     this.grade.dispose && this.grade.dispose();
+    this.rays.dispose && this.rays.dispose();
   }
 }

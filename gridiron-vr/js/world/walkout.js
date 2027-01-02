@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { UVBuilder, photoTex, canvasTex, css, Flashes } from './gdkit.js';
 import { teamMark, disp, FONT } from '../ui/panel.js';
 import { FIELD } from '../core/util.js';
+import { voronoiCells, tearSeeds } from './fracture.js';
 
 export function buildWalkout(o) {
   // o: { team, opp, town (bool), mouthZ (big stadium: the stands' front), stadiumName }
@@ -149,20 +150,35 @@ export function buildWalkout(o) {
       g.fillStyle = css(team.primary);
       for (let i = 0; i < 26; i++) { const x = 40 + Math.random() * (w - 80); g.fillRect(x, 26, 5, 10 + Math.random() * 40); }
     });
-    const halves = [];
-    for (const side of [-1, 1]) {
-      const geo = new THREE.PlaneGeometry(3, 2.2);
-      geo.translate(-side * 1.5, 0, 0);
-      const uv = geo.attributes.uv;
-      for (let i = 0; i < uv.count; i++) uv.setX(i, side < 0 ? uv.getX(i) * 0.5 : 0.5 + uv.getX(i) * 0.5);
-      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: paper, side: THREE.DoubleSide, fog: false }));
-      m.position.set(side * 3, 1.35, BZ); // pivot at its pole
-      m.userData = { side, fall: 0 };
-      halves.push(m); group.add(m);
+    // Voronoi fracture (world/fracture.js): the paper is cut into the cells of a Voronoi
+    // diagram, small round the middle where you hit it. Pieces touching a pole stay on it and
+    // swing open; the rest burst out and flutter down.
+    const paperMat = new THREE.MeshBasicMaterial({ map: paper, side: THREE.DoubleSide, fog: false });
+    const BW = 3, BH = 1.1;
+    const cells = voronoiCells(tearSeeds(o.quest ? 26 : 44, -BW, -BH, BW, BH, 0, 0.15, 11), -BW, -BH, BW, BH);
+    const halves = [], shards = [];
+    const pivots = { '-1': new THREE.Group(), 1: new THREE.Group() };
+    for (const side of [-1, 1]) { const pv = pivots[side]; pv.position.set(side * BW, 1.35, BZ); pv.userData = { side, fall: 0 }; halves.push(pv); group.add(pv); }
+    for (const c of cells) {
+      const side = c.poly.some(([x]) => x <= -BW + 1e-6) ? -1 : c.poly.some(([x]) => x >= BW - 1e-6) ? 1 : 0;
+      // pinned pieces are drawn round their pole; loose ones round their own centre
+      const ox = side ? side * BW : c.cx, oy = side ? 0 : c.cy;
+      const pos = [], uv = [], idx = [];
+      for (const [x, y] of c.poly) { pos.push(x - ox, y - oy, 0); uv.push((x + BW) / (2 * BW), (y + BH) / (2 * BH)); }
+      for (let k = 1; k < c.poly.length - 1; k++) idx.push(0, k, k + 1);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      geo.setIndex(idx);
+      const m = new THREE.Mesh(geo, paperMat);
+      if (side) { pivots[side].add(m); continue; }
+      m.position.set(c.cx, 1.35 + c.cy, BZ);
+      m.userData = { cx: c.cx, cy: c.cy, area: c.area, vel: null, spin: null, rest: false };
+      shards.push(m); group.add(m);
     }
     const pole = new THREE.MeshBasicMaterial({ color: 0xbfc4cc, fog: false });
     for (const sx of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.7, 6), pole); p.position.set(sx * 3.05, 1.35, BZ); group.add(p); }
-    out.banner = { halves, z: BZ, ripped: false };
+    out.banner = { halves, shards, z: BZ, ripped: false };
     out.start = { x: 0, z: Z1 - 0.6, yaw: 0 };
     out.mouthZ = Z0;
     out.bounds = { x0: -1.9, x1: 1.9, z1: Z1 - 0.4, zOpen: Z0 - 0.3 };

@@ -46,6 +46,7 @@ export class PerfGovernor {
     const app = this.app, r = app.renderer, post = app.post, H = [app.humanoids, app.sideHumanoids].filter(Boolean);
     const steps = [
       ['ambient occlusion', () => !xr && post && post.aoOn, () => post.setAO(false)],
+      ['sun shafts', () => !xr && post && post.raysOn, () => { post.raysOn = false; }],
       ['player self-shadows', () => H.some((h) => !h.selfShOff), () => H.forEach((h) => h.limitSelfShadow(true))],
       ['resolution', () => !xr && r.getPixelRatio() > 0.85, () => { app.perfPR = Math.max(0.75, r.getPixelRatio() * 0.8); r.setPixelRatio(app.perfPR); if (app.post) app.post.setSize(innerWidth, innerHeight, app.perfPR); }],
       ['bloom', () => !xr && post && post.bloom.enabled, () => { post.bloom.enabled = false; }],

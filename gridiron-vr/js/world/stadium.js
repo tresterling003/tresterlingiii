@@ -2,6 +2,7 @@
 // end-zone video boards, sidelines and sky. Built from a handful of merged meshes so a
 // Quest 1 can keep its frame rate.
 import * as THREE from 'three';
+import { benchGeometry, brushedMetal, Merger, rng } from './greeble.js';
 import { FIELD, hex, shade } from '../core/util.js';
 import { Crowd } from './crowd.js';
 import { buildTrees } from './trees.js';
@@ -338,6 +339,7 @@ export class Stadium {
     this.group.add(this.bowl);
     this.roof = open ? null : mk(rpos, rcol);
     if (this.roof) this.group.add(this.roof);
+    this.buildGreebles({ t1, t2, t3, t2top, t3top, t2back, t3back, sideK });
 
     // Fascia LED ribbon boards (front of tier 2 and tier 3)
     this.ribbonTex = new THREE.CanvasTexture(drawRibbon(home, away));
@@ -531,6 +533,7 @@ export class Stadium {
           v.set(p.x + Math.sin(yaw) * 0.9, baseY + poleH - 0.6, p.z + Math.cos(yaw) * 0.9); q.setFromEuler(new THREE.Euler(0, yaw, 0)); m.compose(v, q, sc); walk.setMatrixAt(i, m);
         });
         this.rimLights = [poles, heads, lamps, walk];
+        this.rimSpots = rim;
         for (const r of this.rimLights) { r.visible = false; this.group.add(r); }
       }
       this.lightPanels = panels;
@@ -602,11 +605,13 @@ export class Stadium {
     }
 
     // Sidelines: benches, cooling fans, a tunnel
-    const bench = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.5, 40), new THREE.MeshLambertMaterial({ color: 0x30343c }));
+    // (aluminium team benches, two tiers on A-frame legs, in brushed metal: greeble.js)
+    const bench = new THREE.Mesh(benchGeometry(40), brushedMetal(this.gfx));
     this.canopies = [];
     for (const sx of [-1, 1]) {
       const b = bench.clone();
-      b.position.set(sx * (FIELD.halfWidth + 11), 0.25, 0);
+      b.position.set(sx * (FIELD.halfWidth + 11), 0, 0);
+      b.rotation.y = sx < 0 ? 0 : Math.PI;   // seats face the field
       this.group.add(b);
       const canopy = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.1, 40), new THREE.MeshLambertMaterial({ color: sx < 0 ? home.primary : away.primary }));
       canopy.position.set(sx * (FIELD.halfWidth + 11.2), 2.3, 0);
@@ -674,6 +679,21 @@ export class Stadium {
     const deckRoof = new THREE.Mesh(new THREE.BoxGeometry(D * 0.7, 0.4, L * 0.48), roofMat);
     deckRoof.position.set(front - D * 0.45, yb + H + 0.7 + 3.8, 0);
     grp.add(body, face, roof, deck, deckGlass, deckRoof);
+    // greebles on the roof: air handlers, vents, a camera platform's rails, antenna masts
+    if (this.gfx.name !== 'low') {
+      const M = new Merger(), R = rng(7), V = (x, y, z) => new THREE.Vector3(x, y, z), top = yb + H + 0.7;
+      for (let i = 0; i < 7; i++) {
+        const z = (i < 4 ? -1 : 1) * (L * 0.28 + R() * L * 0.18), x = front - D * (0.2 + R() * 0.6);
+        const w = 1.6 + R() * 1.6, d = 1.4 + R() * 1.4, h = 0.9 + R() * 0.9;
+        M.box(w, h, d, V(x, top + h / 2, z));
+        M.box(w * 0.6, 0.18, d * 0.6, V(x, top + h + 0.09, z));               // fan housing
+        M.tube(V(x + w / 2, top + h * 0.6, z), V(front - D + 0.4, top + h * 0.6, z), 0.18); // duct
+      }
+      for (const z of [-L * 0.2, L * 0.24]) M.tube(V(front - D * 0.7, top + 4.2, z), V(front - D * 0.7, top + 11, z), 0.06);
+      for (let i = 0; i <= 12; i++) { const z = -L * 0.225 + i * L * 0.0375; M.tube(V(front - 0.3, top + 4.2, z), V(front - 0.3, top + 5.2, z), 0.03); }
+      M.tube(V(front - 0.3, top + 5.2, -L * 0.225), V(front - 0.3, top + 5.2, L * 0.225), 0.035);
+      grp.add(new THREE.Mesh(M.build(), new THREE.MeshLambertMaterial({ color: 0x8a8f97 })));
+    }
     this.group.add(grp);
     this.pressBox = grp;
     SHAPE.box = { x0: front - D, x1: front, y0: yb, y1: yb + H + 4.5, z0: -L / 2, z1: L / 2 };
@@ -685,7 +705,7 @@ export class Stadium {
   buildBeams(aims, count) {
     if (!count) return null;
     const step = Math.max(1, Math.floor(aims.length / count));
-    const pos = [], fade = [], idx = [];
+    const pos = [], fade = [], around = [], idx = [];
     const seg = 14;
     const up = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), tmp = new THREE.Vector3();
     for (let k = 0; k < aims.length; k += step) {
@@ -700,7 +720,7 @@ export class Stadium {
         for (const [t, r] of [[0, r0], [1, r1]]) {
           tmp.copy(from).addScaledVector(dir, len * t).addScaledVector(a, c * r).addScaledVector(b, sn * r);
           pos.push(tmp.x, tmp.y, tmp.z);
-          fade.push(t);
+          fade.push(t); around.push(i / seg + k * 0.37);
         }
       }
       for (let i = 0; i < seg; i++) {
@@ -711,17 +731,45 @@ export class Stadium {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setAttribute('aFade', new THREE.Float32BufferAttribute(fade, 1));
+    geo.setAttribute('aTh', new THREE.Float32BufferAttribute(around, 1));
     geo.setIndex(idx);
     geo.computeVertexNormals();
-    this.beamUniforms = { uOn: { value: 1 } };
+    // volumetric look: haze drifting through the light (a small tiling noise texture, two
+    // scrolling lookups: cheap enough for the Quest), and shafts along the beam where the
+    // fixture's lamp grid lights the air unevenly
+    // (soft tiling noise: white noise blurred with wrap-around, stretched back to full range)
+    let f = new Float32Array(64 * 64).map(() => Math.random());
+    for (let pass = 0; pass < 3; pass++) {
+      const g = new Float32Array(f.length);
+      for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
+        let a = 0;
+        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) a += f[((y + dy) & 63) * 64 + ((x + dx) & 63)];
+        g[y * 64 + x] = a / 25;
+      }
+      f = g;
+    }
+    let lo = 1, hi = 0;
+    for (const v of f) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+    const nz = Uint8Array.from(f, (v) => Math.round((v - lo) / (hi - lo) * 255));
+    const noise = new THREE.DataTexture(nz, 64, 64, THREE.RedFormat);
+    noise.wrapS = noise.wrapT = THREE.RepeatWrapping; noise.magFilter = noise.minFilter = THREE.LinearFilter; noise.needsUpdate = true;
+    this.beamUniforms = { uOn: { value: 1 }, uTime: { value: 0 }, uNoise: { value: noise } };
     const mat = new THREE.ShaderMaterial({
       uniforms: this.beamUniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false,
-      vertexShader: `attribute float aFade; varying float vF; varying vec3 vN; varying vec3 vV; varying float vD;
-        void main(){ vF = aFade; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); vD = -mv.z; gl_Position = projectionMatrix * mv; }`,
-      fragmentShader: `uniform float uOn; varying float vF; varying vec3 vN; varying vec3 vV; varying float vD;
+      vertexShader: `attribute float aFade; attribute float aTh; varying float vF; varying float vTh; varying vec3 vN; varying vec3 vV; varying float vD; varying vec3 vW;
+        void main(){ vF = aFade; vTh = aTh; vec4 wp = modelMatrix * vec4(position, 1.0); vW = wp.xyz; vec4 mv = viewMatrix * wp;
+          vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); vD = -mv.z; gl_Position = projectionMatrix * mv; }`,
+      fragmentShader: `uniform float uOn; uniform float uTime; uniform sampler2D uNoise;
+        varying float vF; varying float vTh; varying vec3 vN; varying vec3 vV; varying float vD; varying vec3 vW;
         void main(){
           float edge = pow(abs(dot(normalize(vN), normalize(vV))), 1.6);
           float a = edge * (1.0 - vF * 0.85) * (1.0 - vF * 0.85) * 0.2 * uOn * smoothstep(6.0, 40.0, vD);
+          // drifting haze: big slow billows times finer wisps
+          float h = texture2D(uNoise, vW.xz * 0.012 + vec2(vW.y * 0.008 + uTime * 0.01, uTime * 0.006)).r;
+          h = h * 0.65 + 0.35 * texture2D(uNoise, vW.zy * 0.03 + vec2(-uTime * 0.016, uTime * 0.012)).r;
+          // shafts: streaks along the beam from the fixture's lamp grid
+          float sh = texture2D(uNoise, vec2(vTh * 1.5, 0.37)).r;
+          a *= (0.35 + 1.3 * h * h) * (0.6 + 0.8 * sh);
           gl_FragColor = vec4(vec3(1.0, 0.95, 0.85) * a, 1.0);
         }`,
     });
@@ -735,6 +783,104 @@ export class Stadium {
     const cv = drawRibbon(this.home, this.away, lines);
     this.ribbonTex.image = cv;
     this.ribbonTex.needsUpdate = true;
+  }
+
+  // Greebling (world/greeble.js): the steel that holds a real stadium up and the clutter hung
+  // from it, so its big surfaces read at their true size. Under the night canopy: roof trusses,
+  // a catwalk round the light banks, speaker clusters; railings along the upper tiers' fronts;
+  // on the open-air light towers: ladders, back bracing and junction boxes. One merged mesh
+  // per material; half as dense on the Quest, none on Low.
+  buildGreebles({ t2, t3, t3top, t3back, sideK }) {
+    const gfx = this.gfx;
+    if (gfx.name === 'low') return;
+    const q = gfx.name === 'quest';
+    const V = (x, y, z) => new THREE.Vector3(x, y, z);
+    const at = (p, off, y) => { const seg = ringSegs(off)[p.si].f(p.t); return V(seg.x, y, seg.z); };
+    const steel = new Merger(), rails = new Merger(), dark = new Merger();
+    if (!this.open) {
+      // canopy: from the back wall (offset t3back, t3top + 6) in over the upper deck (t2.off0 + 6, t3top + 14)
+      const oIn = t2.off0 + 6, cy = (o) => t3top + 6 + (t3back - o) / (t3back - oIn) * 8;
+      const spots = sampleRing(t3back, q ? 24 : 12);
+      for (const p of spots) {
+        const panels = q ? 4 : 7, o0 = t3back - 0.6, o1 = oIn + 0.8;
+        let prevT = null, prevB = null;
+        for (let k = 0; k <= panels; k++) {
+          const o = o0 + (o1 - o0) * k / panels;
+          const top = at(p, o, cy(o) - 0.3), bot = at(p, o, cy(o) - 0.3 - 3.4 * Math.sin(Math.PI * (0.15 + 0.7 * k / panels)));
+          if (prevT) {
+            steel.beam(prevT, top, 0.4); steel.beam(prevB, bot, 0.45);       // chords
+            steel.beam(k % 2 ? prevT : prevB, k % 2 ? bot : top, 0.22);      // diagonal
+          }
+          steel.beam(top, bot, 0.22);                                          // vertical
+          prevT = top; prevB = bot;
+        }
+      }
+      // purlins: rings of beams across the trusses
+      for (const f of q ? [0.5] : [0.25, 0.5, 0.75]) {
+        const o = t3back - 0.6 + (oIn + 0.8 - (t3back - 0.6)) * f;
+        const ring = sampleRing(o, q ? 24 : 12);
+        for (let i = 0; i < ring.length; i++) {
+          const a = ring[i], b = ring[(i + 1) % ring.length];
+          steel.beam(V(a.x, cy(o) - 0.45, a.z), V(b.x, cy(o) - 0.45, b.z), 0.14);
+        }
+      }
+      // catwalk under the light banks: deck, two rails, hangers
+      const oc = oIn + 3.2, yc = cy(oc) - 2.6, cat = sampleRing(oc, q ? 8 : 4);
+      for (let i = 0; i < cat.length; i++) {
+        const a = cat[i], b = cat[(i + 1) % cat.length];
+        const pa = V(a.x, yc, a.z), pb = V(b.x, yc, b.z);
+        const mid = pa.clone().add(pb).multiplyScalar(0.5), len = pa.distanceTo(pb);
+        steel.box(0.9, 0.06, len + 0.02, mid, Math.atan2(pb.x - pa.x, pb.z - pa.z));
+        for (const side of [-0.45, 0.45]) {
+          const sa = pa.clone().add(V(a.nx * side, 1.05, a.nz * side)), sb = pb.clone().add(V(b.nx * side, 1.05, b.nz * side));
+          rails.tube(sa, sb, 0.025);
+          if (!q) rails.tube(sa.clone().setY(yc + 0.55), sb.clone().setY(yc + 0.55), 0.018);
+          if (i % 2 === 0) rails.tube(V(pa.x + a.nx * side, yc, pa.z + a.nz * side), sa, 0.02);
+        }
+        if (i % 3 === 0) steel.tube(pa, V(pa.x, cy(oc) - 0.3, pa.z), 0.03);
+      }
+      // speaker clusters hung over the upper deck, one per straight and corner
+      for (let si = 0; si < 8; si++) {
+        const p = { si, t: 0.5 }, o = oIn + 7, y = cy(o) - 1.2;
+        const c = at(p, o, y), n = ringSegs(o)[si].f(0.5), yaw = Math.atan2(-n.nx, -n.nz);
+        for (let k = 0; k < (q ? 2 : 4); k++) {
+          const tilt = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.12 + k * 0.1, yaw, 0, 'YXZ'));
+          dark.box(1.6, 0.75, 1.1, V(c.x, y - 1.1 - k * 0.78, c.z), tilt);
+        }
+        dark.box(2.2, 0.15, 1.4, V(c.x, y - 0.6, c.z), yaw);
+        steel.tube(V(c.x, y - 0.6, c.z), V(c.x, cy(o) - 0.3, c.z), 0.04);
+      }
+    }
+    // railings along the upper tiers' fronts (where the deck stands, in the open bowl)
+    for (const T of this.open ? [t2] : [t2, t3]) {
+      const o = T.off0 - 0.12, y = T.y0, ring = sampleRing(o, q ? 5 : 2.5);
+      for (let i = 0; i < ring.length; i++) {
+        const a = ring[i], b = ring[(i + 1) % ring.length];
+        if (!sideK(a) || !sideK(b) || Math.hypot(a.x - b.x, a.z - b.z) > 8) continue;
+        rails.tube(V(a.x, y + 1.0, a.z), V(b.x, y + 1.0, b.z), 0.03);
+        if (!q) rails.tube(V(a.x, y + 0.5, a.z), V(b.x, y + 0.5, b.z), 0.015);
+        rails.tube(V(a.x, y, a.z), V(a.x, y + 1.0, a.z), 0.022);
+      }
+    }
+    // open-air light towers: a ladder up the pole, bracing behind the head, a junction box
+    for (const sp of this.open ? this.rimSpots || [] : []) {
+      const { p, base: y0, h } = sp, yaw = Math.atan2(-p.x, -p.z);
+      const fx = Math.sin(yaw), fz = Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+      const P = (f, r, y) => V(p.x + fx * f + rx * r, y, p.z + fz * f + rz * r);
+      for (const r of [-0.22, 0.22]) rails.tube(P(-0.75, r, y0), P(-0.75, r, y0 + h), 0.025);
+      for (let y = y0 + 0.4; y < y0 + h; y += q ? 0.8 : 0.4) rails.tube(P(-0.75, -0.22, y), P(-0.75, 0.22, y), 0.015);
+      const hy = y0 + h + 2.6;
+      for (const r of [-4.5, -1.5, 1.5, 4.5]) steel.beam(P(-0.9, r * 0.2, y0 + h - 0.8), P(-0.6, r, hy), 0.12);
+      steel.beam(P(-0.7, -5, hy - 2.2), P(-0.7, 5, hy - 2.2), 0.14);
+      dark.box(0.7, 1.1, 0.4, P(-0.75, 0.6, y0 + 1.4), yaw);
+      dark.box(0.5, 0.8, 0.35, P(-0.75, 0.6, y0 + h - 1.0), yaw);
+    }
+    const meshes = [];
+    if (steel.count) meshes.push(new THREE.Mesh(steel.build(), new THREE.MeshLambertMaterial({ color: this.open ? 0x7d838c : 0x4a4f58, emissive: this.open ? 0x000000 : 0x0b0c0e })));
+    if (rails.count) meshes.push(new THREE.Mesh(rails.build(), brushedMetal(gfx, 0xaeb4bc)));
+    if (dark.count) meshes.push(new THREE.Mesh(dark.build(), new THREE.MeshLambertMaterial({ color: 0x1b1d21 })));
+    this.greebles = meshes;
+    for (const m of meshes) this.group.add(m);
   }
 
   // Your team's bench is on the +X sideline.
@@ -830,6 +976,7 @@ export class Stadium {
   }
 
   update(dt) {
+    if (this.beamUniforms) this.beamUniforms.uTime.value += dt;
     this.ribbonOffset = (this.ribbonOffset + dt * 0.08) % 1;
     this.ribbonTex.offset.x = this.ribbonOffset;
   }

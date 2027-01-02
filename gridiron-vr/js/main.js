@@ -107,7 +107,7 @@ class App {
     this.fx = new FX(this.scene);
     this.humanoids = new HumanoidRenderer(this.scene, 48, this.gfx.playerDetail);
     this.humanoids.setRealShadows(this.gfx.shadows);
-    this.ball = new Ball(this.scene);
+    this.ball = new Ball(this.scene, this.gfx);
     this.ballMarker = new BallMarker(this.scene);
     this.targetCue = new TargetCue(this.scene);
     this.replay = new Replay(this);
@@ -915,6 +915,10 @@ class App {
     // HDR light sources only where there is a bloom to catch them (post-processing, flat screen)
     const hdr = !!(this.post && !xrOn && this.post.bloom.enabled);
     if (hdr !== this.hdrOn) { this.hdrOn = hdr; this.env.setHDR(hdr); if (this.stadium && this.stadium.setHDR) this.stadium.setHDR(hdr); }
+    if (this.post) {
+      const rs = this.env.raySun(), rp = this.env.preset && this.env.preset.rays;
+      if (rs && rp) { this._rayCol = this._rayCol || new THREE.Color(); this.post.setSun(rs, rp.amt, this._rayCol.set(rp.col)); } else this.post.setSun(null);
+    }
     if (this.replay.active && xrOn) this.replay.renderTarget(this.renderer, this.scene);
     const draw = (cam) => {
       if (this.post && !xrOn) {

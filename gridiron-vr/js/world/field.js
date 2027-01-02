@@ -1,6 +1,7 @@
 // The playing field: canvas-painted turf, end zones, goalposts, pylons and the
 // broadcast-style line of scrimmage / first-down lines.
 import * as THREE from 'three';
+import { buildGrass } from './grass.js';
 import { YD, FIELD, zOfYard, hex, shade } from '../core/util.js';
 import { drawLogo, logoImage } from '../core/logos.js';
 
@@ -329,6 +330,9 @@ export class Field {
     // so they are drawn in a fixed order instead: apron, border, strips, then turf (which writes depth).
     this.turf.renderOrder = -3;
     this.group.add(this.turf);
+    // GPU-instanced blades over the turf near you (world/grass.js)
+    this.grass = buildGrass(gfx, tex, L, W);
+    if (this.grass) this.group.add(this.grass);
 
     // Apron + boundary stripe + team-colour sideline area
     const apron = new THREE.Mesh(
@@ -435,6 +439,7 @@ export class Field {
       u.uSnow.value = mode === 'snow' ? 0.55 : 0;
       u.uGraze.value = mode === 'day' || mode === 'sunset' ? 1 : mode === 'night' ? 0.55 : 0.3;
     }
+    if (this.grass) this.grass.visible = mode !== 'snow'; // under the snow
     this.weatherMode = mode;
   }
 
@@ -447,6 +452,7 @@ export class Field {
   // m: { tex, rect } from Stadium.sunMask(), or null (no shade from the stands)
   setSunMask(m) {
     this.sunMaskData = m;
+    if (this.grass) this.grass.setSunMask(m);
     for (const mat of this.turfMats) {
       const u = mat.userData.turf;
       if (!u) continue;
@@ -458,6 +464,7 @@ export class Field {
 
   repaint(home, away) {
     this.group.clear();
+    if (this.grass) { this.grass.geometry.dispose(); this.grass.material.dispose(); }
     this.fieldTex && this.fieldTex.dispose();
     this.turfMats = [];
     this.build(home, away);
