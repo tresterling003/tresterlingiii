@@ -64,6 +64,9 @@ export function buildAtlas(cfg, sources, flats, log = () => {}) {
   const mask = new Float32Array(S * S * 3);
   const CH = { base: -1, trim1: 0, trim2: 1, accent: 2 };
   const classes = {};
+  // texels with no real normal (the source's grey background) or no fabric (an empty, black
+  // background between texture islands): padded from their neighbours once a cell is copied
+  const badN = new Uint8Array(S * S), badA = new Uint8Array(S * S);
   const sample = (T, x, y) => { const o = ((clamp(y, 0, T.h - 1) | 0) * T.w + (clamp(x, 0, T.w - 1) | 0)) * 4; return [T.d[o] / 255, T.d[o + 1] / 255, T.d[o + 2] / 255]; };
   for (const cell of cfg.cells) {
     const src = sources[cell.material];
@@ -93,12 +96,12 @@ export function buildAtlas(cfg, sources, flats, log = () => {}) {
       // footprint of this atlas pixel in the source, supersampled
       const u0 = clamp((ax - rx - pad) / iw, 0, 1), v0 = clamp((ay - ry - pad) / ih, 0, 1);
       const u1 = clamp((ax + 1 - rx - pad) / iw, 0, 1), v1 = clamp((ay + 1 - ry - pad) / ih, 0, 1);
-      let ar = 0, ag = 0, ab = 0, nx = 0, ny = 0, nz = 0, ro = 0, me = 0, m0 = 0, m1 = 0, m2 = 0, n = 0, nm = 0;
+      let ar = 0, ag = 0, ab = 0, nx = 0, ny = 0, nz = 0, nl = 0, ro = 0, me = 0, m0 = 0, m1 = 0, m2 = 0, n = 0, nm = 0;
       for (let sy = 0; sy < ssy; sy++) for (let sx = 0; sx < ssx; sx++) {
         const u = u0 + (u1 - u0) * (sx + 0.5) / ssx, v = v0 + (v1 - v0) * (sy + 0.5) / ssy;
         const [r, g, b] = sample(T, u * T.w, v * T.h);
         ar += toLin(r) * F[0]; ag += toLin(g) * F[1]; ab += toLin(b) * F[2];
-        if (N) { const q = sample(N, u * N.w, v * N.h); nx += q[0] * 2 - 1; ny += q[1] * 2 - 1; nz += q[2] * 2 - 1; }
+        if (N) { const q = sample(N, u * N.w, v * N.h), a = q[0] * 2 - 1, b = q[1] * 2 - 1, c = q[2] * 2 - 1; nx += a; ny += b; nz += c; nl += Math.hypot(a, b, c); }
         if (M) { const q = sample(M, u * M.w, v * M.h); ro += q[1]; me += q[2]; } else { ro += 1; me += 1; }
         n++;
         if (isEmpty(r, g, b)) continue;
@@ -108,11 +111,59 @@ export function buildAtlas(cfg, sources, flats, log = () => {}) {
       }
       const o = ay * S + ax;
       albedo[o * 3] = ar / n; albedo[o * 3 + 1] = ag / n; albedo[o * 3 + 2] = ab / n;
-      if (N) { const l = Math.hypot(nx, ny, nz) || 1; normal[o * 3] = nx / l * 0.5 + 0.5; normal[o * 3 + 1] = ny / l * 0.5 + 0.5; normal[o * 3 + 2] = nz / l * 0.5 + 0.5; }
+      if (N) { const l = Math.hypot(nx, ny, nz) || 1; normal[o * 3] = nx / l * 0.5 + 0.5; normal[o * 3 + 1] = ny / l * 0.5 + 0.5; normal[o * 3 + 2] = nz / l * 0.5 + 0.5; badN[o] = nl / n < 0.5 || nz / l < 0.05 ? 1 : 0; }
+      badA[o] = cell.padEmpty && nm === 0 ? 1 : 0;
       mr[o * 2] = clamp(ro / n * (src.rough ?? 1), 0.04, 1); mr[o * 2 + 1] = clamp(me / n * (src.metal ?? 0), 0, 1);
       if (nm) { mask[o * 3] = m0 / nm; mask[o * 3 + 1] = m1 / nm; mask[o * 3 + 2] = m2 / nm; }
     }
     for (const e of cell.erase || []) cloneOut(cell, e);
+    padCell(cell.rect, badN, [[normal, 3]], true);
+    if (cell.padEmpty) padCell(cell.rect, badA, [[albedo, 3], [mr, 2]], false);
+  }
+
+  // Grow the good texels of a cell over its bad ones (the average of good neighbours, ring by
+  // ring), so a seam that samples a little past its island finds more of the same surface
+  // instead of a grey non-normal or a black gap. What is left after 40 rings goes flat.
+  function padCell([rx, ry, rw, rh], bad, layers, isNormal) {
+    let todo = 0;
+    for (let y = ry; y < ry + rh; y++) for (let x = rx; x < rx + rw; x++) todo += bad[y * S + x];
+    if (!todo) return;
+    const next = new Uint8Array(rw * rh);
+    for (let ring = 0; ring < 40 && todo; ring++) {
+      next.fill(0);
+      for (let y = ry; y < ry + rh; y++) for (let x = rx; x < rx + rw; x++) {
+        const o = y * S + x;
+        if (!bad[o]) continue;
+        let c = 0; const acc = [0, 0, 0];
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const X = x + dx, Y = y + dy;
+          if (X < rx || Y < ry || X >= rx + rw || Y >= ry + rh) continue;
+          const q = Y * S + X;
+          if (bad[q]) continue;
+          c++;
+        }
+        if (!c) continue;
+        for (const [A, k] of layers) {
+          acc[0] = acc[1] = acc[2] = 0;
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const X = x + dx, Y = y + dy;
+            if (X < rx || Y < ry || X >= rx + rw || Y >= ry + rh) continue;
+            const q = Y * S + X;
+            if (bad[q]) continue;
+            for (let j = 0; j < k; j++) acc[j] += A[q * k + j];
+          }
+          for (let j = 0; j < k; j++) A[o * k + j] = acc[j] / c;
+        }
+        next[(y - ry) * rw + (x - rx)] = 1;
+      }
+      for (let y = 0; y < rh; y++) for (let x = 0; x < rw; x++) if (next[y * rw + x]) { bad[(y + ry) * S + x + rx] = 0; todo--; }
+    }
+    if (isNormal) for (let y = ry; y < ry + rh; y++) for (let x = rx; x < rx + rw; x++) {
+      const o = y * S + x;
+      if (bad[o]) { normal[o * 3] = 0.5; normal[o * 3 + 1] = 0.5; normal[o * 3 + 2] = 1; bad[o] = 0; continue; }
+      const a = normal[o * 3] * 2 - 1, b = normal[o * 3 + 1] * 2 - 1, c = normal[o * 3 + 2] * 2 - 1, l = Math.hypot(a, b, c) || 1;
+      normal[o * 3] = a / l * 0.5 + 0.5; normal[o * 3 + 1] = b / l * 0.5 + 0.5; normal[o * 3 + 2] = c / l * 0.5 + 0.5;
+    }
   }
 
   // Remove the print inside a box: pixels of the trim colours (lettering, numbers, logos and

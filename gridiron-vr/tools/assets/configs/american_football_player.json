@@ -197,7 +197,7 @@
         "key": "shirt"
       },
       {
-        "material": "pants",
+        "material": "pants", "padEmpty": true,
         "rect": [
           1024,
           1024,

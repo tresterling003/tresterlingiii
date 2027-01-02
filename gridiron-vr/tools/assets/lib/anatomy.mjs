@@ -383,7 +383,7 @@ export function fitParts(parts, bb, tJ, acfg, log) {
       if (part.group === 'pants') off += pantsPad(s, sn);
       s.toArray(SP, i * 3); sn.toArray(SN, i * 3); OFF[i] = off; K[i] = k;
     }
-    let moved = 0, sum = 0, gap = 0;
+    let moved = 0, sum = 0, gap = 0, gapStatsAfter = null;
     if (shirt) {
       // The jersey keeps the model's own cut (its shoulder pads, its hang); it only moves out
       // where the new body needs room, by a smooth amount, and tucks into the pants.
@@ -396,10 +396,47 @@ export function fitParts(parts, bb, tJ, acfg, log) {
       // over the belt near the waist, like the model's own jersey
       let beltTop = -Infinity;
       for (const bp of parts) if (bp.group === 'belt') for (let j = 1; j < bp.BP.length; j += 3) beltTop = Math.max(beltTop, bp.BP[j]);
+      // Stretch fit ("shirtFit" in the anatomy config): below the shoulder pads a game jersey is
+      // pulled tight over the torso and tapers into the pants, instead of hanging straight down
+      // from the pads like a T-shirt. fit.k of the bagginess goes, fully from fit.to below the
+      // shoulders, fading in from fit.from (the pads' lower edge).
+      const FIT = acfg.shirtFit;
+      const comp = (y) => (FIT ? FIT.k * (1 - ss(shY - FIT.to, shY - FIT.from, y)) : 0);
+      const gapStats = (label) => {
+        const B = [[shY - 0.2, shY - 0.1], [shY - 0.32, shY - 0.2], [beltTop + 0.1, shY - 0.32], [beltTop - 0.02, beltTop + 0.1]], out = [];
+        for (const [lo, hi] of B) {
+          let sum = 0, c = 0;
+          for (let i = 0; i < n; i++) {
+            if (REGION(part.dom[i]) !== 'torso') continue;
+            const y = part.BP[i * 3 + 1];
+            if (y < lo || y >= hi) continue;
+            const g = drape.gap(q.fromArray(part.BP, i * 3));
+            if (Number.isFinite(g)) { sum += g; c++; }
+          }
+          out.push(`${(lo - shY).toFixed(2)}..${(hi - shY).toFixed(2)}: ${(sum / Math.max(1, c) * 100).toFixed(1)} cm`);
+        }
+        log('jersey off the torso', label, out.join(', '));
+      };
+      // Tucked in: just above the belt the jersey may stand out no further than a cone rising from
+      // the belt (fit.tuck = how much wider per metre of height), so the waistband closes over it
+      // instead of the jersey ballooning out over the belt like an untucked shirt
+      const tray = new THREE.Ray(), tc = new THREE.Vector3();
+      const tuck = (out) => {
+        if (out.y > beltTop + 0.16 || out.y < beltTop - 0.04) return;
+        const c = drape.centre(beltTop - 0.012), dx = out.x, dz = out.z - c, r = Math.hypot(dx, dz);
+        if (r < 1e-4) return;
+        tray.origin.set(0, beltTop - 0.012, c); tray.direction.set(dx / r, 0, dz / r);
+        const hit = pantsBVH.raycastFirst(tray, THREE.DoubleSide, 0, 0.5);
+        if (!hit) return;
+        const rmax = hit.distance - 0.002 + FIT.tuck * Math.max(0, out.y - beltTop);
+        if (r > rmax) { tc.set(dx * rmax / r, out.y, c + dz * rmax / r); out.x = tc.x; out.z = tc.z; }
+      };
+      gapStats('before');
+      gapStatsAfter = () => gapStats('after');
       const clear = (i, out) => {
         out.fromArray(part.BP, i * 3).add(c2.fromArray(D, i * 3));
         const reg = REGION(part.dom[i]);
-        if (reg === 'torso') drape.apply(out, 0.008);
+        if (reg === 'torso') { drape.apply(out, 0.008); drape.fit(out, FIT ? FIT.off : 0.008, comp(out.y)); if (FIT && FIT.tuck) tuck(out); }
         if (Number.isFinite(near(R, reg, out, c1, sn))) {
           const o = q.copy(out).sub(c1).dot(sn);
           if (o < 0.008) out.addScaledVector(sn, 0.008 - o);
@@ -449,7 +486,10 @@ export function fitParts(parts, bb, tJ, acfg, log) {
       c1.fromArray(part.BN, i * 3).lerp(sn, K[i]).normalize().toArray(part.BN, i * 3);
       moved++; sum += p.distanceTo(q.fromArray(before, i * 3)); gap += off;
     }
-    if (shirt) recomputeNormals(part, before);
+    if (shirt) { recomputeNormals(part, before); if (gapStatsAfter) gapStatsAfter(); }
+    // the pants took the normal of the nearest body point, which jumps from one thigh to the
+    // other between the legs (sawtooth shading at the crotch and seat): shade the fitted surface
+    else if (part.group === 'pants') recomputeNormals(part, before);
     stats[part.group] = (stats[part.group] || '') + `${moved}/${part.n} moved ${(sum / Math.max(1, moved) * 100).toFixed(1)} cm, ${(gap / Math.max(1, moved) * 100).toFixed(1)} cm out; `;
   }
   for (const [g, t] of Object.entries(stats)) log('fitted', g, t);
@@ -533,21 +573,33 @@ function torsoDrape(bb, yLo, yTaut, yHi) {
     }
   }
   const at = (k, t) => R[k * NT + ((t % NT) + NT) % NT];
+  // where q is against the drape: [centre z, radius of q, the drape's radius there] (null outside it)
+  const look = (q) => {
+    const fk = (q.y - yLo) / DY;
+    if (fk < 0 || fk > ny - 1) return null;
+    const k0 = Math.floor(fk), k1 = Math.min(ny - 1, k0 + 1), fy = fk - k0;
+    const c = cz[k0] + (cz[k1] - cz[k0]) * fy;
+    const dx = q.x, dz = q.z - c, r = Math.hypot(dx, dz);
+    if (r < 1e-6) return null;
+    const ft = ((Math.atan2(dx, dz) / (Math.PI * 2)) * NT + NT) % NT, t0 = Math.floor(ft), fa = ft - t0;
+    const rr = (k) => at(k, t0) * (1 - fa) + at(k, t0 + 1) * fa;
+    const rh = rr(k0) * (1 - fy) + rr(k1) * fy;
+    return rh > 0 ? [c, r, rh] : null;
+  };
+  const setR = (q, c, r, want) => { q.x *= want / r; q.z = c + (q.z - c) * want / r; };
   return {
+    // push q out to the drape (plus off) if it is inside
     apply(q, off) {
-      const fk = (q.y - yLo) / DY;
-      if (fk < 0 || fk > ny - 1) return;
-      const k0 = Math.floor(fk), k1 = Math.min(ny - 1, k0 + 1), fy = fk - k0;
-      const c = cz[k0] + (cz[k1] - cz[k0]) * fy;
-      const dx = q.x, dz = q.z - c, r = Math.hypot(dx, dz);
-      if (r < 1e-6) return;
-      const ft = ((Math.atan2(dx, dz) / (Math.PI * 2)) * NT + NT) % NT, t0 = Math.floor(ft), fa = ft - t0;
-      const rr = (k) => at(k, t0) * (1 - fa) + at(k, t0 + 1) * fa;
-      const rh = rr(k0) * (1 - fy) + rr(k1) * fy;
-      if (rh <= 0) return;
-      const want = rh + off;
-      if (r < want) { q.x = dx * want / r; q.z = c + dz * want / r; }
+      const L = look(q);
+      if (L && L[1] < L[2] + off) setR(q, L[0], L[1], L[2] + off);
     },
+    // pull q in toward the drape (plus off) by the share k if it stands further out: stretch fabric
+    fit(q, off, k) {
+      const L = look(q);
+      if (L && k > 0 && L[1] > L[2] + off) setR(q, L[0], L[1], L[1] + (L[2] + off - L[1]) * k);
+    },
+    gap(q) { const L = look(q); return L ? L[1] - L[2] : NaN; },
+    centre(y) { const fk = clamp((y - yLo) / DY, 0, ny - 1), k0 = Math.floor(fk), k1 = Math.min(ny - 1, k0 + 1); return cz[k0] + (cz[k1] - cz[k0]) * (fk - k0); },
   };
 }
 

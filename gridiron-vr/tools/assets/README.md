@@ -57,6 +57,9 @@ The source file is only read, never changed. Keep originals in `assets/source/`.
    belt). The folds are laid out on the body in 3D, so they run straight across UV seams; their
    valleys are shaded a little in the albedo too. `flatten` lists atlas boxes (pixels) of print
    leftovers, such as a nameplate's stitched outline, to fill with plain fabric.
+   Texels with no real normal are padded from the good ones beside them in every cell, so seams
+   never sample the source's grey background. `padEmpty: true` does the same for a cell's empty
+   (black) background in colour, here the pants, whose pieces sit on black.
 4b. `roundShoulders` (optional): rounds the hard outer corner of the shoulder pads in the front
    view (`r` radius in metres, `corner` its offset from the shoulder joint). Pads, jersey, sleeves
    and arm move by the same smooth warp, so nothing pokes through.
@@ -74,6 +77,14 @@ The source file is only read, never changed. Keep originals in `assets/source/`.
      fabric) over thigh, knee and hip pads. The jersey keeps the model's own cut and only moves
      out where the new body needs room, draped like fabric (no abs or pecs showing through).
      Round the waist, jersey, belt and pants keep the layering they had on the model.
+   - `shirtFit` (optional) pulls the jersey tight below the pads, the way a game jersey is
+     stretched over the body and tucked in: `k` is the share of the model's bagginess taken out
+     (all of it from `to` metres below the shoulders, fading in from `from`), `off` the least gap
+     left over the torso, and `tuck` how much wider than the belt the jersey may get per metre
+     above it, so the hem meets the belt instead of flaring over it. The log prints how far the
+     jersey sits off the torso before and after.
+   - Pants and jersey take normals from their fitted surface (not the nearest body point, which
+     jumps from leg to leg between the thighs).
    - Fitted parts take the body's own bone weights, so seats and knees bend cleanly.
 6. Run the import and look at the result in the game (My Player → Body Types shows eight body
    types side by side).

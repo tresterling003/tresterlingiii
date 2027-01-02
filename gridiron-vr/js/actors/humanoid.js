@@ -548,21 +548,24 @@ function modelGeometry(data, d, far = false) {
   return g;
 }
 
-// Jersey digits atlas: 10 cells side by side. R = number fill, G = outline.
+// Jersey digits atlas: 10 cells side by side. R = number fill, G = outline, B = the stitching
+// that sews the tackle-twill fill onto the outline layer (a dashed line along the fill's edge).
 function digitAtlas() {
   const cv = document.createElement('canvas');
-  cv.width = 1024; cv.height = 128;
+  cv.width = 2048; cv.height = 256;
   const g = cv.getContext('2d');
-  g.fillStyle = '#000'; g.fillRect(0, 0, 1024, 128);
+  g.fillStyle = '#000'; g.fillRect(0, 0, 2048, 256);
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.font = '900 124px "Arial Black", Impact, "Helvetica Neue", Arial, sans-serif';
+  g.font = '900 248px "Arial Black", Impact, "Helvetica Neue", Arial, sans-serif';
   for (let i = 0; i < 10; i++) {
-    const cx = (i + 0.5) * 102.4;
+    const cx = (i + 0.5) * 204.8;
     g.save();
-    g.translate(cx, 68); g.scale(0.78, 1);
+    g.translate(cx, 136); g.scale(0.78, 1);
     g.lineJoin = 'round';
-    g.strokeStyle = '#00ff00'; g.lineWidth = 16; g.strokeText(String(i), 0, 0);
+    g.strokeStyle = '#00ff00'; g.lineWidth = 32; g.strokeText(String(i), 0, 0);
     g.fillStyle = '#ff0000'; g.fillText(String(i), 0, 0);
+    g.globalCompositeOperation = 'lighter';
+    g.setLineDash([7, 5]); g.strokeStyle = '#0000ff'; g.lineWidth = 3; g.strokeText(String(i), 0, 0);
     g.restore();
   }
   const t = new THREE.CanvasTexture(cv);
@@ -799,12 +802,10 @@ const CAPS_GLSL = `
     return clamp(h / (0.012 + t * 0.16), 0.0, 1.0);
   }
   float sunVis(vec3 wp, vec3 n, int pl, int bone) {
+    // (the stands' shade on the field, uSunMask, is looked up per pixel in the fragment shader:
+    // per vertex, its edge crossed the body in triangle-sized teeth)
     float v = 1.0;
-    if (uSunMaskOn > 0.5 && uSunL.y > 0.02) {
-      vec2 g = wp.xz - uSunL.xz * (wp.y / uSunL.y);
-      v = textureLod(uSunMask, (g - uSunRect.xy) / uSunRect.zw, 0.0).r;
-    }
-    if (uSelfSh < 0.5 || v < 0.01 || dot(n, uSunL) < -0.15) return v;
+    if (uSelfSh < 0.5 || dot(n, uSunL) < -0.15) return v;
     // only players near the camera shade themselves (the capsule loop is the costliest vertex
     // work); it fades out between 21 and 26 m, where the detail is too small to see
     float fd = distance(wp, cameraPosition);
@@ -1009,6 +1010,59 @@ const gearFrag = (C) => `
         }`;
 
 // Standard (PBR) material whose colour, roughness and metalness come from the palette.
+// Tackle-twill numbers stand about a millimetre off the jersey: the height (numH, set where the
+// numbers are drawn) tilts the normal by its screen-space slope, so their edges and the stitching
+// catch the light (bump mapping from derivatives; no extra texture).
+const TWILL_BUMP = /* glsl */`
+        {
+          vec2 dNH = vec2(dFdx(numH), dFdy(numH)) * 0.0011;
+          vec3 dpx = dFdx(-vViewPosition), dpy = dFdy(-vViewPosition);
+          if (uFabric > 0.5 && numK > 0.0) {
+            vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx);
+            float det = dot(dpx, r1);
+            vec3 gr = sign(det) * (dNH.x * r1 + dNH.y * r2);
+            vec3 bn = abs(det) * normal - gr;
+            if (dot(bn, bn) > 1e-20) normal = normalize(bn);
+          }
+        }`;
+
+// Cloth and skin under the key light (the sun, or the stadium's light banks), added after the
+// standard lighting. Jerseys: a soft sheen that brightens toward grazing angles, as knit fabric
+// does (the "Charlie" sheen lobe). Pants: stretch satin, whose highlights are drawn out along the
+// leg (an anisotropic, Kajiya-Kay lobe around the limb's axis). Skin: light bleeds past the
+// shadow line, reddest where it travels furthest under the skin, and glows through thin edges
+// (ears, fingers) when lit from behind: subsurface scattering, approximated.
+const FABRIC_LIGHT = /* glsl */`
+        #if NUM_DIR_LIGHTS > 0
+        if (uFabric > 0.5) {
+          int fm = int(vMode + 0.5);
+          if (fm >= 1 && fm <= 3) {
+            vec3 fL = directionalLights[0].direction, fV = normalize(vViewPosition), fH = normalize(fL + fV);
+            float fNL0 = dot(normal, fL), fNL = saturate(fNL0), fNV = saturate(dot(normal, fV)), fNH = saturate(dot(normal, fH));
+            vec3 fLit = directionalLights[0].color * sunLit * uBal.x;
+            vec3 fC = fLit * fNL * mix(1.0, vAO, 0.5);
+            if (fm == 1) {
+              float s2 = max(1.0 - fNH * fNH, 0.0078125);
+              float sD = (2.0 + 1.0 / 0.45) * pow(s2, 0.5 / 0.45) / 6.2831853;
+              float sV = 1.0 / (4.0 * (fNL + fNV - fNL * fNV) + 1e-3);
+              reflectedLight.directSpecular += mix(diffuseColor.rgb, vec3(1.0), 0.35) * 0.55 * (1.0 - 0.6 * numK) * sD * sV * fC;
+            } else if (fm == 2) {
+              vec3 fT = cross(vAxis, normal);
+              float tl = length(fT);
+              if (tl > 1e-3) {
+                float th = dot(fT / tl, fH), sn = sqrt(max(1.0 - th * th, 0.0));
+                reflectedLight.directSpecular += mix(diffuseColor.rgb, vec3(1.0), 0.55) * (pow(sn, 80.0) * 0.32 + pow(sn, 10.0) * 0.05) * fC;
+              }
+            } else {
+              vec3 wrapW = vec3(0.5, 0.2, 0.12);
+              vec3 past = saturate((fNL0 + wrapW) / (1.0 + wrapW)) - fNL;
+              float back = pow(saturate(dot(fV, -normalize(fL + normal * 0.35))), 3.0) * pow(1.0 - fNV, 1.5);
+              reflectedLight.directDiffuse += diffuseColor.rgb * fLit * (past * 0.85 + back * vec3(0.9, 0.28, 0.16) * 0.6) * RECIPROCAL_PI * vAO;
+            }
+          }
+        }
+        #endif`;
+
 function makeMaterial(palette, bones, digits, C, LU) {
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0 });
   if (C.tex && C.texNormal) { mat.normalMap = C.texNormal; mat.normalScale.set(1, 1); }
@@ -1036,7 +1090,7 @@ function makeMaterial(palette, bones, digits, C, LU) {
         varying float vLogo;
         varying vec2 vTrim;
         varying vec3 vTrimCol;
-        ${C.tex ? 'attribute vec2 aUv; varying vec2 vAUv; varying vec3 vTrim2Col; varying vec3 vSkinTone; varying float vMode; varying vec2 vNat;' : ''}
+        ${C.tex ? 'attribute vec2 aUv; varying vec2 vAUv; varying vec3 vTrim2Col; varying vec3 vSkinTone; varying float vMode; varying vec2 vNat; varying vec3 vAxis;' : ''}
         attribute vec3 aNumUv;
         attribute float aAO;
         varying vec3 vPal;
@@ -1067,7 +1121,8 @@ function makeMaterial(palette, bones, digits, C, LU) {
       .replace('#include <beginnormal_vertex>', `
         mat4 skinM = skinMat();
         vec3 objectNormal = (skinM * vec4(normal, 0.0)).xyz;
-        objectNormal = dot(objectNormal, objectNormal) > 1e-10 ? normalize(objectNormal) : vec3(0.0, 1.0, 0.0);`)
+        objectNormal = dot(objectNormal, objectNormal) > 1e-10 ? normalize(objectNormal) : vec3(0.0, 1.0, 0.0);
+        ${C.tex ? 'vAxis = mat3(modelViewMatrix) * (skinM * vec4(0.0, 1.0, 0.0, 0.0)).xyz;' : ''}`)
       .replace('#include <begin_vertex>', `
         vec3 bp = bindPos();
         vec3 transformed = (skinM * vec4(bp, 1.0)).xyz;
@@ -1197,6 +1252,15 @@ function makeMaterial(palette, bones, digits, C, LU) {
         varying float vWord;
         uniform float uRimI;
         uniform vec2 uBal;
+        uniform float uFabric;
+        uniform sampler2D uSunMask; uniform vec4 uSunRect; uniform float uSunMaskOn; uniform vec3 uSunL;
+        // in the stands' shade? (the field's sun mask, under this pixel along the sun)
+        float sunMaskF() {
+          if (uSunMaskOn < 0.5 || uSunL.y < 0.02) return 1.0;
+          vec3 wp = cameraPosition - vViewPosition * mat3(viewMatrix);
+          vec2 g = wp.xz - uSunL.xz * (wp.y / uSunL.y);
+          return texture2D(uSunMask, (g - uSunRect.xy) / uSunRect.zw).r;
+        }
         varying float vSunVis;
         varying vec3 vPal;
         varying vec3 vRM;
@@ -1222,7 +1286,7 @@ function makeMaterial(palette, bones, digits, C, LU) {
         flat varying float vGear;
         flat varying vec3 vAux;
         ${C.tex ? `uniform sampler2D uAlbedo; uniform sampler2D uMR; uniform sampler2D uMask; uniform vec4 uFlat;
-        varying vec2 vAUv; varying vec3 vTrim2Col; varying vec3 vSkinTone; varying float vMode; varying vec2 vNat;
+        varying vec2 vAUv; varying vec3 vTrim2Col; varying vec3 vSkinTone; varying float vMode; varying vec2 vNat; varying vec3 vAxis;
         ${C.glsl}
         float lumL(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
         // a team colour with the model's shading: the pixel's brightness relative to its class
@@ -1234,6 +1298,7 @@ function makeMaterial(palette, bones, digits, C, LU) {
         diffuseColor.rgb = vPal;
         vec3 skinC = vSkin.rgb;
         float shade = 1.0; // fabric shading under the numbers
+        float numH = 0.0, numK = 0.0; // tackle-twill numbers: their height (bump) and coverage
         ${C.tex ? `if (vMode > 0.5) {
           // the model's own texture; recoloured only where this player's colours differ from it
           vec3 o = atlasTex(uAlbedo, vAUv).rgb, c = o;
@@ -1325,10 +1390,18 @@ function makeMaterial(palette, bones, digits, C, LU) {
           float dg = mix(vDigits.y, nuv.x < 0.5 ? vDigits.x : vDigits.y, two);
           float inDigit = step(0.0, lx) * step(lx, 1.0);
           vec2 tc = vec2((dg + clamp(lx, 0.02, 0.98)) / 10.0, nuv.y);
-          vec4 t = textureGrad(uDigits, tc, dFdx(vec2(sx / 10.0, nuv.y)), dFdy(vec2(sx / 10.0, nuv.y)));
+          vec2 tgx = dFdx(vec2(sx / 10.0, nuv.y)), tgy = dFdy(vec2(sx / 10.0, nuv.y));
+          vec4 t = textureGrad(uDigits, tc, tgx, tgy);
           float m = inPanel * inDigit;
+          float cov = max(t.r, t.g);
+          // the twill stands off the jersey: a soft shadow just below it (a blurred, lower sample)
+          vec4 tsh = textureGrad(uDigits, tc + vec2(0.0, 0.035), tgx * 10.0 + vec2(0.004, 0.0), tgy * 10.0 + vec2(0.0, 0.03));
+          diffuseColor.rgb *= 1.0 - 0.26 * max(tsh.r, tsh.g) * (1.0 - cov) * m * uFabric;
           diffuseColor.rgb = mix(diffuseColor.rgb, vNumLine * shade, t.g * m);
           diffuseColor.rgb = mix(diffuseColor.rgb, vNumFill * shade, t.r * m);
+          diffuseColor.rgb *= 1.0 - 0.32 * t.b * m * uFabric; // the stitching sinks into the twill
+          numH = (t.r * 0.55 + cov * 0.45 - t.b * 0.35) * m;
+          numK = cov * m;
         }`)
       .replace('#include <roughnessmap_fragment>', C.tex ? `
         float roughnessFactor = vRM.x;
@@ -1339,8 +1412,9 @@ function makeMaterial(palette, bones, digits, C, LU) {
           roughnessFactor = rm.x; metalnessFactor = rm.y;
         }
         roughnessFactor = max(roughnessFactor, vCloth.y);
+        roughnessFactor = mix(roughnessFactor, 0.44, numK * 0.85 * uFabric); // polyester twill has a low shine
         if (gRough >= 0.0) roughnessFactor = gRough;
-        if (gMetal >= 0.0) metalnessFactor = gMetal;` : 'float roughnessFactor = max(vRM.x, vCloth.y); if (gRough >= 0.0) roughnessFactor = gRough;')
+        if (gMetal >= 0.0) metalnessFactor = gMetal;` : 'float roughnessFactor = max(vRM.x, vCloth.y); roughnessFactor = mix(roughnessFactor, 0.44, numK * 0.85 * uFabric); if (gRough >= 0.0) roughnessFactor = gRough;')
       .replace('#include <metalnessmap_fragment>', C.tex ? '' : 'float metalnessFactor = gMetal >= 0.0 ? gMetal : vRM.y;')
       .replace('#include <normal_fragment_maps>', C.tex ? `
         #ifdef USE_NORMALMAP_TANGENTSPACE
@@ -1352,7 +1426,8 @@ function makeMaterial(palette, bones, digits, C, LU) {
           vec3 nm = tbn * mapN;
           if (dot(nm, nm) > 1e-8 && !any(isnan(nm))) normal = normalize(nm);
         }
-        #endif` : '#include <normal_fragment_maps>')
+        #endif
+        ${TWILL_BUMP}` : '#include <normal_fragment_maps>\n' + TWILL_BUMP)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         {
           float nv = saturate(dot(normal, normalize(vViewPosition)));
@@ -1366,14 +1441,22 @@ function makeMaterial(palette, bones, digits, C, LU) {
           }
         }`)
       .replace('#include <aomap_fragment>', `
-        reflectedLight.directDiffuse *= vSunVis * uBal.x;
-        reflectedLight.directSpecular *= vSunVis * uBal.x * vCloth.x;
+        float sunLit = vSunVis * sunMaskF();
+        reflectedLight.directDiffuse *= sunLit * uBal.x;
+        reflectedLight.directSpecular *= sunLit * uBal.x * vCloth.x;
         reflectedLight.indirectSpecular *= mix(1.0, vCloth.x, 0.7);
         reflectedLight.indirectDiffuse *= uBal.y;
         reflectedLight.indirectDiffuse *= vAO;
         reflectedLight.indirectSpecular *= mix(1.0, vAO, 0.8);
         reflectedLight.directDiffuse *= mix(1.0, vAO, 0.55);
-        reflectedLight.directSpecular *= mix(1.0, vAO, 0.4);`);
+        reflectedLight.directSpecular *= mix(1.0, vAO, 0.4);
+        ${C.tex ? `if (abs(vMode - 2.0) < 0.5) {
+          // light pants between the legs mirror the turf: keep its brightness, not all its green
+          vec3 lw = vec3(0.2126, 0.7152, 0.0722);
+          reflectedLight.indirectSpecular = mix(vec3(dot(reflectedLight.indirectSpecular, lw)), reflectedLight.indirectSpecular, 0.35);
+          reflectedLight.indirectDiffuse = mix(vec3(dot(reflectedLight.indirectDiffuse, lw)) * diffuseColor.rgb / max(dot(diffuseColor.rgb, lw), 0.02), reflectedLight.indirectDiffuse, 0.55);
+        }
+        ${FABRIC_LIGHT}` : ''}`);
   };
   mat.customProgramCacheKey = () => 'gridiron-athlete-v12-' + C.key;
   return mat;
@@ -1556,6 +1639,7 @@ export class HumanoidRenderer {
       uCaps: { value: this.capsTex }, uSunL: { value: new THREE.Vector3(0, 1, 0) }, uSelfSh: { value: 0 },
       uSunMask: { value: null }, uSunRect: { value: new THREE.Vector4(-40, -72, 80, 144) }, uSunMaskOn: { value: 0 },
       uBal: { value: new THREE.Vector2(1, 1) },
+      uFabric: { value: detail >= 1 ? 1 : 0 },
     };
     const C = MODEL ? MODEL.cfg : shaderCfg(null);
     // two meshes: far (every player) and near (the closest few, in more detail); aInst lists the
@@ -1613,6 +1697,7 @@ export class HumanoidRenderer {
   setDetail(detail) {
     if (detail === this.detail) return;
     this.detail = detail;
+    this.LU.uFabric.value = detail >= 1 ? 1 : 0; // cloth sheen, twill numbers, skin scattering
     if (MODEL) { this.loadModel(detail); return; }
     this.mesh.geometry.dispose();
     this.mesh.geometry = this.withInst(buildAthlete(detail), this.instFar);

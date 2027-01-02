@@ -1,6 +1,7 @@
 {
   "makehuman": "assets/source/makehuman",
-  "shoulders": 0.9, "slope": 0.025,
+  "shoulders": 0.9,
+  "slope": 0.025,
   "body": {
     "muscle": 0.92,
     "weight": 0.62,
@@ -26,5 +27,13 @@
     "buttocks/buttocks-volume-incr": 0.3,
     "stomach/stomach-tone-incr": 0.6,
     "pelvis/pelvis-tone-incr": 0.4
+  },
+  "shirtFit": {
+    "comment": "a game jersey is stretch fabric pulled tight below the shoulder pads and tucked in: k = share of the source's bagginess taken out (fully from 'to' m below the shoulders, fading in from 'from'), off = least gap over the torso, tuck = how much wider than the belt the jersey may be per metre above it",
+    "k": 1.0,
+    "from": 0.13,
+    "to": 0.27,
+    "off": 0.006,
+    "tuck": 0.35
   }
 }
