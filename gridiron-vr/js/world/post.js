@@ -68,7 +68,9 @@ export class PostFX {
     this.ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 4, rings: 2, samples: 8 });
     this.ao.blendIntensity = 1.0;
     this.aoOn = true;
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.42, 0.55, 0.92);
+    // HDR bloom: only what is brighter than white blooms (lamps, the sun, fireworks: see
+    // Stadium.setHDR, Environment.setHDR), not every sunlit white jersey or yard line
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.5, 0.6, 1.2);
     this.output = new OutputPass();
     this.grade = new ShaderPass(GradeShader);
     this.composer.addPass(this.renderPass);

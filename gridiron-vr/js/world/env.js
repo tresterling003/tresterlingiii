@@ -2,6 +2,9 @@
 // presets, a reflection environment for glossy helmets, the shadow-casting key light,
 // atmospheric haze and weather particles (snow / rain).
 import * as THREE from 'three';
+import { installScatter, ScatterFog } from './scatter.js';
+
+installScatter();  // (before any material compiles: it swaps three's fog chunks)
 
 // key = the main light: the sun, or the stadium's light banks at night (high and mostly overhead).
 const PRESETS = {
@@ -9,6 +12,9 @@ const PRESETS = {
     top: 0x01030a, horizon: 0x0e1628, glow: 0xffd9a8, glowAmt: 0.55, hemiSky: 0xc9d8ff, hemiGround: 0x24361f, hemi: 0.9,
     key: 0xfff3e0, keyI: 2.1, keyPos: [18, 80, 26], amb: 0.12, stars: true, moon: true, clouds: 0, crowdBright: 0.95,
     haze: 0x1c2333, hazeMul: 1, env: { sky: 0x02050d, ground: 0x123a16, stands: 0.08, lights: 14, sun: 0 }, envI: 0.75, exposure: 1.12,
+    // a real night sky (the Milky Way over a dark site), turned by rot; moon and stadium glow drawn on it
+    photo: { sky: 'assets/sky/night_sky.jpg', env: 'assets/sky/night_env.jpg', rot: 0.18 },
+    scatter: { mie: 0.12, warm: 0.45 },
   },
   day: {
     top: 0x2a6bd1, horizon: 0xb9d6f1, glow: 0xffffff, glowAmt: 0.0, hemiSky: 0xdcebff, hemiGround: 0x3d5a2a, hemi: 0.72,
@@ -18,6 +24,8 @@ const PRESETS = {
     // to), but a little lower (32 degrees, not 48): an afternoon game, long shadows, and the press
     // box side's stands shading the far sideline
     photo: { sky: 'assets/sky/day_sky.jpg', env: 'assets/sky/day_env.jpg', sunU: 0.5952, sunEl: 0.8356, lightEl: 0.47, az: 2.8 },
+    // High: the haze thins with height, goes blue with distance and glows toward the sun (mie)
+    scatter: { mie: 0.3, warm: 0.15 },
   },
   sunset: {
     top: 0x1a2658, horizon: 0xff8a3d, glow: 0xffb070, glowAmt: 0.25, hemiSky: 0xffd2a8, hemiGround: 0x3a2a22, hemi: 0.85,
@@ -26,16 +34,19 @@ const PRESETS = {
     // (the light comes from a little higher than the sun in the photo, 24 degrees instead of 14,
     // so the stands shade only the near end of the field instead of all of it)
     photo: { sky: 'assets/sky/evening_sky.jpg', env: 'assets/sky/evening_env.jpg', sunU: 0.6066, sunEl: 0.2459, lightEl: 0.42, az: -1.32 },
+    scatter: { mie: 0.45, warm: 0.9 },
   },
   snow: {
     top: 0x252a33, horizon: 0x7d8693, glow: 0xffe8cc, glowAmt: 0.35, hemiSky: 0xdfe6f0, hemiGround: 0x7a8088, hemi: 1.05,
     key: 0xf0f4ff, keyI: 1.5, keyPos: [20, 80, 30], amb: 0.14, stars: false, moon: false, clouds: 0, crowdBright: 0.88,
     haze: 0x8d96a3, hazeMul: 2.4, env: { sky: 0x4a515c, ground: 0x8a9098, stands: 0.15, lights: 9, sun: 0 }, envI: 0.75, exposure: 1.05,
+    scatter: { mie: 0.22, warm: 0.2 },
   },
   rain: {
     top: 0x080b10, horizon: 0x263040, glow: 0xffe0bb, glowAmt: 0.45, hemiSky: 0xaab6c8, hemiGround: 0x22281f, hemi: 0.95,
     key: 0xdde6ff, keyI: 1.7, keyPos: [20, 80, 30], amb: 0.12, stars: false, moon: false, clouds: 0, crowdBright: 0.85,
     haze: 0x252d3a, hazeMul: 2.0, env: { sky: 0x0b0f16, ground: 0x10301a, stands: 0.08, lights: 12, sun: 0 }, envI: 0.9, exposure: 1.1,
+    scatter: { mie: 0.22, warm: 0.35 },
   },
 };
 
@@ -75,14 +86,30 @@ const SKY_FRAG = /* glsl */`
 
 // Sky photo: the upper half of an equirectangular image, turned about the vertical by uRot.
 // Already tone-mapped, so it is drawn as it is. full = the image is a whole sphere (reflections).
+// extra (night): the stadium's glow in the haze and the moon, as on the gradient sky.
+// hdr (High, with bloom): the sun in the photo is made far brighter than white, so it blooms
+// like the real thing (at sunP: where apply() turned the photo's sun to).
 const PHOTO_FRAG = /* glsl */`
   uniform sampler2D uMap; uniform float uRot; uniform float uFull;
+  uniform float uExtra; uniform vec3 uGlow; uniform float uGlowAmt;
+  uniform vec3 uSunDir; uniform vec3 uSunCol; uniform float uDisc; uniform float uHalo;
+  uniform vec3 uSunP; uniform float uHdr;
   varying vec3 vP;
   void main(){
     vec3 d = normalize(vP);
     float u = fract(atan(d.z, d.x) / 6.2831853 + 0.5 + uRot);
     float v = uFull > 0.5 ? asin(clamp(d.y, -1.0, 1.0)) / 3.1415927 + 0.5 : asin(clamp(d.y, 0.0, 1.0)) / 1.5707963;
-    gl_FragColor = vec4(texture2D(uMap, vec2(u, v)).rgb, 1.0);
+    vec3 c = texture2D(uMap, vec2(u, v)).rgb;
+    if (uExtra > 0.5) {
+      c += uGlow * uGlowAmt * exp(-max(d.y, 0.0) * 4.5);
+      float sd = max(dot(d, uSunDir), 0.0);
+      c += uSunCol * (smoothstep(0.99955, 0.9998, sd) * uDisc + pow(sd, 90.0) * uHalo + pow(sd, 8.0) * uHalo * 0.08);
+    }
+    if (uHdr > 0.0) {
+      float sp = max(dot(d, uSunP), 0.0);
+      c *= 1.0 + uHdr * (smoothstep(0.9993, 0.99985, sp) * 7.0 + pow(sp, 900.0) * 1.2);
+    }
+    gl_FragColor = vec4(c, 1.0);
     #include <colorspace_fragment>
   }
 `;
@@ -104,7 +131,13 @@ export class Environment {
     scene.add(sky);
     this.sky = sky;
     // the photo sky (day, sunset): drawn instead of the gradient sky once its image has loaded
-    this.photoU = { uMap: { value: null }, uRot: { value: 0 }, uFull: { value: 0 } };
+    const gu = this.uniforms;
+    this.photoU = {
+      uMap: { value: null }, uRot: { value: 0 }, uFull: { value: 0 }, uExtra: { value: 0 },
+      uGlow: gu.uGlow, uGlowAmt: gu.uGlowAmt, uSunDir: gu.uSunDir, uSunCol: gu.uSunCol, uDisc: gu.uDisc, uHalo: gu.uHalo,
+      uSunP: { value: new THREE.Vector3(0, 1, 0) }, uHdr: { value: 0 },
+    };
+    this.hdr = false;
     this.photoSky = new THREE.Mesh(sky.geometry, new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false, uniforms: this.photoU, vertexShader: SKY_VERT, fragmentShader: PHOTO_FRAG,
     }));
@@ -164,12 +197,21 @@ export class Environment {
     const u = this.uniforms;
     u.uTop.value.set(p.top); u.uHorizon.value.set(p.horizon); u.uGlow.value.set(p.glow); u.uGlowAmt.value = p.glowAmt;
     this.sunDir.set(...p.keyPos).normalize();
-    const ph = p.photo;
-    if (ph) {
+    const ph = p.photo, photoSun = ph && ph.sunU != null;
+    // where the sun is drawn (the photo's own sun when there is one): the haze glows toward it
+    const glowDir = this.sunDir.clone();
+    if (photoSun) {
       const el = ph.lightEl || ph.sunEl;
       this.sunDir.set(Math.cos(el) * Math.cos(ph.az), Math.sin(el), Math.cos(el) * Math.sin(ph.az));
       this.photoU.uRot.value = ph.sunU - 0.5 - ph.az / (Math.PI * 2);
+      this.photoU.uSunP.value.set(Math.cos(ph.sunEl) * Math.cos(ph.az), Math.sin(ph.sunEl), Math.cos(ph.sunEl) * Math.sin(ph.az));
+      glowDir.copy(this.photoU.uSunP.value);
+    } else {
+      if (ph) this.photoU.uRot.value = ph.rot || 0;
+      glowDir.copy(this.sunDir);
     }
+    this.photoU.uExtra.value = ph && !photoSun ? 1 : 0;
+    this.setHDR(this.hdr);
     this.showPhoto(ph);
     if (p.moon) { u.uSunDir.value.set(-0.45, 0.42, -0.79).normalize(); u.uSunCol.value.set(0xdfe8ff); u.uDisc.value = 1.4; u.uHalo.value = 0.25; }
     else if (p.env.sun) { u.uSunDir.value.copy(this.sunDir); u.uSunCol.value.set(p.key); u.uDisc.value = 6; u.uHalo.value = 0.6; }
@@ -179,10 +221,11 @@ export class Environment {
     this.hemi.color.set(p.hemiSky); this.hemi.groundColor.set(p.hemiGround); this.hemi.intensity = p.hemi;
     this.sun.color.set(p.key); this.sun.intensity = p.keyI;
     this.ambient.intensity = p.amb;
-    this.stars.visible = p.stars;
+    this.stars.visible = p.stars && !this.photoSky.visible;  // (a night photo has its own stars)
     if (this.renderer) this.renderer.toneMappingExposure = p.exposure;
     const haze = this.gfx ? this.gfx.haze : 0.0016;
-    this.scene.fog = new THREE.FogExp2(p.haze, haze * p.hazeMul);
+    const sc = this.gfx && this.gfx.scatter && p.scatter;
+    this.scene.fog = sc ? new ScatterFog(p.haze, haze * p.hazeMul, glowDir, sc.mie, sc.warm) : new THREE.FogExp2(p.haze, haze * p.hazeMul);
     if (stadium) {
       stadium.crowd.uniforms.uBright.value = p.crowdBright;
       if (stadium.setOpenAir) stadium.setOpenAir(mode === 'day' || mode === 'sunset');
@@ -192,6 +235,14 @@ export class Environment {
     this.buildReflections(p, home);
     if (this.weather) { this.scene.remove(this.weather); this.weather.geometry.dispose(); this.weather = null; }
     if (mode === 'snow' || mode === 'rain') this.makeWeather(mode);
+  }
+
+  // HDR output (High on a flat screen: the bloom sees values above white): the sun in a sky
+  // photo is pushed far past white so it blooms. Off in VR, which has no bloom.
+  setHDR(on) {
+    this.hdr = on;
+    const ph = this.preset && this.preset.photo;
+    this.photoU.uHdr.value = on && ph && ph.sunU != null ? 1 : 0;
   }
 
   // Share of the field in the sun (the stands shade it when the sun is low): players in the
@@ -218,7 +269,7 @@ export class Environment {
     L.load(ph.sky, (t) => {
       rec.sky = prep(t);
       // (only swap if the sky is on show: not while a scene hides it, e.g. the game-day locker room)
-      if (this.photoWant === want) { this.photoU.uMap.value = t; if (this.sky.visible) { this.photoSky.visible = true; this.sky.visible = false; } }
+      if (this.photoWant === want) { this.photoU.uMap.value = t; if (this.sky.visible) { this.photoSky.visible = true; this.sky.visible = false; this.stars.visible = false; } }
     });
     L.load(ph.env, (t) => {
       rec.env = prep(t);

@@ -6,6 +6,7 @@
 // and hair colour, and poses animate with crowd excitement, the wave and camera flashes.
 import * as THREE from 'three';
 import { SKIN_TONES } from '../game/data.js';
+import { SCATTER_GLSL } from './scatter.js';
 
 const DARK = [0x16181c, 0x2a2d33, 0x1c2a44, 0x3b3f46, 0x4a3a2c];
 
@@ -57,6 +58,9 @@ const VERT = /* glsl */`
   varying vec3 vHair; varying vec3 vSec;
   varying float vLight;
   varying float vDist;
+  #ifdef SCATTER
+    varying vec3 vRay;
+  #endif
   float h1(float n){ return fract(sin(n*127.1+311.7)*43758.5453); }
   void main(){
     float away = aMisc2.x;
@@ -88,6 +92,9 @@ const VERT = /* glsl */`
     vLight = aMisc2.w + flash*4.0;
     vec4 mv = modelViewMatrix * vec4(wp, 1.0);
     vDist = length(mv.xyz);
+    #ifdef SCATTER
+      vRay = (vec4(mv.xyz, 0.0) * viewMatrix).xyz;
+    #endif
     // far away a fan is a pixel or two: blend toward the section's average colour so the
     // stands read as a crowd instead of shimmering noise
     float far = smoothstep(28.0, 115.0, vDist) * 0.6;
@@ -104,7 +111,14 @@ const FRAG = /* glsl */`
   uniform float uBright;
   uniform vec3 uFogColor;
   uniform float uFogD;
+  #ifdef SCATTER
+    uniform vec3 uFogSun; uniform float uFogMie; uniform float uFogWarm;
+    ${SCATTER_GLSL}
+  #endif
   varying float vDist;
+  #ifdef SCATTER
+    varying vec3 vRay;
+  #endif
   varying vec3 vCell;
   varying vec3 vShirt1; varying vec3 vShirt2;
   varying vec3 vSkin1; varying vec3 vSkin2;
@@ -130,8 +144,12 @@ const FRAG = /* glsl */`
     vec3 c = (shirt * a.r + skin * a.g + vHair * a.b + vSec * b.r + vec3(0.92) * b.g + vec3(0.07) * dark) / cov;
     // the baked light: sky, sun, ambient occlusion and the shadows of arms, hats and props
     c *= uBright * min(vLight, 1.7) * (b.b / cov) * 1.4;
-    float fogF = 1.0 - exp(-uFogD * uFogD * vDist * vDist);
-    c = mix(c, uFogColor, fogF);
+    #ifdef SCATTER
+      c = scatterHaze(c, uFogColor, uFogD, uFogSun, uFogMie, uFogWarm, vRay / max(vDist, 1e-3), vDist, cameraPosition.y, cameraPosition.y + vRay.y);
+    #else
+      float fogF = 1.0 - exp(-uFogD * uFogD * vDist * vDist);
+      c = mix(c, uFogColor, fogF);
+    #endif
     if (vLight > 2.0) c = vec3(1.4);
     gl_FragColor = vec4(c, smoothstep(0.2, 0.55, cov));
     #include <tonemapping_fragment>
@@ -238,6 +256,7 @@ export class Crowd {
       uShade: { value: atlas(opts.aniso ?? 4).b },
       uFogColor: { value: new THREE.Color(0x1c2333) },
       uFogD: { value: 0 },
+      uFogSun: { value: new THREE.Vector3(0, 1, 0) }, uFogMie: { value: 0 }, uFogWarm: { value: 0 },
       uTime: { value: 0 },
       uExHome: { value: 0.2 },
       uExAway: { value: 0.1 },
@@ -262,9 +281,17 @@ export class Crowd {
   }
 
   setFog(fog) {
-    if (!fog) { this.uniforms.uFogD.value = 0; return; }
-    this.uniforms.uFogColor.value.copy(fog.color);
-    this.uniforms.uFogD.value = fog.density;
+    const U = this.uniforms, mat = this.mesh.material;
+    // atmospheric scattering (world/scatter.js) when the scene's haze is a ScatterFog
+    const scat = !!(fog && fog.isScatterFog);
+    if (scat !== ('SCATTER' in mat.defines)) {
+      if (scat) mat.defines.SCATTER = 1; else delete mat.defines.SCATTER;
+      mat.needsUpdate = true;
+    }
+    if (!fog) { U.uFogD.value = 0; return; }
+    U.uFogColor.value.copy(fog.color);
+    U.uFogD.value = fog.density;
+    if (scat) { U.uFogSun.value.copy(fog.sun); U.uFogMie.value = fog.mie; U.uFogWarm.value = fog.warm; }
   }
 
   // React: level -1 (dejected) .. 1 (going wild). Decays back to ambient.

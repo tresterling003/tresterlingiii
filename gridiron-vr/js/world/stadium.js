@@ -343,7 +343,7 @@ export class Stadium {
     this.ribbonTex = new THREE.CanvasTexture(drawRibbon(home, away));
     this.ribbonTex.colorSpace = THREE.SRGBColorSpace;
     this.ribbonTex.wrapS = THREE.RepeatWrapping;
-    const ribbonMat = new THREE.MeshBasicMaterial({ map: this.ribbonTex, side: THREE.DoubleSide, toneMapped: false });
+    const ribbonMat = this.ribbonMat = new THREE.MeshBasicMaterial({ map: this.ribbonTex, side: THREE.DoubleSide, toneMapped: false });
     this.ribbons = [];
     // the upper fascia: a plain dark band with a team stripe and the odd wordmark (a bowl
     // wrapped in three rings of scrolling text looked busy and cheap)
@@ -568,7 +568,7 @@ export class Stadium {
     this.boardCanvas = boardCanvas;
     this.boardTex = new THREE.CanvasTexture(boardCanvas);
     this.boardTex.colorSpace = THREE.SRGBColorSpace;
-    const boardMat = new THREE.MeshBasicMaterial({ map: this.boardTex, toneMapped: false });
+    const boardMat = this.boardMat = new THREE.MeshBasicMaterial({ map: this.boardTex, toneMapped: false });
     const frameMat = new THREE.MeshLambertMaterial({ color: 0x15171c });
     for (const sz of [-1, 1]) {
       const g = new THREE.Group();
@@ -744,8 +744,22 @@ export class Stadium {
 
   setNight(isNight) {
     this.night = isNight;
-    this.glowMat.opacity = isNight ? 0.9 : 0.25;
+    this.glowMat.opacity = (isNight ? 0.9 : 0.25) * (this.hdr ? 0.55 : 1);
     if (this.beams) this.beams.visible = isNight && !this.openAir;
+  }
+
+  // HDR bloom (High on a flat screen): the lamps are made far brighter than white, so the
+  // bloom picks out the lights and only the lights (not white jerseys in the sun); the painted
+  // halos step back, the real bloom takes their place. Video boards glow a little. Off in VR.
+  setHDR(on) {
+    if (this.hdr === on) return;
+    this.hdr = on;
+    if (this.lightPanels) this.lightPanels.material.color.setScalar(on ? 3.4 : 1);
+    const lamps = this.rimLights && this.rimLights[2];
+    if (lamps) lamps.material.color.set(0xd8d8d8).multiplyScalar(on ? 2.6 : 1);
+    if (this.ribbonMat) this.ribbonMat.color.setScalar(on ? 1.22 : 1);
+    if (this.boardMat) this.boardMat.color.setScalar(on ? 1.3 : 1);
+    if (this.glowMat) this.setNight(!!this.night);
   }
 
   // Day games: no roof, so the sky and clouds open up over the stands (the light banks lived on

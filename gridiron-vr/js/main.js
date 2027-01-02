@@ -202,6 +202,7 @@ class App {
       this.field = new Field(this.scene, home, away, gfx, this.renderer);
       // high schools play in a small-town stadium
       this.stadium = new (home.hs ? TownStadium : Stadium)(this.scene, home, away, gfx, { open });
+      this.hdrOn = undefined;  // (the new stadium takes the HDR lamps on the next frame)
       this.home = home; this.away = away;
       this.applyGfx(gfx);
       this.perf.reset(4);
@@ -911,6 +912,9 @@ class App {
 
     // an instant replay takes over a flat screen; in a headset it plays on a screen in the world
     const xrOn = this.renderer.xr.isPresenting;
+    // HDR light sources only where there is a bloom to catch them (post-processing, flat screen)
+    const hdr = !!(this.post && !xrOn && this.post.bloom.enabled);
+    if (hdr !== this.hdrOn) { this.hdrOn = hdr; this.env.setHDR(hdr); if (this.stadium && this.stadium.setHDR) this.stadium.setHDR(hdr); }
     if (this.replay.active && xrOn) this.replay.renderTarget(this.renderer, this.scene);
     const draw = (cam) => {
       if (this.post && !xrOn) {

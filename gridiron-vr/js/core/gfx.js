@@ -13,7 +13,7 @@ export const GFX = {
   },
   high: {
     name: 'high', crowdStep: 1, wideFrom: 9, fieldTex: 4096, turfPBR: true, turfDetail: true, shadows: true, shadowMap: 2048,
-    playerDetail: 2, envMap: true, beams: 14, haze: 0.0018, fbScale: 1.0, foveation: 0.4, pixelRatio: 1.25, mobilePixelRatio: 2, crowdAA: true, crowdAniso: 4, post: true,
+    playerDetail: 2, envMap: true, beams: 14, haze: 0.0018, fbScale: 1.0, foveation: 0.4, pixelRatio: 1.25, mobilePixelRatio: 2, crowdAA: true, crowdAniso: 4, post: true, scatter: true,
   },
 };
 
